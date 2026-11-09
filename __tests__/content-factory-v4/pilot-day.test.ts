@@ -1,6 +1,6 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 import {resolvePilotDay} from "@/lib/curriculum/v4/pilotDay";
-import {loadStudentLearningPreview,authorizeStudentLearningPreview,CONDITIONALLY_ACCEPTED} from "@/lib/curriculum/v4/learningPreview";
+import {loadStudentLearningPreview,authorizeStudentLearningPreview,CONDITIONALLY_ACCEPTED,previewPolicySchema,pilotApprovalBinding} from "@/lib/curriculum/v4/learningPreview";
 vi.mock("@/lib/curriculum/v4/learningPreview",async importOriginal=>({...await importOriginal<typeof import("@/lib/curriculum/v4/learningPreview")>(),loadStudentLearningPreview:vi.fn()}));
 const load=vi.mocked(loadStudentLearningPreview);
 const user={id:"synthetic-student",role:"STUDENT",schoolId:"synthetic-school"};
@@ -17,6 +17,47 @@ function fixture(){
   return {current,raw,slots,source,db:source as unknown as Parameters<typeof resolvePilotDay>[0]};
 }
 beforeEach(()=>{load.mockReset();});
+const rotation={id:"r1",classIds:[binding.classId],anchorDate:"2026-10-26",pattern:["A","B","A","B","A","B","A","B","A","B"],nonInstructionalDates:[]};
+function rotatingFixture(){
+  const f=fixture();Object.assign(f.raw,{rotations:[structuredClone(rotation)]});
+  f.slots[0].periodLabel="A-B1";
+  f.slots.push({...f.slots[0],id:"synthetic-period-b",periodLabel:"B-B1"});
+  for(const slot of f.slots)Object.assign(slot,{dayOfWeek:"MONDAY"});
+  f.raw.lessons[0].timetable.push({...binding,timetableId:"synthetic-period-b"});
+  return f;
+}
+describe("rotation integration and canonical D-7 delivery",()=>{
+  it("emits A then B on week-two Monday, keeps exact slot IDs and hides weekends",async()=>{
+    const f=rotatingFixture();load.mockResolvedValue({identity:{selection,packageHash}} as Awaited<ReturnType<typeof loadStudentLearningPreview>>);
+    const a=await resolvePilotDay(f.db,user,date,now,env);
+    const b=await resolvePilotDay(f.db,user,new Date("2026-11-02T00:00:00Z"),Date.parse("2026-11-02T08:30:00Z"),env);
+    expect(a).toMatchObject({dayType:"A",rotationId:"r1",periods:[{timetableId:binding.timetableId}]});
+    expect(b).toMatchObject({dayType:"B",rotationId:"r1",periods:[{timetableId:"synthetic-period-b"}]});
+    expect((await resolvePilotDay(f.db,user,new Date("2026-10-31T00:00:00Z"),now,env))?.periods).toEqual([]);
+  });
+  it("binds rotation changes to approval and rejects outside-policy or duplicate class scopes",()=>{
+    const f=rotatingFixture(),first=previewPolicySchema.parse(f.raw);
+    const changed=structuredClone(first);changed.rotations![0].pattern.reverse();
+    expect(pilotApprovalBinding(first,selection,packageHash)).not.toBe(pilotApprovalBinding(changed,selection,packageHash));
+    for(const rotations of [[{...rotation,classIds:["outside"]}],[rotation,{...rotation,id:"duplicate-scope"}]])
+      expect(previewPolicySchema.safeParse({...f.raw,rotations}).success).toBe(false);
+  });
+  it("refuses a B-day direct link on A during lessons, preserving after-hours practice and valid B delivery",async()=>{
+    const f=rotatingFixture();f.raw.lessons[0].timetable=[{...binding,timetableId:"synthetic-period-b"}];
+    const approval=()=>{const bindingSha256=pilotApprovalBinding(previewPolicySchema.parse(f.raw),selection,packageHash);
+      return {id:lesson.approvalRecordId,policyKey:"V4_PILOT_RELEASE_APPROVAL",scope:"SCHOOL",schoolId:user.schoolId,isActive:true,
+        createdById:"operator",createdBy:{role:"ADMIN",isPlatformAdmin:true},config:{status:"AUTHORIZED_PILOT_RELEASE",bindingSha256,auditLogId:"audit"}};};
+    f.source.policyConfig.findUnique.mockImplementation(async()=>approval());
+    f.source.auditLog.findUnique.mockImplementation(async()=>({userId:"operator",action:"V4_PILOT_RELEASE_AUTHORIZED",resourceId:lesson.approvalRecordId,
+      resourceType:"PolicyConfig",schoolId:user.schoolId,details:{bindingSha256:approval().config.bindingSha256}}));
+    expect(await authorizeStudentLearningPreview(f.db,user,selection,now)).toBeNull();
+    expect(await authorizeStudentLearningPreview(f.db,user,selection,Date.parse("2026-10-26T20:00:00Z"))).not.toBeNull();
+    expect(await authorizeStudentLearningPreview(f.db,user,selection,Date.parse("2026-11-02T08:30:00Z"))).not.toBeNull();
+    // A trusted policy without rotation must not make tagged lessons universally deliverable.
+    Reflect.deleteProperty(f.raw,"rotations");
+    expect(await authorizeStudentLearningPreview(f.db,user,selection,now)).toBeNull();
+  });
+});
 describe("read-only pilot day resolution",()=>{
   it("makes no database calls for an off flag, unauthorized role or invalid date",async()=>{
     const f=fixture();
