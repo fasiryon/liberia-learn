@@ -3,6 +3,7 @@
  * CoS resolved-days remain the sole planning authority for the day-shell UI. */
 import type {PrismaClient,Weekday} from "@prisma/client";
 import {isLearningPreviewEnabled,LEARNING_PREVIEW_POLICY_KEY,previewPolicySchema,loadStudentLearningPreview} from "./learningPreview";
+import {selectRotationSlots,type RotationDay} from "./rotation";
 
 type DayDatabase=Pick<PrismaClient,"user"|"policyConfig"|"auditLog"|"timetable">;
 type User=Parameters<typeof loadStudentLearningPreview>[1];
@@ -10,7 +11,7 @@ export type PilotDayPeriod={timetableId:string;classId:string;subject:string;per
   {status:"ADMITTED";selection:string;packageHash:string;href:string}|
   {status:"GAP";reason:"UNBOUND"|"AMBIGUOUS_BINDING"|"NOT_ADMITTED"}
 );
-export type PilotDay={date:string;status:"PILOT_ONLY";canonicalRecordWrites:false;periods:PilotDayPeriod[]};
+export type PilotDay={date:string;status:"PILOT_ONLY";canonicalRecordWrites:false;periods:PilotDayPeriod[];dayType?:RotationDay;rotationId?:string|null};
 const WEEKDAYS:readonly Weekday[]=["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
 
 /** Dates and bells use Liberia local time, UTC. A day link is not a reusable grant:
@@ -35,8 +36,11 @@ export async function resolvePilotDay(db:DayDatabase,user:User,date:Date,now=Dat
   // historical learning data. Bound unexpectedly large results instead of truncating.
   const slots=await db.timetable.findMany({where:{schoolId:current.schoolId,classId:{in:classIds},class:{schoolId:current.schoolId},dayOfWeek:WEEKDAYS[date.getUTCDay()]},select:{id:true,schoolId:true,classId:true,subject:true,periodLabel:true,startTime:true,endTime:true},take:257});
   if(slots.length>256)return null;
+  if(slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
+  const resolved=selectRotationSlots(policy.rotations??[],classIds,slots,new Date(dayStart).toISOString().slice(0,10));
+  if(!resolved)return null;
   const periods:PilotDayPeriod[]=[];
-  for(const slot of [...slots].sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99")||a.id.localeCompare(b.id))){
+  for(const slot of [...resolved.slots].sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99")||a.id.localeCompare(b.id))){
     if(slot.schoolId!==current.schoolId||!classIds.includes(slot.classId))return null;
     const base={timetableId:slot.id,classId:slot.classId,subject:slot.subject,periodLabel:slot.periodLabel,startTime:slot.startTime,endTime:slot.endTime};
     // Subject is a consistency check on an explicit id binding, never a search key.
@@ -49,5 +53,5 @@ export async function resolvePilotDay(db:DayDatabase,user:User,date:Date,now=Dat
     if(!loaded||loaded.identity.selection!==entry.selection||loaded.identity.packageHash!==entry.packageHash){periods.push({...base,status:"GAP",reason:"NOT_ADMITTED"});continue;}
     periods.push({...base,status:"ADMITTED",selection:entry.selection,packageHash:entry.packageHash,href:`/learn/preview/${encodeURIComponent(entry.selection)}`});
   }
-  return {date:new Date(dayStart).toISOString().slice(0,10),status:"PILOT_ONLY",canonicalRecordWrites:false,periods};
+  return {date:new Date(dayStart).toISOString().slice(0,10),status:"PILOT_ONLY",canonicalRecordWrites:false,periods,dayType:resolved.dayType,rotationId:resolved.rotationId};
 }

@@ -7,6 +7,7 @@ import type { LessonExperience, Scene } from "@/lib/learner-experience/types";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { geographicAttachments } from "@/lib/learner-experience/geography/draft6Binding";
 import geography from "@/lib/learner-experience/geography/liberia-adm1-2021.json";
+import {rotationSchema,rotationDeliveryAllowed} from "./rotation";
 
 export const LEARNING_PREVIEW_POLICY_KEY = "V4_DRAFT6_LEARNING_PREVIEW";
 export const PILOT_RELEASE_APPROVAL_KEY = "V4_PILOT_RELEASE_APPROVAL";
@@ -44,6 +45,7 @@ export const previewPolicySchema = z.strictObject({
   revokedAt: z.string().datetime().nullable(), startsAt: z.string().datetime(), endsAt: z.string().datetime(),
   schoolId: identity, studentUserIds: z.array(identity).max(1024), classIds: z.array(identity).min(1).max(64),
   canonicalRecordWrites: z.literal(false), offlineDelivery: z.boolean(), offlineMaxAgeSeconds: z.number().int().min(60).max(1800).optional(),
+  rotations: z.array(rotationSchema).max(64).optional(),
   lessons: z.array(z.strictObject({ selection: z.string().refine(value => DRAFT6_SELECTION.test(value) || isRegisteredSchooldaySelection(value), "Registered selection required"),
     packageHash: z.string().regex(/^[a-f0-9]{64}$/), revokedAt: z.string().datetime().nullable(), approvalRecordId: identity,
     classIds: z.array(identity).min(1).max(64).optional(),
@@ -59,6 +61,9 @@ export const previewPolicySchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "Explicit bounded offline validity required" });
   if(new Set(policy.classIds).size!==policy.classIds.length || new Set(policy.studentUserIds).size!==policy.studentUserIds.length)
     ctx.addIssue({code:"custom",message:"Duplicate cohort identity"});
+  const rotations=policy.rotations??[],rotatingClasses=rotations.flatMap(rotation=>rotation.classIds);
+  if(new Set(rotations.map(rotation=>rotation.id)).size!==rotations.length||new Set(rotatingClasses).size!==rotatingClasses.length||
+    rotatingClasses.some(classId=>!policy.classIds.includes(classId)))ctx.addIssue({code:"custom",message:"Invalid or ambiguous rotation cohort"});
   for(const lesson of policy.lessons) {
     if(registeredHash(lesson.selection)!==lesson.packageHash) ctx.addIssue({code:"custom",message:"Exact registered candidate required"});
     if(policy.classIds.length>1 && !lesson.classIds?.length) ctx.addIssue({code:"custom",message:"Multiple-class policy requires per-lesson cohorts"});
@@ -91,6 +96,8 @@ export function pilotApprovalBinding(policy: z.infer<typeof previewPolicySchema>
     reviews: entry.reviews, approvalRecordId: entry.approvalRecordId,
     ...(entry.classIds ? {lessonClassIds:entry.classIds.slice().sort()} : {}),
     ...(entry.timetable ? {timetable:entry.timetable.slice().sort((a,b)=>a.timetableId===b.timetableId?0:a.timetableId<b.timetableId?-1:1)} : {}),
+    ...((policy.rotations??[]).some(rotation=>rotation.classIds.some(id=>(entry.classIds??policy.classIds).includes(id))) ?
+      {rotations:policy.rotations!.filter(rotation=>rotation.classIds.some(id=>(entry.classIds??policy.classIds).includes(id))).slice().sort((a,b)=>a.id.localeCompare(b.id))} : {}),
     ...(policy.offlineDelivery ? {offlineDelivery:true,offlineMaxAgeSeconds:policy.offlineMaxAgeSeconds} : {}) });
 }
 
@@ -110,7 +117,7 @@ export function pilotExperience(source: LessonExperience, teachingVersions?: Ver
 }
 
 /** No cache or policy fallback. Each request sees cohort removal, expiry and revocation in the primary DB. */
-export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog">,
+export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>,
   user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
   if (user.role !== "STUDENT" || !user.schoolId) return null;
   const current = await db.user.findUnique({ where: { id: user.id }, select: {
@@ -151,12 +158,24 @@ export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "us
   if (!audit || audit.userId !== approval.createdById || audit.action !== "V4_PILOT_RELEASE_AUTHORIZED" ||
     audit.resourceId !== approval.id || audit.resourceType !== "PolicyConfig" || audit.schoolId !== current.schoolId ||
     !z.object({ bindingSha256: z.literal(approved.data.bindingSha256) }).safeParse(audit.details).success) return null;
+  if(admission.policy.rotations?.length||db.timetable){
+    if(!db.timetable)return null;
+    const classIds=current.student.enrollments.filter(({Class:roster})=>roster.schoolId===current.schoolId&&
+      (admission.classIds??admission.policy.classIds).includes(roster.id)).map(({Class:roster})=>roster.id);
+    const days=["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"] as const;
+    const slots=await db.timetable.findMany({where:{schoolId:current.schoolId,classId:{in:classIds},class:{schoolId:current.schoolId},dayOfWeek:days[new Date(now).getUTCDay()]},
+      select:{id:true,schoolId:true,classId:true,subject:true,periodLabel:true,startTime:true,endTime:true},take:257});
+    const bindings=expectedTimetable?[expectedTimetable]:(admission.timetable??[]);
+    const bindingIds=bindings.filter(binding=>slots.some(slot=>slot.id===binding.timetableId&&slot.classId===binding.classId&&slot.subject===binding.subject)).map(binding=>binding.timetableId);
+    if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId))||!rotationDeliveryAllowed({rotations:admission.policy.rotations??[],classIds,slots,
+      bindingIds,now,scheduled:!!expectedTimetable}))return null;
+  }
   return { status: "PILOT_ONLY" as const, identity: { selection, packageHash: admission.packageHash, candidateVersion: selection.split("@")[1] }, expiresAt: admission.expiresAt,
     offlineAuthorization: admission.policy.offlineDelivery ? { mode:"MEMORY_ONLY" as const, issuedAt:new Date(now).toISOString(), validUntil:new Date(Math.min(Date.parse(admission.expiresAt),now+admission.policy.offlineMaxAgeSeconds!*1000)).toISOString(), maxAgeSeconds:admission.policy.offlineMaxAgeSeconds! } : null };
 }
 
 /** Every new content delivery verifies all sealed file bytes. Heartbeats deliver no content. */
-export async function loadStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog">,
+export async function loadStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>,
   user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
   const admission = await authorizeStudentLearningPreview(db, user, selection, now, expectedTimetable);
   if (!admission) return null;
