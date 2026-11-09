@@ -42,15 +42,24 @@ export function selectRotationSlots<T extends Slot>(rotations:readonly Rotation[
   if(ordered.some((row,index)=>index>0&&row.start!<ordered[index-1].end!))return null;
   return {dayType,rotationId:rotation.id,slots:selected};
 }
-/** During lesson hours only today's matching binding may deliver. Existing after-hours practice remains allowed. */
-export function rotationDeliveryAllowed<T extends Slot & {id:string}>(input:{rotations:readonly Rotation[];classIds:readonly string[];
-  slots:readonly T[];bindingIds:readonly string[];now:number;scheduled?:boolean}):boolean {
+export type RotationDelivery="ALLOWED"|"NOT_SCHEDULED_NOW"|"REFUSED";
+type DeliveryInput<T>={rotations:readonly Rotation[];classIds:readonly string[];slots:readonly T[];bindingIds:readonly string[];now:number;scheduled?:boolean};
+/**
+ * During lesson hours only today's matching binding may deliver. Existing after-hours practice remains allowed.
+ * NOT_SCHEDULED_NOW is the ONE disclosable reason: a valid, unambiguous rotation where this lesson is not one of today's
+ * blocks at this time. Every invalid or ambiguous configuration is REFUSED with no reason (T1, CoS interim plan 11-09).
+ */
+export function rotationDeliveryDecision<T extends Slot & {id:string}>(input:DeliveryInput<T>):RotationDelivery {
   const date=new Date(input.now).toISOString().slice(0,10);
   const resolved=selectRotationSlots(input.rotations,input.classIds,input.slots,date);
-  if(!resolved)return false;
-  if(!resolved.rotationId)return true;
+  if(!resolved)return "REFUSED";
+  if(!resolved.rotationId)return "ALLOWED";
   const minutes=new Date(input.now).getUTCHours()*60+new Date(input.now).getUTCMinutes();
   const during=resolved.slots.some(slot=>minutes>=minute(slot.startTime)!&&minutes<minute(slot.endTime)!);
-  if(!input.scheduled&&!during)return true;
-  return resolved.slots.some(slot=>input.bindingIds.includes(slot.id));
+  if(!input.scheduled&&!during)return "ALLOWED";
+  return resolved.slots.some(slot=>input.bindingIds.includes(slot.id))?"ALLOWED":"NOT_SCHEDULED_NOW";
+}
+/** Unchanged boolean contract (777dca39): true exactly when the decision is ALLOWED. */
+export function rotationDeliveryAllowed<T extends Slot & {id:string}>(input:DeliveryInput<T>):boolean {
+  return rotationDeliveryDecision(input)==="ALLOWED";
 }

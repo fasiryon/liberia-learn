@@ -7,7 +7,7 @@ import type { LessonExperience, Scene } from "@/lib/learner-experience/types";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { geographicAttachments } from "@/lib/learner-experience/geography/draft6Binding";
 import geography from "@/lib/learner-experience/geography/liberia-adm1-2021.json";
-import {rotationSchema,rotationDeliveryAllowed} from "./rotation";
+import {rotationSchema,rotationDeliveryDecision} from "./rotation";
 
 export const LEARNING_PREVIEW_POLICY_KEY = "V4_DRAFT6_LEARNING_PREVIEW";
 export const PILOT_RELEASE_APPROVAL_KEY = "V4_PILOT_RELEASE_APPROVAL";
@@ -116,8 +116,18 @@ export function pilotExperience(source: LessonExperience, teachingVersions?: Ver
   return experience;
 }
 
-/** No cache or policy fallback. Each request sees cohort removal, expiry and revocation in the primary DB. */
-export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>,
+/** The one disclosable refusal (D-7 U5). Returned only after every other admission check below has passed. */
+export const NOT_SCHEDULED_NOW = Object.freeze({ refused: "NOT_SCHEDULED_NOW" as const });
+type PreviewDb = Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>;
+
+/** No cache or policy fallback. Each request sees cohort removal, expiry and revocation in the primary DB. Unchanged contract: admission or null. */
+export async function authorizeStudentLearningPreview(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const outcome = await authorizeStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
+  return outcome && !("refused" in outcome) ? outcome : null;
+}
+
+/** As authorizeStudentLearningPreview, but a valid rotation's off-schedule refusal is {refused:"NOT_SCHEDULED_NOW"}; every other refusal is null. */
+export async function authorizeStudentLearningPreviewOutcome(db: PreviewDb,
   user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
   if (user.role !== "STUDENT" || !user.schoolId) return null;
   const current = await db.user.findUnique({ where: { id: user.id }, select: {
@@ -167,18 +177,27 @@ export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "us
       select:{id:true,schoolId:true,classId:true,subject:true,periodLabel:true,startTime:true,endTime:true},take:257});
     const bindings=expectedTimetable?[expectedTimetable]:(admission.timetable??[]);
     const bindingIds=bindings.filter(binding=>slots.some(slot=>slot.id===binding.timetableId&&slot.classId===binding.classId&&slot.subject===binding.subject)).map(binding=>binding.timetableId);
-    if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId))||!rotationDeliveryAllowed({rotations:admission.policy.rotations??[],classIds,slots,
-      bindingIds,now,scheduled:!!expectedTimetable}))return null;
+    if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
+    const decision=rotationDeliveryDecision({rotations:admission.policy.rotations??[],classIds,slots,bindingIds,now,scheduled:!!expectedTimetable});
+    // Last check: every cohort, enrolment, policy, approval and audit check above has already passed.
+    if(decision==="NOT_SCHEDULED_NOW")return NOT_SCHEDULED_NOW;
+    if(decision!=="ALLOWED")return null;
   }
   return { status: "PILOT_ONLY" as const, identity: { selection, packageHash: admission.packageHash, candidateVersion: selection.split("@")[1] }, expiresAt: admission.expiresAt,
     offlineAuthorization: admission.policy.offlineDelivery ? { mode:"MEMORY_ONLY" as const, issuedAt:new Date(now).toISOString(), validUntil:new Date(Math.min(Date.parse(admission.expiresAt),now+admission.policy.offlineMaxAgeSeconds!*1000)).toISOString(), maxAgeSeconds:admission.policy.offlineMaxAgeSeconds! } : null };
 }
 
 /** Every new content delivery verifies all sealed file bytes. Heartbeats deliver no content. */
-export async function loadStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>,
-  user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
-  const admission = await authorizeStudentLearningPreview(db, user, selection, now, expectedTimetable);
+export async function loadStudentLearningPreview(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const outcome = await loadStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
+  return outcome && !("refused" in outcome) ? outcome : null;
+}
+
+/** As loadStudentLearningPreview; a NOT_SCHEDULED_NOW refusal is returned as-is and delivers no package bytes. */
+export async function loadStudentLearningPreviewOutcome(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const admission = await authorizeStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
   if (!admission) return null;
+  if ("refused" in admission) return admission;
   // The 8 Grade 4 school-day packages load only through their sealed loader; everything else stays draft.6.
   const loaded = isRegisteredSchooldaySelection(selection) ? loadSchooldayPackage(selection) : loadDraft6Review(selection);
   if (loaded.identity.packageHash !== admission.identity.packageHash) return null;

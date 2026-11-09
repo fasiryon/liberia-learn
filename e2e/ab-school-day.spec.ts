@@ -47,11 +47,12 @@ async function expectBlocks(page:Page,expected:string[]){
 }
 async function directLink(page:Page,selection:string){
   const response=await page.goto(`/learn/preview/${encodeURIComponent(selection)}`);
-  const status=response?.status()??0,player=page.locator('[data-lesson-player-v2]');
+  const status=response?.status()??0,player=page.locator('[data-lesson-player-v2]'),refusal=page.locator('[data-preview-refusal]');
   // The player mounts after the response (run 42674691649: status 200 but count() read 0 before it mounted).
-  // An admitted lesson must show its player within the wait; a refusal (404) must show none.
-  if(status===200)await player.first().waitFor({state:'attached',timeout:20_000}).catch(()=>{});
-  return {status,player:await player.count()};
+  // An admitted lesson must show its player within the wait. D-7 U5: an off-schedule link renders the server's
+  // NOT_SCHEDULED_NOW explanation (200, no player); any other refusal is a 404 with neither.
+  if(status===200)await player.or(refusal).first().waitFor({state:'attached',timeout:20_000}).catch(()=>{});
+  return {status,player:await player.count(),refusal:(await refusal.count())?await refusal.first().getAttribute('data-preview-refusal'):null};
 }
 const classSlots=async(classId:string,prefix:string)=>{
   const db=syntheticDatabase();
@@ -93,11 +94,12 @@ test('Day A class during lesson hours: label, only the four A blocks, and D-7 re
   await expectBlocks(page,selections.slice(0,4));
   for(const offDay of selections.slice(4))
     await expect(page.locator(`a[href="/learn/preview/${encodeURIComponent(offDay)}"]`),'no Day B package is offered on Day A').toHaveCount(0);
-  // D-7: a direct link to another day's block package is refused by the server (404, no player, no content).
-  expect(await directLink(page,selections[4])).toEqual({status:404,player:0});
-  expect(await directLink(page,selections[7])).toEqual({status:404,player:0});
+  // D-7: a direct link to another day's block package is refused by the server (NOT_SCHEDULED_NOW explanation, no player, no content).
+  // D-7 U5: refused by the server with its one disclosable reason; no player, no lesson content.
+  expect(await directLink(page,selections[4])).toEqual({status:200,player:0,refusal:'NOT_SCHEDULED_NOW'});
+  expect(await directLink(page,selections[7])).toEqual({status:200,player:0,refusal:'NOT_SCHEDULED_NOW'});
   // Today's own package opens by the same direct route.
-  expect(await directLink(page,selections[0])).toEqual({status:200,player:1});
+  expect(await directLink(page,selections[0])).toEqual({status:200,player:1,refusal:null});
 });
 
 test('Day B class outside lesson hours: label, only the four B blocks, and practice access to the other day is kept',async({page})=>{
@@ -110,8 +112,8 @@ test('Day B class outside lesson hours: label, only the four B blocks, and pract
   await expect(label).toHaveAttribute('data-rotation-id',ids.rotationB);
   await expectBlocks(page,selections.slice(4));
   // Existing after-hours practice/homework/revision access: the other day's (A) package still opens.
-  expect(await directLink(page,selections[0])).toEqual({status:200,player:1});
-  expect(await directLink(page,selections[4])).toEqual({status:200,player:1});
+  expect(await directLink(page,selections[0])).toEqual({status:200,player:1,refusal:null});
+  expect(await directLink(page,selections[4])).toEqual({status:200,player:1,refusal:null});
 });
 
 test('traditional class: no A/B label and all eight periods, unchanged',async({page})=>{
@@ -121,7 +123,7 @@ test('traditional class: no A/B label and all eight periods, unchanged',async({p
   await expect(page.locator('[data-day-type]')).toHaveCount(0);
   await expect(page.getByText(/^Day [AB]$/)).toHaveCount(0);
   await expectBlocks(page,selections);
-  expect(await directLink(page,selections[4])).toEqual({status:200,player:1});
+  expect(await directLink(page,selections[4])).toEqual({status:200,player:1,refusal:null});
 });
 
 test('no official academic record changed and no external call was attempted',async()=>{
