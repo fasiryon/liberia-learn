@@ -47,7 +47,11 @@ async function expectBlocks(page:Page,expected:string[]){
 }
 async function directLink(page:Page,selection:string){
   const response=await page.goto(`/learn/preview/${encodeURIComponent(selection)}`);
-  return {status:response?.status()??0,player:await page.locator('[data-lesson-player-v2]').count()};
+  const status=response?.status()??0,player=page.locator('[data-lesson-player-v2]');
+  // The player mounts after the response (run 42674691649: status 200 but count() read 0 before it mounted).
+  // An admitted lesson must show its player within the wait; a refusal (404) must show none.
+  if(status===200)await player.first().waitFor({state:'attached',timeout:20_000}).catch(()=>{});
+  return {status,player:await player.count()};
 }
 const classSlots=async(classId:string,prefix:string)=>{
   const db=syntheticDatabase();
