@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {rotationSchema,resolveRotationDay,selectRotationSlots} from "@/lib/curriculum/v4/rotation";
+import {rotationSchema,resolveRotationDay,selectRotationSlots,rotationDeliveryDecision,rotationDeliveryAllowed} from "@/lib/curriculum/v4/rotation";
 const rotation={id:"block-g9",classIds:["class-9"],anchorDate:"2026-11-02",pattern:["A","B","A","B","A","B","A","B","A","B"],nonInstructionalDates:[]};
 const slots=[{id:"a",classId:"class-9",periodLabel:"A-B1",startTime:"08:00",endTime:"09:30"},
   {id:"b",classId:"class-9",periodLabel:"B-B1",startTime:"08:00",endTime:"09:30"}];
@@ -34,5 +34,32 @@ describe("server Liberia instructional-day rotation",()=>{
     expect(selectRotationSlots([config],["class-9"],[...slots,{...slots[0],id:"plain",periodLabel:"P1"}],"2026-11-02")).toBeNull();
     expect(selectRotationSlots([config],["class-9"],[...slots,{...slots[0],id:"overlap",periodLabel:"A-B2"}],"2026-11-02")).toBeNull();
     expect(selectRotationSlots([config,{...config,id:"other"}],["class-9"],slots,"2026-11-02")).toBeNull();
+  });
+});
+
+// D-7 reason code (T1 under the CoS interim plan, 2026-11-09): the server can say WHY a rotating lesson is refused,
+// but only for the one schedule reason; every invalid or ambiguous configuration stays a plain refusal.
+describe("D-7 delivery decision",()=>{
+  const r=rotationSchema.parse(rotation),at=(iso:string)=>Date.parse(iso);
+  const base={rotations:[r],classIds:["class-9"],slots};
+  it("NOT_SCHEDULED_NOW: another day's block during today's lesson time, or a scheduled link to it",()=>{
+    expect(rotationDeliveryDecision({...base,bindingIds:["b"],now:at("2026-11-02T08:30:00Z")})).toBe("NOT_SCHEDULED_NOW");
+    expect(rotationDeliveryDecision({...base,bindingIds:["b"],now:at("2026-11-02T18:00:00Z"),scheduled:true})).toBe("NOT_SCHEDULED_NOW");
+  });
+  it("ALLOWED: today's block, and existing out-of-lesson practice/revision access",()=>{
+    expect(rotationDeliveryDecision({...base,bindingIds:["a"],now:at("2026-11-02T08:30:00Z")})).toBe("ALLOWED");
+    expect(rotationDeliveryDecision({...base,bindingIds:["b"],now:at("2026-11-02T18:00:00Z")})).toBe("ALLOWED");
+    expect(rotationDeliveryDecision({rotations:[],classIds:["class-7"],slots:[{id:"p1",classId:"class-7",periodLabel:"P1",startTime:"08:00",endTime:"09:00"}],bindingIds:[],now:at("2026-11-02T08:30:00Z")})).toBe("ALLOWED");
+  });
+  it.each<[string,Record<string,unknown>]>([
+    ["tagged rows with no server-owned rotation",{rotations:[]}],
+    ["an ambiguous cohort (two rotations)",{rotations:[r,{...r,id:"other"}]}],
+    ["an invalid tag",{slots:[...slots,{id:"c",classId:"class-9",periodLabel:"C-B1",startTime:"10:00",endTime:"11:00"}]}],
+  ])("REFUSED (no reason disclosed): %s",(_l,over)=>{
+    expect(rotationDeliveryDecision({...base,bindingIds:["b"],now:at("2026-11-02T08:30:00Z"),...over} as Parameters<typeof rotationDeliveryDecision>[0])).toBe("REFUSED");
+  });
+  it("rotationDeliveryAllowed is unchanged: true only for ALLOWED",()=>{
+    for(const [ids,iso] of [[["a"],"2026-11-02T08:30:00Z"],[["b"],"2026-11-02T08:30:00Z"],[["b"],"2026-11-02T18:00:00Z"]] as const)
+      expect(rotationDeliveryAllowed({...base,bindingIds:[...ids],now:at(iso)})).toBe(rotationDeliveryDecision({...base,bindingIds:[...ids],now:at(iso)})==="ALLOWED");
   });
 });
