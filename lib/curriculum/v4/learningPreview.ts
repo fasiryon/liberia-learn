@@ -180,7 +180,8 @@ export async function authorizeStudentLearningPreviewOutcome(db: PreviewDb,
     if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
     const decision=rotationDeliveryDecision({rotations:admission.policy.rotations??[],classIds,slots,bindingIds,now,scheduled:!!expectedTimetable});
     // Last check: every cohort, enrolment, policy, approval and audit check above has already passed.
-    if(decision==="NOT_SCHEDULED_NOW")return NOT_SCHEDULED_NOW;
+    // Only an unscheduled direct link can carry the reason, so U5's "open it outside your lesson times" is always true.
+    if(decision==="NOT_SCHEDULED_NOW")return expectedTimetable?null:NOT_SCHEDULED_NOW;
     if(decision!=="ALLOWED")return null;
   }
   return { status: "PILOT_ONLY" as const, identity: { selection, packageHash: admission.packageHash, candidateVersion: selection.split("@")[1] }, expiresAt: admission.expiresAt,
