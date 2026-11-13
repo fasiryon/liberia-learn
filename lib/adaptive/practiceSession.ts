@@ -1,9 +1,30 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "crypto";
 import type { PracticeQuestion, PracticeSet } from "@/lib/adaptive/practiceGenerator";
+import type { DifficultyTier } from "@/lib/adaptive/difficultyAdapter";
 
 const TTL_MS = 2 * 60 * 60 * 1000;
 
-type AdaptivePracticeSession = {
+export type AdaptivePracticeContext = {
+  schoolId: string;
+  subject: string;
+  grade: number;
+  difficultyTier: DifficultyTier;
+};
+
+export function isAdaptivePracticeContext(value: unknown): value is AdaptivePracticeContext {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const context = value as Record<string, unknown>;
+  return typeof context.schoolId === "string" && Boolean(context.schoolId.trim()) &&
+    typeof context.subject === "string" && Boolean(context.subject.trim()) &&
+    Number.isInteger(context.grade) && Number(context.grade) >= 1 && Number(context.grade) <= 12 &&
+    typeof context.difficultyTier === "string" && ["remedial", "standard", "stretch"].includes(context.difficultyTier);
+}
+
+export type AdaptivePracticeSession = {
+  protocolVersion: 2;
+  context: AdaptivePracticeContext;
+  optionCounts: number[];
+  questionHash: string;
   correctIndices: number[];
   expiresAt: number;
   practiceSetId: string;
@@ -12,6 +33,7 @@ type AdaptivePracticeSession = {
 };
 
 type AdaptivePracticeSessionInput = Pick<AdaptivePracticeSession, "strandCode" | "userId"> & {
+  context: AdaptivePracticeContext;
   questions: PracticeQuestion[];
 };
 
@@ -23,6 +45,10 @@ function key() {
 
 export function sealAdaptivePracticeSession(input: AdaptivePracticeSessionInput) {
   const session: AdaptivePracticeSession = {
+    protocolVersion: 2,
+    context: input.context,
+    optionCounts: input.questions.map(question => question.options.length),
+    questionHash: createHash("sha256").update(JSON.stringify(input.questions)).digest("hex"),
     correctIndices: input.questions.map(({ correctIndex }) => correctIndex),
     practiceSetId: randomUUID(),
     expiresAt: Date.now() + TTL_MS,
@@ -47,12 +73,17 @@ export function openAdaptivePracticeSession(token: string, userId: string, pract
       Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString()
     ) as AdaptivePracticeSession;
     if (
+      session.protocolVersion !== 2 || !isAdaptivePracticeContext(session.context) ||
+      typeof session.expiresAt !== "number" || !Number.isFinite(session.expiresAt) ||
       session.expiresAt < Date.now() ||
       session.userId !== userId ||
       session.practiceSetId !== practiceSetId ||
       !Array.isArray(session.correctIndices) ||
       session.correctIndices.length === 0 ||
-      session.correctIndices.some((index) => !Number.isInteger(index) || index < 0)
+      session.correctIndices.some((index) => !Number.isInteger(index) || index < 0) ||
+      !Array.isArray(session.optionCounts) || session.optionCounts.length !== session.correctIndices.length ||
+      session.optionCounts.some((count, index) => !Number.isInteger(count) || count < 2 || count > 10 || session.correctIndices[index] >= count) ||
+      typeof session.questionHash !== "string" || !/^[a-f0-9]{64}$/.test(session.questionHash)
     ) return null;
     return session;
   } catch {

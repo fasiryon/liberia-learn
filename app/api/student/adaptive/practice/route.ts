@@ -6,11 +6,7 @@ import { checkAiRateLimit } from "@/lib/ai/rateLimitGuard";
 import { getRateLimitHeaders, rateLimitExceededResponse } from "@/lib/rateLimit";
 import { prisma } from "@/lib/db";
 import { isAdaptiveEngineEnabled } from "@/lib/serverFlags";
-import { detectMasteryGaps } from "@/lib/adaptive/gapDetector";
-import {
-  computeDifficultyTier,
-  type AttemptRecord,
-} from "@/lib/adaptive/difficultyAdapter";
+import { resolvePracticeTarget } from "@/lib/adaptive/practiceHistory";
 import { generateTargetedPracticeWithUsage } from "@/lib/adaptive/practiceGenerator";
 import { logger } from "@/lib/logger";
 import { projectAdaptivePracticeForLearner, sealAdaptivePracticeSession } from "@/lib/adaptive/practiceSession";
@@ -29,6 +25,7 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await requireRole("STUDENT");
+    if (!user.schoolId) return NextResponse.json({ error: "school_context_required" }, { status: 403 });
     const rateLimit = await checkAiRateLimit({
       userId: user.id,
       role: user.role,
@@ -41,8 +38,8 @@ export async function POST(req: NextRequest) {
 
     const student = await prisma.student.findFirst({
       where: {
-        userId: user.id,
-        user: { schoolId: user.schoolId ?? null },
+        userId: user.id, deletedAt: null,
+        user: { schoolId: user.schoolId, role: "STUDENT" },
       },
       select: { id: true },
     });
@@ -56,19 +53,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "invalid_strand_code" }, { status: 400 });
     }
 
-    const gaps = await detectMasteryGaps(student.id);
-    const gap = gaps.find((entry) => entry.strand === body.strandCode);
-    if (!gap) {
-      return NextResponse.json({ error: "gap_not_found" }, { status: 404 });
-    }
-
-    const recentAttempts = await (prisma as any).studentAdaptiveAttempt.findMany({
-      where: { studentId: student.id, strandCode: body.strandCode },
-      orderBy: { completedAt: "desc" },
-      take: 10,
-      select: { score: true, completedAt: true },
-    });
-    const tier = computeDifficultyTier(gap, recentAttempts as AttemptRecord[]);
+    const target = await resolvePracticeTarget({ userId: user.id, schoolId: user.schoolId, studentId: student.id }, body.strandCode);
+    if (!target) return NextResponse.json({ error: "gap_not_found" }, { status: 404 });
+    const gap = target.gap;
+    const tier = target.context.difficultyTier;
     const generation = await generateTargetedPracticeWithUsage(gap, tier, {
       route: "/api/student/adaptive/practice",
       schoolId: user.schoolId ?? null,
@@ -93,11 +81,14 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       strandCode: gap.strand,
       questions: generation.practice.questions,
+      context: target.context,
     });
     const response = NextResponse.json(
       {
         practice: projectAdaptivePracticeForLearner(generation.practice, sealed.practiceSetId),
         hadFallback: generation.hadFallback === true,
+        evidenceStatus: "PROVISIONAL_UNBOUND",
+        practiceBasis: target.basis,
       },
       { headers: getRateLimitHeaders(rateLimit) }
     );
