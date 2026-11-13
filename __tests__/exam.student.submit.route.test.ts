@@ -5,7 +5,7 @@ const mockIsExamSystemEnabled = vi.hoisted(() => vi.fn());
 const mockStudentFindUnique = vi.hoisted(() => vi.fn());
 const mockExamAttemptFindFirst = vi.hoisted(() => vi.fn());
 const mockExamAttemptUpdate = vi.hoisted(() => vi.fn());
-const mockExamCertificationUpsert = vi.hoisted(() => vi.fn());
+const mockExamCertificationCreate = vi.hoisted(() => vi.fn());
 const mockLogAudit = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
 
@@ -20,7 +20,7 @@ vi.mock("@/lib/db", () => ({
       updateMany: mockExamAttemptUpdate,
     },
     examCertification: {
-      upsert: mockExamCertificationUpsert,
+      create: mockExamCertificationCreate,
     },
     $transaction: mockTransaction,
   },
@@ -71,12 +71,12 @@ describe("POST /api/student/exams/[examId]/submit", () => {
       .mockResolvedValueOnce(makeAttempt())
       .mockResolvedValueOnce(null);
     mockExamAttemptUpdate.mockResolvedValue({ count: 1 });
-    mockExamCertificationUpsert.mockResolvedValue(undefined);
+    mockExamCertificationCreate.mockResolvedValue(undefined);
     mockLogAudit.mockResolvedValue(undefined);
     mockTransaction.mockImplementation(async (cb: any) => {
       const tx = {
         examAttempt: { updateMany: mockExamAttemptUpdate },
-        examCertification: { upsert: mockExamCertificationUpsert },
+        examCertification: { create: mockExamCertificationCreate },
       };
       return cb(tx);
     });
@@ -91,7 +91,7 @@ describe("POST /api/student/exams/[examId]/submit", () => {
 
   it("creates certification when passed=true", async () => {
     await POST(makeReq({ attemptId: "attempt-1", answers: [1, 2] }), { params: { examId: "exam-1" } });
-    expect(mockExamCertificationUpsert).toHaveBeenCalledOnce();
+    expect(mockExamCertificationCreate).toHaveBeenCalledOnce();
   });
 
   it("does not create certification when passed=false", async () => {
@@ -100,7 +100,7 @@ describe("POST /api/student/exams/[examId]/submit", () => {
       .mockResolvedValueOnce(makeAttempt())
       .mockResolvedValueOnce(null);
     await POST(makeReq({ attemptId: "attempt-1", answers: [0, 0] }), { params: { examId: "exam-1" } });
-    expect(mockExamCertificationUpsert).not.toHaveBeenCalled();
+    expect(mockExamCertificationCreate).not.toHaveBeenCalled();
   });
 
   it("adds time_exceeded flag when over time limit", async () => {

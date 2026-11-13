@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   attemptFindFirst: vi.fn(),
   attemptUpdateMany: vi.fn(),
   attemptUpdate: vi.fn(),
-  certificationUpsert: vi.fn(),
+  certificationCreate: vi.fn(),
   logAudit: vi.fn(),
 }));
 
@@ -29,13 +29,13 @@ vi.mock("@/lib/intelligence/recordPerformanceEvent", () => ({ recordPerformanceE
 vi.mock("@/lib/db", () => {
   const tx = {
     examAttempt: { updateMany: mocks.attemptUpdateMany, update: mocks.attemptUpdate },
-    examCertification: { upsert: mocks.certificationUpsert },
+    examCertification: { create: mocks.certificationCreate },
   };
   return {
     prisma: {
       student: { findUnique: mocks.studentFindUnique },
       examAttempt: { findFirst: mocks.attemptFindFirst, updateMany: mocks.attemptUpdateMany, update: mocks.attemptUpdate },
-      examCertification: { upsert: mocks.certificationUpsert },
+      examCertification: { create: mocks.certificationCreate },
       $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
     },
   };
@@ -190,7 +190,7 @@ describe("A5 legacy exam submit is claimed atomically", () => {
     mocks.attemptUpdateMany.mockResolvedValue({ count: 0 });
     const response = await submitExam(request() as never, { params: { examId: "exam-1" } });
     expect(response.status).toBe(409);
-    expect(mocks.certificationUpsert).not.toHaveBeenCalled();
+    expect(mocks.certificationCreate).not.toHaveBeenCalled();
     expect(mocks.logAudit).not.toHaveBeenCalled();
   });
 });
