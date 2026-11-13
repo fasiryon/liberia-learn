@@ -83,4 +83,14 @@ describe.skipIf(!admitted)("REC-01 persisted learner attendance", () => {
     await db.attendance.deleteMany({ where: { studentId: "profile-B" } }); h.actor = "learner-B";
     const response = await self(request()); expect((await response.json()).attendance).toBe(0);
   });
+  it("a missing Student profile refuses self generation without a fabricated transcript", async () => {
+    await db.user.create({ data: { id: "missing-profile", role: "STUDENT", schoolId: "school-A", email: "missing-profile@example.invalid" } });
+    h.actor = "missing-profile"; const response = await self(request());
+    expect(response.status).toBe(404); expect(await db.portfolioCredential.count()).toBe(0); expect(h.html).toHaveLength(0);
+  });
+  it("bulk reports a missing profile as failed while preserving valid learners", async () => {
+    h.actor = "admin-A"; const response = await bulk(request());
+    expect(await response.json()).toMatchObject({ generated: 2, failed: ["missing-profile"], total: 3 });
+    expect(await db.portfolioCredential.count({ where: { studentId: "missing-profile" } })).toBe(0);
+  });
 });
