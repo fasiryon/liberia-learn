@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=student-own-watch-event; rationale=records telemetry only for the authenticated learner
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
