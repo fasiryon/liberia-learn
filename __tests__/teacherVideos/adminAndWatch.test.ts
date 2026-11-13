@@ -321,6 +321,7 @@ describe("POST /api/student/video/[videoId]/watch", () => {
           update: videoUpdate,
         },
         videoWatchEvent: {
+          updateMany: vi.fn(async () => ({ count: 1 })),
           findUnique: vi.fn(async () => existingWatchEvent),
           upsert,
         },
