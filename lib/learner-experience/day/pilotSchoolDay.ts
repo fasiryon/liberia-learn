@@ -33,6 +33,16 @@ function fallbackLesson(selection: string, packageHash: string): LessonBinding {
 }
 
 /** The pilot day as a SchoolDay plus each period's link. Empty pilot days have no blocks; the route says so itself. */
+/**
+ * The loader's rotation fields (T2 contract 2026-11-06: dayType "A" | "B" | "NONE", rotationId string | null). Only an
+ * exact "A" or "B" makes a rotation day; anything else is a traditional day. Never derived from the date or weekday.
+ */
+export function rotationOf(pilot: PilotDay): SchoolDay["rotation"] {
+  const { dayType, rotationId } = pilot as PilotDay & { dayType?: unknown; rotationId?: unknown };
+  if (dayType !== "A" && dayType !== "B") return null;
+  return { dayType, rotationId: typeof rotationId === "string" && rotationId.length > 0 && rotationId.length <= 200 ? rotationId : null };
+}
+
 export function schoolDayFromPilot(pilot: PilotDay, cos: SchoolDay | null): { day: SchoolDay; lessons: Record<string, LessonLink> } {
   const lessons: Record<string, LessonLink> = {};
   const blocks = pilot.periods.map((p, index): DayBlock => {
@@ -50,7 +60,7 @@ export function schoolDayFromPilot(pilot: PilotDay, cos: SchoolDay | null): { da
     day: { contract: SCHOOL_DAY_CONTRACT, planId: `pilot-day:${pilot.date}`, grade, gradeLabel: grade === null ? "" : gradeLabel(grade), section: "",
       // Without an exact CoS match the band is not guessed from the timetable: the plain period list (6-8 shell) is used.
       band: grade === null ? "G6_8" : bandForGrade(grade), ageBand: grade === null ? ageBandForGrade(7) : ageBandForGrade(grade),
-      source: "PILOT_TIMETABLE", timetableMode: "SCHOOL_TIMETABLE", theme: cos?.theme ?? null, blocks },
+      source: "PILOT_TIMETABLE", timetableMode: "SCHOOL_TIMETABLE", theme: cos?.theme ?? null, blocks, rotation: rotationOf(pilot) },
     lessons,
   };
 }
