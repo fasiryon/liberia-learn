@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 import { resolveLessonTitle } from "@/lib/lessons/resolveLessonTitle";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 
@@ -28,10 +29,11 @@ export type ScheduledLessonContext = {
 
 export async function resolveScheduledLessonContext(
   user: SessionUserLike,
-  scheduledWorkId: string
+  scheduledWorkId: string,
+  client: Pick<Prisma.TransactionClient, "scheduledWork" | "student" | "enrollment"> = prisma
 ): Promise<ScheduledLessonContext> {
   const [scheduledWork, student] = await Promise.all([
-    prisma.scheduledWork.findUnique({
+    client.scheduledWork.findUnique({
       where: { id: scheduledWorkId },
       include: {
         content: {
@@ -50,7 +52,7 @@ export async function resolveScheduledLessonContext(
         },
       },
     }),
-    prisma.student.findUnique({
+    client.student.findUnique({
       where: { userId: user.id },
       select: { id: true },
     }),
@@ -68,7 +70,7 @@ export async function resolveScheduledLessonContext(
     throw Object.assign(new Error("Forbidden"), { status: 403 });
   }
 
-  const enrollment = await prisma.enrollment.findUnique({
+  const enrollment = await client.enrollment.findUnique({
     where: {
       studentId_classId: {
         studentId: student.id,
