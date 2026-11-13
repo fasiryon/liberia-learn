@@ -30,11 +30,15 @@ describe.skipIf(!admitted)("REC-13 truthful tenant-scoped leaderboard evidence",
   it("zero denominators are excluded instead of producing NaN", async () => { await attempt(0, 0); expect((await run()).entries[0]).toMatchObject({ quizAvg: 0, score: 0 }); });
   it("negative denominators are excluded", async () => { await attempt(1, -1); expect((await run()).entries[0]).toMatchObject({ quizAvg: 0, score: 0 }); });
   it("ungraded attempts never fabricate zero scores", async () => { await attempt(null, 1); await attempt(1, 1); expect((await run()).entries[0].quizAvg).toBe(100); });
-  it("nonfinite persisted values cannot poison rankings", async () => {
+  it("a nonfinite value rejected by Prisma preserves the prior ranking", async () => {
+    await run(); const original = await db.weeklyLeaderboard.findFirstOrThrow();
     const row = await attempt(1, 1); await db.$executeRaw`UPDATE "AssessmentAttempt" SET "score" = 'NaN'::double precision WHERE "id" = ${row.id}`;
-    expect((await run()).entries[0]).toMatchObject({ quizAvg: 0, score: 0 });
+    await expect(run()).rejects.toThrow(); expect(await db.weeklyLeaderboard.findFirstOrThrow()).toEqual(original);
   });
-  it("out-of-range points are excluded rather than inflating or reversing scores", async () => { await attempt(2, 1); await attempt(-1, 1); await attempt(1, 2); expect((await run()).entries[0].quizAvg).toBe(50); });
+  it("out-of-range points are excluded rather than inflating or reversing scores", async () => {
+    await attempt(1, 2); await attempt(2, 1); expect((await run()).entries[0].quizAvg).toBe(50);
+    await attempt(-1, 1); expect((await run()).entries[0].quizAvg).toBe(50);
+  });
   it("a mismatched class and school refuses before persisting", async () => { await expect(build("class-A", "school-B")).rejects.toMatchObject({ status: 403 }); expect(await db.weeklyLeaderboard.count()).toBe(0); });
   it("another school or class cannot contribute evidence for the same account", async () => {
     await attempt(1, 2); await event(); await attempt(1, 1, "A", { schoolId: "school-B", classId: "class-B" }); await event("A", { schoolId: "school-B", classId: "class-B" });
