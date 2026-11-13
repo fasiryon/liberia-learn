@@ -68,7 +68,7 @@ export async function previewPromotions(
  * Promotes students from sourceAcademicYearId to targetAcademicYearId (grade + 1).
  * Old enrollment is marked PROMOTED; new enrollment is created in the target year.
  * student.currentGrade is updated to preserve backward compatibility.
- * Idempotent: if student already has ACTIVE enrollment in target year, they are skipped.
+ * Existing target-year history is preserved regardless of enrollment status.
  */
 export async function promoteStudents(
   schoolId: string,
@@ -106,9 +106,10 @@ export async function promoteStudents(
         continue;
       }
 
-      // Idempotency: skip if already promoted to target year
+      // The unique target-year identity covers every status. Preserve a prior
+      // completion, transfer or retention instead of trying to reactivate it.
       const existing = await prisma.academicEnrollment.findFirst({
-        where: { studentId, schoolId, academicYearId: targetAcademicYearId, status: "ACTIVE" },
+        where: { studentId, schoolId, academicYearId: targetAcademicYearId },
       });
       if (existing) {
         result.skipped.push(studentId);
