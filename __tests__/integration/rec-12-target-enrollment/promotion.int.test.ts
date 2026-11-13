@@ -21,7 +21,7 @@ describe.skipIf(!admitted)("REC-12 preserve existing target-year history", () =>
     for (const suffix of ["A", "B", "demo"]) {
       await db.school.create({ data: { id: `school-${suffix}`, name: "Synthetic only" } });
       await db.user.create({ data: { id: `admin-${suffix}`, email: `admin-${suffix}@example.invalid`, role: "ADMIN", schoolId: `school-${suffix}` } });
-      for (const year of [0, 1]) await db.academicYear.create({ data: { id: `year-${suffix}-${year}`, schoolId: `school-${suffix}`, name: `Synthetic ${year}`, startDate: new Date(2025 + year, 8, 1), endDate: new Date(2026 + year, 6, 15) } });
+      for (const year of [0, 1]) await db.academicYear.create({ data: { id: `year-${suffix}-${year}`, schoolId: `school-${suffix}`, yearLabel: `Synthetic ${year}`, startDate: new Date(2025 + year, 8, 1), endDate: new Date(2026 + year, 6, 15) } });
     }
   });
   afterAll(async () => { await db?.$disconnect(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
