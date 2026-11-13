@@ -19,6 +19,7 @@ const mockPrisma = {
   videoWatchEvent: {
     findUnique: vi.fn(),
     upsert: vi.fn(),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   },
   user: { findMany: vi.fn(), findUnique: vi.fn() },
 };

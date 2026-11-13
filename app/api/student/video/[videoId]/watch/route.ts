@@ -48,10 +48,16 @@ export async function POST(
         completedAt: isCompleted ? new Date() : null,
       },
       update: {
-        watchedSecs: Math.max(watchedSecs, existing?.completedAt ? watchedSecs : watchedSecs),
         totalSecs,
         completedAt: isCompleted && !wasAlreadyCompleted ? new Date() : existing?.completedAt ?? null,
       },
+    });
+
+    // PostgreSQL checks the current row under its write lock, so a late or
+    // concurrent lower position cannot replace a higher recorded position.
+    await prisma.videoWatchEvent.updateMany({
+      where: { videoId: params.videoId, studentId: user.id, watchedSecs: { lt: watchedSecs } },
+      data: { watchedSecs },
     });
 
     // Increment viewCount on first completion
