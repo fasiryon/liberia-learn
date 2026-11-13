@@ -194,7 +194,7 @@ describe("client attempt ID generation", () => {
     const fallbackId = newClientAttemptId();
     vi.unstubAllGlobals();
     (prisma.assessmentAttempt.findUnique as any).mockResolvedValue({
-      id: fallbackId, userId: "student-1", score: null, status: "offline_pending_review", evaluation: null, rawResponse: null,
+      id: fallbackId, userId: "student-1", studentId: "student-rec-1", schoolId: "school-1", assessmentId: "quiz-1", source: "offline.sync", metadata: { contentId: "content-1" }, score: null, status: "offline_pending_review", evaluation: null, rawResponse: { answers },
     });
     const response = await submitQuiz(submitRequest({ quizId: "quiz-1", clientAttemptId: fallbackId, answers }), { params: { id: "sw-1" } });
     expect(response.status).toBe(200);
