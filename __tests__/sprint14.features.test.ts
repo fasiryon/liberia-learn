@@ -56,6 +56,7 @@ vi.mock("@/lib/db", () => ({
     user: { findUnique: vi.fn(), findMany: vi.fn() },
     // AT-GRADE-01: assessment analytics are class-scoped; the synthetic teacher teaches class-1.
     class: {
+      findFirst: async () => ({ id: "class-1" }),
       findMany: async () => [{ id: "class-1" }],
       findUnique: async () => ({ schoolId: "school-1", teacherId: "teacher-1" }),
     },
