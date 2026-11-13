@@ -3,6 +3,10 @@ import type { AcademicEnrollmentStatus, PrismaClient } from "@prisma/client";
 let admitted = false;
 try { const url = new URL(process.env.DATABASE_URL ?? ""); admitted = process.env.LL_REC_12_DB_TEST === "1" && url.hostname === "127.0.0.1" && url.port === "55432" && /^\/rec12_t2_\d+$/.test(url.pathname) && url.searchParams.get("connection_limit") === "2"; } catch {}
 if (process.env.LL_REC_12_DB_TEST === "1" && !admitted) throw Error("REC-12 requires own loopback PostgreSQL database/pool2");
+if (process.env.LL_REC_NATIVE_EXPECTED === "12" && !admitted) {
+  const target = new URL(process.env.DATABASE_URL ?? "http://missing.invalid");
+  throw Error(JSON.stringify({ admission: "REC-12 refused", optIn: process.env.LL_REC_12_DB_TEST ?? null, host: target.hostname, port: target.port, database: target.pathname, pool: target.searchParams.get("connection_limit") }));
+}
 
 describe.skipIf(!admitted)("REC-12 preserve existing target-year history", () => {
   let db: PrismaClient; let promote: typeof import("@/lib/academics/promotion").promoteStudents;
