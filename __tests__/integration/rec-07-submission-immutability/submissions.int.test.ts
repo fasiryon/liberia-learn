@@ -81,7 +81,7 @@ describe.skipIf(!admitted)("REC-07 native submission immutability", () => {
       await tx.$queryRaw`SELECT id FROM "AssignmentSubmission" WHERE id = ${original.id} FOR UPDATE`;
       pending = send();
       await vi.waitFor(async () => {
-        await tx.$queryRaw`SELECT pg_stat_clear_snapshot()`;
+        await tx.$queryRaw`SELECT pg_stat_clear_snapshot() IS NULL AS cleared`;
         const rows = await tx.$queryRaw<{ blocked: boolean }[]>`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock') AS blocked`;
         expect(rows[0].blocked).toBe(true);
       }, { timeout: 3000, interval: 20 });
