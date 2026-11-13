@@ -69,6 +69,7 @@ describe("quiz attempt idempotency — online submit", () => {
     (prisma.assessmentAttempt.findUnique as any).mockResolvedValue({
       id: ATTEMPT_ID,
       userId: "student-1",
+      studentId: "student-rec-1", schoolId: "school-1", classId: "class-1", assessmentId: "quiz-1", source: "student.lesson.quiz.submit", metadata: { scheduledWorkId: "sw-1" },
       score: 0.8,
       status: "completed",
       evaluation: { questions: [{ id: "q1", question: "?", correctIndex: 0, explanation: "e" }], correctCount: 4, totalQuestions: 5 },
@@ -84,7 +85,7 @@ describe("quiz attempt idempotency — online submit", () => {
 
   it("reports an offline-recorded attempt as pending review, never as a score", async () => {
     (prisma.assessmentAttempt.findUnique as any).mockResolvedValue({
-      id: ATTEMPT_ID, userId: "student-1", score: null, status: "offline_pending_review", evaluation: null, rawResponse: null,
+      id: ATTEMPT_ID, userId: "student-1", studentId: "student-rec-1", schoolId: "school-1", assessmentId: "quiz-1", source: "offline.sync", metadata: { contentId: "content-1" }, score: null, status: "offline_pending_review", evaluation: null, rawResponse: { answers },
     });
     const body = await (await submitQuiz(submitRequest({ quizId: "quiz-1", clientAttemptId: ATTEMPT_ID, answers }), { params: { id: "sw-1" } })).json();
     expect(body).toMatchObject({ replayed: true, pendingReview: true });
