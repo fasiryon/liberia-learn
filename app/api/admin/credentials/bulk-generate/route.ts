@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       id: true,
       name: true,
       school: { select: { name: true } },
-      student: { select: { currentGrade: true } },
+      student: { select: { id: true, currentGrade: true } },
     },
   });
 
@@ -51,13 +51,17 @@ export async function POST(req: NextRequest) {
 
   for (const student of students) {
     try {
+      if (!student.student) {
+        failed.push(student.id);
+        continue;
+      }
       const [submissions, attendanceRows, progressRows] = await Promise.all([
         prisma.assignmentSubmission.findMany({
           where: { studentId: student.id, gradedAt: { gte: start }, score: { not: null } },
           include: { Assignment: { include: { Class: { select: { name: true } } } } },
         }),
         prisma.attendance.findMany({
-          where: { schoolId: user.schoolId!, date: { gte: start } },
+          where: { studentId: student.student.id, schoolId: user.schoolId!, date: { gte: start } },
           select: { status: true },
         }),
         prisma.studentProgress.findMany({
