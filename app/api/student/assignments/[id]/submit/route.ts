@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 
 import { requireRole } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { logAuditRequired } from "@/lib/audit";
+import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { notifyAssignmentSubmitted } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
@@ -60,29 +62,27 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const submission = await prisma.assignmentSubmission.upsert({
-      where: { assignmentId_studentId: { assignmentId: assignment.id, studentId: student.id } },
-      create: {
-        assignmentId: assignment.id,
-        studentId: student.id,
-        turnedInAt: new Date(),
-        content,
-      },
-      update: {
-        turnedInAt: new Date(),
-        content,
-      },
-    });
-
-    await logAudit({
-      userId: user.id,
-      schoolId: user.schoolId ?? null,
-      action: "assignment.submitted",
-      resourceType: "assignment_submission",
-      resourceId: submission.id,
-      details: {
-        assignmentId: assignment.id,
-      },
+    const pendingState = { score: null, gradedAt: null, gradedBy: null, teacherApproved: false, approvedAt: null };
+    const submission = await prisma.$transaction(async (tx) => {
+      const key = { assignmentId: assignment.id, studentId: student.id };
+      const turnedInAt = new Date();
+      await tx.assignmentSubmission.createMany({ data: [{ ...key, turnedInAt, content }], skipDuplicates: true });
+      const changed = await tx.assignmentSubmission.updateMany({
+        where: {
+          ...key, ...pendingState,
+          Student: { userId: user.id, user: { schoolId: user.schoolId } },
+          Assignment: { Class: { schoolId: user.schoolId, enrollments: { some: { studentId: student.id } } } },
+        },
+        data: { turnedInAt, content, aiGrade: null, aiFeedback: null, aiRationale: null, aiGradedAt: null, autoReleasedAt: null },
+      });
+      if (changed.count !== 1) throw Object.assign(new Error("Submission is graded, approved, or no longer available for revision."), { status: 409 });
+      const current = await tx.assignmentSubmission.findUniqueOrThrow({ where: { assignmentId_studentId: key } });
+      await logAuditRequired({
+        userId: user.id, schoolId: user.schoolId,
+        action: "assignment.submitted", resourceType: "assignment_submission", resourceId: current.id,
+        details: { assignmentId: assignment.id, contentHash: createHash("sha256").update(content).digest("hex"), turnedInAt: current.turnedInAt?.toISOString() ?? null },
+      }, tx);
+      return current;
     });
 
     await logProductSignal({
@@ -119,8 +119,9 @@ export async function POST(
           { content },
           { title: assignment.title, description: assignment.description ?? null },
         );
-        await prisma.assignmentSubmission.update({
-          where: { id: submission.id },
+        await prisma.assignmentSubmission.updateMany({
+          // A delayed proposal belongs only to this still-pending revision.
+          where: { id: submission.id, content, turnedInAt: submission.turnedInAt, ...pendingState },
           data: {
             aiGrade: gradeResult.grade,
             aiFeedback: gradeResult.feedback,
@@ -141,13 +142,13 @@ export async function POST(
     });
 
     return NextResponse.json({ ok: true, submissionId: submission.id, submittedAt: submission.turnedInAt });
-  } catch (err: any) {
+  } catch (err) {
     recordSloEvent({
       service: "submit",
       success: false,
       latencyMs: Date.now() - startedAt,
       schoolId: null,
     });
-    return NextResponse.json({ error: err?.message ?? "Failed to submit assignment." }, { status: err?.status ?? 500 });
+    return handleApiError(err);
   }
 }
