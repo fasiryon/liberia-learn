@@ -76,16 +76,19 @@ describe.skipIf(!admitted)("REC-07 native submission immutability", () => {
   });
   it("a human mark committed while the student's SQL waits prevents the revision", async () => {
     let pending: ReturnType<typeof send> | undefined;
-    await db.$transaction(async tx => {
+    let response: Awaited<ReturnType<typeof send>> | undefined;
+    try { await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "AssignmentSubmission" WHERE id = ${original.id} FOR UPDATE`;
       pending = send();
       await vi.waitFor(async () => {
+        await tx.$queryRaw`SELECT pg_stat_clear_snapshot()`;
         const rows = await tx.$queryRaw<{ blocked: boolean }[]>`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock') AS blocked`;
         expect(rows[0].blocked).toBe(true);
       }, { timeout: 3000, interval: 20 });
       await tx.assignmentSubmission.update({ where: { id: original.id }, data: { score: 75, gradedAt: new Date(), gradedBy: "teacher-A", teacherApproved: true } });
-    }, { timeout: 8000 });
-    expect((await pending!).status).toBe(409); expect(await saved()).toMatchObject({ content: "Original work", score: 75, teacherApproved: true });
+    }, { timeout: 8000 }); }
+    finally { if (pending) response = await pending; }
+    expect(response!.status).toBe(409); expect(await saved()).toMatchObject({ content: "Original work", score: 75, teacherApproved: true });
   });
   it("an older AI response cannot replace the newer content's proposal", async () => {
     let release!: (value: { grade: number; feedback: string; rationale: string }) => void;
