@@ -7,6 +7,7 @@ const TTL_MS = 2 * 60 * 60 * 1000;
 type QuizSession = {
   expiresAt: number;
   lessonId: string;
+  contentId: string;
   quizId: string;
   questions: LessonQuizQuestion[];
   userId: string;
@@ -39,6 +40,7 @@ export function openLessonQuizSession(token: string, userId: string, lessonId: s
       session.expiresAt < Date.now() ||
       session.userId !== userId ||
       session.lessonId !== lessonId ||
+      typeof session.contentId !== "string" || !session.contentId.trim() ||
       !Array.isArray(session.questions) ||
       session.questions.length !== 5
     ) return null;

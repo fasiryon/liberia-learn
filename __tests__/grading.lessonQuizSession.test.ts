@@ -11,8 +11,9 @@ describe("lesson quiz answer-key boundary", () => {
   });
 
   it("binds encrypted answer authority to the learner and lesson", () => {
-    const token = sealLessonQuizSession({ userId: "student-1", lessonId: "lesson-1", quizId: "quiz-1", questions });
+    const token = sealLessonQuizSession({ userId: "student-1", lessonId: "lesson-1", contentId: "content-1", quizId: "quiz-1", questions });
     expect(openLessonQuizSession(token, "student-1", "lesson-1")?.questions[0]?.correctIndex).toBe(0);
+    expect(openLessonQuizSession(token, "student-1", "lesson-1")?.contentId).toBe("content-1");
     expect(openLessonQuizSession(token, "student-2", "lesson-1")).toBeNull();
     expect(openLessonQuizSession(token, "student-1", "lesson-2")).toBeNull();
   });

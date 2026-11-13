@@ -21,6 +21,15 @@ replay only within its learner/school/quiz/content binding, stays unscored and
 reports masteryUpdated:false. A lost-response retry can use its original UUID
 without the cookie. Current lesson membership is still required.
 
+Completed replay also requires the stored contentId to match the scheduled
+lesson's current contentId. New seals contain the contentId resolved at issuance;
+first submission refuses a changed contentId with409 before scoring. The
+persistence transaction rechecks resolved context before writing. A legacy seal
+without contentId cannot create an attempt and returns400; request a fresh quiz.
+Existing completed receipts remain replayable without a cookie when their full
+stored context matches. A changed curriculum payload under the same contentId
+is outside this identity check; this contract does not pin payload versions.
+
 Attempt, canonical question-order details, per-answer adaptive updates, required
 audit and event commit together. A second lock serializes concurrent legitimate
 sessions for the same learner/skill so the existing EMA calculation loses no

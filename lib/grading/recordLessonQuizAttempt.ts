@@ -27,7 +27,7 @@ export function assertLessonQuizReplayMatches(attempt: RecordedAttempt, intent: 
   const pendingOffline = attempt.status === "offline_pending_review" && attempt.source === "offline.sync";
   const contextMatches = pendingOffline
     ? metadata.contentId === intent.lesson.contentId
-    : attempt.source === SOURCE && attempt.status === "completed" && attempt.classId === intent.lesson.classId && metadata.scheduledWorkId === intent.lesson.scheduledWorkId;
+    : attempt.source === SOURCE && attempt.status === "completed" && attempt.classId === intent.lesson.classId && metadata.scheduledWorkId === intent.lesson.scheduledWorkId && metadata.contentId === intent.lesson.contentId;
   if (attempt.userId !== intent.userId || attempt.studentId !== intent.lesson.studentId ||
       attempt.schoolId !== intent.lesson.schoolId || attempt.assessmentId !== intent.quizId || !contextMatches ||
       answersIdentity(object(attempt.rawResponse).answers) !== answersIdentity(intent.answers)) {

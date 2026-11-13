@@ -93,6 +93,7 @@ export async function POST(
     });
     response.cookies.set("lesson_quiz_session", sealLessonQuizSession({
       lessonId: params.id,
+      contentId: lesson.contentId,
       quizId: quiz.quizId,
       questions: quiz.questions,
       userId: user.id,

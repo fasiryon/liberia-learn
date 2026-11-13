@@ -69,7 +69,7 @@ describe("quiz attempt idempotency — online submit", () => {
     (prisma.assessmentAttempt.findUnique as any).mockResolvedValue({
       id: ATTEMPT_ID,
       userId: "student-1",
-      studentId: "student-rec-1", schoolId: "school-1", classId: "class-1", assessmentId: "quiz-1", source: "student.lesson.quiz.submit", metadata: { scheduledWorkId: "sw-1" },
+      studentId: "student-rec-1", schoolId: "school-1", classId: "class-1", assessmentId: "quiz-1", source: "student.lesson.quiz.submit", metadata: { scheduledWorkId: "sw-1", contentId: "content-1" },
       score: 0.8,
       status: "completed",
       evaluation: { questions: [{ id: "q1", question: "?", correctIndex: 0, explanation: "e" }], correctCount: 4, totalQuestions: 5 },

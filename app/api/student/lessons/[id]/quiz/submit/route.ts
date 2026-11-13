@@ -135,6 +135,9 @@ export async function POST(
     if (!session || session.quizId !== submission.quizId) {
       throw Object.assign(new Error("quiz_session_invalid_or_expired"), { status: 400 });
     }
+    if (session.contentId !== lesson.contentId) {
+      throw Object.assign(new Error("quiz_context_changed"), { status: 409 });
+    }
     const submittedQuestionIds = new Set(submission.answers.map((answer) => answer.questionId));
     if (
       submittedQuestionIds.size !== session.questions.length ||
