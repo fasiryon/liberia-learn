@@ -18,7 +18,7 @@ vi.mock("@/lib/ai/router", () => ({ routedCompletion: mocks.routedCompletion }))
 vi.mock("@/lib/agents/moderation", () => ({ moderateText: mocks.moderateText }));
 vi.mock("@/lib/agents/escalation", () => ({ enqueueEscalation: mocks.enqueueEscalation }));
 vi.mock("@/lib/intelligence/recordPerformanceEvent", () => ({ recordPerformanceEvent: mocks.recordPerformanceEvent }));
-vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
+vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit, logAuditRequired: mocks.logAudit }));
 vi.mock("@/lib/serverFlags", () => ({ isVirtualLabsEnabled: () => true }));
 vi.mock("@/lib/auth", () => ({ requireRole: async () => ({ id: "synthetic-lab-user", role: "STUDENT", schoolId: "synthetic-school-A" }) }));
 vi.mock("@/lib/student/labEligibility", () => ({
@@ -29,8 +29,15 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     virtualLab: { findUnique: async () => ({ labId: "synthetic-lab", title: "Plant Growth Lab", subject: "SCIENCE", grade: 7, payload: {} }) },
     student: { findUnique: async () => ({ id: "synthetic-lab-student", currentGrade: 7 }) },
-    labSession: { update: mocks.labSessionUpdate },
-    $transaction: async (fn: any) => fn({ labSession: { update: mocks.labSessionUpdate } }),
+    scheduledWork: { findUnique: async () => ({ classId: "synthetic-class" }) },
+    labSession: {
+      update: mocks.labSessionUpdate,
+      findUnique: async () => ({ id: "synthetic-session", labId: "synthetic-lab", studentId: "synthetic-lab-user", schoolId: "synthetic-school-A", scheduledWorkId: "synthetic-work", startedAt: new Date(), completedAt: null, score: null, teacherFeedback: null }),
+    },
+    $transaction: async (fn: any) => fn({ labSession: {
+      updateMany: async (args: any) => { await mocks.labSessionUpdate(args); return { count: 1 }; },
+      findUniqueOrThrow: async () => ({ id: "synthetic-session", labId: "synthetic-lab", startedAt: new Date(), completedAt: new Date() }),
+    } }),
   },
 }));
 
@@ -67,7 +74,7 @@ describe("AT-R-LAB: student lab session route", () => {
     expect(response.status).toBe(200);
     expect(mocks.recordPerformanceEvent).not.toHaveBeenCalled();
     const data = mocks.labSessionUpdate.mock.calls.at(-1)![0].data;
-    expect(data.score).toBeNull();
+    expect(data).not.toHaveProperty("score");
     expect(data.aiAnalysis).toMatchObject({ status: "WITHHELD", suggestedScore: null });
   });
   it("a SAFE AI suggestion is stored as provisional only: no performance event, no session score before teacher review", async () => {
@@ -76,8 +83,8 @@ describe("AT-R-LAB: student lab session route", () => {
     expect(response.status).toBe(200);
     expect(mocks.recordPerformanceEvent).not.toHaveBeenCalled();
     const data = mocks.labSessionUpdate.mock.calls.at(-1)![0].data;
-    expect(data.score).toBeNull();
+    expect(data).not.toHaveProperty("score");
     expect(data.aiAnalysis).toMatchObject({ status: "ANALYZED", suggestedScore: 84, scoreProvenance: { scorer: "AI_MODEL", status: "PROVISIONAL" } });
-    expect(mocks.logAudit).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ analysisStatus: "ANALYZED", provisionalSuggestedScore: 84 }) }));
+    expect(mocks.logAudit).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ analysisStatus: "ANALYZED", provisionalSuggestedScore: 84 }) }), expect.objectContaining({ labSession: expect.any(Object) }));
   });
 });
