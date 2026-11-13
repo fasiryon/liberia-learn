@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=platform; authority=curriculum-coverage-permission; rationale=shared curriculum coverage requires the existing server-side coverage permission before cache or database access
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
