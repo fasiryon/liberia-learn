@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       }
       const [submissions, attendanceRows, progressRows] = await Promise.all([
         prisma.assignmentSubmission.findMany({
-          where: { studentId: student.id, gradedAt: { gte: start }, score: { not: null } },
+          where: { studentId: student.student.id, Assignment: { Class: { schoolId: user.schoolId } }, gradedAt: { gte: start }, score: { not: null } },
           include: { Assignment: { include: { Class: { select: { name: true } } } } },
         }),
         prisma.attendance.findMany({
