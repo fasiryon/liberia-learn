@@ -7,6 +7,7 @@
  * Credentials come only from DEMO_WORLD_SYNTHETIC_PASSWORDS (JSON, generated per run); none is in source, logs or fixtures.
  * Every account goes through the P1-A reconciler (lib/demo/demoAccountReconciler.ts).
  */
+import type { ScheduleModel } from "./demo-world-timetable";
 import { z } from "zod";
 import type { Role, Subject } from "@prisma/client";
 import identities from "./demo-world-identities.json";
@@ -76,6 +77,14 @@ export const DEMO_WORLD_CLASS_SPECS = [
   { classKey: "B4", school: "B", grade: 4, teacher: "teacherB4" },
   { classKey: "B9", school: "B", grade: 9, teacher: "teacherB9" },
 ] as const;
+
+/** Per-school instructional configuration (owner correction 12-15): the scheduling model and the school's own calendar
+ * belong to the SCHOOL; every class inherits its school's model; nothing is keyed to a student. Both run at once. */
+export const DEMO_WORLD_SCHOOL_CONFIG: Record<SchoolKey, { scheduleModel: ScheduleModel; closures: readonly string[] }> = {
+  A: { scheduleModel: "TRADITIONAL_45", closures: [] },
+  B: { scheduleModel: "BLOCK_90", closures: [] },
+};
+export const scheduleModelOf = (school: SchoolKey): ScheduleModel => DEMO_WORLD_SCHOOL_CONFIG[school].scheduleModel;
 
 export const schoolIdOf = (school: SchoolKey | null) => (school ? DEMO_WORLD_SCHOOLS[school] : null);
 

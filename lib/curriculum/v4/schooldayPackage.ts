@@ -92,6 +92,11 @@ export function loadSchooldayPackage(selection: string, root = process.cwd()) {
       courseId: typeof manifest.courseId === "string" ? manifest.courseId : null,
       unit: typeof manifest.unit === "number" ? manifest.unit : null,
       programOrderId: typeof manifest.programOrderId === "string" ? manifest.programOrderId : null,
+      /** Instructional length the sealed candidate was produced for (hash-verified candidate.json); null if undeclared. */
+      instructionalMinutes: (() => {
+        try { const m = (JSON.parse(contents["candidate.json"] ?? "null") as { estimatedMinutes?: unknown } | null)?.estimatedMinutes; return typeof m === "number" && Number.isInteger(m) && m > 0 ? m : null; }
+        catch { return null; }
+      })(),
     },
   };
 }

@@ -7,13 +7,12 @@
  */
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { resolveRotationDay } from "../lib/curriculum/v4/rotation";
 import { advanceSecurityStamp } from "../lib/auth/sessionRevocation";
 import {
-  DEMO_WORLD_CLASSES, DEMO_WORLD_CONTROL_STUDENTS, DEMO_WORLD_PERSONAS, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS,
-  demoWorldCredentials, type DemoWorldKey, type Persona,
+  DEMO_WORLD_CLASSES, DEMO_WORLD_CONTROL_STUDENTS, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS,
+  demoWorldCredentials, scheduleModelOf, type DemoWorldKey, type Persona,
 } from "../scripts/e2e/demo-world-contract";
-import { rotationFor } from "../scripts/e2e/demo-world-timetable";
+import { PERIOD_MINUTES } from "../scripts/e2e/demo-world-timetable";
 import { LEARNING_PREVIEW_POLICY_KEY } from "../lib/curriculum/v4/learningPreview";
 import { seedDemoWorld } from "../scripts/e2e/seed-demo-world";
 import { academicSnapshot, assertNoExternalCalls, syntheticDatabase } from "./g4-school-day.support";
@@ -24,7 +23,6 @@ test.describe.configure({ mode: "serial" });
 
 const passwords = () => demoWorldCredentials(process.env);
 const today = () => new Date().toISOString().slice(0, 10);
-const expectedDayType = (p: Persona) => resolveRotationDay(rotationFor("x", [DEMO_WORLD_CLASSES[p.classKey]], p.grade, DEMO_WORLD_ROTATION_ANCHOR), today());
 const PORTAL: Record<string, { tab: string; placeholder: string }> = {
   STUDENT: { tab: "student", placeholder: "student@school.lr" }, TEACHER: { tab: "teacher", placeholder: "teacher@school.lr" },
   ADMIN: { tab: "admin", placeholder: "admin@school.lr" }, GUARDIAN: { tab: "guardian", placeholder: "guardian@family.lr" },
@@ -60,8 +58,13 @@ test("fixture: two schools, five students, per-school timetables and policies, s
     before = await academicSnapshot(db);
     for (const [school, schoolId] of Object.entries(DEMO_WORLD_SCHOOLS)) {
       // G4: 5 weekdays x 4 blocks (weekday-fixed); G9: 5 weekdays x (4 A + 4 B) (continuous rotation).
-      expect(await db.timetable.count({ where: { schoolId } }), `school ${school} timetable rows`).toBe(20 + 40);
+      // A (TRADITIONAL_45): 2 classes x 5 days x 8 periods. B (BLOCK_90): G4 5 x 4 (weekday-fixed) + G9 5 x 8 (A and B).
+      expect(await db.timetable.count({ where: { schoolId } }), `school ${school} timetable rows`).toBe(school === "A" ? 80 : 20 + 40);
+      const durations = await db.timetable.findMany({ where: { schoolId }, select: { startTime: true, endTime: true } });
+      const mins = (t: string | null) => Number(t!.slice(0, 2)) * 60 + Number(t!.slice(3));
+      expect(new Set(durations.map((d) => mins(d.endTime) - mins(d.startTime)))).toEqual(new Set([PERIOD_MINUTES[scheduleModelOf(school as "A" | "B")]]));
       const policies = await db.policyConfig.findMany({ where: { schoolId, policyKey: LEARNING_PREVIEW_POLICY_KEY, isActive: true }, select: { config: true } });
+      if (school === "B") { expect(policies, "School B: no admitted 90-minute content, so no preview policy").toHaveLength(0); continue; }
       expect(policies, `school ${school}: exactly one active preview policy`).toHaveLength(1);
       const cfg = policies[0].config as { studentUserIds: string[]; schoolId: string };
       expect(cfg.schoolId).toBe(schoolId);
@@ -74,47 +77,73 @@ test("fixture: two schools, five students, per-school timetables and policies, s
   } finally { await db.$disconnect(); }
 });
 
+const TEACHER_OF = { A4: "teacherA4", A9: "teacherA9", B4: "teacherB4", B9: "teacherB9" } as const;
+const isWeekday = () => ![0, 6].includes(new Date().getUTCDay());
+type Period = { id: string; classId: string; periodLabel: string; startTime: string | null; endTime: string | null };
+
 for (const persona of DEMO_WORLD_PERSONAS) {
-  test(`student ${persona.personaId} (school ${persona.school}, G${persona.grade}): Today -> School Day -> lessons or honest gaps -> back`, async ({ page }) => {
+  const model = scheduleModelOf(persona.school);
+  test(`student ${persona.personaId} (school ${persona.school}, G${persona.grade}, ${model}): Today, timetable, School Day or honest state`, async ({ page }) => {
     await signIn(page, persona.key, "STUDENT");
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/student\/today$/);
+    // The student's own timetable today, from the normal timetable service (school + own enrolment).
+    const own = (await (await page.request.get("/api/student/timetable/today")).json()).timetable as { periods?: Period[] } | null;
+    const periods = own?.periods ?? [];
+    if (isWeekday()) {
+      // KNOWN GAP H-F1 (reported, not hidden): rotation config lives only in the pilot preview policy, so the normal
+      // timetable service cannot filter a BLOCK_90 G9 class by A/B day and returns both days' blocks (8, overlapping).
+      if (model === "BLOCK_90" && persona.grade === 9) test.info().annotations.push({ type: "known-gap", description: "H-F1: G9 block timetable unfiltered by A/B day" });
+      expect(periods.length, "today's periods").toBe(model === "TRADITIONAL_45" ? 8 : persona.grade === 4 ? 4 : 8);
+      expect(periods.every((p) => p.classId === DEMO_WORLD_CLASSES[persona.classKey]), "own class only").toBe(true);
+      const minutes = (t: string | null) => Number(t!.slice(0, 2)) * 60 + Number(t!.slice(3));
+      expect(new Set(periods.map((p) => minutes(p.endTime) - minutes(p.startTime)))).toEqual(new Set([PERIOD_MINUTES[model]]));
+    }
     const entry = page.locator("a[data-school-day-entry]");
-    await expect(entry).toBeVisible();
-    await entry.click();
-    await expect(page).toHaveURL(/\/learn\/day$/);
-    const expected = expectedDayType(persona);
-    if (expected === "NONE") {
-      await expect(page.locator("[data-day-empty]")).toBeVisible();
+    if (model === "BLOCK_90") {
+      // No admitted 90-minute content exists, so the governed policy admits no School Day for School B (honest state).
+      await expect(page.locator("h1")).toBeVisible();
+      await expect(entry).toHaveCount(0);
+      expect((await page.goto("/learn/day"))?.status()).toBe(404);
     } else {
-      // A/B: the label is the server resolver's day type for this class today (G4 weekday-fixed, G9 continuous).
-      await expect(page.locator("[data-day-type]")).toHaveAttribute("data-day-type", expected);
-      const bindings = page.locator("nav[aria-label=\"Today's schedule\"] [data-binding]");
-      await expect(bindings).toHaveCount(4);
-      const kinds = await bindings.evaluateAll((els) => els.map((e) => e.getAttribute("data-binding")));
-      if (persona.grade === 9) expect(kinds.every((k) => k === "GAP"), "G9: no admitted content, every block an honest gap").toBe(true);
+      await expect(entry).toBeVisible();
+      await entry.click();
+      await expect(page).toHaveURL(/\/learn\/day$/);
+      if (!isWeekday()) await expect(page.locator("[data-day-empty]")).toBeVisible();
       else {
-        // G4 Day A has STEM & Career Discovery (no admitted package) as its fourth block; Day B is fully admitted.
-        expect(kinds).toEqual(expected === "A" ? ["LESSON", "LESSON", "LESSON", "GAP"] : ["LESSON", "LESSON", "LESSON", "LESSON"]);
-        await bindings.first().click();
-        const lesson = page.locator("[data-day-lesson]");
-        await expect(lesson).toBeVisible();
-        const selection = await lesson.getAttribute("data-day-lesson");
-        const open = page.locator("a[data-day-open]");
-        if (await open.count()) {
-          await open.click();
-          await expect(page).toHaveURL(new RegExp(`/learn/preview/${encodeURIComponent(selection!).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-          await expect(page.locator("[data-lesson-player-v2], [data-preview-refusal]").first()).toBeAttached({ timeout: 20_000 });
-          await page.goBack();
+        await expect(page.locator("[data-day-type]"), "traditional: no A/B label").toHaveCount(0);
+        const bindings = page.locator("nav[aria-label=\"Today's schedule\"] [data-binding]");
+        await expect(bindings).toHaveCount(8);
+        const kinds = await bindings.evaluateAll((els) => els.map((e) => e.getAttribute("data-binding")));
+        // G4: P1-P6 own-course 45-minute lessons, P7/P8 pending allocation gaps. G9: every period an honest gap.
+        expect(kinds).toEqual(persona.grade === 4 ? ["LESSON", "LESSON", "LESSON", "LESSON", "LESSON", "LESSON", "GAP", "GAP"] : Array(8).fill("GAP"));
+        if (persona.grade === 4) {
+          await bindings.first().click();
+          await expect(page.locator("[data-day-lesson]")).toBeVisible();
+          const open = page.locator("a[data-day-open]");
+          if (await open.count()) {
+            await open.click();
+            await expect(page).toHaveURL(/\/learn\/preview\//);
+            await expect(page.locator("[data-lesson-player-v2], [data-preview-refusal]").first()).toBeAttached({ timeout: 20_000 });
+            await page.goBack();
+          }
         }
       }
+      await page.locator("a[data-day-home]").first().click();
+      await expect(page).toHaveURL(/\/student\/today$/);
     }
-    await page.locator("a[data-day-home]").first().click();
-    await expect(page).toHaveURL(/\/student\/today$/);
     // Protected authority: a student can never call teacher/admin/MOE/platform data routes.
     for (const path of [`/api/teacher/students/${persona.studentId}`, `/api/admin/students/${persona.studentId}`, "/api/moe/dashboard", "/api/platform/schools"])
       expect([401, 403, 404], `${persona.personaId} ${path}`).toContain(await status(page.request, path));
     await signOut(page);
+    if (isWeekday()) {
+      // Teacher <-> student consistency: the class teacher's periods today for this class are exactly the student's.
+      await signIn(page, TEACHER_OF[persona.classKey], "TEACHER");
+      const mine = ((await (await page.request.get("/api/teacher/timetable/today")).json()).periods ?? []) as Period[];
+      expect(mine.filter((p) => p.classId === DEMO_WORLD_CLASSES[persona.classKey]).map((p) => p.id).sort()).toEqual(periods.map((p) => p.id).sort());
+      expect(mine.every((p) => Object.values(DEMO_WORLD_CLASSES).includes(p.classId) && p.classId === DEMO_WORLD_CLASSES[persona.classKey]), "teacher sees own class only").toBe(true);
+      await signOut(page);
+    }
   });
 }
 
