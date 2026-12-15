@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS,
+  DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_CONTROL_STUDENTS, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS,
   demoWorldAccountSpecs, demoWorldCredentials, syntheticSeedTarget,
 } from "../scripts/e2e/demo-world-contract";
 import { assertDemoIdentityAllowed } from "@/lib/demo/demoAccountReconciler";
@@ -62,5 +62,15 @@ describe("two-school demo world contract", () => {
     for (const bad of [{ ...ok, CI: "" }, { ...ok, VERCEL: "1" }, { ...ok, DATABASE_URL: "postgresql://postgres:postgres@db.example.com:5432/e2e" },
       { ...ok, DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/liberialearn" }])
       expect(() => syntheticSeedTarget(bad as any)).toThrow(/school_day_/);
+  });
+});
+
+describe("ineligible control student (owner 12-15 navigation item 8)", () => {
+  it("is an enrolled school-A student who is never a persona and is never admitted by a policy", async () => {
+    expect(DEMO_WORLD_CONTROL_STUDENTS.map((c) => c.key)).toEqual(["controlAX"]);
+    expect(DEMO_WORLD_PERSONAS.some((p) => (p.key as string) === "controlAX")).toBe(false);
+    expect(DEMO_WORLD_PEOPLE.find((p) => p.key === "controlAX")).toMatchObject({ role: "STUDENT", school: "A", isPlatformAdmin: false });
+    const src = (await import("node:fs")).readFileSync("scripts/e2e/seed-demo-world.ts", "utf8");
+    expect(src).toMatch(/studentUserIds: DEMO_WORLD_PERSONAS\.filter/);
   });
 });

@@ -45,6 +45,7 @@ export const DEMO_WORLD_PEOPLE: readonly Person[] = [
   { key: "teacherB9", role: "TEACHER", school: "B", isPlatformAdmin: false, name: "School B Grade 9 Teacher" },
   { key: "student2A", role: "STUDENT", school: "B", isPlatformAdmin: false, name: "Student 2A" },
   { key: "student2B", role: "STUDENT", school: "B", isPlatformAdmin: false, name: "Student 2B" },
+  { key: "controlAX", role: "STUDENT", school: "A", isPlatformAdmin: false, name: "Control student AX (not in the pilot)" },
   { key: "moe", role: "MOE_OFFICIAL", school: null, isPlatformAdmin: false, name: "MOE Official" },
   { key: "platform", role: "ADMIN", school: null, isPlatformAdmin: true, name: "Platform Administrator" },
 ];
@@ -54,6 +55,13 @@ export const DEMO_WORLD_PERSONAS: readonly Persona[] = [
   { key: "student1B", personaId: "1B", school: "A", grade: 9, classKey: "A9", studentId: "demo-world-student-1b" },
   { key: "student2A", personaId: "2A", school: "B", grade: 4, classKey: "B4", studentId: "demo-world-student-2a" },
   { key: "student2B", personaId: "2B", school: "B", grade: 9, classKey: "B9", studentId: "demo-world-student-2b" },
+];
+
+/** Enrolled students the pilot policy does NOT admit (owner 12-15 nav item 8: ineligible students stay refused). Never
+ * personas, never in any policy's studentUserIds; they exist only to prove the existing admission refuses them. */
+export type ControlStudent = { key: "controlAX"; school: SchoolKey; grade: 4 | 9; classKey: keyof typeof DEMO_WORLD_CLASSES; studentId: string };
+export const DEMO_WORLD_CONTROL_STUDENTS: readonly ControlStudent[] = [
+  { key: "controlAX", school: "A", grade: 4, classKey: "A4", studentId: "demo-world-student-ax" },
 ];
 
 /** Grade-level subjects taught by each grade's teacher (Social Studies is CIVICS, as in the G4 school-day seed). AgriTech

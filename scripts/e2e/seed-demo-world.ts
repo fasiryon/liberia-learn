@@ -11,7 +11,7 @@ import { admittedSchooldayCatalog, resolveScheduledLessons, type AdmittedEntry }
 import { LEARNING_PREVIEW_POLICY_KEY, PILOT_RELEASE_APPROVAL_KEY, pilotApprovalBinding, previewPolicySchema } from "../../lib/curriculum/v4/learningPreview";
 import { rotationFor, timetableRows } from "./demo-world-timetable";
 import {
-  DEMO_WORLD_CLASSES, DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_MARKER, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS,
+  DEMO_WORLD_CLASSES, DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_MARKER, DEMO_WORLD_CONTROL_STUDENTS, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS,
   DEMO_WORLD_USERS, GRADE_SUBJECTS, demoWorldAccountSpecs, demoWorldCredentials, schoolIdOf, syntheticSeedTarget,
 } from "./demo-world-contract";
 
@@ -51,7 +51,7 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
       await db.teacherAssignment.upsert({ where: { schoolId_teacherId_classId_subject: { schoolId, teacherId, classId, subject } }, update: {},
         create: { schoolId, teacherId, classId, subject, isPrimary: subject === "MATH" } });
   }
-  for (const p of DEMO_WORLD_PERSONAS) {
+  for (const p of [...DEMO_WORLD_PERSONAS, ...DEMO_WORLD_CONTROL_STUDENTS]) { // controls: enrolled, never in a policy
     const userId = DEMO_WORLD_USERS[p.key].id, classId = DEMO_WORLD_CLASSES[p.classKey];
     await db.student.upsert({ where: { id: p.studentId }, update: {}, create: { id: p.studentId, userId, currentGrade: p.grade } });
     await db.enrollment.upsert({ where: { studentId_classId: { studentId: p.studentId, classId } }, update: {}, create: { studentId: p.studentId, classId } });
