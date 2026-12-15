@@ -15,6 +15,8 @@ export { requireSyntheticSchoolDayDatabase, syntheticSeedTarget } from "./school
 
 export const DEMO_WORLD_MARKER = "SYNTHETIC TWO-SCHOOL DEMO ONLY";
 export const DEMO_WORLD_SCHOOLS = identities.DEMO_WORLD_SCHOOLS;
+/** A fixed Monday: the G9 rotation is continuous from here across reseeds (never reset to A on a Monday). */
+export const DEMO_WORLD_ROTATION_ANCHOR = identities.DEMO_WORLD_ROTATION_ANCHOR;
 export const DEMO_WORLD_CLASSES = identities.DEMO_WORLD_CLASSES;
 export const DEMO_WORLD_USERS = identities.DEMO_WORLD_USERS;
 export type DemoWorldKey = keyof typeof DEMO_WORLD_USERS;

@@ -1,4 +1,5 @@
 {
+  "DEMO_WORLD_ROTATION_ANCHOR": "2026-12-07",
   "DEMO_WORLD_SCHOOLS": { "A": "demo-world-school-a", "B": "demo-world-school-b" },
   "DEMO_WORLD_CLASSES": { "A4": "demo-world-a-grade4", "A9": "demo-world-a-grade9", "B4": "demo-world-b-grade4", "B9": "demo-world-b-grade9" },
   "DEMO_WORLD_USERS": {

@@ -84,5 +84,14 @@ export function loadSchooldayPackage(selection: string, root = process.cwd()) {
     identity: { selection, candidateVersion: version, packageHash: registeredHash, candidateSha256: String(manifest.candidateSha256),
       learnerProjectionSha256: String(manifest.learnerProjectionSha256) },
     releaseBlockers: Array.isArray(manifest.releaseBlockers) ? (manifest.releaseBlockers as string[]) : [],
+    /** Curriculum position, as the sealed (hash-verified) manifest declares it. Additive; drives content resolution. */
+    curriculum: {
+      grade: typeof manifest.grade === "number" ? manifest.grade : experience.grade,
+      subject: typeof manifest.subject === "string" ? manifest.subject : experience.subject,
+      orderKind: typeof manifest.orderKind === "string" ? manifest.orderKind : null,
+      courseId: typeof manifest.courseId === "string" ? manifest.courseId : null,
+      unit: typeof manifest.unit === "number" ? manifest.unit : null,
+      programOrderId: typeof manifest.programOrderId === "string" ? manifest.programOrderId : null,
+    },
   };
 }

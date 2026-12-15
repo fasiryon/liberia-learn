@@ -7,12 +7,16 @@
 import { PrismaClient } from "@prisma/client";
 import { preflightDemoScope, reconcileDemoAccount, DemoIdentityConflictError } from "../../lib/demo/demoAccountReconciler";
 import { CURRENT_POLICY_VERSION, DATA_POLICY_KEY } from "../../lib/policy/policyVersion";
+import { admittedSchooldayCatalog, resolveScheduledLessons, type AdmittedEntry } from "../../lib/curriculum/v4/admittedCatalog";
+import { LEARNING_PREVIEW_POLICY_KEY, PILOT_RELEASE_APPROVAL_KEY, pilotApprovalBinding, previewPolicySchema } from "../../lib/curriculum/v4/learningPreview";
+import { rotationFor, timetableRows } from "./demo-world-timetable";
 import {
-  DEMO_WORLD_CLASSES, DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_MARKER, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS,
+  DEMO_WORLD_CLASSES, DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_MARKER, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS,
   DEMO_WORLD_USERS, GRADE_SUBJECTS, demoWorldAccountSpecs, demoWorldCredentials, schoolIdOf, syntheticSeedTarget,
 } from "./demo-world-contract";
 
-export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: NodeJS.ProcessEnv = process.env) {
+export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: NodeJS.ProcessEnv = process.env,
+  catalog: readonly AdmittedEntry[] = admittedSchooldayCatalog()) {
   const target = syntheticSeedTarget(env);
   const identity = await db.$queryRaw<Array<{ database: string; username: string }>>`SELECT current_database() AS database, current_user AS username`;
   if (identity.length !== 1 || identity[0].database !== target.database || identity[0].username !== target.username) throw Error("demo_world_database_identity_mismatch");
@@ -55,6 +59,48 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
   const guardianId = DEMO_WORLD_USERS.guardian1A.id, ward = DEMO_WORLD_PERSONAS.find((p) => p.personaId === "1A")!.studentId;
   await db.studentGuardian.upsert({ where: { studentId_guardianId: { studentId: ward, guardianId } }, update: {},
     create: { studentId: ward, guardianId, relation: "Parent (synthetic)" } });
+  // A/B timetables and per-school preview admission (each school its own tenant policy). Content comes ONLY from the
+  // admitted catalog via the curriculum resolver: a block with no admitted LESSON for its grade and subject stays unbound
+  // and the day view shows "No approved lesson for this period yet". Today that is every G9 block and G4 STEM & Career.
+  const authority = DEMO_WORLD_USERS.platform.id, dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const REVIEWS = Object.fromEntries(["content", "rights", "access", "accessibility", "safety", "runtime", "releaseAuthorization"].map((k) => [k, DEMO_WORLD_MARKER]));
+  for (const school of ["A", "B"] as const) {
+    const schoolId = DEMO_WORLD_SCHOOLS[school], classes = DEMO_WORLD_CLASS_SPECS.filter((c) => c.school === school);
+    const bound = new Map<string, { classId: string; timetableId: string; subject: string }[]>();
+    for (const c of classes) {
+      const classId = DEMO_WORLD_CLASSES[c.classKey], teacherId = DEMO_WORLD_USERS[c.teacher].id;
+      for (const row of timetableRows(classId, c.grade)) {
+        await db.timetable.upsert({ where: { id: row.id },
+          create: { id: row.id, schoolId, classId, teacherId, subject: row.subject, dayOfWeek: row.dayOfWeek, periodLabel: row.periodLabel,
+            startTime: row.startTime, endTime: row.endTime, room: `${row.label} (${DEMO_WORLD_MARKER})` },
+          update: { subject: row.subject, startTime: row.startTime, endTime: row.endTime, room: `${row.label} (${DEMO_WORLD_MARKER})` } });
+        // First in curriculum progression; teachers pace later lessons through the existing per-period assignment.
+        const selection = resolveScheduledLessons(catalog, { grade: row.grade, subject: row.curriculumSubject })[0]?.selection;
+        if (selection) bound.set(selection, [...(bound.get(selection) ?? []), { classId, timetableId: row.id, subject: row.subject }]);
+      }
+    }
+    const classIds = classes.map((c) => DEMO_WORLD_CLASSES[c.classKey]);
+    const rotations = classes.map((c) => rotationFor(`${schoolId}-g${c.grade}-rotation`, [DEMO_WORLD_CLASSES[c.classKey]], c.grade, DEMO_WORLD_ROTATION_ANCHOR));
+    const lessons = [...bound.entries()].map(([selection, timetable], n) => ({ selection,
+      packageHash: catalog.find((e) => e.selection === selection)!.packageHash, revokedAt: null,
+      approvalRecordId: `${schoolId}-approval-${n + 1}`, classIds: [...new Set(timetable.map((t) => t.classId))], timetable, reviews: REVIEWS }));
+    const policy = previewPolicySchema.parse({ version: "learning-preview/1.0.0", status: "PILOT_ONLY", enabled: true, revokedAt: null,
+      startsAt: new Date(dayStart - 3600000).toISOString(), endsAt: new Date(dayStart + 13 * 86400000).toISOString(), schoolId,
+      studentUserIds: DEMO_WORLD_PERSONAS.filter((p) => p.school === school).map((p) => DEMO_WORLD_USERS[p.key].id), classIds,
+      canonicalRecordWrites: false, offlineDelivery: false, rotations, lessons });
+    const policyId = `${schoolId}-preview-policy`;
+    await db.policyConfig.upsert({ where: { id: policyId }, update: { isActive: true, config: policy },
+      create: { id: policyId, policyKey: LEARNING_PREVIEW_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config: policy } });
+    for (const lesson of policy.lessons) {
+      const bindingSha256 = pilotApprovalBinding(policy, lesson.selection, lesson.packageHash), auditLogId = `${lesson.approvalRecordId}-audit`;
+      const config = { status: "AUTHORIZED_PILOT_RELEASE", bindingSha256, auditLogId };
+      await db.policyConfig.upsert({ where: { id: lesson.approvalRecordId }, update: { isActive: true, config },
+        create: { id: lesson.approvalRecordId, policyKey: PILOT_RELEASE_APPROVAL_KEY, scope: "SCHOOL", schoolId, createdById: authority, config } });
+      const details = { bindingSha256, syntheticTestOnly: true, fixture: DEMO_WORLD_MARKER };
+      await db.auditLog.upsert({ where: { id: auditLogId }, update: { details }, create: { id: auditLogId, userId: authority, schoolId,
+        action: "V4_PILOT_RELEASE_AUTHORIZED", resourceType: "PolicyConfig", resourceId: lesson.approvalRecordId, details } });
+    }
+  }
   return { fixture: DEMO_WORLD_MARKER, schools: DEMO_WORLD_SCHOOLS, personas: DEMO_WORLD_PERSONAS.map((p) => p.personaId), accountStates: Object.values(states) };
 }
 
