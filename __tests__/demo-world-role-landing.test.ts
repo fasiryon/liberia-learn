@@ -1,0 +1,29 @@
+// Deliverable G (owner 12-15): every demo-world role reaches its own home through the NORMAL login flow.
+import { describe, expect, it, vi } from "vitest";
+
+const nav = vi.hoisted(() => ({ session: null as any }));
+vi.mock("next-auth", () => ({ getServerSession: async () => nav.session }));
+vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Object.assign(Error("NEXT_REDIRECT"), { url }); } }));
+vi.mock("@/lib/db", () => ({ prisma: { student: { findFirst: async () => null } } }));
+
+const HOMES: Array<[string, boolean, string]> = [
+  ["STUDENT", false, "/dashboard"], ["TEACHER", false, "/teacher"], ["ADMIN", false, "/admin"],
+  ["GUARDIAN", false, "/guardian"], ["MOE_OFFICIAL", false, "/moe/dashboard"], ["ADMIN", true, "/platform"],
+];
+
+describe("post-login destination per demo-world role (shared /login)", () => {
+  for (const [role, platform, home] of HOMES) it(`${platform ? "platform admin" : role} -> ${home}`, async () => {
+    const { resolvePostLoginDestination } = await import("@/app/login/LoginClient");
+    expect(resolvePostLoginDestination({ role, isPlatformAdmin: platform })).toBe(home);
+  });
+});
+
+describe("/dashboard forwards every non-student role to its own portal (never the student dashboard)", () => {
+  const cases: Array<[string, string]> = [["TEACHER", "/teacher"], ["ADMIN", "/admin"], ["STUDENT", "/student/today"],
+    ["GUARDIAN", "/guardian"], ["MOE_OFFICIAL", "/moe/dashboard"], ["DISTRICT_ADMIN", "/admin"]];
+  for (const [role, target] of cases) it(`${role} -> ${target}`, async () => {
+    nav.session = { user: { id: "u1", role } };
+    const { default: DashboardPage } = await import("@/app/dashboard/page");
+    await expect(DashboardPage()).rejects.toMatchObject({ url: target });
+  });
+});

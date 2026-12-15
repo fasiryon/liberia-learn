@@ -33,6 +33,8 @@ function defaultRouteForRole(role: string, mustChangePIN = false): string {
       return "/teacher";
     case "GUARDIAN":
       return "/guardian";
+    case "MOE_OFFICIAL":
+      return "/moe/dashboard";
     case "STUDENT":
       return mustChangePIN ? "/student/change-pin" : "/dashboard";
     default:
