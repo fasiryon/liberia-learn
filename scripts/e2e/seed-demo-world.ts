@@ -10,6 +10,7 @@ import { CURRENT_POLICY_VERSION, DATA_POLICY_KEY } from "../../lib/policy/policy
 import { admittedSchooldayCatalog, resolveScheduledLessons, type AdmittedEntry } from "../../lib/curriculum/v4/admittedCatalog";
 import { LEARNING_PREVIEW_POLICY_KEY, PILOT_RELEASE_APPROVAL_KEY, pilotApprovalBinding, previewPolicySchema } from "../../lib/curriculum/v4/learningPreview";
 import { rotationFor, timetableRows } from "./demo-world-timetable";
+import { SCHOOL_ROTATION_POLICY_KEY, schoolRotationConfigSchema } from "../../lib/timetable/schoolRotation";
 import {
   DEMO_WORLD_CLASSES, DEMO_WORLD_CLASS_SPECS, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_MARKER, DEMO_WORLD_SCHOOL_CONFIG, scheduleModelOf, DEMO_WORLD_CONTROL_STUDENTS, DEMO_WORLD_PEOPLE, DEMO_WORLD_PERSONAS, DEMO_WORLD_SCHOOLS,
   DEMO_WORLD_USERS, GRADE_SUBJECTS, demoWorldAccountSpecs, demoWorldCredentials, schoolIdOf, syntheticSeedTarget,
@@ -89,6 +90,14 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
     const lessons = [...bound.entries()].map(([selection, timetable], n) => ({ selection,
       packageHash: catalog.find((e) => e.selection === selection)!.packageHash, revokedAt: null,
       approvalRecordId: `${schoolId}-approval-${n + 1}`, classIds: [...new Set(timetable.map((t) => t.classId))], timetable, reviews: REVIEWS }));
+    // The A/B rotation is the school's own timetable configuration (read by the normal timetable service), present
+    // only for a BLOCK_90 school; a TRADITIONAL_45 school has none (and any earlier one is deactivated).
+    const rotationConfigId = `${schoolId}-timetable-rotation`;
+    if (rotations.length) {
+      const config = schoolRotationConfigSchema.parse({ version: "school-rotation/1.0.0", schoolId, rotations });
+      await db.policyConfig.upsert({ where: { id: rotationConfigId }, update: { isActive: true, config },
+        create: { id: rotationConfigId, policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config } });
+    } else await db.policyConfig.updateMany({ where: { schoolId, policyKey: SCHOOL_ROTATION_POLICY_KEY }, data: { isActive: false } });
     const policyId = `${schoolId}-preview-policy`;
     if (!lessons.length) {
       // No admitted content for this school's format: the governed policy requires >= 1 lesson, so none is written and

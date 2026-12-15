@@ -1,5 +1,6 @@
 import { type Weekday } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { applySchoolRotations, loadSchoolRotations } from "@/lib/timetable/schoolRotation";
 
 // UTC day index (0=Sunday … 6=Saturday) → Weekday enum
 const UTC_DAY_TO_WEEKDAY: Record<number, Weekday> = {
@@ -137,9 +138,11 @@ export async function getTimetableForStudent(
     },
   });
 
-  if (slots.length === 0) return null;
+  // A/B block classes keep only today's day (school rotation config; additive, unchanged without it).
+  const scheduled = applySchoolRotations(await loadSchoolRotations(prisma, schoolId), slots, date);
+  if (scheduled.length === 0) return null;
 
-  const sorted = sortByStartTime(slots);
+  const sorted = sortByStartTime(scheduled);
 
   const periods: TimetablePeriod[] = sorted.map((slot) => {
     const assignment = slot.assignments[0] ?? null;
@@ -202,7 +205,7 @@ export async function getTimetableForTeacher(
     },
   });
 
-  const sorted = sortByStartTime(slots);
+  const sorted = sortByStartTime(applySchoolRotations(await loadSchoolRotations(prisma, schoolId), slots, date));
 
   return sorted.map((slot) => {
     const assignment = slot.assignments[0] ?? null;

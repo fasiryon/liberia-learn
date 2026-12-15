@@ -64,6 +64,8 @@ test("fixture: two schools, five students, per-school timetables and policies, s
       const mins = (t: string | null) => Number(t!.slice(0, 2)) * 60 + Number(t!.slice(3));
       expect(new Set(durations.map((d) => mins(d.endTime) - mins(d.startTime)))).toEqual(new Set([PERIOD_MINUTES[scheduleModelOf(school as "A" | "B")]]));
       const policies = await db.policyConfig.findMany({ where: { schoolId, policyKey: LEARNING_PREVIEW_POLICY_KEY, isActive: true }, select: { config: true } });
+      const rotationCfg = await db.policyConfig.count({ where: { schoolId, policyKey: "SCHOOL_TIMETABLE_ROTATION", isActive: true } });
+      expect(rotationCfg, `school ${school}: rotation config only for the BLOCK_90 school`).toBe(school === "B" ? 1 : 0);
       if (school === "B") { expect(policies, "School B: no admitted 90-minute content, so no preview policy").toHaveLength(0); continue; }
       expect(policies, `school ${school}: exactly one active preview policy`).toHaveLength(1);
       const cfg = policies[0].config as { studentUserIds: string[]; schoolId: string };
@@ -91,10 +93,9 @@ for (const persona of DEMO_WORLD_PERSONAS) {
     const own = (await (await page.request.get("/api/student/timetable/today")).json()).timetable as { periods?: Period[] } | null;
     const periods = own?.periods ?? [];
     if (isWeekday()) {
-      // KNOWN GAP H-F1 (reported, not hidden): rotation config lives only in the pilot preview policy, so the normal
-      // timetable service cannot filter a BLOCK_90 G9 class by A/B day and returns both days' blocks (8, overlapping).
-      if (model === "BLOCK_90" && persona.grade === 9) test.info().annotations.push({ type: "known-gap", description: "H-F1: G9 block timetable unfiltered by A/B day" });
-      expect(periods.length, "today's periods").toBe(model === "TRADITIONAL_45" ? 8 : persona.grade === 4 ? 4 : 8);
+      // BLOCK_90: the school rotation config gives only today's A or B day (4 blocks); TRADITIONAL_45: all 8 periods.
+      expect(periods.length, "today's periods").toBe(model === "TRADITIONAL_45" ? 8 : 4);
+      if (model === "BLOCK_90") expect(new Set(periods.map((p) => p.periodLabel[0])).size, "one A/B day only").toBe(1);
       expect(periods.every((p) => p.classId === DEMO_WORLD_CLASSES[persona.classKey]), "own class only").toBe(true);
       const minutes = (t: string | null) => Number(t!.slice(0, 2)) * 60 + Number(t!.slice(3));
       expect(new Set(periods.map((p) => minutes(p.endTime) - minutes(p.startTime)))).toEqual(new Set([PERIOD_MINUTES[model]]));
