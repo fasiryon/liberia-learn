@@ -40,6 +40,7 @@ export default async function LearnDayPage({ searchParams }: { searchParams?: Re
     return <main className="ll7-day ll3-scope" data-day-source="PILOT_TIMETABLE" data-day-empty="">
       <h1 className="ll7-day-title">My school day</h1>
       <p className="ll7-day-note">There are no classes on your timetable today.</p>
+      <p className="ll7-day-home"><a href="/student/today" data-day-home="">← Back to Today</a></p>
     </main>;
   }
   const { day, lessons } = schoolDayFromPilot(pilot, cosDayForPilot(pilot, cosDays()));
@@ -48,5 +49,5 @@ export default async function LearnDayPage({ searchParams }: { searchParams?: Re
   // Display-only browser-session state is keyed by the plan, a digest of its full definition (Atlas R1) and a hash of the signed-in user (never the raw id).
   const sessionKey = userId ? daySessionKey(day, lessons, userId) : null;
   return <SchoolDayJourney day={day} lessons={lessons} attendance={ATTENDANCE} initialBlockId={back?.blockId ?? null} initialAnnouncement={back?.announcement ?? null}
-    returnedFromBlockId={back?.fromBlockId ?? null} sessionKey={sessionKey} clockAt={parseRehearsalClock(searchParams?.clock)} />;
+    returnedFromBlockId={back?.fromBlockId ?? null} sessionKey={sessionKey} clockAt={parseRehearsalClock(searchParams?.clock)} homeHref="/student/today" />;
 }

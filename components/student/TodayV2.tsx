@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useStudentIdentity } from "./StudentShellV2";
@@ -48,7 +49,7 @@ function ResourceState({ contentId, href }: { contentId: string; href: string })
   return <span className="pdv2-status">{state}</span>;
 }
 
-export function TodayV2() {
+export function TodayV2({ schoolDayHref = null }: { schoolDayHref?: string | null } = {}) {
   const identity = useStudentIdentity();
   const [today, reloadToday] = useRead<TodayData>("/api/student/today", validToday);
   const [governed, reloadGoverned] = useRead<GovernedAction>("/api/student/learning-authority/next-action", (d) => d && typeof d.available === "boolean" && (!d.available || (typeof d.decisionId === "string" && typeof d.action?.reason === "string" && (!d.conceptLabel || typeof d.conceptLabel === "string") && ["DIAGNOSTIC", "PRACTICE"].includes(d.action.kind))));
@@ -97,6 +98,9 @@ export function TodayV2() {
   return <main className="pdv2-today" aria-labelledby="today-heading">
     <header className="pdv2-topbar"><div><p className="pdv2-eyebrow">{new Date().toLocaleDateString("en-LR", { weekday: "long", day: "numeric", month: "long" })}</p><h1 id="today-heading">Today, {identity.name.split(" ")[0]}</h1></div>
       <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "Offline · current state unknown" : "Connected"}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages →</InteractiveButton></div></header>
+    {schoolDayHref && <nav className="pdv2-school-day" aria-label="School day"><p className="pdv2-eyebrow">Your timetable</p>
+      <Link href={schoolDayHref} className="pdv2-action pdv2-school-day-link" data-school-day-entry="">{young ? "My school day" : "Open my school day"} →</Link>
+      <p className="pdv2-meta">Today's periods, now and next, and the lessons your school has approved.</p></nav>}
     <section className="pdv2-hero" aria-labelledby="next-heading" aria-busy={action.state === "loading"}>
       <div><p className="pdv2-eyebrow">Your next step</p><h2 id="next-heading">{title}</h2>
         <p>{action.state === "ready" ? action.reason : action.state === "loading" ? "Checking your authorized learning activity and school plan." : action.message}</p>
