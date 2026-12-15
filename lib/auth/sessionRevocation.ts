@@ -21,6 +21,7 @@ import { prisma } from "@/lib/db";
 import { logAuditRequired } from "@/lib/audit";
 import { isPrivilegedAccount, isPrivilegedMfaEnforced } from "@/lib/auth/privilegedIdentity";
 import { claimsShapeFailure, lifetimeExceeded } from "@/lib/auth/sessionClaims";
+import { DISABLED_CREDENTIAL } from "@/lib/auth/disabledCredential";
 
 // Lifetimes and the claim-shape rules live in the Edge-safe module so middleware (U1) and this server check cannot drift.
 export { PRIVILEGED_SESSION_MAX_AGE_MS, ORDINARY_SESSION_MAX_AGE_MS, sessionMaxAgeMs } from "@/lib/auth/sessionClaims";
@@ -29,9 +30,7 @@ export { PRIVILEGED_SESSION_MAX_AGE_MS, ORDINARY_SESSION_MAX_AGE_MS, sessionMaxA
  * A disabled account's password hash. It is never a bcrypt hash, so it can never verify, and every provider and every
  * session refresh refuses an account carrying it. An empty hash is NOT disabled: Google-created accounts have one.
  */
-export const DISABLED_CREDENTIAL = "!disabled";
-export const isDisabledCredential = (hashedPwd: unknown): boolean =>
-  typeof hashedPwd === "string" && hashedPwd.startsWith(DISABLED_CREDENTIAL);
+export { DISABLED_CREDENTIAL, isDisabledCredential } from "@/lib/auth/disabledCredential";
 
 export type SessionRevokedCode =
   | "SESSION_IDENTITY_MISSING"
