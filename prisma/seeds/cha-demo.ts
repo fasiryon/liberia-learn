@@ -7,15 +7,23 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Redis } from "@upstash/redis";
 import { CHA_DEMO_SCHOOL_ID, CHA_DEMO_STUDENT_LOGIN_ID, chaDemoStudentEmail } from "../../lib/demo/chaStudentIdentity";
-import { type DemoAccountSpec, preflightDemoScope, reconcileDemoAccount, refuseRepairOf } from "../../lib/demo/demoAccountReconciler";
+import { type DemoAccountSpec, assertDemoIdentityAllowed, preflightDemoScope, reconcileDemoAccount, refuseRepairOf } from "../../lib/demo/demoAccountReconciler";
+import { advanceSecurityStamp } from "../../lib/auth/sessionRevocation";
 
 const prisma = new PrismaClient();
 
-const DEMO_ADMIN_EMAIL = process.env.E2E_DEMO_ADMIN_EMAIL ?? ["admin", "cha.edu.lr"].join("@");
-const DEMO_TEACHER_EMAIL = process.env.E2E_DEMO_TEACHER_EMAIL ?? ["teacher1", "cha.edu.lr"].join("@");
-const DEMO_GUARDIAN_EMAIL = process.env.E2E_DEMO_GUARDIAN_EMAIL ?? ["guardian1", "cha.family.lr"].join("@");
-const PLATFORM_ADMIN_EMAIL = "platform.admin@liberialearn.org";
-const DEMO_MOE_EMAIL = process.env.E2E_DEMO_MOE_EMAIL ?? ["official1", "moe.gov.lr"].join("@");
+// P1-A explicit scope: the canonical demo addresses. An env override must still pass assertDemoIdentityAllowed.
+const CANONICAL = {
+  admin: ["admin", "cha.edu.lr"].join("@"), teacher: ["teacher1", "cha.edu.lr"].join("@"),
+  guardian: ["guardian1", "cha.family.lr"].join("@"), moe: ["official1", "moe.gov.lr"].join("@"),
+  student: ["student1", "cha.edu.lr"].join("@"), platform: "platform.admin@liberialearn.org",
+};
+const CANONICAL_DEMO_EMAILS: ReadonlySet<string> = new Set(Object.values(CANONICAL));
+const DEMO_ADMIN_EMAIL = process.env.E2E_DEMO_ADMIN_EMAIL ?? CANONICAL.admin;
+const DEMO_TEACHER_EMAIL = process.env.E2E_DEMO_TEACHER_EMAIL ?? CANONICAL.teacher;
+const DEMO_GUARDIAN_EMAIL = process.env.E2E_DEMO_GUARDIAN_EMAIL ?? CANONICAL.guardian;
+const PLATFORM_ADMIN_EMAIL = CANONICAL.platform;
+const DEMO_MOE_EMAIL = process.env.E2E_DEMO_MOE_EMAIL ?? CANONICAL.moe;
 
 function getDemoSeedPassword(): string {
   const password = process.env.DEMO_SEED_PASSWORD?.trim();
@@ -62,6 +70,7 @@ async function repairChaDemoUserIdentityOnly(): Promise<void> {
   if (!password) throw new ChaDemoUserRepairError("DEMO_SEED_PASSWORD is required for User-only CHA repair.");
   const email = chaDemoStudentEmail();
   if (!email.trim()) throw new ChaDemoUserRepairError("An exact nonempty demo email is required for User-only CHA repair.");
+  try { assertDemoIdentityAllowed(email, CANONICAL_DEMO_EMAILS); } catch (e) { throw new ChaDemoUserRepairError((e as Error).message); }
   const demoHash = await bcrypt.hash(password, 10);
   await prisma.$transaction(async (tx) => {
     const [school, user, loginOwner] = await Promise.all([
@@ -83,8 +92,9 @@ async function repairChaDemoUserIdentityOnly(): Promise<void> {
     await tx.user.update({
       where: { id: user.id },
       data: { email, loginId: CHA_DEMO_STUDENT_LOGIN_ID, name: CHA_STUDENT_NAME, role: "STUDENT",
-        schoolId: CHA_DEMO_SCHOOL_ID, hashedPwd: demoHash, passwordChangedAt: new Date(), isPlatformAdmin: false },
+        schoolId: CHA_DEMO_SCHOOL_ID, hashedPwd: demoHash, isPlatformAdmin: false },
     });
+    await advanceSecurityStamp(tx, user.id);
   }, { isolationLevel: "Serializable" });
   console.log("[cha-demo] Existing demo User identity repaired; learner history unchanged. Sign out and sign in again.");
 }
@@ -106,9 +116,10 @@ async function repairChaStudent(tx: Prisma.TransactionClient, password: string, 
     const identity = {
       email, loginId: CHA_DEMO_STUDENT_LOGIN_ID, name: CHA_STUDENT_NAME,
       role: "STUDENT" as const, schoolId: CHA_DEMO_SCHOOL_ID, hashedPwd: await bcrypt.hash(password, 10),
-      passwordChangedAt: new Date(), isPlatformAdmin: false,
+      isPlatformAdmin: false,
     };
     studentUser = await tx.user.upsert({ where: { email }, create: identity, update: identity });
+    await advanceSecurityStamp(tx, studentUser.id);
   }
   const studentRecord = await tx.student.upsert({
     where: { userId: studentUser.id },
@@ -158,6 +169,7 @@ export async function seedChaDemo(options: ChaDemoSeedOptions = {}) {
   }
   if (options.studentIdentityOnly) {
     const demoPass = getDemoSeedPassword();
+    assertDemoIdentityAllowed(chaDemoStudentEmail(), CANONICAL_DEMO_EMAILS);
     await prisma.$transaction(async (tx) => {
       const [school, cls, existing] = await Promise.all([
         tx.school.findUnique({ where: { id: CHA_DEMO_SCHOOL_ID }, select: { id: true, code: true } }),
@@ -189,7 +201,8 @@ export async function seedChaDemo(options: ChaDemoSeedOptions = {}) {
     platform: { email: PLATFORM_ADMIN_EMAIL, role: "ADMIN", schoolId: null, isPlatformAdmin: true, password: demoPass,
       create: { name: "LiberiaLearn Platform Admin" } },
   } satisfies Record<string, DemoAccountSpec>;
-  await preflightDemoScope(prisma, [...Object.values(scope), chaStudentSpec(demoPass)]);
+  await preflightDemoScope(prisma, [...Object.values(scope), chaStudentSpec(demoPass)], CANONICAL_DEMO_EMAILS);
+  const reconcile = (spec: DemoAccountSpec) => prisma.$transaction((tx) => reconcileDemoAccount(tx, spec));
 
   // â”€â”€ School â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const school = await prisma.school.upsert({
@@ -206,10 +219,10 @@ export async function seedChaDemo(options: ChaDemoSeedOptions = {}) {
   if (school.id !== CHA_DEMO_SCHOOL_ID) throw new Error("CHA school code resolves to a noncanonical school ID; repair requires review.");
 
   // â”€â”€ Admin â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const admin = await reconcileDemoAccount(prisma, scope.admin);
+  const admin = await reconcile(scope.admin);
 
   // â”€â”€ Teacher â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const teacher = await reconcileDemoAccount(prisma, scope.teacher);
+  const teacher = await reconcile(scope.teacher);
 
   // Teacher profile (upsert by userId)
   await prisma.teacherProfile.upsert({
@@ -471,7 +484,7 @@ To find the cost of 7 oranges, multiply 1:20 by 7. The result is 7:140, so 7 ora
   });
 
   // â”€â”€ Guardian â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const guardian = await reconcileDemoAccount(prisma, scope.guardian);
+  const guardian = await reconcile(scope.guardian);
 
   // Guardian-student link
   const existingLink = await prisma.studentGuardian.findFirst({
@@ -488,9 +501,9 @@ To find the cost of 7 oranges, multiply 1:20 by 7. The result is 7:140, so 7 ora
   }
 
   // â”€â”€ MOE Official â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  await reconcileDemoAccount(prisma, scope.moe);
+  await reconcile(scope.moe);
 
-  await reconcileDemoAccount(prisma, scope.platform);
+  await reconcile(scope.platform);
 
   // Invalidate MOE dashboard Redis cache so re-seeded district data shows immediately
   try {

@@ -184,7 +184,9 @@ function staleDemo() {
   let enrollments = [{ studentId: student.id, classId: "old-grade7-class" }, { studentId: "ordinary-student", classId: "ordinary-class" }];
   const ordinary = { id: "ordinary-user", email: "ordinary@example.test", name: "Pewu Gongloe", role: "STUDENT", schoolId: "other-school", loginId: null };
   const users = new Map<string, any>([[user.email, user], [ordinary.email, ordinary]]);
-  mockPrismaInstance.user.findUnique.mockImplementation(async ({ where }) => where.loginId
+  mockPrismaInstance.user.findUnique.mockImplementation(async ({ where }) => where.id
+    ? [...users.values()].find((row) => row.id === where.id) ?? null
+    : where.loginId
     ? [...users.values()].find((row) => row.loginId === where.loginId) ?? null
     : users.get(where.email) ?? null);
   mockPrismaInstance.user.update.mockImplementation(async ({ where, data }) => {
@@ -198,7 +200,8 @@ function staleDemo() {
     return created;
   });
   mockPrismaInstance.user.updateMany.mockImplementation(async ({ where, data }) => {
-    const target = [...users.values()].find((row) => row.id === where.id && row.hashedPwd === where.hashedPwd);
+    // Compare-and-set: every where key must still hold (absent field reads as null).
+    const target = [...users.values()].find((row) => Object.entries(where).every(([k, v]) => (row[k] ?? null) === (v ?? null)));
     if (target) Object.assign(target, data);
     return { count: target ? 1 : 0 };
   });
@@ -334,6 +337,34 @@ describe("P1-A disabled credentials (unit; native coverage in __tests__/integrat
     expect(mockPrismaInstance.user.upsert).not.toHaveBeenCalled();
     expect(mockPrismaInstance.user.update).not.toHaveBeenCalled();
   });
+  it.each(["E2E_DEMO_TEACHER_EMAIL", "E2E_DEMO_ADMIN_EMAIL", "E2E_DEMO_MOE_EMAIL"])(
+    "full seed refuses an override (%s) pointing outside the explicit demo identity scope, before any write", async (key) => {
+      vi.resetModules();
+      vi.stubEnv(key, "real.person@cha.edu.lr");
+      const fresh = await import("@/prisma/seeds/cha-demo");
+      await expect(fresh.seedChaDemo()).rejects.toThrow(/explicit demo identity scope/);
+      for (const op of ["create", "updateMany", "upsert", "update"] as const) expect(mockPrismaInstance.user[op]).not.toHaveBeenCalled();
+      expect(mockPrismaInstance.school.upsert).not.toHaveBeenCalled();
+      vi.unstubAllEnvs(); vi.stubEnv("DEMO_SEED_PASSWORD", "approved-test-demo-password");
+      vi.stubEnv(key, "real.person@cha.edu.lr"); vi.stubEnv("DEMO_IDENTITY_ALLOWED_EMAILS", "real.person@cha.edu.lr");
+      vi.resetModules();
+      await expect((await import("@/prisma/seeds/cha-demo")).seedChaDemo()).resolves.toBeUndefined();
+    });
+  it("both repair modes refuse a student override outside the explicit scope", async () => {
+    vi.stubEnv("E2E_DEMO_STUDENT_EMAIL", "real.student@cha.edu.lr");
+    await expect(seedChaDemo({ studentIdentityOnly: true })).rejects.toThrow(/explicit demo identity scope/);
+    await expect(seedChaDemo({ studentUserIdentityOnly: true })).rejects.toThrow(/explicit demo identity scope/);
+    expect(mockPrismaInstance.$transaction).not.toHaveBeenCalled();
+  });
+  it("a reconciled password advances the security stamp in the same transaction (SR-01)", async () => {
+    const state = staleDemo();
+    Object.assign(state.user, { schoolId: "school-cha", isPlatformAdmin: false, passwordChangedAt: null, role: "STUDENT", hashedPwd: "old-hash" });
+    const teacher = { id: "t", email: expectedTeacherEmail, role: "TEACHER", schoolId: "school-cha", isPlatformAdmin: false, hashedPwd: "stale", passwordChangedAt: new Date(1000) };
+    state.users.set(teacher.email, teacher);
+    await seedChaDemo();
+    expect(teacher.hashedPwd).toBe("hashed-pw");
+    expect(teacher.passwordChangedAt.getTime()).toBeGreaterThan(1000);
+  });
   it("both repair modes refuse a disabled student before any write", async () => {
     const state = staleDemo();
     Object.assign(state.user, { schoolId: "school-cha", hashedPwd: "!disabled" });
@@ -369,7 +400,7 @@ describe("hosted User-only repair", () => {
       expect(options).toEqual({ isolationLevel: "Serializable" });
       return callback({
         school: { findUnique: mockPrismaInstance.school.findUnique },
-        user: { findUnique: mockPrismaInstance.user.findUnique, update: mockPrismaInstance.user.update },
+        user: { findUnique: mockPrismaInstance.user.findUnique, update: mockPrismaInstance.user.update, updateMany: mockPrismaInstance.user.updateMany },
         student: { findUnique: mockPrismaInstance.student.findUnique },
       });
     });
@@ -394,7 +425,8 @@ describe("hosted User-only repair", () => {
     for (const [model, ports] of Object.entries(mockPrismaInstance)) {
       if (typeof ports !== "object") continue;
       for (const [operation, mock] of Object.entries(ports)) {
-        if (/^(create|update|upsert|delete)/.test(operation) && !(model === "user" && operation === "update")) {
+        // P1-A: the repair's only other write is the User security-stamp advance (updateMany compare-and-set).
+        if (/^(create|update|upsert|delete)/.test(operation) && !(model === "user" && (operation === "update" || operation === "updateMany"))) {
           expect(mock, `${model}.${operation} must not mutate hosted learner history`).not.toHaveBeenCalled();
         }
       }
