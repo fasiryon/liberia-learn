@@ -17,7 +17,7 @@
 import { test, expect, type Browser, type Page, type APIRequestContext } from "@playwright/test";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
-import { DEMO_WORLD_USERS, demoWorldCredentials, type DemoWorldKey } from "../scripts/e2e/demo-world-contract";
+import { DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS, demoWorldCredentials, type DemoWorldKey } from "../scripts/e2e/demo-world-contract";
 import { hotp, totp, totpCounter } from "./support/test-oidc-idp";
 import { assertNoExternalCalls, syntheticDatabase } from "./g4-school-day.support";
 
@@ -189,12 +189,15 @@ test("auth_time: a token with password + factor but a missing, stale (10 min) or
 test("revocation: the platform admin signs out everywhere and disables a privileged account; its live session dies and it cannot sign in again", async ({ page, browser }) => {
   const db = syntheticDatabase();
   try {
-    await db.user.create({ data: { id: disposable.id, email: disposable.email, role: "DISTRICT_ADMIN", schoolId: null, isPlatformAdmin: false,
-      name: "Disposable district admin (demo-world two-step, synthetic)", hashedPwd: await bcrypt.hash(randomBytes(24).toString("base64url"), 10), emailVerified: new Date() } });
+    // A per-run SCHOOL admin (school A): revocation is about revoke + disable, kept apart from the district-admin
+    // landing defect CoS-F-DA1, which test 6 alone covers (CoS 12-16, H 08b99b22 receipt-h-1797458585).
+    await db.user.create({ data: { id: disposable.id, email: disposable.email, role: "ADMIN", schoolId: DEMO_WORLD_SCHOOLS.A, isPlatformAdmin: false,
+      name: "Disposable school admin (demo-world two-step, synthetic)", hashedPwd: await bcrypt.hash(randomBytes(24).toString("base64url"), 10), emailVerified: new Date() } });
   } finally { await db.$disconnect(); }
   const target = await newPage(browser);
-  await managedSignIn(target, "disposable", "admin"); // landing page not asserted: see the district-admin KNOWN DEFECT
-  expect(await sessionUser(target.request)).toMatchObject({ email: disposable.email, role: "DISTRICT_ADMIN" });
+  await managedSignIn(target, "disposable", "admin");
+  await expect(target).toHaveURL(/\/admin/);
+  expect(await sessionUser(target.request)).toMatchObject({ email: disposable.email, role: "ADMIN" });
 
   await managedSignIn(page, "platform", "admin");
   const revoked = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: { userId: disposable.id, reason: "CREDENTIAL_EXPOSURE", disable: true } });
