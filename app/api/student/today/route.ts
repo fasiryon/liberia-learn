@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 // route-policy: auth=session; scope=tenant; authority=learning-orchestrator-or-schoolwork; rationale=governed releases use the orchestrator and unregistered learners use schedule, assignments, and published lessons only
+import { blockContentNote } from "@/lib/timetable/blockContentNote";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
@@ -526,6 +527,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
             teacherId: period.teacherId,
             teacherName: null,
             title: work?.assignment?.title ?? work?.title ?? period.assignment?.title ?? null,
+            contentNote: blockContentNote(period.startTime, period.endTime, !!(lessonHref || assignmentHref)),
             status: scheduleStatus,
             primaryAction: primaryActionFor({
               scheduleStatus,

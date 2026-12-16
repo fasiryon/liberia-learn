@@ -5,6 +5,7 @@
  * the same resolver the server uses; nothing sets a browser clock. Functional-platform milestone only: G9 and
  * G4 STEM & Career blocks are expected to be honest gaps, never substituted content.
  */
+import { BLOCK_CONTENT_GAP_NOTE } from "@/lib/timetable/blockContentNote";
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { advanceSecurityStamp } from "../lib/auth/sessionRevocation";
@@ -106,6 +107,12 @@ for (const persona of DEMO_WORLD_PERSONAS) {
       await expect(page.locator("h1")).toBeVisible();
       await expect(entry).toHaveCount(0);
       expect((await page.goto("/learn/day"))?.status()).toBe(404);
+      if (isWeekday()) {
+        // Each empty 90-minute block says so: no 45-minute lesson is stretched into it (owner 12-15).
+        const day = (await (await page.request.get("/api/student/today")).json()).schoolDay as { items?: Array<{ contentNote?: string | null }> } | null;
+        expect(day?.items?.length, "four blocks in Today").toBe(4);
+        expect(day!.items!.every((i) => i.contentNote === BLOCK_CONTENT_GAP_NOTE), "every empty block labelled").toBe(true);
+      }
     } else {
       await expect(entry).toBeVisible();
       await entry.click();

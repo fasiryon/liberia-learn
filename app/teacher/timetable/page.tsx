@@ -1,5 +1,6 @@
 "use client";
 
+import { blockContentNote } from "@/lib/timetable/blockContentNote";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Clock, BookOpen, X } from "lucide-react";
@@ -237,7 +238,7 @@ export default function TeacherTimetablePage() {
                       </div>
                     ) : (
                       <p className="mt-2 text-xs text-[var(--ll-text-faint)]">
-                        No lesson assigned for today
+                        {blockContentNote(period.startTime, period.endTime, false) ?? "No lesson assigned for today"}
                       </p>
                     )}
                   </div>
