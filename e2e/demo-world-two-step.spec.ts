@@ -34,6 +34,8 @@ const account = (key: Key) => (key === "disposable" ? disposable : DEMO_WORLD_US
 const seeds: Partial<Record<Key, string>> = {}, lastCounter: Partial<Record<Key, number>> = {}, lastCode: Partial<Record<Key, string>> = {};
 const ENTRY = { admin: { path: "/login?role=admin", button: "Continue with secure administrator sign-in" }, moe: { path: "/moe/login", button: "Continue with secure MOE sign-in" } };
 const SAME_ORIGIN = { "content-type": "application/json", origin: APP, "sec-fetch-site": "same-origin" };
+/** Status plus the response body (error text only, no secrets) so a refusal names its cause in the receipt. */
+async function statusWithBody(r: { status(): number; text(): Promise<string> }) { return `${r.status()} ${(await r.text()).slice(0, 200)}`; }
 
 async function sessionUser(request: APIRequestContext) { return ((await (await request.get("/api/auth/session")).json()) ?? {}).user as Record<string, unknown> | undefined; }
 async function freshCode(key: Key) {
@@ -201,7 +203,7 @@ test("revocation: the platform admin signs out everywhere and disables a privile
 
   await managedSignIn(page, "platform", "admin");
   const revoked = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: { userId: disposable.id, reason: "CREDENTIAL_EXPOSURE", disable: true } });
-  expect(revoked.status()).toBe(200);
+  expect(revoked.status(), await statusWithBody(revoked)).toBe(200);
   expect(await revoked.json()).toMatchObject({ revoked: true, disabled: true });
 
   expect(await sessionUser(target.request), "the revoked session is refused on its next request").toBeUndefined();
@@ -217,7 +219,7 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   const body = { userId: disposable.id, reason: "ADMIN_ACTION", disable: true };
   await page.waitForTimeout(Math.max(0, platformVerifiedAt + 61_000 - Date.now())); // PRIVILEGED_STEP_UP_MAX_AGE_SECONDS=60
   const stale = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: body });
-  expect(stale.status()).toBe(428);
+  expect(stale.status(), await statusWithBody(stale)).toBe(428);
   expect(await stale.json()).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up" });
   await page.goto("/auth/step-up?callbackUrl=/platform");
   await page.getByRole("button", { name: "Verify with MFA" }).click();
@@ -226,7 +228,8 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await page.getByRole("button", { name: "Continue" }).click();
   await completeFactor(page, "platform");
   await expect(page).toHaveURL(/\/platform/);
-  expect((await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: body })).status()).toBe(200);
+  const fresh = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: body });
+  expect(fresh.status(), await statusWithBody(fresh)).toBe(200);
 
   // Recovery, inside the fresh step-up window: the MOE official's factor is reset through the existing route.
   const moe = await newPage(page.context().browser()!);
@@ -234,7 +237,7 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   expect(await sessionUser(moe.request)).toMatchObject({ email: DEMO_WORLD_USERS.moe.email });
   const reset = await page.request.post("/api/admin/security/mfa/recovery/reset", { headers: SAME_ORIGIN,
     data: { targetUserId: DEMO_WORLD_USERS.moe.id, reason: "Synthetic recovery drill: authenticator lost (demo world)" } });
-  expect(reset.status()).toBe(200);
+  expect(reset.status(), await statusWithBody(reset)).toBe(200);
   expect(await reset.json()).toMatchObject({ reEnrollmentRequired: true });
   expect(await sessionUser(moe.request), "the recovered account's existing session is revoked").toBeUndefined();
   delete seeds.moe;
