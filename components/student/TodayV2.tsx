@@ -100,7 +100,7 @@ export function TodayV2({ schoolDayHref = null }: { schoolDayHref?: string | nul
       <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "Offline · current state unknown" : "Connected"}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages →</InteractiveButton></div></header>
     {schoolDayHref && <nav className="pdv2-school-day" aria-label="School day"><p className="pdv2-eyebrow">Your timetable</p>
       <Link href={schoolDayHref} className="pdv2-action pdv2-school-day-link" data-school-day-entry="">{young ? "My school day" : "Open my school day"} →</Link>
-      <p className="pdv2-meta">Today's periods, now and next, and the lessons your school has approved.</p></nav>}
+      <p className="pdv2-meta">Today&apos;s periods, now and next, and the lessons your school has approved.</p></nav>}
     <section className="pdv2-hero" aria-labelledby="next-heading" aria-busy={action.state === "loading"}>
       <div><p className="pdv2-eyebrow">Your next step</p><h2 id="next-heading">{title}</h2>
         <p>{action.state === "ready" ? action.reason : action.state === "loading" ? "Checking your authorized learning activity and school plan." : action.message}</p>
