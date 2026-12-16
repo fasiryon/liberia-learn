@@ -55,6 +55,7 @@ describe("fail closed for block classes (CoS-INTERIM P1: never eight overlapping
     ["school declared TRADITIONAL_45 but the class has A/B blocks", () => { h.configs = [traditionalCfg]; }],
     ["rotation does not name this class", () => { h.enrollments = [{ classId: "b9x" }]; h.slots = blockDay("b9x"); }],
     ["date before the rotation anchor (selector declines)", () => { h.when = "2026-11-30"; }],
+    ["BLOCK_90 rotation names the class but its rows are unlabelled (data error)", () => { h.slots = traditional("b9"); }],
   ];
   for (const [name, arrange] of cases) it(`${name}: 0 rows and a visible unavailable state, never both days`, async () => {
     arrange();

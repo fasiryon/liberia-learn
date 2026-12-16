@@ -5,8 +5,8 @@
  * (rotationSchema / selectRotationSlots, unchanged): a Monday anchor, a 10-day pattern, and non-instructional dates
  * that do not advance the rotation.
  *
- * FAILURE MODE (owner: "never eight overlapping blocks"): a class whose rows carry A/B block labels IS block-scheduled,
- * whatever any config says, and it requires a usable BLOCK_90 rotation. With no config, an ambiguous or malformed
+ * FAILURE MODE (owner: "never eight overlapping blocks"): a class whose rows carry A/B block labels, or that a
+ * BLOCK_90 rotation names, IS block-scheduled, and it requires a usable BLOCK_90 rotation. With no config, an ambiguous or malformed
  * config, a read error, a non-BLOCK_90 model, or a selection the D-7 selector declines, that class returns NO rows and
  * is reported as CONFIGURATION_UNAVAILABLE. It never returns both days. Untagged (traditional) classes are unchanged.
  */
@@ -63,7 +63,10 @@ export function scheduleForDay<T extends SlotLike>(read: ScheduleRead, slots: re
   const rotations = read.status === "OK" && read.config.scheduleModel === "BLOCK_90" ? read.config.rotations : null;
   for (const classId of [...new Set(slots.map((s) => s.classId))]) {
     const own = slots.filter((s) => s.classId === classId);
-    if (!own.some((s) => BLOCK_LABEL.test(s.periodLabel))) { out.push(...own); continue; }
+    // Block-scheduled if its rows carry A/B labels OR a BLOCK_90 rotation names it (CoS P2-3: a named class with
+    // unlabelled rows is a data error and must not fall through as traditional).
+    const named = rotations?.some((r) => r.classIds.includes(classId)) ?? false;
+    if (!named && !own.some((s) => BLOCK_LABEL.test(s.periodLabel))) { out.push(...own); continue; }
     const rotation = rotations?.find((r) => r.classIds.includes(classId));
     // A date before the rotation's anchor is not covered by the configuration (unlike a closure): unavailable.
     const selected = rotation && iso >= rotation.anchorDate ? selectRotationSlots(rotations!, [classId], own, iso) : null;
