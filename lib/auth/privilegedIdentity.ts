@@ -30,16 +30,37 @@ export function isPrivilegedMfaEnforced(): boolean {
   return process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED?.trim().toLowerCase() === "true";
 }
 
+type IssuerEnv = { VERCEL?: string; VERCEL_ENV?: string };
+const isLoopbackHost = (host: string) =>
+  host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host === "0.0.0.0" || /^127(?:\.\d{1,3}){3}$/.test(host);
+
+/**
+ * G4 (CoS, owner two-step directive 2026-12-16). The local browser run points AUTH0_ISSUER at a loopback test IdP;
+ * that must never be trustable on a deployment. On Vercel (VERCEL or VERCEL_ENV set) only an https, non-loopback
+ * issuer is trusted. Locally, https anywhere or plain http to loopback only. No credentials, query or fragment.
+ * An untrusted issuer reads as "not configured", so privileged sign-in fails closed.
+ */
+export function isTrustedAuth0Issuer(raw: string, env: IssuerEnv = process.env): boolean {
+  let url: URL;
+  try { url = new URL(raw.trim()); } catch { return false; }
+  if (url.username || url.password || url.search || url.hash) return false;
+  const deployed = Boolean(env.VERCEL?.trim() || env.VERCEL_ENV?.trim());
+  const loopback = isLoopbackHost(url.hostname.toLowerCase());
+  if (deployed) return url.protocol === "https:" && !loopback;
+  return url.protocol === "https:" || (url.protocol === "http:" && loopback);
+}
+
+export function getAuth0Issuer(): string {
+  const issuer = (process.env.AUTH0_ISSUER?.trim() ?? "").replace(/\/$/, "");
+  return issuer && isTrustedAuth0Issuer(issuer) ? issuer : "";
+}
+
 export function isAuth0Configured(): boolean {
   return Boolean(
     process.env.AUTH0_CLIENT_ID?.trim() &&
       process.env.AUTH0_CLIENT_SECRET?.trim() &&
-      process.env.AUTH0_ISSUER?.trim()
+      getAuth0Issuer()
   );
-}
-
-export function getAuth0Issuer(): string {
-  return (process.env.AUTH0_ISSUER?.trim() ?? "").replace(/\/$/, "");
 }
 
 export function getStepUpMaxAgeSeconds(): number {

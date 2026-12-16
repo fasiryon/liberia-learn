@@ -22,6 +22,7 @@ import {
   isPrivilegedMfaEnforced,
 } from "@/lib/auth/privilegedIdentity";
 import { parseAuth0MfaClaims } from "@/lib/auth/auth0Claims";
+import { auth0AuthTimeAssurance } from "@/lib/auth/auth0Freshness";
 import { assertTokenFresh, credentialStampOf, isDisabledCredential, privilegedAssuranceFailure, sessionFreshnessFailure, SessionRevokedError } from "@/lib/auth/sessionRevocation";
 import { readTeacherProfileSettings } from "@/lib/teacher/profileSettings";
 import {
@@ -314,6 +315,9 @@ export const authOptions: NextAuthOptions = {
         if (!assurance?.mfa || !assurance.emailVerified) {
           return "/login?error=MfaRequired";
         }
+        // G3: amr "mfa" is not enough. The request asked for max_age=0, so auth_time must be present and fresh.
+        const authTimeAssurance = auth0AuthTimeAssurance(account.id_token);
+        if (!authTimeAssurance.fresh) return "/login?error=MfaRequired";
 
         const dbUser = await prisma.user.findUnique({
           where: { email: user.email.trim().toLowerCase() },
@@ -392,7 +396,7 @@ export const authOptions: NextAuthOptions = {
           assuranceExpiresAt: now.getTime() + 12 * 60 * 60 * 1000,
           securityVersion: identity.securityVersion,
           privilegedIdentityId: identity.id,
-          authenticatedAt: assurance.authenticatedAt.getTime(),
+          authenticatedAt: authTimeAssurance.authenticatedAt.getTime(),
           authTime,
           credStamp: credentialStampOf(dbUser),
         });
