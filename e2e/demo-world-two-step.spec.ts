@@ -84,7 +84,9 @@ test("G5: students, the guardian and a teacher sign in by password under enforce
     await pw.fill(passwords[key]);
     await page.locator("form button[type=submit]").click();
     await expect(page, `${key} lands on its portal`).toHaveURL(landing);
-    await pw.fill("").catch(() => {});
+    // After the redirect the login form is gone: only clear the field if it still exists (an absent locator would
+    // otherwise wait out the whole test timeout; H 92a037d1 receipt-h-1797456958).
+    if (await pw.count()) await pw.fill("", { timeout: 2_000 }).catch(() => {});
     expect(await sessionUser(page.request), `${key} has a session`).toMatchObject({ email: DEMO_WORLD_USERS[key].email });
     await expect(page).not.toHaveURL(/\/auth\/step-up/);
     await page.context().clearCookies();
