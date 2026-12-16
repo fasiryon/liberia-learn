@@ -33,9 +33,19 @@ const passwords = { ...demoWorldCredentials(process.env), ...JSON.parse(process.
 const account = (key: Key) => (key === "disposable" ? disposable : DEMO_WORLD_USERS[key]);
 const seeds: Partial<Record<Key, string>> = {}, lastCounter: Partial<Record<Key, number>> = {}, lastCode: Partial<Record<Key, string>> = {};
 const ENTRY = { admin: { path: "/login?role=admin", button: "Continue with secure administrator sign-in" }, moe: { path: "/moe/login", button: "Continue with secure MOE sign-in" } };
-const SAME_ORIGIN = { "content-type": "application/json", origin: APP, "sec-fetch-site": "same-origin" };
+/** ONLY for the diagnostic probe (H 3a0e1125 test 9 403): the headers the earlier APIRequestContext calls set by hand. */
+const PROBE_HEADERS = { "content-type": "application/json", origin: APP, "sec-fetch-site": "same-origin" };
+type Posted = { status: number; text: string };
+/** A same-origin POST made BY THE BROWSER from the user's current same-origin page, as the real UI does: the browser
+ *  sets Origin and Sec-Fetch-Site itself; nothing here sets them by hand (CoS 12-16). */
+async function browserPost(page: Page, path: string, data: unknown): Promise<Posted> {
+  return page.evaluate(async ([p, body]) => {
+    const r = await fetch(p, { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin" });
+    return { status: r.status, text: await r.text() };
+  }, [path, JSON.stringify(data)] as const);
+}
 /** Status plus the response body (error text only, no secrets) so a refusal names its cause in the receipt. */
-async function statusWithBody(r: { status(): number; text(): Promise<string> }) { return `${r.status()} ${(await r.text()).slice(0, 200)}`; }
+const statusWithBody = (r: Posted) => `${r.status} ${r.text.slice(0, 200)}`;
 
 async function sessionUser(request: APIRequestContext) { return ((await (await request.get("/api/auth/session")).json()) ?? {}).user as Record<string, unknown> | undefined; }
 async function freshCode(key: Key) {
@@ -202,9 +212,17 @@ test("revocation: the platform admin signs out everywhere and disables a privile
   expect(await sessionUser(target.request)).toMatchObject({ email: disposable.email, role: "ADMIN" });
 
   await managedSignIn(page, "platform", "admin");
-  const revoked = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: { userId: disposable.id, reason: "CREDENTIAL_EXPOSURE", disable: true } });
-  expect(revoked.status(), await statusWithBody(revoked)).toBe(200);
-  expect(await revoked.json()).toMatchObject({ revoked: true, disabled: true });
+  // DIAGNOSTIC PROBE (recorded, not asserted): the earlier hand-set headers via APIRequestContext with an INVALID body.
+  // Route order is same-origin -> platform admin -> enforcement -> step-up -> body validation, so 403 "Cross-origin
+  // request refused" = refused by the CSRF check with these headers; 400 "Validation failed" = CSRF and authority
+  // passed. Validation fails before any data work: the probe revokes nothing.
+  const probe = await page.request.post("/api/platform/security/sessions/revoke", { headers: PROBE_HEADERS, data: {} });
+  const probeResult = statusWithBody({ status: probe.status(), text: await probe.text() });
+  test.info().annotations.push({ type: "diagnostic-probe (APIRequestContext, hand-set headers, invalid body)", description: probeResult });
+  process.stdout.write(`DIAGNOSTIC probe APIRequestContext revoke (invalid body): ${probeResult}\n`);
+  const revoked = await browserPost(page, "/api/platform/security/sessions/revoke", { userId: disposable.id, reason: "CREDENTIAL_EXPOSURE", disable: true });
+  expect(revoked.status, `browser fetch: ${statusWithBody(revoked)} | probe: ${probeResult}`).toBe(200);
+  expect(JSON.parse(revoked.text)).toMatchObject({ revoked: true, disabled: true });
 
   expect(await sessionUser(target.request), "the revoked session is refused on its next request").toBeUndefined();
   await toFactorStep(target, "disposable", "admin"); await completeFactor(target, "disposable");
@@ -218,9 +236,9 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await managedSignIn(page, "platform", "admin"); const platformVerifiedAt = Date.now();
   const body = { userId: disposable.id, reason: "ADMIN_ACTION", disable: true };
   await page.waitForTimeout(Math.max(0, platformVerifiedAt + 61_000 - Date.now())); // PRIVILEGED_STEP_UP_MAX_AGE_SECONDS=60
-  const stale = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: body });
-  expect(stale.status(), await statusWithBody(stale)).toBe(428);
-  expect(await stale.json()).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up" });
+  const stale = await browserPost(page, "/api/platform/security/sessions/revoke", body);
+  expect(stale.status, statusWithBody(stale)).toBe(428);
+  expect(JSON.parse(stale.text)).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up" });
   await page.goto("/auth/step-up?callbackUrl=/platform");
   await page.getByRole("button", { name: "Verify with MFA" }).click();
   await page.getByLabel("Email").fill(DEMO_WORLD_USERS.platform.email);
@@ -228,17 +246,17 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await page.getByRole("button", { name: "Continue" }).click();
   await completeFactor(page, "platform");
   await expect(page).toHaveURL(/\/platform/);
-  const fresh = await page.request.post("/api/platform/security/sessions/revoke", { headers: SAME_ORIGIN, data: body });
-  expect(fresh.status(), await statusWithBody(fresh)).toBe(200);
+  const fresh = await browserPost(page, "/api/platform/security/sessions/revoke", body);
+  expect(fresh.status, statusWithBody(fresh)).toBe(200);
 
   // Recovery, inside the fresh step-up window: the MOE official's factor is reset through the existing route.
   const moe = await newPage(page.context().browser()!);
   await managedSignIn(moe, "moe", "moe");
   expect(await sessionUser(moe.request)).toMatchObject({ email: DEMO_WORLD_USERS.moe.email });
-  const reset = await page.request.post("/api/admin/security/mfa/recovery/reset", { headers: SAME_ORIGIN,
-    data: { targetUserId: DEMO_WORLD_USERS.moe.id, reason: "Synthetic recovery drill: authenticator lost (demo world)" } });
-  expect(reset.status(), await statusWithBody(reset)).toBe(200);
-  expect(await reset.json()).toMatchObject({ reEnrollmentRequired: true });
+  const reset = await browserPost(page, "/api/admin/security/mfa/recovery/reset",
+    { targetUserId: DEMO_WORLD_USERS.moe.id, reason: "Synthetic recovery drill: authenticator lost (demo world)" });
+  expect(reset.status, statusWithBody(reset)).toBe(200);
+  expect(JSON.parse(reset.text)).toMatchObject({ reEnrollmentRequired: true });
   expect(await sessionUser(moe.request), "the recovered account's existing session is revoked").toBeUndefined();
   delete seeds.moe;
   expect(await toFactorStep(moe, "moe", "moe"), "after recovery the official must enrol a new factor").toBe(true);
