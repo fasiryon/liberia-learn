@@ -1,6 +1,7 @@
 /** Read-only links over the existing Timetable and exact Learning Preview loader.
  * This resolves authorized content, not curriculum planning, assignments or grades.
  * CoS resolved-days remain the sole planning authority for the day-shell UI. */
+import {pilotScheduleSource,readSchoolSchedule} from "@/lib/timetable/schoolRotation";
 import type {PrismaClient,Weekday} from "@prisma/client";
 import {isLearningPreviewEnabled,LEARNING_PREVIEW_POLICY_KEY,previewPolicySchema,loadStudentLearningPreview} from "./learningPreview";
 import {selectRotationSlots,type RotationDay} from "./rotation";
@@ -37,7 +38,10 @@ export async function resolvePilotDay(db:DayDatabase,user:User,date:Date,now=Dat
   const slots=await db.timetable.findMany({where:{schoolId:current.schoolId,classId:{in:classIds},class:{schoolId:current.schoolId},dayOfWeek:WEEKDAYS[date.getUTCDay()]},select:{id:true,schoolId:true,classId:true,subject:true,periodLabel:true,startTime:true,endTime:true},take:257});
   if(slots.length>256)return null;
   if(slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
-  const resolved=selectRotationSlots(policy.rotations??[],classIds,slots,new Date(dayStart).toISOString().slice(0,10));
+  // One rotation source with the timetable service: the school's scheduling configuration (fail closed).
+  const source=pilotScheduleSource(await readSchoolSchedule(db,current.schoolId),policy.rotations);
+  if(!source)return null;
+  const resolved=selectRotationSlots(source.rotations,classIds,slots,new Date(dayStart).toISOString().slice(0,10));
   if(!resolved)return null;
   const periods:PilotDayPeriod[]=[];
   for(const slot of [...resolved.slots].sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99")||a.id.localeCompare(b.id))){

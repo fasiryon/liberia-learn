@@ -38,8 +38,8 @@ export async function readSchoolSchedule(db: ConfigDb, schoolId: string): Promis
     const rows = (await db.policyConfig!.findMany({
       where: { policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId, isActive: true },
       select: { config: true, policyKey: true }, take: 2 }))
-      // Defensive: only this key, even if a caller's store ignores the filter.
-      .filter((row) => row.policyKey === undefined || row.policyKey === SCHOOL_ROTATION_POLICY_KEY);
+      // Only rows that ARE this key (selected above), even if a store ignores the filter: never another policy's config.
+      .filter((row) => row.policyKey === SCHOOL_ROTATION_POLICY_KEY);
     if (rows.length === 0) return { status: "NONE" };
     if (rows.length !== 1) return { status: "UNREADABLE" };
     const parsed = schoolRotationConfigSchema.safeParse(rows[0].config);
@@ -71,4 +71,19 @@ export function scheduleForDay<T extends SlotLike>(read: ScheduleRead, slots: re
     out.push(...selected.slots);
   }
   return { slots: out, unavailableClassIds: unavailable };
+}
+
+/**
+ * The rotation source for school-day DELIVERY (pilot preview), owner 12-15 "one source": the school's scheduling
+ * configuration. Fails closed (null) when that configuration is unreadable, or when a preview policy still carries its
+ * own rotations while the school has a configuration (two copies are never in force). A school with NO configuration
+ * keeps the legacy policy rotations: the Atlas-accepted D-7 fixtures; their re-binding is on Atlas's 12-18 list.
+ * schoolSchedule is what the approval binding must cover, so any configuration change makes approvals stale.
+ */
+export function pilotScheduleSource(read: ScheduleRead, policyRotations: readonly Rotation[] | undefined):
+  { rotations: Rotation[]; schoolSchedule: SchoolScheduleConfig | null } | null {
+  const legacy = policyRotations ?? [];
+  if (read.status === "UNREADABLE") return null;
+  if (read.status === "OK") return legacy.length ? null : { rotations: rotationsInForce(read) ?? [], schoolSchedule: read.config };
+  return { rotations: [...legacy], schoolSchedule: null };
 }

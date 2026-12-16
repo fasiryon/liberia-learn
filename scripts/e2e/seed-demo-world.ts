@@ -106,11 +106,11 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
     const policy = previewPolicySchema.parse({ version: "learning-preview/1.0.0", status: "PILOT_ONLY", enabled: true, revokedAt: null,
       startsAt: new Date(dayStart - 3600000).toISOString(), endsAt: new Date(dayStart + 13 * 86400000).toISOString(), schoolId,
       studentUserIds: DEMO_WORLD_PERSONAS.filter((p) => p.school === school).map((p) => DEMO_WORLD_USERS[p.key].id), classIds,
-      canonicalRecordWrites: false, offlineDelivery: false, rotations, lessons });
+      canonicalRecordWrites: false, offlineDelivery: false, lessons }); // rotations: the school config only (one source)
     await db.policyConfig.upsert({ where: { id: policyId }, update: { isActive: true, config: policy },
       create: { id: policyId, policyKey: LEARNING_PREVIEW_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config: policy } });
     for (const lesson of policy.lessons) {
-      const bindingSha256 = pilotApprovalBinding(policy, lesson.selection, lesson.packageHash), auditLogId = `${lesson.approvalRecordId}-audit`;
+      const bindingSha256 = pilotApprovalBinding(policy, lesson.selection, lesson.packageHash, scheduleConfig), auditLogId = `${lesson.approvalRecordId}-audit`;
       const config = { status: "AUTHORIZED_PILOT_RELEASE", bindingSha256, auditLogId };
       await db.policyConfig.upsert({ where: { id: lesson.approvalRecordId }, update: { isActive: true, config },
         create: { id: lesson.approvalRecordId, policyKey: PILOT_RELEASE_APPROVAL_KEY, scope: "SCHOOL", schoolId, createdById: authority, config } });
