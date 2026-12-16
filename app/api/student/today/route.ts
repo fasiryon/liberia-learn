@@ -745,7 +745,9 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
       schoolDay: {
         mode: timetable?.configured ? "timetable" : items.length > 0 ? "learning_plan" : "setup_needed",
         title: "Todays School Day",
-        note: timetable?.configured
+        note: (timetable as { scheduleStatus?: string } | null)?.scheduleStatus === "CONFIGURATION_UNAVAILABLE"
+          ? "Your school's block timetable is not available today. Your teacher will guide the day."
+          : timetable?.configured
           ? null
           : items.length > 0
             ? "Your school has not configured a full timetable yet, so we are showing todays learning plan."

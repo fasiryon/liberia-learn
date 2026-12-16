@@ -90,14 +90,12 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
     const lessons = [...bound.entries()].map(([selection, timetable], n) => ({ selection,
       packageHash: catalog.find((e) => e.selection === selection)!.packageHash, revokedAt: null,
       approvalRecordId: `${schoolId}-approval-${n + 1}`, classIds: [...new Set(timetable.map((t) => t.classId))], timetable, reviews: REVIEWS }));
-    // The A/B rotation is the school's own timetable configuration (read by the normal timetable service), present
-    // only for a BLOCK_90 school; a TRADITIONAL_45 school has none (and any earlier one is deactivated).
+    // The school's authoritative scheduling configuration (model + A/B rotations), read by every timetable interface.
     const rotationConfigId = `${schoolId}-timetable-rotation`;
-    if (rotations.length) {
-      const config = schoolRotationConfigSchema.parse({ version: "school-rotation/1.0.0", schoolId, rotations });
-      await db.policyConfig.upsert({ where: { id: rotationConfigId }, update: { isActive: true, config },
-        create: { id: rotationConfigId, policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config } });
-    } else await db.policyConfig.updateMany({ where: { schoolId, policyKey: SCHOOL_ROTATION_POLICY_KEY }, data: { isActive: false } });
+    const scheduleConfig = schoolRotationConfigSchema.parse({ version: "school-rotation/1.0.0", schoolId,
+      scheduleModel: scheduleModelOf(school), rotations });
+    await db.policyConfig.upsert({ where: { id: rotationConfigId }, update: { isActive: true, config: scheduleConfig },
+      create: { id: rotationConfigId, policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config: scheduleConfig } });
     const policyId = `${schoolId}-preview-policy`;
     if (!lessons.length) {
       // No admitted content for this school's format: the governed policy requires >= 1 lesson, so none is written and

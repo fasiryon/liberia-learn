@@ -1,6 +1,6 @@
 import { type Weekday } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { applySchoolRotations, loadSchoolRotations } from "@/lib/timetable/schoolRotation";
+import { readSchoolSchedule, scheduleForDay } from "@/lib/timetable/schoolRotation";
 
 // UTC day index (0=Sunday … 6=Saturday) → Weekday enum
 const UTC_DAY_TO_WEEKDAY: Record<number, Weekday> = {
@@ -68,6 +68,8 @@ export type TimetableForDay = {
   date: string;
   dayName: string;
   periods: TimetablePeriod[];
+  /** CONFIGURATION_UNAVAILABLE: a block-scheduled class has no usable rotation today, so none of its blocks are shown. */
+  scheduleStatus?: "OK" | "CONFIGURATION_UNAVAILABLE";
 };
 
 export type TeacherTimetablePeriod = {
@@ -138,8 +140,10 @@ export async function getTimetableForStudent(
     },
   });
 
-  // A/B block classes keep only today's day (school rotation config; additive, unchanged without it).
-  const scheduled = applySchoolRotations(await loadSchoolRotations(prisma, schoolId), slots, date);
+  // The school's scheduling configuration decides block classes (fail closed: never both A and B days).
+  const { slots: scheduled, unavailableClassIds } = scheduleForDay(await readSchoolSchedule(prisma, schoolId), slots, date);
+  if (unavailableClassIds.length && scheduled.length === 0)
+    return { configured: false, date: dateOnly.toISOString().split("T")[0], dayName: DAY_NAMES[date.getUTCDay()], periods: [], scheduleStatus: "CONFIGURATION_UNAVAILABLE" };
   if (scheduled.length === 0) return null;
 
   const sorted = sortByStartTime(scheduled);
@@ -174,6 +178,7 @@ export async function getTimetableForStudent(
     date: dateOnly.toISOString().split("T")[0],
     dayName: DAY_NAMES[date.getUTCDay()],
     periods,
+    scheduleStatus: unavailableClassIds.length ? "CONFIGURATION_UNAVAILABLE" : "OK",
   };
 }
 
@@ -181,11 +186,16 @@ export async function getTimetableForStudent(
  * Returns the timetable for a teacher on a given date (all their slots).
  * Scoped to schoolId to prevent cross-school data leakage.
  */
-export async function getTimetableForTeacher(
+export async function getTimetableForTeacher(teacherId: string, schoolId: string, date: Date): Promise<TeacherTimetablePeriod[]> {
+  return (await getTeacherTimetableDay(teacherId, schoolId, date)).periods;
+}
+
+/** As getTimetableForTeacher, plus the classes whose block schedule is unavailable today (shown, never guessed). */
+export async function getTeacherTimetableDay(
   teacherId: string,
   schoolId: string,
   date: Date
-): Promise<TeacherTimetablePeriod[]> {
+): Promise<{ periods: TeacherTimetablePeriod[]; unavailableClassIds: string[] }> {
   const weekday = weekdayFor(date);
   const dateOnly = utcDateOnly(date);
 
@@ -205,9 +215,10 @@ export async function getTimetableForTeacher(
     },
   });
 
-  const sorted = sortByStartTime(applySchoolRotations(await loadSchoolRotations(prisma, schoolId), slots, date));
+  const day = scheduleForDay(await readSchoolSchedule(prisma, schoolId), slots, date);
+  const sorted = sortByStartTime(day.slots);
 
-  return sorted.map((slot) => {
+  return { unavailableClassIds: day.unavailableClassIds, periods: sorted.map((slot) => {
     const assignment = slot.assignments[0] ?? null;
     return {
       id: slot.id,
@@ -227,7 +238,7 @@ export async function getTimetableForTeacher(
           }
         : null,
     };
-  });
+  }) };
 }
 
 /**
