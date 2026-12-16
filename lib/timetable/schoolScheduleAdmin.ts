@@ -44,8 +44,11 @@ export async function writeScheduleForAdmin(db: AdminDb, input: { schoolId: stri
       if (own.length !== classIds.length) throw new ScheduleConfigError("rotation_class_outside_school", 403);
     }
     const previous = await tx.policyConfig.findMany({ where: { policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId: input.schoolId, isActive: true }, select: { id: true, config: true } });
-    // Hash the prior state before any write (never after: the audit must describe what was replaced).
-    const previousSha256 = previous.length === 1 ? digest(previous[0].config) : null, previousActiveCount = previous.length;
+    // Hash the prior state before any write, in the SAME canonical form as configSha256 (schema-parsed: jsonb reorders
+    // keys, so the raw column would never match). Audit N.previousSha256 === audit N-1.configSha256 (CoS P2-A).
+    const priorParsed = previous.length === 1 ? schoolRotationConfigSchema.safeParse(previous[0].config) : null;
+    const previousSha256 = priorParsed?.success ? digest(priorParsed.data) : null, previousActiveCount = previous.length;
+    const previousUnreadable = previous.length > 1 || (priorParsed !== null && !priorParsed.success);
     const id = scheduleConfigId(input.schoolId);
     await tx.policyConfig.updateMany({ where: { policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId: input.schoolId, isActive: true, id: { not: id } }, data: { isActive: false, updatedById: input.actorId } });
     await tx.policyConfig.upsert({ where: { id },
@@ -54,7 +57,7 @@ export async function writeScheduleForAdmin(db: AdminDb, input: { schoolId: stri
     await logAuditRequired({ userId: input.actorId, schoolId: input.schoolId, action: "admin.timetable.schedule_config.updated",
       resourceType: "policy_config", resourceId: id, traceId: input.traceId,
       details: { scheduleModel: config.scheduleModel, rotationCount: config.rotations.length, classCount: classIds.length,
-        previousActiveCount, previousSha256,
+        previousActiveCount, previousSha256, previousUnreadable,
         configSha256: digest(config), pilotApprovalsBoundToPreviousConfigAreStale: true } }, tx);
     return config;
   });

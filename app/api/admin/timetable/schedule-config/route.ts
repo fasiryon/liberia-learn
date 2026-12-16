@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { assertSameOriginJson } from "@/lib/security/sameOrigin";
 import { resolveAdminSchoolScope } from "@/lib/records/schoolOperations";
 import { ScheduleConfigError, readScheduleForAdmin, writeScheduleForAdmin } from "@/lib/timetable/schoolScheduleAdmin";
 
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const requestId = randomUUID();
   try {
+    assertSameOriginJson(req); // SR-05: cookie-authenticated state change
     const user = await requireUser();
     assertAdmin(user);
     const body = (await req.json().catch(() => null)) as { schoolId?: string; config?: unknown } | null;

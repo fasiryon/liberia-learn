@@ -2,13 +2,14 @@
 // same transaction, and what is written is exactly what the timetable reader (one source) then reads.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ user: null as any, rows: [] as any[], classes: [] as any[], audits: [] as any[], failAudit: false, committed: true }));
+const h = vi.hoisted(() => ({ reorder: false, user: null as any, rows: [] as any[], classes: [] as any[], audits: [] as any[], failAudit: false, committed: true }));
 const db = vi.hoisted(() => {
+  const reorderFn = (v: any): any => Array.isArray(v) ? v.map(reorderFn) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reorderFn(x)])) : v;
   const match = (r: any, w: any = {}) => Object.entries(w).every(([k, v]: [string, any]) =>
     v && typeof v === "object" && "in" in v ? v.in.includes(r[k]) : v && typeof v === "object" && "not" in v ? r[k] !== v.not : r[k] === v);
   const store = () => ({
     policyConfig: {
-      findMany: async ({ where }: any) => h.rows.filter((r) => match(r, where)),
+      findMany: async ({ where }: any) => h.rows.filter((r) => match(r, where)).map((r) => h.reorder ? { ...r, config: reorderFn(r.config) } : r),
       updateMany: async ({ where, data }: any) => { h.rows.filter((r) => match(r, where)).forEach((r) => Object.assign(r, data)); },
       upsert: async ({ where, update, create }: any) => { const r = h.rows.find((x) => x.id === where.id); if (r) Object.assign(r, update); else h.rows.push({ ...create }); },
     },
@@ -27,9 +28,13 @@ import { readSchoolSchedule, SCHOOL_ROTATION_POLICY_KEY } from "@/lib/timetable/
 
 const rotation = { id: "g9", classIds: ["b9"], anchorDate: "2026-12-07", pattern: ["A", "B", "A", "B", "A", "B", "A", "B", "A", "B"], nonInstructionalDates: [] as string[] };
 const cfg = (extra: any = {}) => ({ version: "school-rotation/1.0.0", schoolId: "s", scheduleModel: "BLOCK_90", rotations: [rotation], ...extra });
-const req = (body?: any, url = "http://x/api/admin/timetable/schedule-config") => ({ nextUrl: new URL(url), json: async () => body } as any);
+const URL0 = "http://x/api/admin/timetable/schedule-config";
+const req = (body?: any, url = URL0, headers: Record<string, string> = { "content-type": "application/json", origin: "http://x", "sec-fetch-site": "same-origin" }) =>
+  ({ url, nextUrl: new URL(url), headers: new Headers(headers), json: async () => body } as any);
+// h.reorder: like jsonb, the store returns configs with keys reversed at every level (no key-order guarantee).
 
 beforeEach(() => {
+  h.reorder = false;
   h.user = { id: "admin-s", role: "ADMIN", schoolId: "s" }; h.audits = []; h.failAudit = false;
   h.classes = [{ id: "b9", schoolId: "s" }, { id: "other9", schoolId: "t" }];
   h.rows = [{ id: "s-timetable-rotation", policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId: "s", isActive: true, config: cfg() }];
@@ -84,6 +89,26 @@ describe("write", () => {
     const res = await PUT(req({ config: cfg({ rotations: [{ ...rotation, nonInstructionalDates: ["2026-12-09"] }] }) }));
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(JSON.stringify(h.rows)).toBe(before);
+  });
+  it("audit chain links across writes even when the store reorders JSON keys (P2-A)", async () => {
+    h.reorder = true;
+    expect((await PUT(req({ config: cfg({ rotations: [{ ...rotation, nonInstructionalDates: ["2026-12-09"] }] }) }))).status).toBe(200);
+    expect((await PUT(req({ config: cfg({ rotations: [{ ...rotation, nonInstructionalDates: ["2026-12-10"] }] }) }))).status).toBe(200);
+    expect(h.audits).toHaveLength(2);
+    expect(h.audits[1].details.previousSha256).toBe(h.audits[0].details.configSha256);
+    expect(h.audits[1].details.previousUnreadable).toBe(false);
+  });
+  it("an unreadable prior config is recorded as such, never hashed raw", async () => {
+    h.rows[0].config = { junk: true };
+    expect((await PUT(req({ config: cfg() }))).status).toBe(200);
+    expect(h.audits[0].details).toMatchObject({ previousSha256: null, previousUnreadable: true });
+  });
+  it("refuses cross-origin and non-JSON writes before any read or write (SR-05)", async () => {
+    const before = JSON.stringify(h.rows);
+    for (const headers of [{ "content-type": "application/json", origin: "http://evil" }, { "content-type": "text/plain", origin: "http://x" },
+      { "content-type": "application/json" }, { "content-type": "application/json", origin: "http://x", "sec-fetch-site": "cross-site" }])
+      expect((await PUT(req({ config: cfg() }, URL0, headers))).status).toBe(403);
+    expect(JSON.stringify(h.rows)).toBe(before); expect(h.audits).toHaveLength(0);
   });
   it("non-admins cannot write", async () => {
     h.user = { id: "t1", role: "TEACHER", schoolId: "s" };
