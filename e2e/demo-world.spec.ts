@@ -53,10 +53,13 @@ async function status(request: APIRequestContext, path: string) { return (await 
 async function signOut(page: Page) { await page.context().clearCookies(); }
 
 let before: unknown;
+/** Read audits that legitimately appear during this suite. EXACT names only: a broad suffix rule (e.g. _VIEW$) would let a
+ *  future write action named *_VIEW slip past the "no official academic records changed" check (CoS ruling 12-16). */
+const READ_AUDITS = ["MOE_PLACEMENT_ANALYTICS_VIEW"] as const;
 test("fixture: two schools, five students, per-school timetables and policies, seeded idempotently", async () => {
   const db = syntheticDatabase();
   try {
-    before = await academicSnapshot(db);
+    before = await academicSnapshot(db, READ_AUDITS);
     for (const [school, schoolId] of Object.entries(DEMO_WORLD_SCHOOLS)) {
       // G4: 5 weekdays x 4 blocks (weekday-fixed); G9: 5 weekdays x (4 A + 4 B) (continuous rotation).
       // A (TRADITIONAL_45): 2 classes x 5 days x 8 periods. B (BLOCK_90): G4 5 x 4 (weekday-fixed) + G9 5 x 8 (A and B).
@@ -266,6 +269,12 @@ test("revoked stays revoked: a disabled account is not restored by reseeding and
 
 test("no official academic records changed and no external calls", async () => {
   const db = syntheticDatabase();
-  try { expect(await academicSnapshot(db)).toEqual(before); } finally { await db.$disconnect(); }
+  try {
+    expect(await academicSnapshot(db, READ_AUDITS)).toEqual(before);
+    // The exempted rows are evidence, not noise: the MOE dashboard visit (test 12) wrote its read audit, and only that user did.
+    const reads = await db.auditLog.findMany({ where: { action: { in: [...READ_AUDITS] } }, select: { userId: true, resourceType: true } });
+    expect(reads.length, "exactly one audited MOE placement-analytics view (the single test-12 dashboard visit)").toBe(1);
+    expect(reads.every((r) => r.userId === DEMO_WORLD_USERS.moe.id && r.resourceType === "national_placement_analytics"), "only the MOE official's view").toBe(true);
+  } finally { await db.$disconnect(); }
   assertNoExternalCalls();
 });

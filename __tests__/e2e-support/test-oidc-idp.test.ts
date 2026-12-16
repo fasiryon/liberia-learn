@@ -63,7 +63,9 @@ describe("authorization code flow", () => {
     const a = await authorize();
     const enrol = await password(txnOf(a.html));
     expect(enrol).toContain("Set up two-step verification");
-    secret = /data-totp-secret="">([A-Z2-7]+)</.exec(enrol)![1];
+    secret = /data-totp-secret="([A-Z2-7]+)"/.exec(enrol)![1];
+    // CoS P2-1: the key lives only in the attribute; the visible text (what an accessibility snapshot records) is generic.
+    expect(/<code data-totp-secret="[A-Z2-7]+">([^<]*)</.exec(enrol)![1]).not.toMatch(/[A-Z2-7]{16,}/);
     const done = await code(txnOf(enrol), totp(secret));
     expect(done.status).toBe(302);
     const to = new URL(done.headers.get("location")!);

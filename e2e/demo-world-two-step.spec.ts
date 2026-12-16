@@ -8,7 +8,8 @@
  * refused, direct routes denied before authentication completes, step-up 428 then re-verification, session and
  * credential revocation, recovery through the existing route, role landing pages, students/guardians never routed into
  * MFA). Code checks (invalid, expired, reused) prove the FLOW handles refusals; they do not prove Auth0's own factor
- * behaviour, which needs a real tenant (hosted provisioning, owner item 5, is not authorized).
+ * behaviour, which needs a real tenant (hosted provisioning, owner item 5, is not authorized). NOT PROVEN either:
+ * brute-force throttling and lockout (the test IdP has none; CoS P3-2).
  *
  * SECRETS: TOTP seeds exist only in this process's memory and the IdP's. NO trace, screenshot or video for this file
  * (a trace would capture the enrollment key in its DOM snapshot). Nothing here prints a password, seed or code.
@@ -49,7 +50,9 @@ async function toFactorStep(page: Page, key: Key, entry: keyof typeof ENTRY) {
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: /Set up two-step verification|Two-step verification/ })).toBeVisible();
   const key32 = page.locator("[data-totp-secret]");
-  if (await key32.count()) seeds[key] = (await key32.textContent())!.trim(); // enrollment: memory only
+  // Read from the ATTRIBUTE: the visible text is generic, so a failure's error-context.md (accessibility snapshot,
+  // written even with trace/screenshot off) never contains the key (CoS P2-1).
+  if (await key32.count()) seeds[key] = (await key32.getAttribute("data-totp-secret"))!.trim(); // enrollment: memory only
   return (await key32.count()) > 0;
 }
 async function submitCode(page: Page, code: string) {

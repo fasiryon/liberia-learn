@@ -112,7 +112,7 @@ export async function startTestIdp(cfg: IdpConfig) {
     if (txn.stage === "enroll") {
       user.pending ??= base32Encode(randomBytes(20));
       return send(res, 200, "text/html", html("Set up two-step verification", `${alert}<p>Add this key to your authenticator app, then enter the 6-digit code.</p>
-        <code data-totp-secret="">${esc(user.pending)}</code><form method="post" action="/u/mfa">${hidden}
+        <code data-totp-secret="${esc(user.pending)}">Setup key issued (hidden in test mode)</code><form method="post" action="/u/mfa">${hidden}
         <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button type="submit">Verify</button></form>`));
     }
     return send(res, 200, "text/html", html("Two-step verification", `${alert}<form method="post" action="/u/mfa">${hidden}

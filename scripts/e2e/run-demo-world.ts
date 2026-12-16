@@ -68,6 +68,7 @@ async function main() {
     else phase2Status = run(["node_modules/@playwright/test/cli.js", "test", "e2e/demo-world-two-step.spec.ts", "--project=chromium", ...process.argv.slice(2)], phase2);
   } finally { idp.kill(); }
   process.stdout.write(`\nRESULT phase1=${phase1 === 0 ? "PASS" : "FAIL"} (privileged sign-in LIMITED EVIDENCE) phase2=${phase2Status === 0 ? "PASS" : "FAIL"} (app enforcement vs loopback test IdP)\n`);
+  process.stdout.write("SCOPE phase2: proves the app's enforcement only. NOT PROVEN: brute-force throttling, lockout and the real factor's behaviour (the test IdP has none; they need a real Auth0 tenant).\n");
   process.exit(phase1 || phase2Status);
 }
 void main();

@@ -8,7 +8,9 @@ import {syntheticPasswordForEmail,requireSyntheticSchoolDayDatabase} from '../sc
 export function syntheticDatabase(){
   return new PrismaClient({datasources:{db:{url:requireSyntheticSchoolDayDatabase(process.env)}}});
 }
-export async function academicSnapshot(db:PrismaClient){
+/** exemptReadActions: EXACT audit action names that record a READ (never a pattern), excluded from officialAudit.
+ *  Omitted or empty = the original query, unchanged for every existing caller. */
+export async function academicSnapshot(db:PrismaClient,exemptReadActions:readonly string[]=[]){
   const tables=await db.$queryRaw<Array<{name:string}>>`SELECT tablename AS name FROM pg_tables WHERE schemaname='public' ORDER BY tablename`;
   const protectedTables=tables.filter(({name})=>/mastery|grade|progress|attempt|assessment|reportcard|placement|override|transcript|enrollment|submission|tokenusage|^(ai|agent|tutor|attendance|assignment)/i.test(name));
   if(!protectedTables.some(({name})=>name==='Grade')||!protectedTables.some(({name})=>name==='Enrollment'))throw Error('school_day_snapshot_schema_missing');
@@ -19,6 +21,7 @@ export async function academicSnapshot(db:PrismaClient){
     records[name]=await db.$queryRawUnsafe(`SELECT count(*)::int AS count, md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]')) AS digest FROM "${name}" t`);
   }
   records.officialAudit=await db.$queryRaw`SELECT count(*)::int AS count, md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'[]')) AS digest FROM "AuditLog" t WHERE action ~* '(GRADE|MASTERY|REPORT_CARD|PROMOT|GRADUAT|PLACEMENT|OVERRIDE|TRANSCRIPT|ENROLL|ASSESS|ACADEMIC|DECISION)'`;
+  if(exemptReadActions.length)records.officialAudit=await db.$queryRaw`SELECT count(*)::int AS count, md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'[]')) AS digest FROM "AuditLog" t WHERE action ~* '(GRADE|MASTERY|REPORT_CARD|PROMOT|GRADUAT|PLACEMENT|OVERRIDE|TRANSCRIPT|ENROLL|ASSESS|ACADEMIC|DECISION)' AND NOT (action = ANY(${[...exemptReadActions]}::text[]))`;
   return records;
 }
 export function assertNoExternalCalls(){
