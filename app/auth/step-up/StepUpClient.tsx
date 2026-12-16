@@ -4,8 +4,10 @@ import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { isSafeInternalPath } from "@/lib/auth/safeRedirect";
 
-function safeCallbackUrl(value: string | null): string {
-  return isSafeInternalPath(value) ? value : "/admin";
+/** A safe callbackUrl wins; otherwise the role hub /app (the 428 response's stepUpUrl carries none, so a platform
+ *  admin re-verifying would otherwise land on the school-admin panel). CoS 12-16, same class as managedAdminCallbackUrl. */
+export function safeCallbackUrl(value: string | null): string {
+  return isSafeInternalPath(value) ? value : "/app";
 }
 
 export default function StepUpClient({ auth0Configured }: { auth0Configured: boolean }) {

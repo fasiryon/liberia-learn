@@ -32,6 +32,19 @@ describe("managed (Auth0) administrator sign-in lands through the role hub, not 
   });
 });
 
+describe("step-up re-verification returns through the role hub when no callbackUrl is given", () => {
+  it("default is /app; a safe callbackUrl wins; an unsafe one falls back to /app", async () => {
+    const { safeCallbackUrl } = await import("@/app/auth/step-up/StepUpClient");
+    expect(safeCallbackUrl(null)).toBe("/app");
+    expect(safeCallbackUrl("/platform")).toBe("/platform");
+    for (const unsafe of ["https://evil.example/x", "//evil.example", "/\\evil.example"]) expect(safeCallbackUrl(unsafe)).toBe("/app");
+  });
+  it("no literal /admin default remains in the step-up client", async () => {
+    const src = (await import("node:fs")).readFileSync("app/auth/step-up/StepUpClient.tsx", "utf8");
+    expect(src).not.toContain(': "/admin"');
+  });
+});
+
 describe("/dashboard forwards every non-student role to its own portal (never the student dashboard)", () => {
   const cases: Array<[string, string]> = [["TEACHER", "/teacher"], ["ADMIN", "/admin"], ["STUDENT", "/student/today"],
     ["GUARDIAN", "/guardian"], ["MOE_OFFICIAL", "/moe/dashboard"], ["DISTRICT_ADMIN", "/admin"]];
