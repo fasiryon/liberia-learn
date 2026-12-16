@@ -67,7 +67,7 @@ async function completeFactor(page: Page, key: Key) {
 }
 async function managedSignIn(page: Page, key: Key, entry: keyof typeof ENTRY) { await toFactorStep(page, key, entry); await completeFactor(page, key); }
 async function idpError(page: Page) { return page.locator("[data-idp-error]").getAttribute("data-idp-error"); }
-async function control(next: "no-mfa" | "no-auth-time") {
+async function control(next: "no-mfa" | "no-auth-time" | "stale-auth-time" | "future-auth-time") {
   const r = await fetch(`${IDP}/test-control`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Bearer ${process.env.TEST_IDP_CONTROL_TOKEN}` }, body: `next=${next}` });
   expect(r.status).toBe(200);
 }
@@ -166,6 +166,22 @@ test("a token without the 'mfa' method is refused by the app (MfaRequired), even
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/login\?error=MfaRequired/);
   expect(await sessionUser(page.request)).toBeUndefined();
+});
+
+test("auth_time: a token with password + factor but a missing, stale (10 min) or future (5 min) auth_time is refused (G3)", async ({ page }) => {
+  test.setTimeout(300_000); // four sign-ins, each waiting for a fresh 30 s TOTP step
+  for (const next of ["no-auth-time", "stale-auth-time", "future-auth-time"] as const) {
+    await control(next);
+    await toFactorStep(page, "adminB", "admin");
+    await completeFactor(page, "adminB"); // the factor itself is valid: only the token's auth_time is wrong
+    await expect(page, `${next}: refused by the app`).toHaveURL(/\/login\?error=MfaRequired/);
+    expect(await sessionUser(page.request), `${next}: no session`).toBeUndefined();
+    await page.context().clearCookies();
+  }
+  // The control applies to one token only: a normal sign-in right after is accepted (the refusals were the auth_time).
+  await managedSignIn(page, "adminB", "admin");
+  await expect(page).toHaveURL(/\/admin/);
+  expect(await sessionUser(page.request)).toMatchObject({ email: DEMO_WORLD_USERS.adminB.email });
 });
 
 test("revocation: the platform admin signs out everywhere and disables a privileged account; its live session dies and it cannot sign in again", async ({ page, browser }) => {
