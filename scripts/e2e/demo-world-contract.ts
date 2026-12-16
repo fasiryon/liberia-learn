@@ -2,7 +2,8 @@
  * Two-school demonstration world (owner directive 2026-12-15, deliverable F). Synthetic and disposable only.
  *   School A: 1A (Grade 4), 1B (Grade 9), a Grade 4 and a Grade 9 teacher, a school administrator; guardian of 1A.
  *   School B: 2A (Grade 4), 2B (Grade 9), a Grade 4 and a Grade 9 teacher, a school administrator.
- *   National: one MOE official and one platform administrator (no duplicated national roles).
+ *   National: one MOE official and one platform administrator (no duplicated national roles); one district
+ *   administrator (no school), added 12-16 for the owner's two-step directive (item 1 names district administrators).
  * 1A/1B/2A/2B are PERSONA IDENTIFIERS, never timetable groups: each student follows the full A/B timetable of their grade.
  * Credentials come only from DEMO_WORLD_SYNTHETIC_PASSWORDS (JSON, generated per run); none is in source, logs or fixtures.
  * Every account goes through the P1-A reconciler (lib/demo/demoAccountReconciler.ts).
@@ -49,6 +50,7 @@ export const DEMO_WORLD_PEOPLE: readonly Person[] = [
   { key: "controlAX", role: "STUDENT", school: "A", isPlatformAdmin: false, name: "Control student AX (not in the pilot)" },
   { key: "moe", role: "MOE_OFFICIAL", school: null, isPlatformAdmin: false, name: "MOE Official" },
   { key: "platform", role: "ADMIN", school: null, isPlatformAdmin: true, name: "Platform Administrator" },
+  { key: "districtAdmin", role: "DISTRICT_ADMIN", school: null, isPlatformAdmin: false, name: "District Administrator" },
 ];
 
 export const DEMO_WORLD_PERSONAS: readonly Persona[] = [

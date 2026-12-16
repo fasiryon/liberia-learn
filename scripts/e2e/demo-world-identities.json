@@ -16,6 +16,7 @@
     "student2B": { "id": "demo-world-user-2b",      "email": "demo-student-2b@example.invalid" },
     "controlAX": { "id": "demo-world-user-ax",      "email": "demo-student-ax-control@example.invalid" },
     "moe":       { "id": "demo-world-moe",          "email": "demo-moe@example.invalid" },
-    "platform":  { "id": "demo-world-platform",     "email": "demo-platform@example.invalid" }
+    "platform":  { "id": "demo-world-platform",     "email": "demo-platform@example.invalid" },
+    "districtAdmin": { "id": "demo-world-district-admin", "email": "demo-district-admin@example.invalid" }
   }
 }

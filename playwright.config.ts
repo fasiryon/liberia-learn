@@ -10,7 +10,7 @@ if (schoolDaySuite && (useRemoteBaseUrl || baseUrl !== "http://127.0.0.1:3100"))
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /(full-review-flow|flow-integrity|phase5-3-intelligence-actions|offline-sync|p5c-pwa-lifecycle|p5e-offline-hardening|day1-simulation|vsl-recording|messaging|wave3-verification|pre-vsl-admin|pre-vsl-student-walkthrough|g4-school-day|ab-school-day|demo-world)\.spec\.ts/,
+  testMatch: /(full-review-flow|flow-integrity|phase5-3-intelligence-actions|offline-sync|p5c-pwa-lifecycle|p5e-offline-hardening|day1-simulation|vsl-recording|messaging|wave3-verification|pre-vsl-admin|pre-vsl-student-walkthrough|g4-school-day|ab-school-day|demo-world|demo-world-two-step)\.spec\.ts/,
   workers: 1,
   timeout: 60_000,
   expect: {

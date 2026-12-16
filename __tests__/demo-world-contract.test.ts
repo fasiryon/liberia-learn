@@ -38,6 +38,8 @@ describe("two-school demo world contract", () => {
     expect(specs.filter((s) => s.role === "MOE_OFFICIAL")).toHaveLength(1);
     expect(specs.filter((s) => s.isPlatformAdmin).map((s) => s.email)).toEqual([DEMO_WORLD_USERS.platform.email]);
     expect(by("moe").schoolId).toBeNull(); expect(by("platform").schoolId).toBeNull();
+    expect(specs.filter((s) => s.role === "DISTRICT_ADMIN").map((s) => s.email)).toEqual([DEMO_WORLD_USERS.districtAdmin.email]);
+    expect(by("districtAdmin").schoolId).toBeNull(); expect(by("districtAdmin").isPlatformAdmin).toBe(false);
   });
 
   it("every identity is synthetic and inside the explicit demo scope (reserved .invalid domain), with unique emails and ids", () => {
