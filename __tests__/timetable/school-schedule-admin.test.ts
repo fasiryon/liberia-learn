@@ -1,0 +1,92 @@
+// CoS P2-2: school admins read and set their own school's scheduling configuration; tenant-scoped, audited in the
+// same transaction, and what is written is exactly what the timetable reader (one source) then reads.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({ user: null as any, rows: [] as any[], classes: [] as any[], audits: [] as any[], failAudit: false, committed: true }));
+const db = vi.hoisted(() => {
+  const match = (r: any, w: any = {}) => Object.entries(w).every(([k, v]: [string, any]) =>
+    v && typeof v === "object" && "in" in v ? v.in.includes(r[k]) : v && typeof v === "object" && "not" in v ? r[k] !== v.not : r[k] === v);
+  const store = () => ({
+    policyConfig: {
+      findMany: async ({ where }: any) => h.rows.filter((r) => match(r, where)),
+      updateMany: async ({ where, data }: any) => { h.rows.filter((r) => match(r, where)).forEach((r) => Object.assign(r, data)); },
+      upsert: async ({ where, update, create }: any) => { const r = h.rows.find((x) => x.id === where.id); if (r) Object.assign(r, update); else h.rows.push({ ...create }); },
+    },
+    class: { findMany: async ({ where }: any) => h.classes.filter((c) => match(c, where)) },
+    auditLog: { create: async ({ data }: any) => { if (h.failAudit) throw new Error("audit down"); h.audits.push(data); return { id: "a" }; } },
+  });
+  return { ...store(), $transaction: async (fn: any) => {
+    const snapshot = JSON.parse(JSON.stringify({ rows: h.rows, audits: h.audits }));
+    try { return await fn(store()); } catch (e) { h.rows = snapshot.rows; h.audits = snapshot.audits; throw e; } } };
+});
+vi.mock("@/lib/db", () => ({ prisma: db }));
+vi.mock("@/lib/auth", () => ({ requireUser: async () => h.user }));
+
+import { GET, PUT } from "@/app/api/admin/timetable/schedule-config/route";
+import { readSchoolSchedule, SCHOOL_ROTATION_POLICY_KEY } from "@/lib/timetable/schoolRotation";
+
+const rotation = { id: "g9", classIds: ["b9"], anchorDate: "2026-12-07", pattern: ["A", "B", "A", "B", "A", "B", "A", "B", "A", "B"], nonInstructionalDates: [] as string[] };
+const cfg = (extra: any = {}) => ({ version: "school-rotation/1.0.0", schoolId: "s", scheduleModel: "BLOCK_90", rotations: [rotation], ...extra });
+const req = (body?: any, url = "http://x/api/admin/timetable/schedule-config") => ({ nextUrl: new URL(url), json: async () => body } as any);
+
+beforeEach(() => {
+  h.user = { id: "admin-s", role: "ADMIN", schoolId: "s" }; h.audits = []; h.failAudit = false;
+  h.classes = [{ id: "b9", schoolId: "s" }, { id: "other9", schoolId: "t" }];
+  h.rows = [{ id: "s-timetable-rotation", policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId: "s", isActive: true, config: cfg() }];
+});
+
+describe("read", () => {
+  it("returns the admin's own school config", async () => {
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ schoolId: "s", status: "OK", config: { scheduleModel: "BLOCK_90" } });
+  });
+  it("refuses another school (403) and non-admins (403)", async () => {
+    expect((await GET(req(undefined, "http://x/api/admin/timetable/schedule-config?schoolId=t"))).status).toBe(403);
+    h.user = { id: "t1", role: "TEACHER", schoolId: "s" };
+    expect((await GET(req())).status).toBe(403);
+  });
+  it("shows an unreadable state rather than a guess", async () => {
+    h.rows.push({ ...h.rows[0], id: "dup" });
+    expect(await (await GET(req())).json()).toMatchObject({ status: "UNREADABLE", config: null });
+  });
+});
+
+describe("write", () => {
+  it("saves, audits in the same transaction, and the timetable reader sees exactly what was saved", async () => {
+    const next = cfg({ rotations: [{ ...rotation, nonInstructionalDates: ["2026-12-09"] }] });
+    const res = await PUT(req({ config: next }));
+    expect(res.status).toBe(200);
+    const read = await readSchoolSchedule(db as any, "s");
+    expect(read).toEqual({ status: "OK", config: next });
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ userId: "admin-s", schoolId: "s", action: "admin.timetable.schedule_config.updated",
+      details: { scheduleModel: "BLOCK_90", rotationCount: 1, previousActiveCount: 1, pilotApprovalsBoundToPreviousConfigAreStale: true } });
+    expect(h.audits[0].details.configSha256).not.toBe(h.audits[0].details.previousSha256);
+  });
+  it("heals an ambiguous state: other active rows are deactivated, one remains", async () => {
+    h.rows.push({ ...h.rows[0], id: "dup" });
+    expect((await PUT(req({ config: cfg() }))).status).toBe(200);
+    expect(h.rows.filter((r) => r.isActive).map((r) => r.id)).toEqual(["s-timetable-rotation"]);
+    expect((await readSchoolSchedule(db as any, "s")).status).toBe("OK");
+  });
+  it("refuses a config for another school, a rotation naming another school's class, and invalid configs; nothing changes", async () => {
+    const before = JSON.stringify(h.rows);
+    expect((await PUT(req({ config: cfg({ schoolId: "t" }) }))).status).toBe(403);
+    expect((await PUT(req({ config: cfg({ rotations: [{ ...rotation, classIds: ["other9"] }] }) }))).status).toBe(403);
+    expect((await PUT(req({ config: cfg({ scheduleModel: "TRADITIONAL_45" }) }))).status).toBe(400);
+    expect((await PUT(req({ config: { junk: true } }))).status).toBe(400);
+    expect((await PUT(req({ schoolId: "t", config: cfg() }))).status).toBe(403);
+    expect(JSON.stringify(h.rows)).toBe(before); expect(h.audits).toHaveLength(0);
+  });
+  it("no change without its audit record: an audit failure rolls the write back", async () => {
+    const before = JSON.stringify(h.rows); h.failAudit = true;
+    const res = await PUT(req({ config: cfg({ rotations: [{ ...rotation, nonInstructionalDates: ["2026-12-09"] }] }) }));
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(h.rows)).toBe(before);
+  });
+  it("non-admins cannot write", async () => {
+    h.user = { id: "t1", role: "TEACHER", schoolId: "s" };
+    expect((await PUT(req({ config: cfg() }))).status).toBe(403);
+  });
+});

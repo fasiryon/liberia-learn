@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=teacher-or-admin-own-timetable; rationale=today's timetable rows the session user teaches, read within the session school only (teacherId + schoolId), plus block classes whose schedule is unavailable
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
