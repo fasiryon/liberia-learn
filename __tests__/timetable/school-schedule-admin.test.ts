@@ -98,6 +98,25 @@ describe("write", () => {
     expect(h.audits[1].details.previousSha256).toBe(h.audits[0].details.configSha256);
     expect(h.audits[1].details.previousUnreadable).toBe(false);
   });
+  it("school closures (CoS P1-E, INTERIM): add, edit and remove are each audited and chained; a traditional school may set them", async () => {
+    h.reorder = true;
+    expect((await PUT(req({ config: cfg({ closures: ["2026-12-09"] }) }))).status).toBe(200);
+    expect((await PUT(req({ config: cfg({ closures: ["2026-12-09", "2026-12-10"] }) }))).status).toBe(200);
+    expect((await PUT(req({ config: cfg() }))).status).toBe(200);
+    expect(h.audits.map((a) => a.details.closureCount)).toEqual([1, 2, 0]);
+    for (let i = 1; i < 3; i++) expect(h.audits[i].details.previousSha256).toBe(h.audits[i - 1].details.configSha256);
+    expect(new Set(h.audits.map((a) => a.details.configSha256)).size).toBe(3); // every closure edit changes the hash
+    // The original config (no closures field) and the final one hash identically: optional, so old chains still link.
+    expect(h.audits[2].details.configSha256).toBe(h.audits[0].details.previousSha256);
+    expect((await PUT(req({ config: cfg({ scheduleModel: "TRADITIONAL_45", rotations: [], closures: ["2026-12-25"] }) }))).status).toBe(200);
+    expect((await readSchoolSchedule(db as any, "s")).status).toBe("OK");
+  });
+  it("refuses duplicate or impossible closure dates; nothing changes", async () => {
+    const before = JSON.stringify(h.rows);
+    expect((await PUT(req({ config: cfg({ closures: ["2026-12-09", "2026-12-09"] }) }))).status).toBe(400);
+    expect((await PUT(req({ config: cfg({ closures: ["2026-02-30"] }) }))).status).toBe(400);
+    expect(JSON.stringify(h.rows)).toBe(before); expect(h.audits).toHaveLength(0);
+  });
   it("an unreadable prior config is recorded as such, never hashed raw", async () => {
     h.rows[0].config = { junk: true };
     expect((await PUT(req({ config: cfg() }))).status).toBe(200);

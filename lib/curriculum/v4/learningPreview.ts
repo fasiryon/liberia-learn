@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pilotScheduleSource, readSchoolSchedule, type SchoolScheduleConfig } from "@/lib/timetable/schoolRotation";
+import { pilotScheduleSource, readSchoolSchedule, rotationsOnDate, type SchoolScheduleConfig } from "@/lib/timetable/schoolRotation";
 import type { PrismaClient } from "@prisma/client";
 import { loadDraft6Review, type VerifiedTeachingVersions } from "./draft6Review";
 import { GRADE4_SCHOOLDAY_ACCEPTED, isRegisteredSchooldaySelection, loadSchooldayPackage } from "./schooldayPackage";
@@ -186,7 +186,10 @@ export async function authorizeStudentLearningPreviewOutcome(db: PreviewDb,
     const bindings=expectedTimetable?[expectedTimetable]:(admission.timetable??[]);
     const bindingIds=bindings.filter(binding=>slots.some(slot=>slot.id===binding.timetableId&&slot.classId===binding.classId&&slot.subject===binding.subject)).map(binding=>binding.timetableId);
     if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
-    const decision=rotationDeliveryDecision({rotations:source.rotations,classIds,slots,bindingIds,now,scheduled:!!expectedTimetable});
+    const today=new Date(now).toISOString().slice(0,10);
+    // A closed day has no scheduled lessons for any class (CoS P1-E); unscheduled practice follows the rotation rules.
+    if(expectedTimetable&&source.closures.has(today))return null;
+    const decision=rotationDeliveryDecision({rotations:rotationsOnDate(source.rotations,source.closures,today),classIds,slots,bindingIds,now,scheduled:!!expectedTimetable});
     // Last check: every cohort, enrolment, policy, approval and audit check above has already passed.
     // Only an unscheduled direct link can carry the reason, so U5's "open it outside your lesson times" is always true.
     if(decision==="NOT_SCHEDULED_NOW")return expectedTimetable?null:NOT_SCHEDULED_NOW;

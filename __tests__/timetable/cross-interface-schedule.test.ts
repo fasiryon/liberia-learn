@@ -78,6 +78,41 @@ describe("one source: student, teacher and school-day delivery agree", () => {
     const next = await everyInterface("2026-12-10");
     expect(next.student).toEqual(["A-B1", "A-B2", "A-B3", "A-B4"]); expect(next.delivery).toEqual(next.student); expect(next.teacher).toEqual(next.student);
   });
+  it("SCHOOL closure list (CoS P1-E): a continuous rotation is empty everywhere and does not advance", async () => {
+    store.configs[0].config = schoolRotationConfigSchema.parse({ ...schoolConfig(), closures: ["2026-12-09"] });
+    const closed = await everyInterface("2026-12-09");
+    expect(closed.student).toEqual([]); expect(closed.teacher).toEqual([]); expect(closed.delivery ?? []).toEqual([]);
+    expect(closed.studentStatus).not.toBe("CONFIGURATION_UNAVAILABLE"); expect(closed.teacherUnavailable).toEqual([]);
+    const next = await everyInterface("2026-12-10");
+    expect(next.student).toEqual(["A-B1", "A-B2", "A-B3", "A-B4"]); expect(next.delivery).toEqual(next.student); expect(next.teacher).toEqual(next.student);
+  });
+  it("SCHOOL closure on a weekday-fixed (C2) rotation: that day is empty everywhere; the other weekdays keep their type", async () => {
+    const c2 = { ...rotation(), pattern: ["A", "B", "A", "B", "A", "A", "B", "A", "B", "A"] as ("A" | "B")[] };
+    store.configs[0].config = schoolRotationConfigSchema.parse({ ...schoolConfig(), rotations: [c2], closures: ["2026-12-08"] });
+    const closed = await everyInterface("2026-12-08");
+    expect(closed.student).toEqual([]); expect(closed.teacher).toEqual([]); expect(closed.delivery ?? []).toEqual([]);
+    for (const [date, d] of [["2026-12-09", "A"], ["2026-12-10", "B"], ["2026-12-15", "B"]] as const) {
+      const got = await everyInterface(date), four = [1, 2, 3, 4].map((i) => `${d}-B${i}`);
+      expect(got.student).toEqual(four); expect(got.teacher).toEqual(four); expect(got.delivery).toEqual(four);
+    }
+  });
+  it("SCHOOL closure on a TRADITIONAL_45 school: 8 periods on a normal day, 0 everywhere on the holiday", async () => {
+    store.slots = DAYS.flatMap((dayOfWeek) => Array.from({ length: 8 }, (_, i) => ({ id: `b9:${dayOfWeek}:P${i + 1}`, schoolId: "s", classId: "b9",
+      teacherId: "t", subject: "MATH", dayOfWeek, periodLabel: `P${i + 1}`, startTime: `${String(8 + i).padStart(2, "0")}:00`, endTime: `${String(8 + i).padStart(2, "0")}:45`, room: null })));
+    store.configs[0].config = schoolRotationConfigSchema.parse({ version: "school-rotation/1.0.0", schoolId: "s", scheduleModel: "TRADITIONAL_45",
+      rotations: [], closures: ["2026-12-09"] });
+    const open = await everyInterface("2026-12-10"), eight = Array.from({ length: 8 }, (_, i) => `P${i + 1}`).sort();
+    expect(open.student).toEqual(eight); expect(open.teacher).toEqual(eight); expect(open.delivery).toEqual(eight);
+    const closed = await everyInterface("2026-12-09");
+    expect(closed.student).toEqual([]); expect(closed.teacher).toEqual([]); expect(closed.delivery ?? []).toEqual([]);
+    expect(closed.studentStatus).not.toBe("CONFIGURATION_UNAVAILABLE");
+  });
+  it("a SCHOOL closure before the rotation's anchor does not make the day legitimate: still unavailable", async () => {
+    store.configs[0].config = schoolRotationConfigSchema.parse({ ...schoolConfig(), closures: ["2026-12-02"] });
+    const got = await everyInterface("2026-12-02");
+    expect(got.student).toEqual([]); expect(got.teacher).toEqual([]);
+    expect(got.studentStatus).toBe("CONFIGURATION_UNAVAILABLE"); expect(got.teacherUnavailable).toEqual(["b9"]);
+  });
   it("configuration unavailable: no interface shows any block (never eight); dashboards say so, delivery refuses", async () => {
     store.configs = store.configs.filter((r) => r.policyKey !== SCHOOL_ROTATION_POLICY_KEY);
     const got = await everyInterface("2026-12-09");

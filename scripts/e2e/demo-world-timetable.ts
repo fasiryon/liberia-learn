@@ -18,7 +18,9 @@
  *   Timetable Subject category: Social Studies is not Civics and STEM & Career Discovery is not AgriTech (owner 12-15).
  *   The enum category (CIVICS, CAREER, ...) is kept for reporting only.
  *
- * CLOSURE RULE (explicit, for T2 and Atlas). Calendars are per school (each school's own closures):
+ * CLOSURE RULE (explicit, for T2 and Atlas). Calendars are per school: the school config's `closures` list (INTERIM
+ *   adapter, CoS P1-E 12-16; D-RET SchoolClosure is the eventual sole source). On a closure EVERY class has no lessons.
+ *   rotationFor's `closures` argument is for unit tests of rotation semantics only; the seed never copies closures in.
  *   BLOCK_90 G9: a closure is a NON-INSTRUCTIONAL date and does NOT advance the rotation; instructional days strictly
  *     alternate, so over any term |A days - B days| <= 1 (tested).
  *   BLOCK_90 G4: weekday-fixed per C2, so closures are NOT entered into the rotation (that would shift the approved

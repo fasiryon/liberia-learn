@@ -1,7 +1,7 @@
 /** Read-only links over the existing Timetable and exact Learning Preview loader.
  * This resolves authorized content, not curriculum planning, assignments or grades.
  * CoS resolved-days remain the sole planning authority for the day-shell UI. */
-import {pilotScheduleSource,readSchoolSchedule} from "@/lib/timetable/schoolRotation";
+import {pilotScheduleSource,readSchoolSchedule,rotationsOnDate} from "@/lib/timetable/schoolRotation";
 import type {PrismaClient,Weekday} from "@prisma/client";
 import {isLearningPreviewEnabled,LEARNING_PREVIEW_POLICY_KEY,previewPolicySchema,loadStudentLearningPreview} from "./learningPreview";
 import {selectRotationSlots,type RotationDay} from "./rotation";
@@ -41,10 +41,13 @@ export async function resolvePilotDay(db:DayDatabase,user:User,date:Date,now=Dat
   // One rotation source with the timetable service: the school's scheduling configuration (fail closed).
   const source=pilotScheduleSource(await readSchoolSchedule(db,current.schoolId),policy.rotations);
   if(!source)return null;
-  const resolved=selectRotationSlots(source.rotations,classIds,slots,new Date(dayStart).toISOString().slice(0,10));
+  const iso=new Date(dayStart).toISOString().slice(0,10);
+  const resolved=selectRotationSlots(rotationsOnDate(source.rotations,source.closures,iso),classIds,slots,iso);
   if(!resolved)return null;
+  // A school closure is a legitimate empty day for every class (CoS P1-E), after the same fail-closed checks.
+  const delivered=source.closures.has(iso)?[]:resolved.slots;
   const periods:PilotDayPeriod[]=[];
-  for(const slot of [...resolved.slots].sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99")||a.id.localeCompare(b.id))){
+  for(const slot of [...delivered].sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99")||a.id.localeCompare(b.id))){
     if(slot.schoolId!==current.schoolId||!classIds.includes(slot.classId))return null;
     const base={timetableId:slot.id,classId:slot.classId,subject:slot.subject,periodLabel:slot.periodLabel,startTime:slot.startTime,endTime:slot.endTime};
     // Subject is a consistency check on an explicit id binding, never a search key.

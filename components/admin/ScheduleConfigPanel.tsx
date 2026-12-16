@@ -4,14 +4,14 @@
 import { useEffect, useState } from "react";
 
 type Rotation = { id: string; classIds: string[]; anchorDate: string; pattern: ("A" | "B")[]; nonInstructionalDates: string[] };
-type Config = { version: "school-rotation/1.0.0"; schoolId: string; scheduleModel: "TRADITIONAL_45" | "BLOCK_90"; rotations: Rotation[] };
+type Config = { version: "school-rotation/1.0.0"; schoolId: string; scheduleModel: "TRADITIONAL_45" | "BLOCK_90"; rotations: Rotation[]; closures?: string[] };
 type Loaded = { status: "OK" | "NONE" | "UNREADABLE"; config: Config | null };
 
 export default function ScheduleConfigPanel({ classNames }: { classNames: Record<string, string> }) {
   const [state, setState] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState("");
 
   async function load() {
     setError(null);
@@ -19,19 +19,21 @@ export default function ScheduleConfigPanel({ classNames }: { classNames: Record
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setError(data.error ?? "Unable to load the scheduling configuration."); return; }
     setState({ status: data.status, config: data.config });
-    setDraft(Object.fromEntries((data.config?.rotations ?? []).map((r: Rotation) => [r.id, r.nonInstructionalDates.join(", ")])));
+    setDraft((data.config?.closures ?? []).join(", "));
   }
   useEffect(() => { void load(); }, []);
 
   async function saveClosures() {
     if (!state?.config) return;
     setSaving(true); setError(null);
-    const config: Config = { ...state.config, rotations: state.config.rotations.map((r) => ({ ...r,
-      nonInstructionalDates: (draft[r.id] ?? "").split(",").map((d) => d.trim()).filter(Boolean) })) };
+    // School-wide closures (every class, both models). Empty omits the field. INTERIM until D-RET SchoolClosure.
+    const closures = draft.split(",").map((d) => d.trim()).filter(Boolean);
+    const { closures: _previous, ...rest } = state.config;
+    const config: Config = closures.length ? { ...rest, closures } : rest;
     const res = await fetch("/api/admin/timetable/schedule-config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
     const data = await res.json().catch(() => ({}));
     setSaving(false);
-    if (!res.ok) { setError(data.error === "invalid_schedule_config" ? "Those dates are not valid (use YYYY-MM-DD, weekdays only)." : data.error ?? "Save failed."); return; }
+    if (!res.ok) { setError(data.error === "invalid_schedule_config" ? "Those dates are not valid (use YYYY-MM-DD, each date once)." : data.error ?? "Save failed."); return; }
     await load();
   }
 
@@ -54,18 +56,19 @@ export default function ScheduleConfigPanel({ classNames }: { classNames: Record
               <div key={r.id} data-schedule-rotation={r.id} className="rounded-lg border border-[var(--ll-border)] p-3">
                 <p>Classes: {r.classIds.map((id) => classNames[id] ?? id).join(", ")}</p>
                 <p>Starts {r.anchorDate} · fortnight pattern {r.pattern.join(" ")}</p>
-                <label className="mt-2 block">
-                  <span className="text-xs text-[var(--ll-text-muted)]">Closure dates (do not advance the A/B rotation), comma-separated</span>
-                  <input className="mt-1 w-full rounded border border-[var(--ll-border)] bg-transparent p-2" value={draft[r.id] ?? ""}
-                    onChange={(e) => setDraft({ ...draft, [r.id]: e.target.value })} />
-                </label>
+                {r.nonInstructionalDates.length > 0 && <p>Rotation-only exceptions: {r.nonInstructionalDates.join(", ")}</p>}
               </div>
             ))}
-            {state.config!.rotations.length > 0 && (
-              <button type="button" onClick={saveClosures} disabled={saving} className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 font-semibold text-black disabled:opacity-60">
-                {saving ? "Saving…" : "Save closure dates"}
-              </button>
-            )}
+            <label className="block">
+              <span className="text-xs text-[var(--ll-text-muted)]">
+                School closure dates, comma-separated. Every class has no lessons on these days; a continuous A/B rotation does not advance.
+              </span>
+              <input data-school-closures="" className="mt-1 w-full rounded border border-[var(--ll-border)] bg-transparent p-2" value={draft}
+                onChange={(e) => setDraft(e.target.value)} />
+            </label>
+            <button type="button" onClick={saveClosures} disabled={saving} className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 font-semibold text-black disabled:opacity-60">
+              {saving ? "Saving…" : "Save closure dates"}
+            </button>
             <p className="text-xs text-[var(--ll-text-muted)]">Changes are audited and make existing school-day release approvals stale until re-approved.</p>
           </div>
         )}

@@ -85,15 +85,17 @@ export async function seedDemoWorld(db: PrismaClient, now = new Date(), env: Nod
     const expected = classes.flatMap((c) => timetableRows(DEMO_WORLD_CLASSES[c.classKey], c.grade, scheduleModelOf(c.school)).map((r) => r.id));
     await db.timetable.deleteMany({ where: { schoolId, classId: { in: classIds }, id: { notIn: expected } } });
     const rotations = scheduleModelOf(school) === "BLOCK_90"
-      ? classes.map((c) => rotationFor(`${schoolId}-g${c.grade}-rotation`, [DEMO_WORLD_CLASSES[c.classKey]], c.grade, DEMO_WORLD_ROTATION_ANCHOR, DEMO_WORLD_SCHOOL_CONFIG[school].closures))
+      ? classes.map((c) => rotationFor(`${schoolId}-g${c.grade}-rotation`, [DEMO_WORLD_CLASSES[c.classKey]], c.grade, DEMO_WORLD_ROTATION_ANCHOR))
       : [];
     const lessons = [...bound.entries()].map(([selection, timetable], n) => ({ selection,
       packageHash: catalog.find((e) => e.selection === selection)!.packageHash, revokedAt: null,
       approvalRecordId: `${schoolId}-approval-${n + 1}`, classIds: [...new Set(timetable.map((t) => t.classId))], timetable, reviews: REVIEWS }));
-    // The school's authoritative scheduling configuration (model + A/B rotations), read by every timetable interface.
+    // The school's authoritative scheduling configuration (model + A/B rotations + school closures), read by every
+    // timetable interface. Closures live ONLY in `closures` (merged into rotations at read time; INTERIM until D-RET).
+    const closures = [...DEMO_WORLD_SCHOOL_CONFIG[school].closures];
     const rotationConfigId = `${schoolId}-timetable-rotation`;
     const scheduleConfig = schoolRotationConfigSchema.parse({ version: "school-rotation/1.0.0", schoolId,
-      scheduleModel: scheduleModelOf(school), rotations });
+      scheduleModel: scheduleModelOf(school), rotations, ...(closures.length ? { closures } : {}) });
     await db.policyConfig.upsert({ where: { id: rotationConfigId }, update: { isActive: true, config: scheduleConfig },
       create: { id: rotationConfigId, policyKey: SCHOOL_ROTATION_POLICY_KEY, scope: "SCHOOL", schoolId, createdById: authority, config: scheduleConfig } });
     const policyId = `${schoolId}-preview-policy`;

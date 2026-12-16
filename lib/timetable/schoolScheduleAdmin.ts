@@ -57,6 +57,7 @@ export async function writeScheduleForAdmin(db: AdminDb, input: { schoolId: stri
     await logAuditRequired({ userId: input.actorId, schoolId: input.schoolId, action: "admin.timetable.schedule_config.updated",
       resourceType: "policy_config", resourceId: id, traceId: input.traceId,
       details: { scheduleModel: config.scheduleModel, rotationCount: config.rotations.length, classCount: classIds.length,
+        closureCount: config.closures?.length ?? 0,
         previousActiveCount, previousSha256, previousUnreadable,
         configSha256: digest(config), pilotApprovalsBoundToPreviousConfigAreStale: true } }, tx);
     return config;
