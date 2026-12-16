@@ -93,6 +93,26 @@ describe("P1-C Auth0 privileged sign-in", () => {
     expect(mocks.userFindUnique).not.toHaveBeenCalled();
   });
 
+  // G3 (CoS 2026-12-16): amr "mfa" alone is not assurance; auth_time must be present, recent and not in the future.
+  it.each([
+    ["missing", undefined],
+    ["stale (beyond 300 s)", Math.floor(Date.now() / 1000) - 301],
+    ["future (beyond 60 s skew)", Math.floor(Date.now() / 1000) + 120],
+  ])("rejects an mfa response whose auth_time is %s, before any account read", async (_label, authTime) => {
+    for (const provider of ["auth0", "auth0-step-up"]) {
+      mocks.userFindUnique.mockClear();
+      const result = await signIn(
+        { id: "provider-id", email: "admin@example.com" },
+        account({
+          provider,
+          id_token: idToken({ sub: "auth0|admin-1", amr: ["pwd", "mfa"], email_verified: true, ...(authTime === undefined ? {} : { auth_time: authTime }) }),
+        })
+      );
+      expect(result, provider).toBe("/login?error=MfaRequired");
+      expect(mocks.userFindUnique).not.toHaveBeenCalled();
+    }
+  });
+
   it("rejects an unverified provider email", async () => {
     const result = await signIn(
       { id: "provider-id", email: "admin@example.com" },
