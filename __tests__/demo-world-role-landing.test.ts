@@ -18,6 +18,20 @@ describe("post-login destination per demo-world role (shared /login)", () => {
   });
 });
 
+describe("managed (Auth0) administrator sign-in lands through the role hub, not a hard-coded /admin", () => {
+  it("default is /app; a safe next wins; an unsafe next falls back to /app", async () => {
+    const { managedAdminCallbackUrl } = await import("@/app/login/LoginClient");
+    expect(managedAdminCallbackUrl(null)).toBe("/app");
+    expect(managedAdminCallbackUrl("/platform/security")).toBe("/platform/security");
+    for (const unsafe of ["https://evil.example/x", "//evil.example", "/\\evil.example"]) expect(managedAdminCallbackUrl(unsafe)).toBe("/app");
+  });
+  it("the managed button uses it (no literal /admin default left in the auth0 sign-in call)", async () => {
+    const src = (await import("node:fs")).readFileSync("app/login/LoginClient.tsx", "utf8");
+    expect(src).toContain('signIn("auth0", { callbackUrl: managedAdminCallbackUrl(nextUrl) })');
+    expect(src).not.toMatch(/signIn\("auth0",[^)]*"\/admin"/);
+  });
+});
+
 describe("/dashboard forwards every non-student role to its own portal (never the student dashboard)", () => {
   const cases: Array<[string, string]> = [["TEACHER", "/teacher"], ["ADMIN", "/admin"], ["STUDENT", "/student/today"],
     ["GUARDIAN", "/guardian"], ["MOE_OFFICIAL", "/moe/dashboard"], ["DISTRICT_ADMIN", "/admin"]];
