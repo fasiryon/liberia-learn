@@ -20,6 +20,7 @@ import {
   isAuth0Configured,
   isPrivilegedAccount,
   isPrivilegedMfaEnforced,
+  privilegedStepUpVerifiedAt,
 } from "@/lib/auth/privilegedIdentity";
 import { parseAuth0MfaClaims } from "@/lib/auth/auth0Claims";
 import { auth0AuthTimeAssurance } from "@/lib/auth/auth0Freshness";
@@ -392,7 +393,7 @@ export const authOptions: NextAuthOptions = {
           isPlatformAdmin: dbUser.isPlatformAdmin,
           mustChangePIN: dbUser.mustChangePIN,
           authProvider: "auth0",
-          mfaVerifiedAt: now.getTime(),
+          mfaVerifiedAt: privilegedStepUpVerifiedAt(authTimeAssurance.authenticatedAt.getTime(), now.getTime()),
           assuranceExpiresAt: now.getTime() + 12 * 60 * 60 * 1000,
           securityVersion: identity.securityVersion,
           privilegedIdentityId: identity.id,

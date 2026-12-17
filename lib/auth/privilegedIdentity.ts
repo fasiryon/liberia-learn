@@ -83,6 +83,16 @@ export function getStepUpMaxAgeSeconds(): number {
   return Math.min(1800, Math.max(60, configured));
 }
 
+/**
+ * G3 step-up clock (Atlas REVISE 12-17): the step-up timestamp is the EARLIER of the verified IdP authentication time
+ * and the callback receipt time, so a token that was already minutes old cannot extend the step-up window, and one
+ * dated slightly in the future (allowed skew) is bounded by receipt. An unusable time falls back to receipt.
+ */
+export function privilegedStepUpVerifiedAt(authenticatedAtMs: number, receivedAtMs: number): number {
+  if (!Number.isFinite(authenticatedAtMs) || authenticatedAtMs < 0) return receivedAtMs;
+  return Math.min(authenticatedAtMs, receivedAtMs);
+}
+
 export function hasRecentPrivilegedStepUp(
   user: PrivilegedUserLike,
   nowMs = Date.now()
