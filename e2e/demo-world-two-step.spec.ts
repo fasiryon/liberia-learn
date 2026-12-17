@@ -66,10 +66,11 @@ const fromApi = async (r: { status(): number; text(): Promise<string> }): Promis
  *  as counts only (no URLs, no query strings): app origin / test IdP origin / OTHER (e.g. a "localhost" rewrite). */
 const redirectOrigins = { app: 0, idp: 0, other: 0 };
 function traceRedirects(page: Page) {
-  page.on("response", (r) => {
-    if (r.status() < 300 || r.status() >= 400) return;
-    const loc = r.headers()["location"]; if (!loc) return;
-    const origin = new URL(loc, r.url()).origin;
+  // Every request that a redirect produced (Playwright's redirectedFrom chain) is a redirect hop; its own URL is the
+  // redirect's destination. ("response" events do not reliably report 3xx hops: the 8714e016 run counted 0.)
+  page.on("request", (r) => {
+    if (!r.redirectedFrom()) return;
+    const origin = new URL(r.url()).origin;
     if (origin === APP) redirectOrigins.app++; else if (origin === IDP) redirectOrigins.idp++; else redirectOrigins.other++;
   });
 }
@@ -163,7 +164,8 @@ test("school admin A: enrollment; direct routes denied before the factor; invali
     const r = await page.request.get(path, { maxRedirects: 0 });
     expect([302, 303, 307, 308], `${path} before the factor`).toContain(r.status());
     const loc = new URL(r.headers()["location"] ?? "", APP);
-    expect(loc.pathname, `${path} redirects to the login page`).toBe("/login");
+    // Each portal's own sign-in page: MOE routes use /moe/login, every other privileged page /login (CoS 12-17).
+    expect(loc.pathname, `${path} redirects to its login page`).toBe(path.startsWith("/moe/") ? "/moe/login" : "/login");
     expect.soft(loc.origin, `${path} redirect stays on the app origin (Atlas: trace redirect origins)`).toBe(APP);
   }
   for (const path of PRIVILEGED_APIS) expect([401, 403], `${path} before the factor`).toContain((await page.request.get(path, { maxRedirects: 0 })).status());
