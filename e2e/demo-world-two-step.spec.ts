@@ -33,6 +33,8 @@ const passwords = { ...demoWorldCredentials(process.env), ...JSON.parse(process.
 const account = (key: Key) => (key === "disposable" ? disposable : DEMO_WORLD_USERS[key]);
 const seeds: Partial<Record<Key, string>> = {}, lastCounter: Partial<Record<Key, number>> = {}, lastCode: Partial<Record<Key, string>> = {};
 const ENTRY = { admin: { path: "/login?role=admin", button: "Continue with secure administrator sign-in" }, moe: { path: "/moe/login", button: "Continue with secure MOE sign-in" } };
+const PRIVILEGED_PAGES = ["/admin", "/platform", "/moe/dashboard"] as const;
+const PRIVILEGED_APIS = ["/api/admin/students", "/api/platform/schools", "/api/moe/dashboard"] as const;
 /** ONLY for the diagnostic probe (H 3a0e1125 test 9 403): the headers the earlier APIRequestContext calls set by hand. */
 const PROBE_HEADERS = { "content-type": "application/json", origin: APP, "sec-fetch-site": "same-origin" };
 type Posted = { status: number; text: string };
@@ -44,8 +46,39 @@ async function browserPost(page: Page, path: string, data: unknown): Promise<Pos
     return { status: r.status, text: await r.text() };
   }, [path, JSON.stringify(data)] as const);
 }
-/** Status plus the response body (error text only, no secrets) so a refusal names its cause in the receipt. */
-const statusWithBody = (r: Posted) => `${r.status} ${r.text.slice(0, 200)}`;
+/** Status plus a SANITIZED refusal class (Atlas 12-17: never response bodies in evidence). Known refusal messages map to
+ *  codes; anything else is OTHER. The raw text is never printed or attached. */
+type Refusal = "CSRF_REFUSED" | "FORBIDDEN" | "VALIDATION" | "STEP_UP_REQUIRED" | "UNAUTHORIZED" | "NONE" | "OTHER";
+function classify(r: Posted): Refusal {
+  if (r.status >= 200 && r.status < 300) return "NONE";
+  let body: { error?: unknown; code?: unknown } = {};
+  try { body = JSON.parse(r.text); } catch { return "OTHER"; }
+  if (body.code === "PRIVILEGED_STEP_UP_REQUIRED") return "STEP_UP_REQUIRED";
+  if (body.error === "Cross-origin request refused") return "CSRF_REFUSED";
+  if (body.error === "Validation failed") return "VALIDATION";
+  if (typeof body.error === "string" && /^Forbidden/.test(body.error)) return "FORBIDDEN";
+  if (body.error === "Unauthorized") return "UNAUTHORIZED";
+  return "OTHER";
+}
+const statusWithBody = (r: Posted) => `${r.status} ${classify(r)}`;
+const fromApi = async (r: { status(): number; text(): Promise<string> }): Promise<Posted> => ({ status: r.status(), text: await r.text() });
+/** Redirect-origin trace (Atlas 12-17): every 3xx seen by a test page, classified by where its Location points. Recorded
+ *  as counts only (no URLs, no query strings): app origin / test IdP origin / OTHER (e.g. a "localhost" rewrite). */
+const redirectOrigins = { app: 0, idp: 0, other: 0 };
+function traceRedirects(page: Page) {
+  page.on("response", (r) => {
+    if (r.status() < 300 || r.status() >= 400) return;
+    const loc = r.headers()["location"]; if (!loc) return;
+    const origin = new URL(loc, r.url()).origin;
+    if (origin === APP) redirectOrigins.app++; else if (origin === IDP) redirectOrigins.idp++; else redirectOrigins.other++;
+  });
+}
+test.beforeEach(async ({ page }) => { traceRedirects(page); });
+// (Atlas 12-17) The egress check and the redirect-origin record run even when an earlier serial test fails.
+test.afterAll(async () => {
+  process.stdout.write(`DIAGNOSTIC probe redirect origins: app=${redirectOrigins.app} idp=${redirectOrigins.idp} other=${redirectOrigins.other}\n`);
+  assertNoExternalCalls();
+});
 
 async function sessionUser(request: APIRequestContext) { return ((await (await request.get("/api/auth/session")).json()) ?? {}).user as Record<string, unknown> | undefined; }
 async function freshCode(key: Key) {
@@ -83,7 +116,7 @@ async function control(next: "no-mfa" | "no-auth-time" | "stale-auth-time" | "fu
   const r = await fetch(`${IDP}/test-control`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Bearer ${process.env.TEST_IDP_CONTROL_TOKEN}` }, body: `next=${next}` });
   expect(r.status).toBe(200);
 }
-async function newPage(browser: Browser) { const ctx = await browser.newContext({ baseURL: APP, recordVideo: undefined }); return ctx.newPage(); }
+async function newPage(browser: Browser) { const ctx = await browser.newContext({ baseURL: APP, recordVideo: undefined }); const p = await ctx.newPage(); traceRedirects(p); return p; }
 
 test("G5: students, the guardian and a teacher sign in by password under enforcement and are never sent to MFA", async ({ page }) => {
   const idpRequests: string[] = [];
@@ -123,14 +156,24 @@ test("school admin A: enrollment; direct routes denied before the factor; invali
   expect(await toFactorStep(page, "adminA", "admin"), "first managed sign-in enrols").toBe(true);
   // Password accepted at the IdP, factor not yet given: the app has no session and every privileged route is closed.
   expect(await sessionUser(page.request)).toBeUndefined();
-  for (const path of ["/admin", "/platform", "/moe/dashboard"]) expect((await page.request.get(path, { maxRedirects: 0 })).status(), path).not.toBe(200);
-  for (const path of ["/api/admin/students", "/api/platform/schools", "/api/moe/dashboard"]) expect([401, 403, 404]).toContain((await page.request.get(path, { maxRedirects: 0 })).status());
+  // A denial must be a REAL denial (Atlas 12-17): pages redirect to /login on the app origin, APIs answer 401/403. A 5xx or
+  // an unrelated 404 does not count. Each route is paired with an authorized control (200 once the right user has
+  // completed the factor): /admin + /api/admin/students below, /platform, /moe/dashboard and their APIs in the landing test.
+  for (const path of PRIVILEGED_PAGES) {
+    const r = await page.request.get(path, { maxRedirects: 0 });
+    expect([302, 303, 307, 308], `${path} before the factor`).toContain(r.status());
+    const loc = new URL(r.headers()["location"] ?? "", APP);
+    expect(loc.pathname, `${path} redirects to the login page`).toBe("/login");
+    expect.soft(loc.origin, `${path} redirect stays on the app origin (Atlas: trace redirect origins)`).toBe(APP);
+  }
+  for (const path of PRIVILEGED_APIS) expect([401, 403], `${path} before the factor`).toContain((await page.request.get(path, { maxRedirects: 0 })).status());
   const c = totpCounter(), wrong = ["000000", "111111", "222222"].find((x) => ![c - 1, c, c + 1].some((n) => hotp(seeds.adminA!, n) === x))!;
   await submitCode(page, wrong); expect(await idpError(page)).toBe("invalid");
   await submitCode(page, hotp(seeds.adminA!, c - 4)); expect(await idpError(page)).toBe("expired");
   await completeFactor(page, "adminA");
   await expect(page).toHaveURL(/\/admin/);
   expect(await sessionUser(page.request)).toMatchObject({ email: DEMO_WORLD_USERS.adminA.email, role: "ADMIN" });
+  for (const path of ["/admin", "/api/admin/students"]) expect((await page.request.get(path, { maxRedirects: 0 })).status(), `authorized control ${path}`).toBe(200);
   const db = syntheticDatabase();
   try {
     const identity = await db.privilegedIdentity.findUnique({ where: { userId: DEMO_WORLD_USERS.adminA.id } });
@@ -155,20 +198,35 @@ test("role landing pages after password + factor: MOE, platform admin, school ad
     ["platform", "admin", /\/platform/, "/api/platform/schools"], ["adminB", "admin", /\/admin/, null]] as const) {
     await managedSignIn(page, key, entry);
     await expect(page, `${key} landing`).toHaveURL(landing);
-    if (check) expect((await page.request.get(check)).status(), `${key} ${check}`).toBe(200);
+    if (check) expect((await page.request.get(check)).status(), `authorized control ${key} ${check}`).toBe(200);
+    const home = { moe: "/moe/dashboard", platform: "/platform", adminB: "/admin" }[key];
+    expect((await page.request.get(home, { maxRedirects: 0 })).status(), `authorized control ${key} ${home}`).toBe(200);
     await page.context().clearCookies();
   }
 });
 
-test("district admin: password + factor gives a DISTRICT_ADMIN session that lands on the District Portal", async ({ page }) => {
-  // KNOWN DEFECT CoS-F-DA1 (pre-existing on main via SEC-14 540575ef; Atlas design ruling pending): lib/appHub.ts lands DISTRICT_ADMIN on /platform, but
-  // requireMoePortalUser refuses any non-ADMIN or non-platform-admin, so the page's District Portal branch is
-  // unreachable and the user is redirected to /login. Remove test.fail when the authorization fix lands.
-  test.fail(true, "KNOWN DEFECT CoS-F-DA1: DISTRICT_ADMIN routed to /platform but SEC-14 guard admits platform admins only");
-  await managedSignIn(page, "districtAdmin", "admin");
-  expect(await sessionUser(page.request)).toMatchObject({ email: DEMO_WORLD_USERS.districtAdmin.email, role: "DISTRICT_ADMIN" });
-  await expect(page).toHaveURL(/\/platform/);
-  await expect(page.getByRole("heading", { name: "District Portal" })).toBeVisible();
+/** District admin sign-in up to the app's callback, WITHOUT asserting where the landing ends (CoS-F-DA1). */
+async function districtSignIn(page: Page) {
+  await toFactorStep(page, "districtAdmin", "admin");
+  const code = await freshCode("districtAdmin");
+  await submitCode(page, code);
+  lastCounter.districtAdmin = totpCounter(); lastCode.districtAdmin = code;
+  await page.waitForURL((u) => !u.toString().startsWith(IDP));
+}
+
+test("district admin: password + factor establishes a DISTRICT_ADMIN session", async ({ page }) => {
+  await districtSignIn(page);
+  expect(await sessionUser(page.request), "the app accepted password + factor for the district admin")
+    .toMatchObject({ email: DEMO_WORLD_USERS.districtAdmin.email, role: "DISTRICT_ADMIN" });
+  await page.context().clearCookies();
+});
+
+test("district admin lands on /district (KNOWN DEFECT CoS-F-DA1 until the district portal exists)", async ({ page }) => {
+  // KNOWN DEFECT CoS-F-DA1 (pre-existing on main via SEC-14 540575ef). Atlas 12-17 design: DISTRICT_ADMIN -> /app ->
+  // a distinct /district page behind requireDistrictPortalUser (CoS builds it). Remove test.fail when it lands.
+  test.fail(true, "KNOWN DEFECT CoS-F-DA1: no /district portal yet; /platform admits platform admins only");
+  await districtSignIn(page);
+  await expect(page).toHaveURL(new RegExp(`^${APP}/district`));
 });
 
 test("a token without the 'mfa' method is refused by the app (MfaRequired), even after a correct password", async ({ page }) => {
@@ -198,6 +256,42 @@ test("auth_time: a token with password + factor but a missing, stale (10 min) or
   expect(await sessionUser(page.request)).toMatchObject({ email: DEMO_WORLD_USERS.adminB.email });
 });
 
+test("same-origin protection: fresh platform admin; invalid-body controls reach validation; a foreign origin is refused", async ({ page }) => {
+  const revoke = "/api/platform/security/sessions/revoke";
+  const target = DEMO_WORLD_USERS.adminB.id;
+  const revocations = async () => { const db = syntheticDatabase(); try {
+    return await db.auditLog.count({ where: { resourceId: target, action: { in: ["auth.sessions.revoked_all", "auth.account.disabled"] } } });
+  } finally { await db.$disconnect(); } };
+  await managedSignIn(page, "platform", "admin"); // password + factor just now = a FRESH assurance (no 428)
+  const before = await revocations();
+  // Route order: same-origin -> platform admin -> enforcement -> step-up -> body validation. With a fresh eligible actor
+  // an INVALID body must stop at validation (400): proof that same-origin, authority and step-up all passed. Validation
+  // fails before any data work, so neither control revokes anything.
+  const apiControl = await fromApi(await page.request.post(revoke, { headers: PROBE_HEADERS, data: {} }));
+  const browserControl = await browserPost(page, revoke, {});
+  process.stdout.write(`DIAGNOSTIC probe invalid-body controls: api=${statusWithBody(apiControl)} browser=${statusWithBody(browserControl)}\n`);
+  test.info().annotations.push({ type: "same-origin controls", description: `api=${statusWithBody(apiControl)} browser=${statusWithBody(browserControl)}` });
+  expect.soft(classify(browserControl), "browser same-origin POST, invalid body -> validation").toBe("VALIDATION");
+  expect.soft(classify(apiControl), "APIRequestContext own-origin POST, invalid body -> validation").toBe("VALIDATION");
+  // NEGATIVE case, the only place an Origin is set by hand: a foreign origin with the admin's own cookie must be refused
+  // by the CSRF check (403 CSRF_REFUSED) and revoke nothing.
+  const foreignApi = await fromApi(await page.request.post(revoke, { headers: { "content-type": "application/json", origin: "http://evil.invalid", "sec-fetch-site": "cross-site" },
+    data: { userId: target, reason: "ADMIN_ACTION" } }));
+  expect(foreignApi.status, `foreign Origin: ${statusWithBody(foreignApi)}`).toBe(403);
+  expect(classify(foreignApi)).toBe("CSRF_REFUSED");
+  // And from a real page of ANOTHER origin (the loopback IdP, 127.0.0.1:3199: same site, different port), which is what an
+  // attacker page can send: a no-cors form-style POST; the browser attaches the cookie and sets Origin itself. The
+  // response is opaque, so the proof is the outcome. (If the cookie were not sent, nothing would be revoked either: this
+  // case shows the outcome, the evil.invalid case above shows the CSRF classification.)
+  const foreign = await page.context().newPage();
+  await foreign.goto(`${IDP}/.well-known/openid-configuration`);
+  await foreign.evaluate(async ([url, body]) => {
+    await fetch(url, { method: "POST", mode: "no-cors", credentials: "include", body }).catch(() => undefined);
+  }, [`${APP}${revoke}`, JSON.stringify({ userId: target, reason: "ADMIN_ACTION" })] as const);
+  await foreign.close();
+  expect(await revocations(), "no cross-origin attempt revoked the target").toBe(before);
+});
+
 test("revocation: the platform admin signs out everywhere and disables a privileged account; its live session dies and it cannot sign in again", async ({ page, browser }) => {
   const db = syntheticDatabase();
   try {
@@ -212,16 +306,8 @@ test("revocation: the platform admin signs out everywhere and disables a privile
   expect(await sessionUser(target.request)).toMatchObject({ email: disposable.email, role: "ADMIN" });
 
   await managedSignIn(page, "platform", "admin");
-  // DIAGNOSTIC PROBE (recorded, not asserted): the earlier hand-set headers via APIRequestContext with an INVALID body.
-  // Route order is same-origin -> platform admin -> enforcement -> step-up -> body validation, so 403 "Cross-origin
-  // request refused" = refused by the CSRF check with these headers; 400 "Validation failed" = CSRF and authority
-  // passed. Validation fails before any data work: the probe revokes nothing.
-  const probe = await page.request.post("/api/platform/security/sessions/revoke", { headers: PROBE_HEADERS, data: {} });
-  const probeResult = statusWithBody({ status: probe.status(), text: await probe.text() });
-  test.info().annotations.push({ type: "diagnostic-probe (APIRequestContext, hand-set headers, invalid body)", description: probeResult });
-  process.stdout.write(`DIAGNOSTIC probe APIRequestContext revoke (invalid body): ${probeResult}\n`);
   const revoked = await browserPost(page, "/api/platform/security/sessions/revoke", { userId: disposable.id, reason: "CREDENTIAL_EXPOSURE", disable: true });
-  expect(revoked.status, `browser fetch: ${statusWithBody(revoked)} | probe: ${probeResult}`).toBe(200);
+  expect(revoked.status, `browser fetch: ${statusWithBody(revoked)}`).toBe(200);
   expect(JSON.parse(revoked.text)).toMatchObject({ revoked: true, disabled: true });
 
   expect(await sessionUser(target.request), "the revoked session is refused on its next request").toBeUndefined();
@@ -270,4 +356,3 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await moe.context().close();
 });
 
-test("no external calls (the identity provider is loopback)", async () => { assertNoExternalCalls(); });
