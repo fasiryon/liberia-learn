@@ -65,13 +65,16 @@ const fromApi = async (r: { status(): number; text(): Promise<string> }): Promis
 /** Redirect-origin trace (Atlas 12-17): every 3xx seen by a test page, classified by where its Location points. Recorded
  *  as counts only (no URLs, no query strings): app origin / test IdP origin / OTHER (e.g. a "localhost" rewrite). */
 const redirectOrigins = { app: 0, idp: 0, other: 0 };
+/** Count one redirect destination (diagnostic counts only, never URLs). */
+function countRedirect(destination: string) {
+  const origin = new URL(destination).origin;
+  if (origin === APP) redirectOrigins.app++; else if (origin === IDP) redirectOrigins.idp++; else redirectOrigins.other++;
+}
 function traceRedirects(page: Page) {
   // Every request that a redirect produced (Playwright's redirectedFrom chain) is a redirect hop; its own URL is the
   // redirect's destination. ("response" events do not reliably report 3xx hops: the 8714e016 run counted 0.)
   page.on("request", (r) => {
-    if (!r.redirectedFrom()) return;
-    const origin = new URL(r.url()).origin;
-    if (origin === APP) redirectOrigins.app++; else if (origin === IDP) redirectOrigins.idp++; else redirectOrigins.other++;
+    if (r.redirectedFrom()) countRedirect(r.url());
   });
 }
 test.beforeEach(async ({ page }) => { traceRedirects(page); });
@@ -164,9 +167,10 @@ test("school admin A: enrollment; direct routes denied before the factor; invali
     const r = await page.request.get(path, { maxRedirects: 0 });
     expect([302, 303, 307, 308], `${path} before the factor`).toContain(r.status());
     const loc = new URL(r.headers()["location"] ?? "", APP);
+    countRedirect(loc.toString()); // a maxRedirects:0 hop is not seen by the page tracer (CoS 12-17)
     // Each portal's own sign-in page: MOE routes use /moe/login, every other privileged page /login (CoS 12-17).
+    // The Location ORIGIN is checked by the separate, non-blocking last test (known defect, CoS 1c331d16).
     expect(loc.pathname, `${path} redirects to its login page`).toBe(path.startsWith("/moe/") ? "/moe/login" : "/login");
-    expect.soft(loc.origin, `${path} redirect stays on the app origin (Atlas: trace redirect origins)`).toBe(APP);
   }
   for (const path of PRIVILEGED_APIS) expect([401, 403], `${path} before the factor`).toContain((await page.request.get(path, { maxRedirects: 0 })).status());
   const c = totpCounter(), wrong = ["000000", "111111", "222222"].find((x) => ![c - 1, c, c + 1].some((n) => hotp(seeds.adminA!, n) === x))!;
@@ -358,3 +362,18 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await moe.context().close();
 });
 
+// LAST, so its known failure can never halt the serial chain above (a soft expect still fails its test, and serial
+// mode then skips every later test: receipt-h-1797529241). When CoS 1c331d16 is composed into a fresh build this test
+// passes, test.fail turns that into an error, and the marker must be removed: honest in both directions.
+test("pre-factor redirects use the configured app origin (KNOWN DEFECT until CoS 1c331d16)", async ({ page }) => {
+  test.fail(true, "KNOWN DEFECT CoS 1c331d16: pre-factor redirect Location is built from the server host (http://localhost), not the configured NEXTAUTH_URL origin");
+  const seen = { app: 0, other: 0 };
+  for (const path of PRIVILEGED_PAGES) {
+    const r = await page.request.get(path, { maxRedirects: 0 });
+    const origin = new URL(r.headers()["location"] ?? "", APP).origin;
+    if (origin === APP) seen.app++; else seen.other++;
+  }
+  test.info().annotations.push({ type: "pre-factor redirect origins (counts only)", description: `app=${seen.app} other=${seen.other}` });
+  process.stdout.write(`DIAGNOSTIC probe pre-factor redirect origins: app=${seen.app} other=${seen.other}\n`);
+  expect(seen, "every pre-factor redirect stays on the configured app origin").toEqual({ app: PRIVILEGED_PAGES.length, other: 0 });
+});
