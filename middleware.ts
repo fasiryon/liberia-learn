@@ -11,6 +11,7 @@ import {
   isSensitivePrivilegedRequest,
 } from "@/lib/auth/privilegedIdentity";
 import { buildContentSecurityPolicy } from "@/lib/security/contentSecurityPolicy";
+import { withTrustedOrigin } from "@/lib/security/appOrigin";
 import { assertReviewReadScope } from "@/lib/curriculum/review/access";
 import { SESSION_ADMITTED_HEADER, sessionClaimsFailure } from "@/lib/auth/sessionClaims";
 import {isLearningPreviewEnabled} from "@/lib/curriculum/v4/previewFlag";
@@ -230,12 +231,12 @@ export async function middleware(req: NextRequest) {
       if (!token) {
         const url = req.nextUrl.clone();
         url.pathname = "/moe/login";
-        return deny(NextResponse.redirect(url));
+        return deny(NextResponse.redirect(withTrustedOrigin(url)));
       }
       if (!isMoeAuthorized(token as any)) {
         const url = req.nextUrl.clone();
         url.pathname = roleDefaultPortal((token as any).role);
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
@@ -245,14 +246,14 @@ export async function middleware(req: NextRequest) {
       const url = req.nextUrl.clone();
       url.pathname = "/login";
       url.searchParams.set("next", pathname);
-      return deny(NextResponse.redirect(url));
+      return deny(NextResponse.redirect(withTrustedOrigin(url)));
     }
 
     if (pathname === "/admin" || pathname.startsWith("/admin/")) {
       if ((token as any).role !== "ADMIN" && !(token as any).isPlatformAdmin) {
         const url = req.nextUrl.clone();
         url.pathname = "/unauthorized";
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
@@ -261,7 +262,7 @@ export async function middleware(req: NextRequest) {
       if (!(token as any).isPlatformAdmin) {
         const url = req.nextUrl.clone();
         url.pathname = "/unauthorized";
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
@@ -310,7 +311,7 @@ export async function middleware(req: NextRequest) {
     if (req.nextUrl.pathname.startsWith("/api/")) {
       return deny(NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }));
     }
-    return deny(NextResponse.redirect(url));
+    return deny(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   const stepUpResponse = privilegedStepUpResponse(req, token as any);
@@ -324,7 +325,7 @@ export async function middleware(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = portalRedirect;
     url.search = "";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   if (
@@ -335,7 +336,7 @@ export async function middleware(req: NextRequest) {
   ) {
     const url = req.nextUrl.clone();
     url.pathname = "/student/change-pin";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   if (
@@ -346,7 +347,7 @@ export async function middleware(req: NextRequest) {
   ) {
     const url = req.nextUrl.clone();
     url.pathname = "/teacher/change-password";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   return admit();
