@@ -30,24 +30,38 @@ export function isPrivilegedMfaEnforced(): boolean {
   return process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED?.trim().toLowerCase() === "true";
 }
 
-type IssuerEnv = { VERCEL?: string; VERCEL_ENV?: string };
-const isLoopbackHost = (host: string) =>
-  host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host === "0.0.0.0" || /^127(?:\.\d{1,3}){3}$/.test(host);
+type IssuerEnv = { VERCEL?: string; VERCEL_ENV?: string; E2E_SYNTHETIC?: string; CI?: string; NODE_ENV?: string };
+
+/** Hostnames are already WHATWG-normalised (lower case, IPv4 shorthand/hex/decimal expanded, IPv6 compressed). */
+const isLoopbackHost = (rawHost: string) => {
+  const host = rawHost.replace(/\.$/, "");
+  return host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || /^127(?:\.\d{1,3}){3}$/.test(host) ||
+    host === "[::1]" || host === "[::]" || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host);
+};
+
+/**
+ * Positive, isolated synthetic test context: the same convention as lib/rateLimit.ts and
+ * scripts/e2e/school-day-contract.ts. Exact values only; any Vercel marker disqualifies it.
+ */
+const isSyntheticTestContext = (env: IssuerEnv) =>
+  env.E2E_SYNTHETIC === "1" && env.CI === "true" && !env.VERCEL?.trim() && !env.VERCEL_ENV?.trim();
 
 /**
  * G4 (CoS, owner two-step directive 2026-12-16). The local browser run points AUTH0_ISSUER at a loopback test IdP;
- * that must never be trustable on a deployment. On Vercel (VERCEL or VERCEL_ENV set) only an https, non-loopback
- * issuer is trusted. Locally, https anywhere or plain http to loopback only. No credentials, query or fragment.
+ * that must never be trustable outside that run (Atlas REVISE 12-17). A loopback issuer (http or https) is trusted only in
+ * the positive synthetic test context (E2E_SYNTHETIC=1, CI=true, no Vercel marker); everywhere else, including a
+ * standalone production server, only an https, non-loopback issuer is trusted. No credentials, query or fragment.
  * An untrusted issuer reads as "not configured", so privileged sign-in fails closed.
  */
 export function isTrustedAuth0Issuer(raw: string, env: IssuerEnv = process.env): boolean {
   let url: URL;
   try { url = new URL(raw.trim()); } catch { return false; }
   if (url.username || url.password || url.search || url.hash) return false;
-  const deployed = Boolean(env.VERCEL?.trim() || env.VERCEL_ENV?.trim());
   const loopback = isLoopbackHost(url.hostname.toLowerCase());
-  if (deployed) return url.protocol === "https:" && !loopback;
-  return url.protocol === "https:" || (url.protocol === "http:" && loopback);
+  // Atlas 12-17: loopback is a positive opt-in for the isolated synthetic test run only. Every other context,
+  // including a standalone production server that sets no Vercel variables, requires https to a non-loopback host.
+  if (isSyntheticTestContext(env) && loopback) return url.protocol === "http:" || url.protocol === "https:";
+  return url.protocol === "https:" && !loopback;
 }
 
 export function getAuth0Issuer(): string {
