@@ -11,7 +11,7 @@ import {
   isSensitivePrivilegedRequest,
 } from "@/lib/auth/privilegedIdentity";
 import { buildContentSecurityPolicy } from "@/lib/security/contentSecurityPolicy";
-import { withTrustedOrigin } from "@/lib/security/appOrigin";
+import { trustedIngressOrigin, withTrustedOrigin } from "@/lib/security/appOrigin";
 import { assertReviewReadScope } from "@/lib/curriculum/review/access";
 import { SESSION_ADMITTED_HEADER, sessionClaimsFailure } from "@/lib/auth/sessionClaims";
 import {isLearningPreviewEnabled} from "@/lib/curriculum/v4/previewFlag";
@@ -125,6 +125,7 @@ function privilegedStepUpResponse(req: NextRequest, token: Record<string, unknow
 }
 
 export async function middleware(req: NextRequest) {
+  if (!trustedIngressOrigin(req)) return new NextResponse(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const { pathname } = req.nextUrl;
   const nonce = crypto.randomUUID().replaceAll("-", "");
   const csp = buildContentSecurityPolicy(nonce);

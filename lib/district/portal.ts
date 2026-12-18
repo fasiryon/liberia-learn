@@ -24,6 +24,10 @@ export async function requireDistrictPortalUser(nowMs = Date.now()): Promise<Dis
   // Same release flag as the existing district APIs: off means the portal does not exist (404), before any session read.
   if (!isDistrictIntelligenceEnabled()) throw Object.assign(new Error("Not found"), { status: 404 });
   const user = await requireRole("DISTRICT_ADMIN");
+  return districtAssignmentFor(user, nowMs);
+}
+
+export async function districtAssignmentFor(user: SessionUser, nowMs = Date.now()): Promise<DistrictPortalContext> {
   const rows = await prisma.districtAdminAssignment.findMany({
     where: { userId: user.id },
     select: {

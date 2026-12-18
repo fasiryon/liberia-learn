@@ -1,10 +1,4 @@
-/**
- * Trusted application origin (CoS, Atlas 12-17). The operator-configured NEXTAUTH_URL is the only source; request
- * headers (Host, X-Forwarded-*) are never consulted. A server that does not know its public host (for example a
- * standalone server that falls back to "localhost") would otherwise build redirects and CSRF expectations from the
- * wrong origin. Absent or unusable configuration returns null and callers keep their previous request-derived origin.
- */
-type OriginEnv = { NEXTAUTH_URL?: string };
+type OriginEnv = { NEXTAUTH_URL?: string; NODE_ENV?: string; VERCEL?: string };
 
 export function getConfiguredAppOrigin(env: OriginEnv = process.env): string | null {
   const raw = env.NEXTAUTH_URL?.trim();
@@ -12,13 +6,33 @@ export function getConfiguredAppOrigin(env: OriginEnv = process.env): string | n
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  if (url.username || url.password) return null;
+  if (url.protocol === "http:" && (env.VERCEL || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
   return url.origin;
 }
 
 /** Re-bases a same-application redirect onto the configured origin, keeping its path, query and fragment. */
 export function withTrustedOrigin(url: URL, env: OriginEnv = process.env): URL {
   const origin = getConfiguredAppOrigin(env);
-  if (!origin) return url;
-  return new URL(`${url.pathname}${url.search}${url.hash}`, origin);
+  if (!origin) {
+    if (env.NEXTAUTH_URL || env.NODE_ENV === "production" || env.VERCEL) throw new Error("Invalid application origin");
+    return url;
+  }
+  const target = new URL(origin);
+  target.pathname = url.pathname;
+  target.search = url.search;
+  target.hash = url.hash;
+  if (target.origin !== origin) throw new Error("Invalid redirect origin");
+  return target;
+}
+
+/** Host verifies ingress against configuration. Never derive trust from forwarded headers. */
+export function trustedIngressOrigin(req: Request): string | null {
+  const origin = getConfiguredAppOrigin();
+  if (!origin) {
+    if (process.env.NEXTAUTH_URL || process.env.NODE_ENV === "production" || process.env.VERCEL) return null;
+    return new URL(req.url).origin;
+  }
+  const host = req.headers.get("host");
+  return host?.toLowerCase() === new URL(origin).host ? origin : null;
 }

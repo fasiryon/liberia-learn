@@ -1,11 +1,3 @@
-/**
- * Trusted application origin (CoS, Atlas 12-17: "check redirects against a trusted configured origin and do not trust
- * forwarded headers"). H receipt-h-1797528572 showed pre-factor redirects carrying the server's own host
- * (http://localhost:3100) instead of the configured origin (NEXTAUTH_URL http://127.0.0.1:3100); the same mismatch
- * makes the CSRF Origin check refuse a genuine same-origin browser POST. The operator-configured origin is now the
- * redirect base and an accepted CSRF origin; the request's own origin stays accepted, so no deployment gets stricter,
- * and no forwarded header is ever consulted.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -19,7 +11,7 @@ import { middleware } from "../../middleware";
 const CONFIGURED = "http://127.0.0.1:3100";
 
 function jsonPost(url: string, headers: Record<string, string>): Request {
-  return new Request(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
+  return new Request(url, { method: "POST", headers: { host: "127.0.0.1:3100", "content-type": "application/json", ...headers }, body: "{}" });
 }
 function csrfCode(fn: () => void): string | null {
   try { fn(); return null; } catch (e) { return e instanceof CrossOriginRequestError ? e.code : "OTHER"; }
@@ -59,9 +51,9 @@ describe("assertSameOriginJson with a configured origin", () => {
     expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", { origin: CONFIGURED, "sec-fetch-site": "same-origin" })))).toBeNull();
   });
 
-  it("still accepts the request's own origin (no deployment becomes stricter)", () => {
+  it("refuses an alias even if the reconstructed origin agrees", () => {
     vi.stubEnv("NEXTAUTH_URL", CONFIGURED);
-    expect(csrfCode(() => assertSameOriginJson(jsonPost("https://alias.example.org/api/x", { origin: "https://alias.example.org" })))).toBeNull();
+    expect(csrfCode(() => assertSameOriginJson(jsonPost("https://alias.example.org/api/x", { origin: "https://alias.example.org" })))).toBe("CSRF_ORIGIN_MISMATCH");
   });
 
   it("refuses any other origin", () => {
@@ -75,15 +67,15 @@ describe("assertSameOriginJson with a configured origin", () => {
     expect(csrfCode(() => assertSameOriginJson(req))).toBe("CSRF_ORIGIN_MISMATCH");
   });
 
-  it("an unusable NEXTAUTH_URL adds nothing: only the request's own origin is accepted", () => {
+  it("invalid configuration fails closed", () => {
     vi.stubEnv("NEXTAUTH_URL", "https://user:pw@evil.invalid");
     expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", { origin: "https://evil.invalid" })))).toBe("CSRF_ORIGIN_MISMATCH");
-    expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", { origin: "http://localhost:3100" })))).toBeNull();
+    expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", { origin: "http://localhost:3100" })))).toBe("CSRF_ORIGIN_MISMATCH");
   });
 
   it("keeps the other CSRF checks first (content type, fetch site, missing origin)", () => {
     vi.stubEnv("NEXTAUTH_URL", CONFIGURED);
-    const plain = new Request("http://localhost:3100/api/x", { method: "POST", headers: { "content-type": "text/plain", origin: CONFIGURED }, body: "{}" });
+    const plain = new Request("http://localhost:3100/api/x", { method: "POST", headers: { host: "127.0.0.1:3100", "content-type": "text/plain", origin: CONFIGURED }, body: "{}" });
     expect(csrfCode(() => assertSameOriginJson(plain))).toBe("CSRF_CONTENT_TYPE");
     expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", { origin: CONFIGURED, "sec-fetch-site": "cross-site" })))).toBe("CSRF_FETCH_SITE");
     expect(csrfCode(() => assertSameOriginJson(jsonPost("http://localhost:3100/api/x", {})))).toBe("CSRF_ORIGIN_MISSING");
@@ -97,7 +89,7 @@ describe("middleware redirects use the configured origin", () => {
   it.each([["/admin", "/login?next=%2Fadmin"], ["/platform", "/login?next=%2Fplatform"], ["/moe/dashboard", "/moe/login"]])(
     "%s before sign-in redirects onto the configured origin", async (path, target) => {
       vi.stubEnv("NEXTAUTH_URL", CONFIGURED);
-      const res = await middleware(new NextRequest(new URL(path, "http://localhost:3100")));
+      const res = await middleware(new NextRequest(new URL(path, "http://localhost:3100"), { headers: { host: "127.0.0.1:3100" } }));
       expect(res.headers.get("location")).toBe(`${CONFIGURED}${target}`);
     });
 
@@ -106,4 +98,14 @@ describe("middleware redirects use the configured origin", () => {
     const res = await middleware(new NextRequest(new URL("/admin", "http://localhost:3100")));
     expect(res.headers.get("location")).toBe("http://localhost:3100/login?next=%2Fadmin");
   });
+});
+
+it("rejects a mismatched ingress host with a canonical Origin", () => {
+  vi.stubEnv("NEXTAUTH_URL", CONFIGURED);
+  try {
+    expect(csrfCode(() => assertSameOriginJson(jsonPost(CONFIGURED, { host: "alias.invalid", origin: CONFIGURED })))).toBe("CSRF_ORIGIN_MISMATCH");
+  } finally { vi.unstubAllEnvs(); }
+});
+it("keeps a double slash path on the trusted host", () => {
+  expect(withTrustedOrigin(new URL("https://internal//other.invalid/a?q=1#f"), { NEXTAUTH_URL: CONFIGURED }).href).toBe(CONFIGURED + "//other.invalid/a?q=1#f");
 });

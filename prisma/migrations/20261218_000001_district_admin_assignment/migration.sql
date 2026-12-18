@@ -39,3 +39,5 @@ ALTER TABLE "DistrictAdminAssignment" ADD CONSTRAINT "DistrictAdminAssignment_di
 ALTER TABLE "DistrictAdminAssignment" ADD CONSTRAINT "DistrictAdminAssignment_status_check" CHECK ("status" IN ('PENDING', 'ACTIVE', 'REVOKED'));
 ALTER TABLE "DistrictAdminAssignment" ADD CONSTRAINT "DistrictAdminAssignment_revoked_consistency_check" CHECK (("status" = 'REVOKED') = ("revokedAt" IS NOT NULL));
 CREATE UNIQUE INDEX "DistrictAdminAssignment_one_live_per_user" ON "DistrictAdminAssignment"("userId") WHERE "status" = 'ACTIVE' AND "revokedAt" IS NULL;
+
+ALTER TABLE "DistrictAdminAssignment" ENABLE ROW LEVEL SECURITY;
