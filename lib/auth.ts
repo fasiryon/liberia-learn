@@ -1,3 +1,4 @@
+import { teacherMfaRequired } from "@/lib/auth/teacherMfa";
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
 import Auth0Provider from "next-auth/providers/auth0";
@@ -198,6 +199,7 @@ export async function authorizeCredentials(rawCredentials?: RawCredentialInput |
     return recordLoginFailure("privileged_mfa_required", user.schoolId ?? null);
   }
 
+  if (await teacherMfaRequired(user)) return recordLoginFailure("privileged_mfa_required", user.schoolId ?? null);
   const privileged = isPrivilegedAccount(user);
   if (privileged && isPrivilegedMfaEnforced()) {
     const breakGlassUntil = user.privilegedIdentity?.breakGlassUntil;
@@ -332,11 +334,17 @@ export const authOptions: NextAuthOptions = {
             isPlatformAdmin: true,
             mustChangePIN: true,
             privilegedIdentity: true,
+            TeacherProfile: { select: { permissions: true } },
+            school: { select: { status: true } },
             hashedPwd: true,
             passwordChangedAt: true,
           },
         });
-        if (!dbUser || !isPrivilegedAccount(dbUser)) return false;
+        if (!dbUser) return false;
+        if (dbUser.role === "TEACHER") {
+          if (!await teacherMfaRequired(dbUser) || dbUser.school?.status !== "ACTIVE" ||
+              !readTeacherProfileSettings(dbUser.TeacherProfile?.permissions).active) return false;
+        } else if (!isPrivilegedAccount(dbUser)) return false;
         if (isDisabledCredential(dbUser.hashedPwd)) return false; // Atlas SR-02: disabled at every provider
         if (
           dbUser.privilegedIdentity?.providerSubject &&
@@ -426,6 +434,7 @@ export const authOptions: NextAuthOptions = {
           // session for that state — the invite/school-code flow is the
           // only path that should assign it.
           if (!dbUser.schoolId) return "/login?error=SchoolAssignmentRequired";
+          if (await teacherMfaRequired(dbUser)) return "/login?error=MfaRequired";
           if (!dbUser.googleId) {
             await prisma.user.update({
               where: { email: user.email },
@@ -455,6 +464,7 @@ export const authOptions: NextAuthOptions = {
           return "/login?error=InviteRoleUnsupported";
         }
 
+        if (await teacherMfaRequired(invite)) return "/login?error=MfaRequired";
         const newUser = await prisma.user.create({
           data: {
             email: user.email!.toLowerCase(),
@@ -633,7 +643,9 @@ type FreshnessRecord = {
 };
 
 async function assertSessionFresh(user: SessionUser) {
-  if (isPrivilegedAccount(user) && isPrivilegedMfaEnforced()) {
+  const required = await teacherMfaRequired(user);
+  if (required && user.authProvider !== "auth0") throw new SessionRevokedError("SESSION_PRIVILEGED_ASSURANCE_INVALID");
+  if (required || (isPrivilegedAccount(user) && isPrivilegedMfaEnforced())) {
     const dbRecord = await prisma.user.findUnique({
       where: { id: user.id },
       select: {

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    policyConfig: { findMany: vi.fn().mockResolvedValue([]) },
     user: { findUnique: mocks.userFindUnique },
     privilegedSessionAssurance: { create: vi.fn() },
     $transaction: mocks.transaction,

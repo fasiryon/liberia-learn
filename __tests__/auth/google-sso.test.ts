@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockPrisma = {
+    policyConfig: { findMany: vi.fn().mockResolvedValue([]) },
   user: {
     findUnique: vi.fn(),
     create: vi.fn(),
@@ -154,4 +155,19 @@ describe("Google SSO signIn callback", () => {
     expect(result).toBe(true);
     expect(mockPrisma.user.update).not.toHaveBeenCalled();
   });
+});
+
+it.each(["existing", "invited"])("blocks %s Google teacher before writes when school requires MFA", async (kind) => {
+  mockPrisma.policyConfig.findMany.mockResolvedValueOnce([{ districtId: null, config: {
+    version: "1.0.0", schoolId: "school", teacherSecondFactor: "REQUIRED",
+  } }]);
+  const teacher = { role: "TEACHER", schoolId: "school" };
+  mockPrisma.user.findUnique.mockResolvedValueOnce(kind === "existing" ? teacher : null);
+  if (kind === "invited") mockPrisma.inviteToken.findFirst.mockResolvedValueOnce(teacher);
+  const signIn = await getSignInCallback();
+  vi.clearAllMocks();
+  expect(await signIn({ user: googleUser, account: googleAccount })).toBe("/login?error=MfaRequired");
+  expect(mockPrisma.user.create).not.toHaveBeenCalled();
+  expect(mockPrisma.user.update).not.toHaveBeenCalled();
+  expect(mockPrisma.inviteToken.update).not.toHaveBeenCalled();
 });

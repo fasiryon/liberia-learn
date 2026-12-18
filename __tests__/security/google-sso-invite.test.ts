@@ -21,6 +21,7 @@ const mockLogAudit = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    policyConfig: { findMany: vi.fn().mockResolvedValue([]) },
     user: {
       findUnique: mockUserFindUnique,
       findFirst: vi.fn(),

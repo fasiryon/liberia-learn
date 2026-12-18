@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    policyConfig: { findMany: vi.fn().mockResolvedValue([]) },
     user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     inviteToken: { findFirst: vi.fn(), update: vi.fn() },
     privilegedIdentity: { upsert: vi.fn() },

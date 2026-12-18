@@ -1,3 +1,4 @@
+import { teacherMfaRequired } from "@/lib/auth/teacherMfa";
 /**
  * Server-enforced session revocation (founder-authorized P0, 2026-11-04; Atlas REVISE R1 on 1589800a). No schema change.
  *
@@ -130,7 +131,9 @@ type FreshnessReader = { user: { findFirst: (args: any) => Promise<any> } };
  */
 export async function assertTokenFresh(claims: SessionClaims, db: FreshnessReader = prisma, nowMs = Date.now()): Promise<void> {
   if (typeof claims.id !== "string" || !claims.id) throw new SessionRevokedError("SESSION_IDENTITY_MISSING");
-  const privileged = isPrivilegedAccount({ role: typeof claims.role === "string" ? claims.role : null, isPlatformAdmin: claims.isPlatformAdmin === true })
+  const teacherRequired = await teacherMfaRequired(claims);
+  if (teacherRequired && claims.authProvider !== "auth0") throw new SessionRevokedError("SESSION_PRIVILEGED_ASSURANCE_INVALID");
+  const privileged = teacherRequired || isPrivilegedAccount({ role: typeof claims.role === "string" ? claims.role : null, isPlatformAdmin: claims.isPlatformAdmin === true })
     && isPrivilegedMfaEnforced();
   const row = await db.user.findFirst({
     // A disabled account reads as missing.
