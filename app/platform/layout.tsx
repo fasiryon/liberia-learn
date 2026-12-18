@@ -26,8 +26,9 @@ export default async function PlatformLayout({
     redirect("/login");
   }
 
-  const navItems =
-    user.role === "DISTRICT_ADMIN" ? NAV.slice(0, 1) : NAV;
+  // CoS-F-DA1: DISTRICT_ADMIN never reaches /platform (requireMoePortalUser requires ADMIN + platform + allowlist);
+  // district admins use /district. The former district-only nav branch was unreachable and is removed.
+  const navItems = NAV;
   const environment = getEnvironmentBadgeValue();
 
   return (

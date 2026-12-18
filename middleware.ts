@@ -222,7 +222,9 @@ export async function middleware(req: NextRequest) {
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
     pathname === "/platform" ||
-    pathname.startsWith("/platform/");
+    pathname.startsWith("/platform/") ||
+    pathname === "/district" ||
+    pathname.startsWith("/district/");
 
   if (isPortalRoute) {
     const token = await readToken();
@@ -241,7 +243,7 @@ export async function middleware(req: NextRequest) {
       return admit();
     }
 
-    // /admin/* and /platform/* unauthenticated requests go to /login.
+    // /admin/*, /platform/* and /district/* unauthenticated requests go to /login.
     if (!token) {
       const url = req.nextUrl.clone();
       url.pathname = "/login";
@@ -251,6 +253,16 @@ export async function middleware(req: NextRequest) {
 
     if (pathname === "/admin" || pathname.startsWith("/admin/")) {
       if ((token as any).role !== "ADMIN" && !(token as any).isPlatformAdmin) {
+        const url = req.nextUrl.clone();
+        url.pathname = "/unauthorized";
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
+      }
+      return admit();
+    }
+
+    // CoS-F-DA1: role gate only; the page and any API re-check the governed district assignment server-side.
+    if (pathname === "/district" || pathname.startsWith("/district/")) {
+      if ((token as any).role !== "DISTRICT_ADMIN") {
         const url = req.nextUrl.clone();
         url.pathname = "/unauthorized";
         return finalize(NextResponse.redirect(withTrustedOrigin(url)));
