@@ -112,7 +112,7 @@ jobs:
             # Failure location only (child output is already redacted by run-demo-world.ts): the spec line of each
             # failing assertion plus Playwright's Expected/Received values. No response bodies, no full log.
             echo "--- failure locations"
-            sed -E 's/\x1b\[[0-9;]*m//g' browser.log | grep -E "^ *(at .*e2e/[^ ]*\.spec\.ts:[0-9]+|Expected( pattern| string)?:|Received( string)?:|Call log:|Error: (expect|page\.|locator\.|Timeout))" | cut -c1-200 | head -30
+            sed -E 's/\x1b\[[0-9;]*m//g' browser.log | grep -E "^ *(at .*e2e/[^ ]*\.spec\.ts:[0-9]+|Expected( pattern| string)?:|Received( string)?:|Call log:|Error: (expect|page\.|locator\.|Timeout)|[-+] +\"[A-Za-z]+\": )" | cut -c1-200 | head -30
             sha256sum push.log build.log browser.log
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

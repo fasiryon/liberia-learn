@@ -336,7 +336,9 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await page.waitForTimeout(Math.max(0, platformVerifiedAt + 61_000 - Date.now())); // PRIVILEGED_STEP_UP_MAX_AGE_SECONDS=60
   const stale = await browserPost(page, "/api/platform/security/sessions/revoke", body);
   expect(stale.status, statusWithBody(stale)).toBe(428);
-  expect(JSON.parse(stale.text)).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up" });
+  // The middleware guard (privilegedStepUpResponse) answers before the route's own check and adds a return address:
+  // /auth/step-up?callbackUrl=<path>. Either form sends the admin to the step-up page (run 50888974410, spec:339).
+  expect(JSON.parse(stale.text)).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: expect.stringMatching(/^\/auth\/step-up(\?callbackUrl=[^&#]+)?$/) });
   await page.goto("/auth/step-up?callbackUrl=/platform");
   await page.getByRole("button", { name: "Verify with MFA" }).click();
   await page.getByLabel("Email").fill(DEMO_WORLD_USERS.platform.email);
