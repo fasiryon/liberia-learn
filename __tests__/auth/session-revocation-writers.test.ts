@@ -4,6 +4,7 @@
  * Every writer that changes an EXISTING account's credential, disables it, or changes its identity advances the
  * credential version by compare-and-set inside an interactive transaction. Seeds are T2's and not covered here.
  */
+import { ingressPlainRequest } from "@/__tests__/helpers/trustedIngress";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ requireRole: vi.fn(), requireMoePlatformAdmin: vi.fn() }));
@@ -34,9 +35,10 @@ import { DISABLED_CREDENTIAL } from "@/lib/auth/sessionRevocation";
 type Fn = ReturnType<typeof vi.fn>;
 const db = prisma as unknown as { user: Record<string, Fn>; passwordResetToken: Record<string, Fn>; teacherProfile: Record<string, Fn>; $transaction: Fn };
 const NOW = Date.parse("2026-11-04T12:00:00.000Z");
-const ORIGIN = "http://local.test";
+// A valid local origin (c811bc28, Atlas: plain http is a configured origin only on loopback).
+const ORIGIN = "http://localhost:3100";
 const json = (body: unknown, headers: Record<string, string> = {}) =>
-  new Request(`${ORIGIN}/x`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, ...headers }, body: JSON.stringify(body) });
+  ingressPlainRequest(`${ORIGIN}/x`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, ...headers }, body: JSON.stringify(body) });
 /** The compare-and-set version advance for one account whose stored version was null. */
 const stampFor = (userId: string) => ({ where: { id: userId, passwordChangedAt: null }, data: { passwordChangedAt: new Date(NOW) } });
 
@@ -73,7 +75,7 @@ describe("admin credential actions on another account", () => {
     auth.requireRole.mockResolvedValue({ id: "admin-1", role: "ADMIN", schoolId: "school-1" });
     db.user.findFirst.mockResolvedValue(teacher);
     const { PATCH } = await import("@/app/api/admin/teachers/route");
-    return PATCH(new Request(`${ORIGIN}/x`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "t-1", action }) }));
+    return PATCH(ingressPlainRequest(`${ORIGIN}/x`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "t-1", action }) }));
   };
   it("resetting a teacher's password advances the teacher's version", async () => {
     expect((await patch("resendInvite")).status).toBe(200);
@@ -154,7 +156,7 @@ describe("audited per-account sign out everywhere", () => {
     process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED = "true";
     auth.requireMoePlatformAdmin.mockResolvedValue(admin);
     const h: Record<string, string> = { ...headers };
-    const req = new Request(`${ORIGIN}/x`, { method: "POST", headers: Object.fromEntries(Object.entries({ "content-type": "application/json", origin: ORIGIN, ...h }).filter(([, v]) => v)),
+    const req = ingressPlainRequest(`${ORIGIN}/x`, { method: "POST", headers: Object.fromEntries(Object.entries({ "content-type": "application/json", origin: ORIGIN, ...h }).filter(([, v]) => v)),
       body: JSON.stringify({ userId: "target-1", reason: "INCIDENT_CONTAINMENT" }) });
     expect((await call(req)).status).toBe(403);
     expect(db.user.updateMany).not.toHaveBeenCalled();

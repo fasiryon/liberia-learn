@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { vi, describe, it, expect, beforeEach } from "vitest"
 import { NextRequest } from "next/server"
 import React from "react"
@@ -17,7 +18,7 @@ import { middleware } from "../../middleware"
 const mockGetToken = vi.mocked(getToken)
 
 function makeReq(pathname: string): NextRequest {
-  return new NextRequest(new URL(pathname, "http://localhost"))
+  return ingressRequest(new URL(pathname, "http://localhost"))
 }
 
 function locationOf(res: Response): string | null {

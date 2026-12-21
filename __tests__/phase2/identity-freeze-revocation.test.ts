@@ -9,6 +9,7 @@
  * can disable accounts), and attach-demo-school / seed-demo, whose school moves now go through updateUserIdentity and
  * advance the credential version.
  */
+import { ingressPlainRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => {
@@ -42,7 +43,7 @@ vi.mock("@/lib/auth/sessionRevocation", async () => {
 });
 
 const json = (url: string, body: unknown, method = "POST") =>
-  new Request(url, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: new URL(url).origin, "Sec-Fetch-Site": "same-origin" } });
+  ingressPlainRequest(url, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: new URL(url).origin, "Sec-Fetch-Site": "same-origin" } });
 const frozenCode = async (res: Response) => ({ status: res.status, code: (await res.json()).code });
 
 beforeEach(() => {

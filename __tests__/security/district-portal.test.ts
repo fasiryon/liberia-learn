@@ -3,6 +3,7 @@
  * The session layer (MFA, freshness, revocation) is requireRole's contract and is mocked here; what is tested is that
  * the portal adds the governed-assignment check on top, never reads scope from the request, and refuses safely.
  */
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -93,7 +94,7 @@ describe("routing and scope sources", () => {
 
 describe("middleware /district gate", () => {
   afterEach(() => vi.unstubAllEnvs());
-  const req = (path: string) => new NextRequest(new URL(path, "http://127.0.0.1:3100"));
+  const req = (path: string) => ingressRequest(new URL(path, "http://127.0.0.1:3100"));
 
   it("signed out: redirect to /login with next", async () => {
     vi.mocked(getToken).mockResolvedValue(null);

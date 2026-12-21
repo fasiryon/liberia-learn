@@ -6,6 +6,7 @@
  *    admits a current one with the admitted marker;
  *  - on a deployed Preview, cron calls are refused before any token read.
  */
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -15,7 +16,7 @@ vi.mock("next-auth/jwt", () => ({ getToken }));
 import { middleware } from "../../middleware";
 
 const NOW = Date.now();
-const req = (path: string) => new NextRequest(new URL(path, "http://localhost"), { headers: { cookie: "next-auth.session-token=signed.jwt.value" } });
+const req = (path: string) => ingressRequest(new URL(path, "http://localhost"), { headers: { cookie: "next-auth.session-token=signed.jwt.value" } });
 const legacy = { id: "stu-1", role: "STUDENT", isPlatformAdmin: false };
 const current = { ...legacy, authTime: NOW - 60_000, credStamp: 0 };
 const clearsCookie = (res: Response) => /next-auth\.session-token=;/.test(res.headers.get("set-cookie") ?? "");

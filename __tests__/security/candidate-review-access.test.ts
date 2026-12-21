@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
@@ -11,7 +12,7 @@ describe("review harness authorization and cache containment", () => {
   it.each(paths)("rejects anonymous and student requests before resolver for %s", async pathname => {
     for (const identity of [null, { authTime: Date.now(), credStamp: 0, id: "synthetic-student", role: "STUDENT" }, { authTime: Date.now(), credStamp: 0, id: "synthetic-teacher", role: "TEACHER" }, { role: "MOE_OFFICIAL" }]) {
       token.mockResolvedValue(identity);
-      const response = await middleware(new NextRequest(`http://localhost${pathname}`));
+      const response = await middleware(ingressRequest(`http://localhost${pathname}`));
       expect(response.status).toBe(404);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(response.headers.get("vary")).toContain("Cookie");
@@ -19,14 +20,16 @@ describe("review harness authorization and cache containment", () => {
   });
   it("allows a signed national reviewer through the existing read scope", async () => {
     token.mockResolvedValue({ authTime: Date.now(), credStamp: 0, id: "synthetic-reviewer", role: "MOE_OFFICIAL" });
-    expect((await middleware(new NextRequest(`http://localhost${paths[0]}`))).headers.get("x-middleware-next")).toBe("1");
+    expect((await middleware(ingressRequest(`http://localhost${paths[0]}`))).headers.get("x-middleware-next")).toBe("1");
   });
   it.each(["production", "vercel", "disabled"])("rejects even reviewers when %s", async mode => {
     token.mockResolvedValue({ authTime: Date.now(), credStamp: 0, id: "synthetic-reviewer", role: "MOE_OFFICIAL" });
     if (mode === "production") vi.stubEnv("NODE_ENV", "production");
     if (mode === "vercel") vi.stubEnv("VERCEL", "1");
     if (mode === "disabled") vi.stubEnv("LAB_REVIEW_HARNESS", "0");
-    expect((await middleware(new NextRequest(`http://localhost${paths[0]}`))).status).toBe(404);
+    // A Vercel deployment is always https (c811bc28 refuses plain http on Vercel before anything else runs).
+    const base = mode === "vercel" ? "https://review.synthetic.invalid" : "http://localhost";
+    expect((await middleware(ingressRequest(`${base}${paths[0]}`))).status).toBe(404);
     expect(token).not.toHaveBeenCalled();
   });
 });

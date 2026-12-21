@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -10,7 +11,7 @@ const mockGetToken = vi.mocked(getToken);
 const originalEnforcement = process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED;
 
 function request(path: string, method = "GET") {
-  return new NextRequest(new URL(path, "http://localhost"), { method });
+  return ingressRequest(new URL(path, "http://localhost"), { method });
 }
 
 function token(overrides: Record<string, unknown> = {}) {

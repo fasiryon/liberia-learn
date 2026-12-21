@@ -28,12 +28,14 @@ import { readSchoolSchedule, SCHOOL_ROTATION_POLICY_KEY } from "@/lib/timetable/
 
 const rotation = { id: "g9", classIds: ["b9"], anchorDate: "2026-12-07", pattern: ["A", "B", "A", "B", "A", "B", "A", "B", "A", "B"], nonInstructionalDates: [] as string[] };
 const cfg = (extra: any = {}) => ({ version: "school-rotation/1.0.0", schoolId: "s", scheduleModel: "BLOCK_90", rotations: [rotation], ...extra });
-const URL0 = "http://x/api/admin/timetable/schedule-config";
-const req = (body?: any, url = URL0, headers: Record<string, string> = { "content-type": "application/json", origin: "http://x", "sec-fetch-site": "same-origin" }) =>
+const URL0 = "http://localhost:3100/api/admin/timetable/schedule-config";
+const req = (body?: any, url = URL0, headers: Record<string, string> = { "content-type": "application/json", host: "localhost:3100", origin: "http://localhost:3100", "sec-fetch-site": "same-origin" }) =>
   ({ url, nextUrl: new URL(url), headers: new Headers(headers), json: async () => body } as any);
 // h.reorder: like jsonb, the store returns configs with keys reversed at every level (no key-order guarantee).
 
 beforeEach(() => {
+  // c811bc28 (Atlas): the CSRF check compares Origin with the configured ingress origin and the request Host.
+  vi.stubEnv("NEXTAUTH_URL", "http://localhost:3100");
   h.reorder = false;
   h.user = { id: "admin-s", role: "ADMIN", schoolId: "s" }; h.audits = []; h.failAudit = false;
   h.classes = [{ id: "b9", schoolId: "s" }, { id: "other9", schoolId: "t" }];
@@ -47,7 +49,7 @@ describe("read", () => {
     expect(await res.json()).toMatchObject({ schoolId: "s", status: "OK", config: { scheduleModel: "BLOCK_90" } });
   });
   it("refuses another school (403) and non-admins (403)", async () => {
-    expect((await GET(req(undefined, "http://x/api/admin/timetable/schedule-config?schoolId=t"))).status).toBe(403);
+    expect((await GET(req(undefined, "http://localhost:3100/api/admin/timetable/schedule-config?schoolId=t"))).status).toBe(403);
     h.user = { id: "t1", role: "TEACHER", schoolId: "s" };
     expect((await GET(req())).status).toBe(403);
   });
@@ -124,8 +126,8 @@ describe("write", () => {
   });
   it("refuses cross-origin and non-JSON writes before any read or write (SR-05)", async () => {
     const before = JSON.stringify(h.rows);
-    for (const headers of [{ "content-type": "application/json", origin: "http://evil" }, { "content-type": "text/plain", origin: "http://x" },
-      { "content-type": "application/json" }, { "content-type": "application/json", origin: "http://x", "sec-fetch-site": "cross-site" }])
+    for (const headers of [{ "content-type": "application/json", origin: "http://evil" }, { "content-type": "text/plain", origin: "http://localhost:3100" },
+      { "content-type": "application/json" }, { "content-type": "application/json", origin: "http://localhost:3100", "sec-fetch-site": "cross-site" }])
       expect((await PUT(req({ config: cfg() }, URL0, headers))).status).toBe(403);
     expect(JSON.stringify(h.rows)).toBe(before); expect(h.audits).toHaveLength(0);
   });
