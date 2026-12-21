@@ -1,0 +1,119 @@
+# Deliverable H (two-school demo world + enforced two-step) on a GitHub-hosted runner. T1, 2026-12-21.
+# Owner 12-17 remote-verification model; Atlas 12-17 AMEND rules applied:
+#  - runs ONLY for a same-repo draft-PR head named integration/verify-demo-h-*; never on push, never privileged
+#    (pull_request, not pull_request_target); read-only token, no persisted checkout credentials, NO repository secrets,
+#    no OIDC, no deploy, no cloud keys, no real DB URLs, no paid providers;
+#  - exact head checkout (not the PR merge revision) and rev-parse equality before anything runs;
+#  - Node 22.24.0, npm ci, Prisma client generated from the candidate schema;
+#  - disposable pgvector Postgres pinned by digest, synthetic data only, per-run secrets generated in-process
+#    (scripts/e2e/run-demo-world.ts) and redacted; loopback test IdP only; no external auth service;
+#  - no artifacts uploaded; only summary lines, totals and sha256 digests of the full logs are published;
+#  - actions pinned by commit SHA; concurrency + timeout set.
+# NOT applied (declared): network-level egress restriction after provisioning (the runner agent needs outbound
+# HTTPS to report). The suite's own egress assertions still run.
+name: verify-demo-h
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-demo-h-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  demo-h:
+    if: >-
+      startsWith(github.event.pull_request.head.ref, 'integration/verify-demo-h-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: pgvector/pgvector@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87 # 0.8.0-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d e2e" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CI: "true"
+      E2E_SYNTHETIC: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      V4_LEARNING_PREVIEW_ENABLED: "1"
+      ENABLE_MOE_PORTAL: "true"
+      ENABLE_MOE_LOGIN_PORTAL: "true"
+      MOE_PORTAL_ALLOWLIST: demo-platform@example.invalid
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/e2e
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/e2e
+      NEXTAUTH_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Exact head (never credit a merge revision)
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED" || { echo "REFUSED: HEAD $(git rev-parse HEAD) != $EXPECTED"; exit 6; }
+          echo "head=$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+
+      - name: Install (lockfile only)
+        run: npm ci --no-audit --no-fund
+
+      - name: Prisma client from the candidate schema
+        run: npx prisma generate
+
+      - name: Empty disposable DB + schema push (synthetic only)
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d e2e -v ON_ERROR_STOP=1 -q \
+            -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION IF NOT EXISTS vector;"
+          npx prisma db push --skip-generate --accept-data-loss > push.log 2>&1 || { tail -20 push.log; exit 4; }
+
+      - name: Production build (per-run throwaway NEXTAUTH_SECRET)
+        run: |
+          export NEXTAUTH_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          unset VERCEL VERCEL_ENV
+          NODE_OPTIONS=--max-old-space-size=6144 node node_modules/next/dist/bin/next build > build.log 2>&1 || { tail -40 build.log; exit 2; }
+          git rev-parse HEAD > .next/BUILT_FROM
+
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: H browser suite (phase 1 + phase 2 vs loopback test IdP)
+        run: |
+          export NEXTAUTH_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          unset VERCEL VERCEL_ENV
+          set +e
+          node --import tsx scripts/e2e/run-demo-world.ts > browser.log 2>&1; RC=$?
+          set -e
+          test -z "$(git status --porcelain --untracked-files=no)" && SRC=clean || SRC=CHANGED
+          {
+            echo "### H receipt"
+            echo '```'
+            echo "head=$(git rev-parse HEAD) rc=$RC source_after=$SRC node=$(node -v) db_start=empty"
+            echo "schema_sha256=$(sha256sum prisma/schema.prisma | cut -c1-64) lock_sha256=$(sha256sum package-lock.json | cut -c1-64)"
+            echo "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            grep -E "passed|failed|flaky|skipped|✘|^=== PHASE|^RESULT phase|^SCOPE phase|DIAGNOSTIC probe" browser.log | tail -40
+            sha256sum push.log build.log browser.log
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: Teardown (logs and build output never leave the runner)
+        if: always()
+        run: rm -rf browser.log build.log push.log test-results playwright-report .next

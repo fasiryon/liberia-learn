@@ -227,12 +227,18 @@ test("district admin: password + factor establishes a DISTRICT_ADMIN session", a
   await page.context().clearCookies();
 });
 
-test("district admin lands on /district (KNOWN DEFECT CoS-F-DA1 until the district portal exists)", async ({ page }) => {
-  // KNOWN DEFECT CoS-F-DA1 (pre-existing on main via SEC-14 540575ef). Atlas 12-17 design: DISTRICT_ADMIN -> /app ->
-  // a distinct /district page behind requireDistrictPortalUser (CoS builds it). Remove test.fail when it lands.
-  test.fail(true, "KNOWN DEFECT CoS-F-DA1: no /district portal yet; /platform admits platform admins only");
+test("district admin is routed to /district; with ENABLE_DISTRICT_INTELLIGENCE off (Atlas hold) the portal is a 404", async ({ page }) => {
+  // CoS-F-DA1 is composed (80cd97a0 via 99d8868a): /app routes DISTRICT_ADMIN to /district behind requireDistrictPortalUser.
+  // Atlas 12-20 keeps the district flag OFF pending review, and the demo seed grants no DistrictAdminAssignment, so the
+  // honest assertion is the routing plus the flag-off refusal (404 before any read), never portal content. The positive
+  // portal journey (flag on + governed assignment) is a separate, later review item: NOT proven here.
   await districtSignIn(page);
   await expect(page).toHaveURL(new RegExp(`^${APP}/district`));
+  const r = await page.request.get("/district", { maxRedirects: 0 });
+  expect(r.status(), "flag off: the portal does not exist").toBe(404);
+  await expect(page.getByTestId("district-portal")).toHaveCount(0);
+  // Control: the session is still the district admin (so the 404 is the flag, not a lost session or a crash).
+  expect(await sessionUser(page.request)).toMatchObject({ role: "DISTRICT_ADMIN" });
 });
 
 test("a token without the 'mfa' method is refused by the app (MfaRequired), even after a correct password", async ({ page }) => {
@@ -362,11 +368,9 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
   await moe.context().close();
 });
 
-// LAST, so its known failure can never halt the serial chain above (a soft expect still fails its test, and serial
-// mode then skips every later test: receipt-h-1797529241). When CoS 1c331d16 is composed into a fresh build this test
-// passes, test.fail turns that into an error, and the marker must be removed: honest in both directions.
-test("pre-factor redirects use the configured app origin (KNOWN DEFECT until CoS 1c331d16)", async ({ page }) => {
-  test.fail(true, "KNOWN DEFECT CoS 1c331d16: pre-factor redirect Location is built from the server host (http://localhost), not the configured NEXTAUTH_URL origin");
+// LAST, so a failure can never halt the serial chain above (receipt-h-1797529241). CoS 1c331d16 is composed here
+// (via c811bc28 on 99d8868a), so the KNOWN DEFECT marker is removed: this is now a hard requirement.
+test("pre-factor redirects use the configured app origin (CoS 1c331d16 composed)", async ({ page }) => {
   const seen = { app: 0, other: 0 };
   for (const path of PRIVILEGED_PAGES) {
     const r = await page.request.get(path, { maxRedirects: 0 });
