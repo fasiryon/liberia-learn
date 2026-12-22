@@ -28,10 +28,9 @@ describe("pilot acceptance contract: integrity of the scenario list", () => {
       expect(readFileSync(c.spec, "utf8").toLowerCase(), `${s.id}: "${c.title}" in ${c.spec}`).toContain(c.title.toLowerCase());
     }
   });
-  it("a scenario with no blocking work package is either already covered or explicitly listed as new work", () => {
+  it("every scenario with no blocking work package already has coverage on the demo line", () => {
     const unblockedWithoutCoverage = PILOT_SCENARIOS.filter((s) => s.blockedBy.length === 0 && !s.existing?.length).map((s) => s.id);
-    // Runnable today but unwritten: the learner network-payload scan for answer keys (T1 next harness step).
-    expect(unblockedWithoutCoverage).toEqual(["G7.answer-key-payload-scan"]);
+    expect(unblockedWithoutCoverage).toEqual([]);
   });
 });
 

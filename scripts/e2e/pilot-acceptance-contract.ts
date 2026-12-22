@@ -91,7 +91,8 @@ export const PILOT_SCENARIOS: readonly PilotScenario[] = [
     existing: [{ spec: DW, title: "other school", observed: "BROWSER" }] },
   { id: "G7.unauthorized-marking", group: "G7", title: "A foreign teacher cannot mark or approve", requires: "NATIVE_DB", blockedBy: ["WP-7"] },
   { id: "G7.stale-retired-content", group: "G7", title: "Stale-version and RETIRED content is refused at delivery", requires: "BROWSER", blockedBy: ["WP-4"] },
-  { id: "G7.answer-key-payload-scan", group: "G7", title: "No learner network response contains answer keys or rubrics", requires: "BROWSER", blockedBy: [] },
+  { id: "G7.answer-key-payload-scan", group: "G7", title: "No learner network response contains answer keys or rubrics", requires: "BROWSER", blockedBy: [],
+    existing: [{ spec: DW, title: "no learner response carries an answer-key field", observed: "BROWSER" }] },
   { id: "G7.db-isolation", group: "G7", title: "Database-level isolation holds for the application role (not only app code)", requires: "NATIVE_DB", blockedBy: ["WP-12"] },
   // G8
   { id: "G8.db-restart-mid-submit", group: "G8", title: "A database restart mid-submit loses nothing and duplicates nothing", requires: "NATIVE_DB", blockedBy: ["WP-13"] },

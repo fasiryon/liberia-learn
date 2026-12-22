@@ -174,6 +174,47 @@ test.describe("mobile", () => {
   });
 });
 
+// Pilot acceptance G7.answer-key-payload-scan: nothing a learner's browser receives (JSON, RSC flight data, HTML) names an
+// answer-key field, before the learner has answered anything. Field NAMES only; values and bodies are never printed.
+const ANSWER_KEY_FIELD = /\\?"(correctIndex|correctAnswers?|correctOption|answerKey|acceptableAnswers|scoringExplanation|scoringGuide(ResourceId)?|markScheme)\\?"\s*:/i;
+test("student 1A: no learner response carries an answer-key field (Today, School Day, lesson player)", async ({ page }) => {
+  const hits: string[] = [];
+  let scanned = 0;
+  page.on("response", async (r) => {
+    const url = new URL(r.url());
+    if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.port !== "3100") return; // the app only, never the test IdP (:3199)
+    const type = r.headers()["content-type"] ?? "";
+    if (!/json|html|text\/x-component|javascript|text\/plain/.test(type) || url.pathname.startsWith("/_next/static/")) return;
+    const text = await r.text().catch(() => "");
+    scanned++;
+    const m = ANSWER_KEY_FIELD.exec(text);
+    if (m) hits.push(`${url.pathname} -> ${m[1]}`);
+  });
+  await signIn(page, "student1A", "STUDENT");
+  await page.goto("/student/today");
+  await page.request.get("/api/student/today");
+  let openedLesson = false;
+  const entry = page.locator("a[data-school-day-entry]");
+  if (await entry.count()) {
+    await entry.click();
+    const lesson = page.locator("nav[aria-label=\"Today's schedule\"] [data-binding=LESSON]");
+    if (await lesson.count()) {
+      await lesson.first().click();
+      const open = page.locator("a[data-day-open]");
+      if (await open.count()) {
+        await open.click();
+        await expect(page.locator("[data-lesson-player-v2], [data-preview-refusal]").first()).toBeAttached({ timeout: 20_000 });
+        openedLesson = (await page.locator("[data-lesson-player-v2]").count()) > 0;
+      }
+    }
+  }
+  await page.waitForLoadState("networkidle");
+  test.info().annotations.push({ type: "answer-key scan (counts only)", description: `responses=${scanned} lessonPlayerOpened=${openedLesson} hits=${hits.length}` });
+  process.stdout.write(`DIAGNOSTIC probe answer-key scan: responses=${scanned} lessonPlayerOpened=${openedLesson} hits=${hits.length}${hits.length ? ` [${hits.join(" | ")}]` : ""}\n`);
+  expect(scanned, "the scan saw learner responses").toBeGreaterThan(0);
+  expect(hits, "no answer-key field reaches the learner's browser").toEqual([]);
+});
+
 test("ineligible enrolled student: no School Day entry and the route stays refused", async ({ page }) => {
   await signIn(page, "controlAX", "STUDENT");
   await page.goto("/student/today");
