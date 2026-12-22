@@ -16,11 +16,15 @@ before doing anything else. They are binding. Then:
    evidence while the lab version, its inputs and the runtime it was captured on are unchanged. If one
    changed, repeat only the gates that depend on it, and record which and why. Never restart the
    whole process because the session is new.
-3. **Design (no code yet).** Dispatch `lab-pedagogy-director` with the governed objective, grade,
+3. **Design (no code yet).** Always dispatch `lab-pedagogy-director` with the governed objective, grade,
    subject, prerequisites, approved lesson and evidence requirements (it also assigns the TIER, with a reason; see the table in step 6). If it returns
-   `BLOCKED_ON_AUTHORITY`, stop and report. Then `lab-experience-director` (storyboard and REFERENCE
+   `BLOCKED_ON_AUTHORITY`, stop and report. For HERO and STANDARD, then dispatch `lab-experience-director` (storyboard and REFERENCE
    BENCHMARK), then `lab-simulation-architect` and `lab-asset-director`. Record each output in the log
    and start `docs/labs/<labId>/production.json` (`LabProductionRecord`, status `DRAFT`).
+   For DERIVATIVE, a design output may be reused from the parent lab only when the log records the parent
+   lab and version, that the inputs match, that the inherited assets were verified (licence, provenance,
+   budget), and the evidence for each. If any of these is missing or changed, dispatch the specialist who
+   owns that output for the affected part. Reuse never replaces a required sign-off.
 4. **Build.** Implement with the existing Interactive Lab Runtime V2 and `composeHighFidelity`
    only: definition, components/assemblies, cutaways, exploded views, flows, variables, the
    `SimulationModel`, camera presets, guided/explore/challenge/assessment, direct-manipulation
@@ -41,7 +45,7 @@ before doing anything else. They are binding. Then:
    | --- | --- | --- |
    | HERO | all four design agents and the REFERENCE BENCHMARK | the three rounds below, with benchmark scoring |
    | STANDARD | all four design agents; no benchmark scoring | round 1 below, then `lab-design-director` + `lab-science-reviewer` |
-   | DERIVATIVE | pedagogy always; storyboard, simulation and assets only for what differs from the parent lab, named in the log | one round: `lab-science-reviewer`, `lab-interaction-reviewer`, `lab-performance-reviewer` |
+   | DERIVATIVE | pedagogy always; storyboard, simulation and assets reused only under the conditions in step 3 | one round: `lab-science-reviewer`, `lab-interaction-reviewer`, `lab-performance-reviewer` |
 
    A tier changes the amount of review, never the standard: scientific accuracy, accessibility, all
    four profiles, offline package, locked budgets and the governance gate apply to every tier. If a

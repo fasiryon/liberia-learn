@@ -16,8 +16,8 @@ Generate a project pulse report with exactly this structure:
 # Project Pulse — {TODAY'S DATE}
 
 ## LiberiaLearn
-**Version:** [From ENGINEERING_STATE.md, with its date, or Unknown]
-**Overall status:** [On track / At risk / Blocked]
+**Version:** [From ENGINEERING_STATE.md, with its date. Older than 14 days and not corroborated by a recent record: Unknown]
+**Overall status:** [On track / At risk / Blocked, or Unknown under the same rule]
 **Completed since last pulse:** [From yesterday's daily note — DONE: entries]
 **Currently in progress:** [From ENGINEERING_STATE.md and recent records; never from old sprint files]
 **Blocked items:** [Any BLOCKED: entries from daily notes]

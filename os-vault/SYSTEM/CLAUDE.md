@@ -51,7 +51,8 @@ truth. Each workflow must verify facts from its named inputs.
 ## Status sources
 
 - `docs/roadmaps/ENGINEERING_STATE.md` is the current engineering state. State
-  its date. When it is more than 14 days old, say that it may be out of date.
+  its date. When it is more than 14 days old, say so and report each status as
+  `Unknown` unless a record from the last 7 days corroborates it.
 - Project overviews and sprint files describe the product and its history. They
   are not evidence of current status.
 

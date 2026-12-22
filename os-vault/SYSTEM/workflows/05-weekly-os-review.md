@@ -32,6 +32,7 @@ What does the distribution of your time and energy reveal?
 What does the gap between planned and actual work tell you?]
 
 ## LiberiaLearn Status
+[State the date of ENGINEERING_STATE.md. Older than 14 days and not corroborated by this week's records: Unknown]
 **Phase progress:** [What moved in current sprint/phase]
 **Open items resolved:** [count]
 **New open items:** [count]

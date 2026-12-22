@@ -76,6 +76,8 @@ describe("interactive lab production team", () => {
     for (const tier of ["HERO", "STANDARD", "DERIVATIVE"]) expect(command).toMatch(new RegExp(`\\| ${tier} \\|`));
     expect(command).toMatch(/A tier changes the amount of review, never the standard: scientific accuracy, accessibility, all\s+four profiles, offline package, locked budgets and the governance gate apply to every tier/);
     expect(command).toMatch(/repeat only the gates that depend on it/);
+    expect(command).toContain("Always dispatch `lab-pedagogy-director`");
+    for (const condition of [/parent\s+lab and version/, /inputs match/, /inherited assets were verified/, /Reuse never replaces a required sign-off/]) expect(command).toMatch(condition);
     expect(command).toMatch(/Every visual finding must name the exact capture file, scenario, profile, viewport/);
     expect(command).toMatch(/open a PR only when the owner has authorized it/);
   });

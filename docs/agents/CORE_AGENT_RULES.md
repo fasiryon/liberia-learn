@@ -51,8 +51,9 @@ through `CONTEXT_ROUTING.md`.
 
 ## Sessions and handoffs
 
-- Start by reading the latest handoff and only the files the task needs. Start a
-  new session at a real task boundary.
+- First complete every startup and mailbox check that the entry instructions of
+  the checkout require. Then read the latest handoff and only the files the task
+  needs. Start a new session at a real task boundary.
 - Resume from the last verified checkpoint. A handoff or compaction summary
   records: goal, exact commit or file version, checks passed and on what, open
   findings, decisions and who made them, and the next action.
