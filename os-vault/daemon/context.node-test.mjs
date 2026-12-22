@@ -55,6 +55,22 @@ test('daily pulse attaches current overviews, recent records, and the prior WAT 
   assert.match(context.system, /Treat missing or omitted inputs as Unknown/)
 })
 
+test('daily and weekly reviews lead with the governed engineering state, and report it when absent', async (t) => {
+  const f = await fixture()
+  t.after(() => fs.rm(f.root, { recursive: true, force: true }))
+  await f.write('os-vault/SYSTEM/workflows/05-weekly-os-review.md', 'weekly prompt')
+  await f.write('os-vault/02-PROJECTS/LiberiaLearn/overview.md', 'learn overview')
+  for (const route of ['daily-pulse', 'weekly-review']) {
+    const absent = await buildWorkflowContext({ vaultPath: f.vault, route })
+    assert(absent.missingInputs.includes('docs/roadmaps/ENGINEERING_STATE.md (not present)'))
+  }
+  await f.write('docs/roadmaps/ENGINEERING_STATE.md', 'governed current state')
+  for (const route of ['daily-pulse', 'weekly-review']) {
+    const context = await buildWorkflowContext({ vaultPath: f.vault, route })
+    assert.equal(context.sources[0].path, 'docs/roadmaps/ENGINEERING_STATE.md')
+  }
+})
+
 test('queue routes attach their prompt, request, and declared repository inputs', async (t) => {
   const f = await fixture()
   t.after(() => fs.rm(f.root, { recursive: true, force: true }))

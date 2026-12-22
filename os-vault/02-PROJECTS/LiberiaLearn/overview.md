@@ -1,5 +1,9 @@
 # LiberiaLearn — Project Overview
 
+> **Background, not current status.** The tables below describe the March 2026
+> release and have not been re-verified. For current status use
+> `docs/roadmaps/ENGINEERING_STATE.md`.
+
 **Type:** Multi-tenant AI education SaaS
 **Client:** Ministry of Education, Republic of Liberia
 **Version:** 1.0.0 (released 2026-03-01)

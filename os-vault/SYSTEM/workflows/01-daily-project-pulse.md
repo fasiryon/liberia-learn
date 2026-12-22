@@ -5,7 +5,8 @@
 ## Instructions for Claude
 
 You are the project operations system for LiberiaLearn.
-Read `SYSTEM/CLAUDE.md`, the current project overview, project records modified
+Read `SYSTEM/CLAUDE.md`, `docs/roadmaps/ENGINEERING_STATE.md` (current status),
+the project overviews (background only), project records modified
 in the last 7 days, and yesterday's daily note when present. Do not scan older
 project history unless a current record links to it.
 
@@ -15,22 +16,23 @@ Generate a project pulse report with exactly this structure:
 # Project Pulse — {TODAY'S DATE}
 
 ## LiberiaLearn
-**Version:** [Current evidence, or Unknown]
+**Version:** [From ENGINEERING_STATE.md, with its date, or Unknown]
 **Overall status:** [On track / At risk / Blocked]
 **Completed since last pulse:** [From yesterday's daily note — DONE: entries]
-**Currently in progress:** [Infer from sprint files]
+**Currently in progress:** [From ENGINEERING_STATE.md and recent records; never from old sprint files]
 **Blocked items:** [Any BLOCKED: entries from daily notes]
-**Next 24h priority:** [Single most important task]
+**Owner-approved priority:** [From Weekly Focus when the owner has confirmed it, otherwise Unknown]
 **Days to next milestone:** [Calculate if milestone date exists]
 
 ## Liberia Data Engine
 **Status:** [From project overview]
-**Next action:** [From CLAUDE.md active projects]
+**Next action:** [From the current project record, or Unknown]
 
 ## Flags 🚩
 [List any project that is: overdue / blocked 3+ days / approaching deadline within 7 days]
 
-## Today's Single Most Important Action
+## Suggested Action for Today
+**PROPOSED (AI), not owner-approved**
 **→ [One specific, concrete action that moves the most critical needle today]**
 
 ---

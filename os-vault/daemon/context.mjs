@@ -14,6 +14,8 @@ const DENIED_CREDENTIAL_FILES = new Set([
   '_netrc', 'auth.json', 'config.gcloud', 'service-account.json',
 ])
 
+const ENGINEERING_STATE = 'docs/roadmaps/ENGINEERING_STATE.md'
+
 export const CONTEXT_ROUTES = Object.freeze({
   'daily-pulse': { prompt: 'os-vault/SYSTEM/workflows/01-daily-project-pulse.md', queue: false },
   research: { prompt: 'os-vault/SYSTEM/workflows/06-research-processor.md', queue: true },
@@ -138,6 +140,8 @@ export async function buildWorkflowContext({ vaultPath, route, queuePath, now = 
   const requested = []
   const cutoff = now.getTime() - 7 * 86_400_000
   if (route === 'daily-pulse' || route === 'weekly-review') {
+    // Current status comes from the governed engineering-state record; vault overviews are background.
+    requested.push(path.join(repositoryRoot, ...ENGINEERING_STATE.split('/')))
     const projectRoot = path.join(resolvedVault, '02-PROJECTS')
     const projectFiles = await walkMarkdown(projectRoot)
     for (const absolute of projectFiles) {

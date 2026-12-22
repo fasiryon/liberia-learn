@@ -24,7 +24,7 @@ an MOE brief). List every additional source the job must inspect under a
 
 ```md
 ## Context Inputs
-- `docs/architecture/SECURITY.md`
+- `docs/architecture/TENANCY_ISOLATION.md`
 - `app/api/example/route.ts`
 ```
 
