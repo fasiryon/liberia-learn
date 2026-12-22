@@ -7,7 +7,9 @@ import { isSafeInternalPath } from "@/lib/auth/safeRedirect";
 /** A safe callbackUrl wins; otherwise the role hub /app (the 428 response's stepUpUrl carries none, so a platform
  *  admin re-verifying would otherwise land on the school-admin panel). CoS 12-16, same class as managedAdminCallbackUrl. */
 export function safeCallbackUrl(value: string | null): string {
-  return isSafeInternalPath(value) ? value : "/app";
+  // Never return to an API endpoint after step-up (Atlas 12-21): it is not a page and replays nothing safely.
+  if (!isSafeInternalPath(value) || value === "/api" || value.startsWith("/api/") || value.startsWith("/api?")) return "/app";
+  return value;
 }
 
 export default function StepUpClient({ auth0Configured }: { auth0Configured: boolean }) {

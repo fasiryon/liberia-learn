@@ -155,7 +155,33 @@ export function isSensitivePrivilegedRequest(pathname: string, method: string): 
   );
 }
 
-export function getStepUpCallbackUrl(pathname: string, search = ""): string {
-  const callback = `${pathname}${search}`;
-  return `/auth/step-up?callbackUrl=${encodeURIComponent(callback)}`;
+/** An API endpoint (often POST-only) is never a browser return destination (Atlas 12-21). */
+export function isApiPath(path: string): boolean {
+  return path === "/api" || path.startsWith("/api/") || path.startsWith("/api?");
+}
+
+/**
+ * Where the step-up page sends the user afterwards. A page request returns to that page. A refused API call returns to
+ * the page that made it, taken from the Referer only when it is on the trusted app origin and is itself a page, never an
+ * API path; otherwise no callback at all, so the step-up page uses its role-hub default. The sensitive API action is
+ * never replayed: the user repeats it explicitly after re-verifying.
+ */
+export function getStepUpCallbackUrl(
+  pathname: string,
+  search = "",
+  source: { referer?: string | null; appOrigin?: string | null } = {}
+): string {
+  if (!isApiPath(pathname)) return `/auth/step-up?callbackUrl=${encodeURIComponent(`${pathname}${search}`)}`;
+  const page = refererPage(source.referer, source.appOrigin);
+  return page ? `/auth/step-up?callbackUrl=${encodeURIComponent(page)}` : "/auth/step-up";
+}
+
+function refererPage(referer: string | null | undefined, appOrigin: string | null | undefined): string | null {
+  if (!referer || !appOrigin) return null;
+  let url: URL;
+  try { url = new URL(referer); } catch { return null; }
+  if (url.origin !== appOrigin) return null;
+  const path = `${url.pathname}${url.search}`;
+  if (isApiPath(url.pathname) || url.pathname.startsWith("/auth/step-up") || path.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(path)) return null;
+  return path;
 }

@@ -118,7 +118,10 @@ function privilegedStepUpResponse(req: NextRequest, token: Record<string, unknow
       ok: false,
       error: "Step-up authentication required",
       code: "PRIVILEGED_STEP_UP_REQUIRED",
-      stepUpUrl: getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search),
+      stepUpUrl: getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search, {
+        referer: req.headers.get("referer"),
+        appOrigin: trustedIngressOrigin(req),
+      }),
     },
     { status: 428 }
   );

@@ -38,6 +38,8 @@ describe("step-up re-verification returns through the role hub when no callbackU
     expect(safeCallbackUrl(null)).toBe("/app");
     expect(safeCallbackUrl("/platform")).toBe("/platform");
     for (const unsafe of ["https://evil.example/x", "//evil.example", "/\\evil.example"]) expect(safeCallbackUrl(unsafe)).toBe("/app");
+    // Atlas 12-21: never return to an API endpoint after step-up.
+    for (const api of ["/api/platform/security/sessions/revoke", "/api", "/api?x=1"]) expect(safeCallbackUrl(api)).toBe("/app");
   });
   it("no literal /admin default remains in the step-up client", async () => {
     const src = (await import("node:fs")).readFileSync("app/auth/step-up/StepUpClient.tsx", "utf8");

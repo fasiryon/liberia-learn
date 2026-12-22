@@ -328,24 +328,31 @@ test("revocation: the platform admin signs out everywhere and disables a privile
   await target.context().close();
 });
 
-test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification restores the sensitive action", async ({ page }) => {
+test("step-up: an aged assurance gets 428; re-verification returns to the originating page and the action is repeated explicitly", async ({ page }) => {
   test.setTimeout(180_000);
   // Each test has a fresh browser context: sign in again, then let the assurance age past the 60 s step-up window.
   await managedSignIn(page, "platform", "admin"); const platformVerifiedAt = Date.now();
   const body = { userId: disposable.id, reason: "ADMIN_ACTION", disable: true };
   await page.waitForTimeout(Math.max(0, platformVerifiedAt + 61_000 - Date.now())); // PRIVILEGED_STEP_UP_MAX_AGE_SECONDS=60
+  const origin = new URL(page.url());
+  const originatingPage = `${origin.pathname}${origin.search}`;
   const stale = await browserPost(page, "/api/platform/security/sessions/revoke", body);
   expect(stale.status, statusWithBody(stale)).toBe(428);
-  // The middleware guard (privilegedStepUpResponse) answers before the route's own check and adds a return address:
-  // /auth/step-up?callbackUrl=<path>. Either form sends the admin to the step-up page (run 50888974410, spec:339).
-  expect(JSON.parse(stale.text)).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: expect.stringMatching(/^\/auth\/step-up(\?callbackUrl=[^&#]+)?$/) });
-  await page.goto("/auth/step-up?callbackUrl=/platform");
+  // Atlas 12-21: the return destination is the ORIGINATING trusted page (from the same-origin Referer), never the POST-only
+  // API path. The middleware guard answers first (run 50888974410, spec:339).
+  const staleBody = JSON.parse(stale.text) as { code: string; stepUpUrl: string };
+  expect(staleBody.code).toBe("PRIVILEGED_STEP_UP_REQUIRED");
+  expect(staleBody.stepUpUrl, "step-up returns to the page that made the request").toBe(`/auth/step-up?callbackUrl=${encodeURIComponent(originatingPage)}`);
+  expect(decodeURIComponent(staleBody.stepUpUrl), "never to an API endpoint").not.toContain("/api/");
+  await page.goto(staleBody.stepUpUrl);
   await page.getByRole("button", { name: "Verify with MFA" }).click();
   await page.getByLabel("Email").fill(DEMO_WORLD_USERS.platform.email);
   await page.getByLabel("Password").fill(passwords.platform);
   await page.getByRole("button", { name: "Continue" }).click();
   await completeFactor(page, "platform");
-  await expect(page).toHaveURL(/\/platform/);
+  // Path and query only: the host is asserted separately by the redirect-origin test (spec "pre-factor redirects").
+  await expect.poll(() => { const u = new URL(page.url()); return `${u.pathname}${u.search}`; }, { message: "re-verification lands back on the originating page" }).toBe(originatingPage);
+  // The sensitive action is never replayed automatically: the admin repeats it explicitly.
   const fresh = await browserPost(page, "/api/platform/security/sessions/revoke", body);
   expect(fresh.status, statusWithBody(fresh)).toBe(200);
 

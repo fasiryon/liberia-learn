@@ -143,9 +143,35 @@ describe("P1-C privileged identity policy", () => {
     expect(parseAuth0MfaClaims("invalid")).toBeNull();
   });
 
-  it("builds a same-origin encoded step-up callback", () => {
-    expect(getStepUpCallbackUrl("/api/moe/export/national", "?format=csv")).toBe(
-      "/auth/step-up?callbackUrl=%2Fapi%2Fmoe%2Fexport%2Fnational%3Fformat%3Dcsv"
+  it("builds a same-origin encoded step-up callback for a page", () => {
+    expect(getStepUpCallbackUrl("/moe/export/national", "?format=csv")).toBe(
+      "/auth/step-up?callbackUrl=%2Fmoe%2Fexport%2Fnational%3Fformat%3Dcsv"
     );
+  });
+
+  // Atlas 12-21: a POST-only API endpoint is never the browser return destination after step-up. The API path used to
+  // be encoded as the callback (previous expectation: callbackUrl=%2Fapi%2Fmoe%2Fexport%2Fnational%3Fformat%3Dcsv).
+  describe("API requests return to the originating trusted page, never to the API", () => {
+    const appOrigin = "https://app.synthetic.invalid";
+    it("no Referer: no callback (step-up uses its role-hub default)", () => {
+      expect(getStepUpCallbackUrl("/api/moe/export/national", "?format=csv", { appOrigin })).toBe("/auth/step-up");
+    });
+    it("same-origin page Referer: returns to that page with its query", () => {
+      expect(getStepUpCallbackUrl("/api/platform/security/sessions/revoke", "", { appOrigin, referer: `${appOrigin}/platform?tab=sessions` }))
+        .toBe("/auth/step-up?callbackUrl=%2Fplatform%3Ftab%3Dsessions");
+    });
+    it.each([
+      ["foreign origin", "https://evil.invalid/platform"],
+      ["same host, other scheme", "http://app.synthetic.invalid/platform"],
+      ["an API Referer", `${appOrigin}/api/platform/thing`],
+      ["the step-up page itself", `${appOrigin}/auth/step-up?callbackUrl=%2Fplatform`],
+      ["protocol-relative path", `${appOrigin}//evil.invalid/x`],
+      ["unparseable", "not a url"],
+    ])("%s Referer: no callback", (_label, referer) => {
+      expect(getStepUpCallbackUrl("/api/platform/security/sessions/revoke", "", { appOrigin, referer })).toBe("/auth/step-up");
+    });
+    it("no trusted app origin: no callback even with a Referer", () => {
+      expect(getStepUpCallbackUrl("/api/platform/x", "", { appOrigin: null, referer: `${appOrigin}/platform` })).toBe("/auth/step-up");
+    });
   });
 });
