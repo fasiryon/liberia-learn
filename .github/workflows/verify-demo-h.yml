@@ -108,6 +108,7 @@ jobs:
             echo "head=$(git rev-parse HEAD) rc=$RC source_after=$SRC node=$(node -v) db_start=empty"
             echo "schema_sha256=$(sha256sum prisma/schema.prisma | cut -c1-64) lock_sha256=$(sha256sum package-lock.json | cut -c1-64)"
             echo "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "runner HOSTNAME exported to child processes: $(printenv HOSTNAME || echo unset) (the standalone server binds to it when set)"
             grep -E "passed|failed|flaky|skipped|did not run|✘|^=== PHASE|^RESULT phase|^SCOPE phase|DIAGNOSTIC probe" browser.log | tail -40
             # Failure location only (child output is already redacted by run-demo-world.ts): the spec line of each
             # failing assertion plus Playwright's Expected/Received values. No response bodies, no full log.

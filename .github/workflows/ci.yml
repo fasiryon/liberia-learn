@@ -52,10 +52,11 @@ jobs:
       - run: npx vitest run --reporter=dot
       - name: Run OS vault context security tests
         run: npm --prefix os-vault/daemon test
-      - run: npm run build
+      - name: Build (same commands as npm run build, larger heap)
+        # npm run build pins NODE_OPTIONS=4096 inside package.json, which overrode a step-level heap (run 50949136848
+        # still OOM at ~4 GB). Same two commands as the npm script; heap only. verify-demo-h builds this tree the same way.
+        run: npx prisma generate && node node_modules/next/dist/bin/next build
         env:
-          # next build hit the default ~4 GB V8 heap on the composed demo line (run 50941438539, exit 134 OOM).
-          # Heap only; same build. verify-demo-h already builds this tree at 6144 MB on the same runner class.
           NODE_OPTIONS: --max-old-space-size=6144
       - name: Confirm the renderer chunk record against the Next build (RX-005 A8)
         run: npx tsx scripts/labs/check-next-renderer-chunk.ts
