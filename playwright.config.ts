@@ -1,12 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
+const { syntheticOrigin } = require("./scripts/e2e/school-day-origin.cjs") as { syntheticOrigin: (value?: string) => string };
 
 process.env.PLAYWRIGHT_BASE_URL ??= "http://127.0.0.1:3100";
 
 const baseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const useRemoteBaseUrl = /^https?:\/\/(?!127\.0\.0\.1(?::\d+)?\/?$)(?!localhost(?::\d+)?\/?$)/i.test(baseUrl);
 const schoolDaySuite = process.env.E2E_SYNTHETIC === "1";
-if (schoolDaySuite && (useRemoteBaseUrl || baseUrl !== "http://127.0.0.1:3100"))
-  throw Error("school_day_browser_requires_local_disposable_server");
+// A synthetic run uses only the local disposable server: http://127.0.0.1:3100, or http://localhost:3100 for the H demo
+// run (scripts/e2e/school-day-origin.cjs). Anything else, remote included, is refused.
+if (schoolDaySuite) syntheticOrigin(baseUrl);
 
 export default defineConfig({
   testDir: "./e2e",

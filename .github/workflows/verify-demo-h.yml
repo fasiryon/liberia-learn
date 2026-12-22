@@ -114,6 +114,9 @@ jobs:
             # failing assertion plus Playwright's Expected/Received values. No response bodies, no full log.
             echo "--- failure locations"
             sed -E 's/\x1b\[[0-9;]*m//g' browser.log | grep -E "^ *(at .*e2e/[^ ]*\.spec\.ts:[0-9]+|Expected( pattern| string)?:|Received( string)?:|Call log:|Error: (expect|page\.|locator\.|Timeout)|[-+] +\"[A-Za-z]+\": )" | cut -c1-200 | head -30
+            # Runner refusals before any test (guard codes, webServer timeout, no tests): codes only, no values.
+            echo "--- runner errors"
+            sed -E 's/\x1b\[[0-9;]*m//g' browser.log | grep -oE "(Error: [a-z][a-z0-9]*(_[a-z0-9]+)+|REFUSED: [A-Za-z ]+|Timed out waiting [0-9]+ms from config\.webServer|No tests found|test IdP did not start)" | sort | uniq -c | head -20
             sha256sum push.log build.log browser.log
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
