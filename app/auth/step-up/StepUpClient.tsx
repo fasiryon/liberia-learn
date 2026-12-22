@@ -8,7 +8,11 @@ import { isSafeInternalPath } from "@/lib/auth/safeRedirect";
  *  admin re-verifying would otherwise land on the school-admin panel). CoS 12-16, same class as managedAdminCallbackUrl. */
 export function safeCallbackUrl(value: string | null): string {
   // Never return to an API endpoint after step-up (Atlas 12-21): it is not a page and replays nothing safely.
-  if (!isSafeInternalPath(value) || value === "/api" || value.startsWith("/api/") || value.startsWith("/api?")) return "/app";
+  if (!isSafeInternalPath(value)) return "/app";
+  // Test the RESOLVED path: "/x/../api/y", "/./api/y" and "/%2e/api/y" all resolve to /api/y (CoS interim P3).
+  let resolved: string;
+  try { resolved = new URL(value, "http://callback.invalid").pathname; } catch { return "/app"; }
+  if (resolved === "/api" || resolved.startsWith("/api/")) return "/app";
   return value;
 }
 

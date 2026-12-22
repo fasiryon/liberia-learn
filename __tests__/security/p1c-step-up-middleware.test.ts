@@ -63,6 +63,27 @@ describe("P1-C middleware step-up backstop", () => {
     }
   });
 
+  it("a document navigation (link or form post) is sent to step-up with 303, returning to its page; the action is not replayed", async () => {
+    mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
+    for (const method of ["GET", "POST"]) {
+      const response = await middleware(request("/api/admin/governance/exports/jobs?page=2", method, {
+        "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", referer: "http://localhost/admin/governance",
+      }));
+      expect(response.status, method).toBe(303);
+      const location = new URL(response.headers.get("location")!);
+      expect(`${location.pathname}${location.search}`).toBe("/auth/step-up?callbackUrl=%2Fadmin%2Fgovernance");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    }
+  });
+
+  it("fetch callers (cors/same-origin mode, or no fetch metadata) still get the 428 JSON", async () => {
+    mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
+    for (const headers of [{ "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" }, { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" }, {}]) {
+      const response = await middleware(request("/api/admin/governance/exports/jobs", "GET", headers));
+      expect(response.status).toBe(428);
+    }
+  });
+
   it("allows a recent privileged assurance to reach the sensitive route", async () => {
     mockGetToken.mockResolvedValue(token());
     const response = await middleware(request("/api/admin/curriculum/approve", "POST"));

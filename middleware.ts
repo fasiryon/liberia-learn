@@ -107,22 +107,30 @@ function clearSessionCookies<T extends NextResponse>(req: NextRequest, res: T): 
   return res;
 }
 
+/** Fetch Metadata: the browser is loading a top-level document (link, typed URL, form submit), not fetch()/XHR. */
+function isDocumentNavigation(req: NextRequest): boolean {
+  return req.headers.get("sec-fetch-mode") === "navigate" && req.headers.get("sec-fetch-dest") === "document";
+}
+
 function privilegedStepUpResponse(req: NextRequest, token: Record<string, unknown>) {
   if (!isPrivilegedMfaEnforced()) return null;
   if (!isSensitivePrivilegedRequest(req.nextUrl.pathname, req.method)) return null;
   if (!isPrivilegedAccount(token as any)) return null;
   if (hasRecentPrivilegedStepUp(token as any)) return null;
 
+  const stepUpUrl = getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search, {
+    referer: req.headers.get("referer"),
+    appOrigin: trustedIngressOrigin(req),
+  });
+  // A document navigation (a plain link or form post to a gated endpoint) would otherwise show raw 428 JSON. Send the
+  // browser to step-up with 303 (a form body is dropped: the action is never replayed). Fetch callers keep the 428.
+  if (isDocumentNavigation(req)) {
+    const res = NextResponse.redirect(withTrustedOrigin(new URL(stepUpUrl, req.nextUrl)), 303);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
   return NextResponse.json(
-    {
-      ok: false,
-      error: "Step-up authentication required",
-      code: "PRIVILEGED_STEP_UP_REQUIRED",
-      stepUpUrl: getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search, {
-        referer: req.headers.get("referer"),
-        appOrigin: trustedIngressOrigin(req),
-      }),
-    },
+    { ok: false, error: "Step-up authentication required", code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl },
     { status: 428 }
   );
 }
