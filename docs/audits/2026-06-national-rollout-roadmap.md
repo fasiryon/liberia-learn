@@ -1,3 +1,8 @@
+> **SUPERSEDED FOR SEQUENCING (2026-12-22).** Every item below (scale, security, data sovereignty, accessibility, offline, workflow) is preserved as a requirement of the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review), either before real learners or before national scale.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # DOC C — National Rollout Roadmap
 
 **Audit:** WAVE 5 — Comprehensive National-Rollout Readiness Audit

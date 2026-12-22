@@ -1,3 +1,8 @@
+> **SUPERSEDED AGAIN (2026-12-22).** The plan this file points to (`NATIONAL_ROLLOUT_EXECUTION_PLAN.md`) is itself superseded by the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). Current engineering state: `ENGINEERING_STATE.md`.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # LiberiaLearn Final Closeout Execution Plan
 
 > **SUPERSEDED FOR LIVE EXECUTION (2026-07-29).** This is a historical

@@ -1,3 +1,8 @@
+> **SUPERSEDED FOR SEQUENCING (2026-12-22).** Timetables, in-class assignment, full-year organisation and the day-1 simulation gate map to the term-long learner-day and acceptance-harness requirements of the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). Academic-year rollover, grade promotion and multi-school import are preserved as a requirement. Content generation goes through the governed Content Factory only.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # LiberiaLearn — School Operations Completion
 
 ## Objective

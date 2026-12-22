@@ -1,3 +1,8 @@
+> **HISTORICAL (status as of 2026-10-21) (2026-12-22).** Current state: `docs/roadmaps/ENGINEERING_STATE.md`.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # V4 program status
 
 Updated 2026-10-21 22:30 ET by Chief of Staff. Rules: `V4_PROGRAM_COORDINATION.md`. QA: `V4_INTEGRATION_QA.md`.

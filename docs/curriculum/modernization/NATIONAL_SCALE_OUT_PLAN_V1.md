@@ -1,3 +1,8 @@
+> **SCHEDULE SUPERSEDED, COUNTING RULES STILL BINDING (2026-12-22).** The four separately reported counts below remain mandatory. The schedule is replaced by the full-curriculum production plan of the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review), whose budget is set only after measured unit production.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../../roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # Library Modernization: National Scale-Out Plan V1
 
 This plan covers progressive modernization of the whole live catalog. **Counts** come from the committed baseline (`curriculum/modernization/v1/`, extract of 2026-10-16). **Effort and cost figures are planning assumptions**, labelled as such. Replace them with measured values after the first human reviews of the pilot.

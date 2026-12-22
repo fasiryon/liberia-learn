@@ -1,3 +1,12 @@
+> **Reading order corrected (2026-12-22).** Steps 3–4 and execution rules 1 and 7 below point to `NATIONAL_ROLLOUT_EXECUTION_PLAN.md`, which is superseded. **Do not pick "the first PENDING sprint" from it.** Read instead:
+> 1. `CLAUDE.md`
+> 2. `AGENTS.md`
+> 3. `docs/roadmaps/README.md`, which describes the live Pilot Completion Program
+> 4. `docs/roadmaps/ENGINEERING_STATE.md`
+> 5. `docs/agents/ADVISOR_ESCALATION_CONTRACT.md`
+>
+> Work is assigned through the program's requirement register and execution plan, not chosen from this runbook. Rules 3–6 and 8 (inspect first, extend validated systems, stop at escalation points, re-derive claims, stop and diagnose on failure) remain in force.
+
 # LiberiaLearn Codex Execution Runbook
 
 ## Required reading order

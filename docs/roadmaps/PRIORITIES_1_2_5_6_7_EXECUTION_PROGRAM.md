@@ -1,3 +1,8 @@
+> **SUPERSEDED FOR SEQUENCING (2026-12-22).** Sequencing now comes from the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). P1, P2 and P5 map to its security, curriculum-authority and offline requirements. P6 (distribution) and P7 (measurement, experiments, quality operations) are preserved as program requirements, with P6 and the experiment runtime scheduled after the pilot.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # Priorities 1, 2, 5, 6, and 7 Execution Program
 
 ## Purpose

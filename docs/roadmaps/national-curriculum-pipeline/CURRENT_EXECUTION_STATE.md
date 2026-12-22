@@ -1,3 +1,8 @@
+> **HISTORICAL (state as of 2026-04-29) (2026-12-22).** Current state: `docs/roadmaps/ENGINEERING_STATE.md`. Owning program: the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review).
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # LiberiaLearn — Current Execution State
 
 **As of: 2026-04-29**
