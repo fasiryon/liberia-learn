@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync, realpathSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -299,4 +299,55 @@ test('history CLI runs offline, writes audit evidence and performs no network ca
     assert.equal(new FileLedger(join(dir, 'audit.jsonl')).read().length, 8);
     assert.match(readFileSync(join(dir, 'report.md'), 'utf8'), /nothing was merged, repaired, deleted or deployed/);
   } finally { globalThis.fetch = original; console.log = log; cleanup(); }
+});
+
+// Owner decision 2026-12-22: the observer relies on workflow_run alone; pull_request_target is never used in this public repo.
+test('no workflow uses the pull_request_target trigger, and the observer keeps read-only trusted-main execution', () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url);
+  const active = name => readFileSync(new URL(name, dir), 'utf8').replace(/(^|\s)#.*$/gm, '$1');
+  for (const name of readdirSync(dir).filter(n => /\.ya?ml$/.test(n))) assert.doesNotMatch(active(name), /pull_request_target/, name);
+  const observer = active('mergeops.yml');
+  assert.match(observer, /^ {2}workflow_run:$/m);
+  assert.match(observer, /^ {10}ref: main$/m);
+  assert.match(observer, /^ {10}persist-credentials: false$/m);
+  assert.doesNotMatch(observer, /:\s*write\b/);
+});
+async function observeEvent(payload) {
+  const { dir, cleanup } = temp();
+  const cwd = process.cwd(), fetch = globalThis.fetch, log = console.log;
+  const keys = ['GITHUB_EVENT_PATH', 'GITHUB_EVENT_NAME', 'GH_TOKEN'], saved = keys.map(k => process.env[k]);
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw Error('network-forbidden'); };
+  console.log = () => {};
+  try {
+    writeFileSync(join(dir, 'event.json'), JSON.stringify(payload));
+    Object.assign(process.env, { GITHUB_EVENT_PATH: join(dir, 'event.json'), GITHUB_EVENT_NAME: 'workflow_run', GH_TOKEN: 'synthetic' });
+    process.chdir(dir);
+    let results, error;
+    try { results = await main(['observe']); } catch (caught) { error = caught; }
+    return { results, error, calls };
+  } finally {
+    process.chdir(cwd); globalThis.fetch = fetch; console.log = log;
+    keys.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
+    cleanup();
+  }
+}
+const completedRun = run => ({ action: 'completed', repository: { full_name: 'fasiryon/liberia-learn' },
+  workflow_run: { id: 77, event: 'pull_request', conclusion: 'success', head_sha: 'a'.repeat(40), head_repository: { full_name: 'fasiryon/liberia-learn' }, pull_requests: [], ...run } });
+test('observe fails closed when a pull-request run resolves to no PR; never records an empty success', async () => {
+  for (const run of [{}, { pull_requests: undefined }, { head_repository: { full_name: 'someone/fork' } }]) {
+    const { results, error, calls } = await observeEvent(completedRun(run));
+    assert.equal(results, undefined);
+    assert.match(error?.message ?? '', /workflow-run-pr-unresolved: run 77/);
+    assert.equal(calls, 0);
+  }
+});
+test('observe attempts exact-PR evidence from workflow_run alone', async () => {
+  const { error, calls } = await observeEvent(completedRun({ pull_requests: [{ number: 190 }] }));
+  assert.ok(calls > 0, 'the resolved PR is read from GitHub');
+  assert.doesNotMatch(error?.message ?? '', /unresolved/);
+});
+test('observe treats a completed main-push run as legitimately having no PR', async () => {
+  const { results, error, calls } = await observeEvent(completedRun({ event: 'push' }));
+  assert.equal(error, undefined); assert.deepEqual(results, []); assert.equal(calls, 0);
 });

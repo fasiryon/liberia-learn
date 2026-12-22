@@ -45,7 +45,9 @@ one source after its identity and role are reviewed. Reviewer lists are empty
 by default. PR authors cannot approve their own changes; dismissed/stale approvals
 and change requests block merging. Adapter findings can advise but cannot waive a gate.
 
-`mergeops.yml` observes PR opening, updates, closure and CI completion using
+`mergeops.yml` observes main pushes and the completion of each PR's CI workflows
+(`workflow_run`); it never uses `pull_request_target`. A PR run that names no PR
+fails closed instead of recording an empty result. It uses
 read-only `GITHUB_TOKEN`. It checks out **main**, never PR content, installs no
 packages and executes no downloaded artifact. The introduction PR cannot execute
 the controller from main until it has been merged; the workflow explicitly skips
@@ -235,7 +237,7 @@ off until that review and separate installation/operation authorization.
 ## Architecture summary
 
 ```
-GitHub events ──► mergeops.yml (pull_request_target, read-only token, checks out main only)
+GitHub events ──► mergeops.yml (workflow_run / main push, read-only token, checks out main only)
                     └─ cli.mjs observe ─► controller.lifecycle(dryRun) ─► decide() ─► ledger artifact
 Operator shell ──► cli.mjs report | history | hygiene  (read-only; optional read token)
                     ├─ github.mjs snapshot  (PR, all file/review/check pages, protection, vercel.json)
@@ -366,7 +368,7 @@ checkout, with Git resolved from `PATH`.
 | `CI` workflow | `pull_request` | `contents: read`, no persisted credentials | no | active |
 | `Runtime Gate 1` | `pull_request` + push to main | `contents: read`, no persisted credentials | no | active (PR trigger added) |
 | `MergeOps Safety` | `pull_request` (runs PR code) | `contents: read`, no secrets | no | active |
-| `MergeOps` observer | `pull_request_target` / `workflow_run` / push; checks out **main** only | `contents, pull-requests, checks, actions: read` | no; cannot read protection (GITHUB_TOKEN lacks administration) | active after merge; skips until `cli.mjs` is on main |
+| `MergeOps` observer | `workflow_run` / push; checks out **main** only | `contents, pull-requests, checks, actions: read` | no; cannot read protection (GITHUB_TOKEN lacks administration) | active after merge; skips until `cli.mjs` is on main |
 | Operator CLI | trusted shell | none (public read) or fine-grained read token | no | available |
 | App `MERGEOPS` (observer) | webhook host | contents, pull requests, checks, actions, administration: read | no | **not installed** |
 | App `MERGEOPS_STATE` | webhook host | contents: write (ledger refs only, by ruleset) | no main push | **not installed** |
