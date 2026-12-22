@@ -1,3 +1,8 @@
+> **SUPERSEDED FOR LIVE EXECUTION (2026-12-22).** Do not pick sprints from this plan. The owner replaced direct national rollout with a pilot-first sequence: the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). Unfinished NR sprints (load proof, security hardening, curriculum, audio, operations) map to program requirements and release gates.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # LiberiaLearn — National Rollout Execution Plan
 
 This plan governs the path from **current production baseline** to **world-class national rollout** (all Liberia, no controlled pilot). Execute one sprint at a time unless a section explicitly allows parallel work within the same phase.

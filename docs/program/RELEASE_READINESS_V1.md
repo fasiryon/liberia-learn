@@ -1,3 +1,8 @@
+> **STALE (figures from 2026-10-23) (2026-12-22).** Release readiness is now assessed against the release gates of the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review).
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # K-12 STEM School Day: Release Readiness V1
 
 CoS, 2026-10-23. Program branch `docs/stem-excellence-program-v1`. **Verdict: NOT READY.** No grade's day is complete. Nothing may be published, merged or activated without explicit release authorization, and the learning-preview flag stays OFF.

@@ -1,3 +1,8 @@
+> **SCOPE WIDENED, SCHEDULE SUPERSEDED (2026-12-22).** The six-stage ladder and day-plan format remain in use. The STEM-only day is widened to every subject, with approved content required for every required period, under the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). The generated readiness reports in this folder (`*_MATRIX_V1`, `SCHOOL_DAY_SIMULATION_V1`, `GRADE_QUALITY_REPORTS_V1`) reflect 2026-10-23 data and are left byte-identical because `scripts/cos-stem/build-program.cjs --check` verifies them.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](../roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # LiberiaLearn STEM Excellence School Program V1
 
 Owner: Chief of Staff (program director). Agents: **T2 Codex** (Content Factory, access policy, fixtures, packaging) and **T1 Claude** (student experience, teaching blocks, labs, day navigation). Started 2026-10-23.
