@@ -374,11 +374,19 @@ test("step-up: an aged assurance gets 428 with /auth/step-up; re-verification re
 // (via c811bc28 on 99d8868a), so the KNOWN DEFECT marker is removed: this is now a hard requirement.
 test("pre-factor redirects use the configured app origin (CoS 1c331d16 composed)", async ({ page }) => {
   const seen = { app: 0, other: 0 };
+  const shape: string[] = [];
   for (const path of PRIVILEGED_PAGES) {
     const r = await page.request.get(path, { maxRedirects: 0 });
-    const origin = new URL(r.headers()["location"] ?? "", APP).origin;
+    const raw = r.headers()["location"] ?? "";
+    const target = new URL(raw, APP);
+    const origin = target.origin;
     if (origin === APP) seen.app++; else seen.other++;
+    // Diagnostic only (the assertion below is unchanged): status, whether Location was absolute, and the target
+    // origin when it is a loopback host (synthetic CI values); any other host is reported only as "non-loopback".
+    const loopback = ["127.0.0.1", "localhost", "[::1]", "0.0.0.0"].includes(target.hostname);
+    shape.push(`${path} ${r.status()} ${/^[a-z]+:/i.test(raw) ? "absolute" : raw ? "relative" : "none"} ${loopback ? origin : "non-loopback"}`);
   }
+  process.stdout.write(`DIAGNOSTIC probe pre-factor redirect shape: ${shape.join(" | ")}\n`);
   test.info().annotations.push({ type: "pre-factor redirect origins (counts only)", description: `app=${seen.app} other=${seen.other}` });
   process.stdout.write(`DIAGNOSTIC probe pre-factor redirect origins: app=${seen.app} other=${seen.other}\n`);
   expect(seen, "every pre-factor redirect stays on the configured app origin").toEqual({ app: PRIVILEGED_PAGES.length, other: 0 });
