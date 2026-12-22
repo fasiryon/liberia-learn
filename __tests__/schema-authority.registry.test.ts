@@ -93,8 +93,8 @@ describe("layered schema authority registry", () => {
     );
     expect(postgresManifest.security.rls).toMatchObject({
       selector: "ALL_PUBLIC_TABLES",
-      expectedTableCount: 239,
-      expectedEnabledCount: 239,
+      expectedTableCount: 240,
+      expectedEnabledCount: 240,
     });
     expect(postgresManifest.security.grants.production.anonAuthenticatedGrantCount).toBe(0);
     expect(postgresManifest.security.grants.cleanBootstrap.p2cAnonAuthenticatedGrantCount).toBe(0);

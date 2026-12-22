@@ -224,6 +224,7 @@ describe("canonical pre-P2-A baseline", () => {
       "20260924_000001_server_authoritative_placement",
       "20260925_000001_learning_evidence_integrity",
       "20261013_000001_content_bundle_scheduledwork_pins",
+      "20261218_000001_district_admin_assignment",
     ]);
   });
 

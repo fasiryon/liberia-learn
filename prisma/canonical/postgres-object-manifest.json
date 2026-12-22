@@ -35,7 +35,8 @@
     { "name": "ReviewerCredential_id_reviewerProfileId_key", "table": "ReviewerCredential", "kind": "P2B_COMPOSITE_UNIQUE_SUPPORT", "required": true, "definitionMd5": "4daf99d1b2668fc8b6f959945e6894a8" },
       { "name": "ReviewerCredentialScope_id_credentialId_key", "table": "ReviewerCredentialScope", "kind": "P2B_COMPOSITE_UNIQUE_SUPPORT", "required": true, "definitionMd5": "1779dbf2590d9c14a1d7e7c917870c82" },
       { "name": "PlacementSession_one_active_per_student_key", "table": "PlacementSession", "kind": "LEARNING_EVIDENCE_INTEGRITY_PARTIAL_UNIQUE", "required": true, "predicate": "(status = 'ACTIVE')", "definitionMd5": "f0b078f1a5a1efb9e18b04cb21100ac0" },
-      { "name": "ContentBundleAllocation_one_active_per_school_key", "table": "ContentBundleAllocation", "kind": "CONTENT_ALLOCATION_PARTIAL_UNIQUE", "required": true, "predicate": "(status = 'ACTIVE'::text)", "definitionMd5": "60f3be9aa38bb0d6307f2d454d628592" }
+      { "name": "ContentBundleAllocation_one_active_per_school_key", "table": "ContentBundleAllocation", "kind": "CONTENT_ALLOCATION_PARTIAL_UNIQUE", "required": true, "predicate": "(status = 'ACTIVE'::text)", "definitionMd5": "60f3be9aa38bb0d6307f2d454d628592" },
+      { "name": "DistrictAdminAssignment_one_live_per_user", "table": "DistrictAdminAssignment", "kind": "DISTRICT_ADMIN_PARTIAL_UNIQUE", "required": true, "predicate": "((status = 'ACTIVE'::text) AND (\"revokedAt\" IS NULL))", "definitionMd5": "4a652c6bea933db7db27c5f402ff547c" }
   ],
   "constraints": [
     {
@@ -93,7 +94,9 @@
     { "name": "ContentBundleRecord_hash_format_check", "table": "ContentBundleRecord", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "69ac48343f2c12e45d64fbd1977ea3f7" },
     { "name": "ContentBundleRecord_owner_scope_check", "table": "ContentBundleRecord", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "4a49792cbb039c160c7865ddad233f88" },
     { "name": "ContentBundleAllocation_governance_ref_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "c9e7ed5f6ec6e4c0451fd3d676f9a55b" },
-    { "name": "ContentBundleAllocation_status_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "d703cf8c64f072bc00958d1a67e623f1" }
+    { "name": "ContentBundleAllocation_status_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "d703cf8c64f072bc00958d1a67e623f1" },
+    { "name": "DistrictAdminAssignment_status_check", "table": "DistrictAdminAssignment", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "a489116a74677b758c152e4b06e60c97" },
+    { "name": "DistrictAdminAssignment_revoked_consistency_check", "table": "DistrictAdminAssignment", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "5d4f7fdeaa79058b69751766b1d0412b" }
   ],
   "functions": [
     { "name": "prevent_audit_delete", "required": true, "definitionMd5": "8a0967f400cfb924020847990494923d" },
@@ -146,8 +149,8 @@
     "rls": {
       "schema": "public",
       "selector": "ALL_PUBLIC_TABLES",
-      "expectedTableCount": 239,
-      "expectedEnabledCount": 239
+      "expectedTableCount": 240,
+      "expectedEnabledCount": 240
     },
     "p2cServerOnlyTables": [
       "CurriculumAuthoritySource", "CurriculumAuthoritySourceVersion", "MoeCurriculumObjective",
