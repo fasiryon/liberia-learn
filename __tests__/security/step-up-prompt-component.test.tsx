@@ -50,6 +50,18 @@ describe("StepUpRequiredPrompt as mounted in the app", () => {
     expect(document.activeElement).toBe(dialog);
   });
 
+  it("an answer that arrives BEFORE the prompt mounts is kept and shown when it mounts (no dropped early offer)", async () => {
+    const { StepUpRequiredPrompt } = await import("@/components/StepUpRequiredPrompt");
+    pathname = "/moe/policies";
+    const r = await fetch("/api/moe/override"); // completes while no prompt is mounted: the event has no listener
+    expect(r.status).toBe(428);
+    expect(document.querySelector("[data-step-up-required]")).toBeNull();
+    await mount(<StepUpRequiredPrompt />);
+    const dialog = document.querySelector("[data-step-up-required]");
+    expect(dialog, "the early offer is shown on mount").not.toBeNull();
+    expect(dialog!.querySelector("a[data-step-up-link]")?.getAttribute("href")).toBe(STEP_UP);
+  });
+
   it("a route change clears the prompt", async () => {
     const { StepUpRequiredPrompt } = await import("@/components/StepUpRequiredPrompt");
     pathname = "/moe/policies";
