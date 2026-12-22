@@ -7,6 +7,7 @@ import { ConsentGate } from "@/components/ConsentGate";
 import { CookieNotice } from "@/components/CookieNotice";
 import { PwaLifecycleStatus } from "@/components/PwaLifecycleStatus";
 import { LowBandwidthModeScript } from "@/components/LowBandwidthModeScript";
+import { StepUpRequiredPrompt } from "@/components/StepUpRequiredPrompt";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -38,6 +39,7 @@ export default function RootLayout({
         <CookieNotice />
         <ServiceWorkerRegistration />
         <PwaLifecycleStatus />
+        <StepUpRequiredPrompt />
       </body>
     </html>
   );

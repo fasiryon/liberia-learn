@@ -345,6 +345,17 @@ test("step-up: an aged assurance gets 428; re-verification returns to the origin
   expect(staleBody.code).toBe("PRIVILEGED_STEP_UP_REQUIRED");
   expect(staleBody.stepUpUrl, "step-up returns to the page that made the request").toBe(`/auth/step-up?callbackUrl=${encodeURIComponent(originatingPage)}`);
   expect(decodeURIComponent(staleBody.stepUpUrl), "never to an API endpoint").not.toContain("/api/");
+  // Fetch callers are offered re-verification by the app-wide prompt (the refused request is not retried).
+  await expect(page.locator("[data-step-up-required] a[data-step-up-link]"), "fetch 428 offers step-up").toHaveAttribute("href", staleBody.stepUpUrl);
+  // Document navigation (CoS 12-22): a plain link to a gated export goes to step-up via 303, never to raw 428 JSON. The
+  // export page renders its national links only when export flags are on, so the same kind of plain <a> is added here.
+  await page.evaluate(() => {
+    const a = document.createElement("a");
+    a.href = "/api/admin/governance/exports/student-performance?scope=national&format=csv"; a.id = "ll-e2e-gated-export"; a.textContent = "gated export";
+    document.body.append(a);
+  });
+  await page.locator("#ll-e2e-gated-export").click();
+  await expect.poll(() => { const u = new URL(page.url()); return `${u.pathname}${u.search}`; }, { message: "a gated export link lands on step-up for this page" }).toBe(staleBody.stepUpUrl);
   await page.goto(staleBody.stepUpUrl);
   await page.getByRole("button", { name: "Verify with MFA" }).click();
   await page.getByLabel("Email").fill(DEMO_WORLD_USERS.platform.email);
