@@ -47,7 +47,9 @@ export default defineConfig({
         env: {
           PORT: "3100",
           HOSTNAME: "127.0.0.1",
-          NEXTAUTH_URL: "http://127.0.0.1:3100",
+          // The local server's origin is the base URL (default http://127.0.0.1:3100; the demo run uses localhost:3100).
+          // The bind is HOSTNAME, always 127.0.0.1.
+          NEXTAUTH_URL: baseUrl,
           UPSTASH_REDIS_REST_URL: "",
           UPSTASH_REDIS_REST_TOKEN: "",
         },

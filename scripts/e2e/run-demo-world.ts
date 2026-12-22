@@ -31,10 +31,17 @@ const phase2Secrets = { AUTH0_CLIENT_ID: secret(), AUTH0_CLIENT_SECRET: secret()
   TEST_IDP_CONTROL_TOKEN: secret() };
 const redact = (text: string) => redactSyntheticSecrets(text, [...Object.values(passwords), ...Object.values(extraPasswords), ...Object.values(phase2Secrets)]);
 
-const base = { ...process.env, DEBUG: "", PWDEBUG: "", SYNTHETIC_PREVIEW_SEED: "0", DEMO_WORLD_SYNTHETIC_PASSWORDS: JSON.stringify(passwords) };
+// CoS 12-22 option A: the demo run's ORIGIN is http://localhost:3100 (the server still binds 127.0.0.1). Next 14.2.35's
+// middleware adapter rewrites a loopback IP in a redirect Location to "localhost" (next-url.js parseURL), so on a
+// 127.0.0.1 origin every middleware redirect left the configured origin. A hosted origin is not rewritten; that, and
+// the rewrite itself, are pinned by __tests__/security/next-loopback-redirect-rewrite.test.ts. The IdP moves with the
+// app so both stay same-site. Only this run changes: the school-day suite keeps http://127.0.0.1:3100.
+const APP_ORIGIN = "http://localhost:3100";
+const base = { ...process.env, DEBUG: "", PWDEBUG: "", SYNTHETIC_PREVIEW_SEED: "0", DEMO_WORLD_SYNTHETIC_PASSWORDS: JSON.stringify(passwords),
+  PLAYWRIGHT_BASE_URL: APP_ORIGIN, NEXTAUTH_URL: APP_ORIGIN };
 for (const k of ["AUTH0_ISSUER", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_M2M_CLIENT_ID", "AUTH0_M2M_CLIENT_SECRET", "PRIVILEGED_MFA_ENFORCEMENT_ENABLED"])
   delete (base as Record<string, unknown>)[k]; // phase 1 must not inherit a managed provider or enforcement from the caller
-const phase2 = { ...base, ...phase2Secrets, AUTH0_ISSUER: `http://127.0.0.1:${IDP_PORT}`, PRIVILEGED_MFA_ENFORCEMENT_ENABLED: "true",
+const phase2 = { ...base, ...phase2Secrets, AUTH0_ISSUER: `http://localhost:${IDP_PORT}`, PRIVILEGED_MFA_ENFORCEMENT_ENABLED: "true",
   PRIVILEGED_STEP_UP_MAX_AGE_SECONDS: "60", TEST_IDP_USERS: JSON.stringify(idpUsers), TEST_IDP_EXTRA_PASSWORDS: JSON.stringify(extraPasswords),
   TEST_IDP_DISPOSABLE: JSON.stringify(disposable) };
 
@@ -68,6 +75,7 @@ async function main() {
     else phase2Status = run(["node_modules/@playwright/test/cli.js", "test", "e2e/demo-world-two-step.spec.ts", "--project=chromium", ...process.argv.slice(2)], phase2);
   } finally { idp.kill(); }
   process.stdout.write(`\nRESULT phase1=${phase1 === 0 ? "PASS" : "FAIL"} (privileged sign-in LIMITED EVIDENCE) phase2=${phase2Status === 0 ? "PASS" : "FAIL"} (app enforcement vs loopback test IdP)\n`);
+  process.stdout.write(`SCOPE origin: ${APP_ORIGIN} (loopback). Redirect-origin results are LOOPBACK ONLY; hosted redirect behaviour is NOT RUN.\n`);
   process.stdout.write("SCOPE phase2: proves the app's enforcement only. NOT PROVEN: brute-force throttling, lockout and the real factor's behaviour (the test IdP has none; they need a real Auth0 tenant).\n");
   process.exit(phase1 || phase2Status);
 }

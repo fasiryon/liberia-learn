@@ -18,7 +18,7 @@ import { LEARNING_PREVIEW_POLICY_KEY } from "../lib/curriculum/v4/learningPrevie
 import { seedDemoWorld } from "../scripts/e2e/seed-demo-world";
 import { academicSnapshot, assertNoExternalCalls, syntheticDatabase } from "./g4-school-day.support";
 
-if (process.env.PLAYWRIGHT_BASE_URL !== "http://127.0.0.1:3100" || process.env.V4_LEARNING_PREVIEW_ENABLED !== "1")
+if (!["http://127.0.0.1:3100", "http://localhost:3100"].includes(process.env.PLAYWRIGHT_BASE_URL ?? "") || process.env.V4_LEARNING_PREVIEW_ENABLED !== "1")
   throw Error("demo_world_requires_loopback_server_with_preview_enabled");
 test.describe.configure({ mode: "serial" });
 

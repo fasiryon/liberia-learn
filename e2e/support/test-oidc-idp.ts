@@ -92,7 +92,8 @@ const json = (res: ServerResponse, status: number, value: unknown) => send(res, 
 
 export async function startTestIdp(cfg: IdpConfig) {
   const issuerUrl = new URL(cfg.issuer);
-  if (issuerUrl.protocol !== "http:" || issuerUrl.hostname !== "127.0.0.1" || Number(issuerUrl.port) !== cfg.port || issuerUrl.pathname !== "/")
+  // The issuer NAME may be 127.0.0.1 or localhost (CoS 12-22 option A: same site as the app origin); the bind stays 127.0.0.1.
+  if (issuerUrl.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(issuerUrl.hostname) || Number(issuerUrl.port) !== cfg.port || issuerUrl.pathname !== "/")
     throw new Error("test_idp_requires_loopback_issuer");
   const issuer = cfg.issuer.replace(/\/$/, "");
   const { privateKey, publicKey } = await generateKeyPair("RS256");

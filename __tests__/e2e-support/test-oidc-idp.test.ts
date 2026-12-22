@@ -130,4 +130,8 @@ describe("authorization code flow", () => {
   it("refuses a non-loopback issuer at start", async () => {
     await expect(startTestIdp({ ...cfg, issuer: "https://tenant.example/", port: 3298 })).rejects.toThrow("test_idp_requires_loopback_issuer");
   });
+  it("issuer name may be 127.0.0.1 or localhost (CoS 12-22 option A) but nothing else; https, 0.0.0.0, [::1] and path are refused", async () => {
+    for (const issuer of ["http://tenant.example:3298/", "https://localhost:3298/", "http://0.0.0.0:3298/", "http://[::1]:3298/", "http://localhost:3298/x/"])
+      await expect(startTestIdp({ ...cfg, issuer, port: 3298 }), issuer).rejects.toThrow("test_idp_requires_loopback_issuer");
+  });
 });

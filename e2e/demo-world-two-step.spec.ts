@@ -21,8 +21,9 @@ import { DEMO_WORLD_SCHOOLS, DEMO_WORLD_USERS, demoWorldCredentials, type DemoWo
 import { hotp, totp, totpCounter } from "./support/test-oidc-idp";
 import { assertNoExternalCalls, syntheticDatabase } from "./g4-school-day.support";
 
-const APP = "http://127.0.0.1:3100", IDP = process.env.AUTH0_ISSUER ?? "";
-if (process.env.PLAYWRIGHT_BASE_URL !== APP || process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED !== "true" || !/^http:\/\/127\.0\.0\.1:\d+$/.test(IDP))
+// The configured app origin of this run (run-demo-world.ts: http://localhost:3100, CoS 12-22 option A).
+const APP = "http://localhost:3100", IDP = process.env.AUTH0_ISSUER ?? "";
+if (process.env.PLAYWRIGHT_BASE_URL !== APP || process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED !== "true" || !/^http:\/\/localhost:\d+$/.test(IDP))
   throw Error("two_step_suite_requires_enforcement_and_loopback_test_idp");
 test.describe.configure({ mode: "serial" });
 test.use({ video: "off", trace: "off", screenshot: "off" });
@@ -291,7 +292,7 @@ test("same-origin protection: fresh platform admin; invalid-body controls reach 
     data: { userId: target, reason: "ADMIN_ACTION" } }));
   expect(foreignApi.status, `foreign Origin: ${statusWithBody(foreignApi)}`).toBe(403);
   expect(classify(foreignApi)).toBe("CSRF_REFUSED");
-  // And from a real page of ANOTHER origin (the loopback IdP, 127.0.0.1:3199: same site, different port), which is what an
+  // And from a real page of ANOTHER origin (the loopback IdP, localhost:3199: same site as the app, different port), which is what an
   // attacker page can send: a no-cors form-style POST; the browser attaches the cookie and sets Origin itself. The
   // response is opaque, so the proof is the outcome. (If the cookie were not sent, nothing would be revoked either: this
   // case shows the outcome, the evil.invalid case above shows the CSRF classification.)
