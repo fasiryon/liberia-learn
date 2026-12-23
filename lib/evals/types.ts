@@ -16,6 +16,7 @@ export type EvalCase = {
   grade?: number;
   schoolId: string;
   expectedChunkIds?: string[];
+  /** Accepted forms of one term are separated by "|", for example "summary|summarize". */
   expectedKeywords: string[];
   shouldFallback: boolean;
 };

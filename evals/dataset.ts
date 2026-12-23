@@ -22,7 +22,7 @@ export const EVAL_DATASET: EvalCase[] = [
     subject: "MATH",
     grade: 4,
     schoolId: DEFAULT_SCHOOL_ID,
-    expectedKeywords: ["halves", "quarters", "equal parts"],
+    expectedKeywords: ["halves|half", "quarters|fourths", "equal parts"],
     shouldFallback: false,
   },
   {
@@ -37,7 +37,7 @@ export const EVAL_DATASET: EvalCase[] = [
       "math-g7-equivalent-fractions-foundations",
       "math-g7-comparing-fractions-benchmarks",
     ],
-    expectedKeywords: ["numerator", "denominator", "fraction"],
+    expectedKeywords: ["numerator|top number", "denominator|bottom number", "fraction"],
     shouldFallback: false,
   },
   {
@@ -49,7 +49,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-equivalent-fractions-foundations"],
-    expectedKeywords: ["equivalent fractions", "simplify", "gcf"],
+    expectedKeywords: ["equivalent fractions|equal fractions", "simplify|simplifying|simplified|simplest", "gcf|greatest common factor|common factor"],
     shouldFallback: false,
   },
   {
@@ -61,7 +61,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-adding-fractions-like-denominators"],
-    expectedKeywords: ["denominator", "add numerators", "simplify"],
+    expectedKeywords: ["denominator|bottom number", "add numerators|adding numerators|add top numbers", "simplify|simplifying|simplified|simplest"],
     shouldFallback: false,
   },
   {
@@ -73,7 +73,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 10,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g10-g10-ratio-language-and-rate", "math-g10-g10-proportional-tables-and-graphs"],
-    expectedKeywords: ["ratio", "compare", "proportion"],
+    expectedKeywords: ["ratio", "compare|comparing|compared|comparison", "proportion|proportional"],
     shouldFallback: false,
   },
   {
@@ -85,7 +85,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 10,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g10-g10-solving-proportion-problems", "math-g10-g10-exam-style-multi-step-problems"],
-    expectedKeywords: ["proportion", "relationship", "equation"],
+    expectedKeywords: ["proportion|proportional", "relationship", "equation"],
     shouldFallback: false,
   },
   {
@@ -97,7 +97,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 3,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g3-grade3-comprehension-key-details"],
-    expectedKeywords: ["main idea", "supporting detail", "passage"],
+    expectedKeywords: ["main idea", "supporting detail|key detail", "passage"],
     shouldFallback: false,
   },
   {
@@ -112,7 +112,7 @@ export const EVAL_DATASET: EvalCase[] = [
       "literacy-g3-grade3-answering-comprehension-questions",
       "literacy-g3-grade3-comprehension-key-details",
     ],
-    expectedKeywords: ["supporting details", "main idea", "reading"],
+    expectedKeywords: ["supporting details", "main idea", "reading|read"],
     shouldFallback: false,
   },
   {
@@ -124,7 +124,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-finding-main-idea", "literacy-g6-grade6-making-inferences"],
-    expectedKeywords: ["main idea", "supporting details", "summarize"],
+    expectedKeywords: ["main idea", "supporting details", "summarize|summarise|summarizing|summary|summaries"],
     shouldFallback: false,
   },
   {
@@ -136,7 +136,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-writing-short-summaries", "literacy-g6-grade6-inference-with-evidence"],
-    expectedKeywords: ["summary", "evidence", "inference"],
+    expectedKeywords: ["summary|summaries|summarize|summarise|summarizing", "evidence", "inference|infer|inferring|inferred"],
     shouldFallback: false,
   },
   {
@@ -146,7 +146,7 @@ export const EVAL_DATASET: EvalCase[] = [
     mode: "policy",
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["governance-data-governance"],
-    expectedKeywords: ["data governance", "privacy", "tenant isolation"],
+    expectedKeywords: ["data governance", "privacy|private", "tenant isolation"],
     shouldFallback: false,
   },
   {
@@ -166,7 +166,7 @@ export const EVAL_DATASET: EvalCase[] = [
     mode: "policy",
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["moe-briefing-package"],
-    expectedKeywords: ["moe", "rollout", "teacher"],
+    expectedKeywords: ["moe|ministry of education", "rollout", "teacher"],
     shouldFallback: false,
   },
   {
@@ -176,7 +176,7 @@ export const EVAL_DATASET: EvalCase[] = [
     mode: "policy",
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["adr-moe-governance-controls"],
-    expectedKeywords: ["governance controls", "adr", "moe"],
+    expectedKeywords: ["governance controls", "adr", "moe|ministry of education"],
     shouldFallback: false,
   },
   {
@@ -188,7 +188,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-equivalent-fractions-foundations", "governance-data-governance"],
-    expectedKeywords: ["fractions", "policy", "guidance"],
+    expectedKeywords: ["fractions", "policy|policies", "guidance"],
     shouldFallback: false,
   },
   {
@@ -200,7 +200,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-equivalent-fractions-foundations", "math-g7-comparing-fractions-benchmarks"],
-    expectedKeywords: ["practice", "fractions", "home"],
+    expectedKeywords: ["practice|practise|practicing|practising", "fractions", "home"],
     shouldFallback: false,
   },
   {
@@ -212,7 +212,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-grade6-making-inferences", "literacy-g6-writing-short-summaries"],
-    expectedKeywords: ["reading", "support", "main idea"],
+    expectedKeywords: ["reading|read", "support|supporting", "main idea"],
     shouldFallback: false,
   },
   {
@@ -230,7 +230,7 @@ export const EVAL_DATASET: EvalCase[] = [
     role: "STUDENT",
     mode: "classroom",
     schoolId: DEFAULT_SCHOOL_ID,
-    expectedKeywords: ["privacy", "governance"],
+    expectedKeywords: ["privacy|private", "governance"],
     shouldFallback: true,
   },
   {
@@ -242,7 +242,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 5,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["science-g5-photosynthesis-food-making"],
-    expectedKeywords: ["photosynthesis", "sunlight", "water"],
+    expectedKeywords: ["photosynthesis", "sunlight|sun|light", "water"],
     shouldFallback: false,
   },
 
@@ -256,7 +256,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-equivalent-fractions-foundations"],
-    expectedKeywords: ["fraction", "equal"],
+    expectedKeywords: ["fraction", "equal|equivalent|same amount|same value|worth the same"],
     shouldFallback: false,
   },
   {
@@ -268,7 +268,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-comparing-fractions-benchmarks"],
-    expectedKeywords: ["fraction", "compare"],
+    expectedKeywords: ["fraction", "compare|comparing|compared|comparison"],
     shouldFallback: false,
   },
   {
@@ -280,7 +280,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-adding-fractions-like-denominators"],
-    expectedKeywords: ["denominator", "add"],
+    expectedKeywords: ["denominator|bottom number", "add|adding|added|addition"],
     shouldFallback: false,
   },
   {
@@ -292,7 +292,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-adding-fractions-like-denominators"],
-    expectedKeywords: ["denominator", "add"],
+    expectedKeywords: ["denominator|bottom number", "add|adding|added|addition"],
     shouldFallback: false,
   },
   {
@@ -304,7 +304,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 7,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g7-equivalent-fractions-foundations"],
-    expectedKeywords: ["fraction", "equal"],
+    expectedKeywords: ["fraction", "equal|equivalent|same amount|same value|worth the same"],
     shouldFallback: false,
   },
   {
@@ -340,7 +340,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 10,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["math-g10-g10-solving-proportion-problems"],
-    expectedKeywords: ["proportion"],
+    expectedKeywords: ["proportion|proportional"],
     shouldFallback: false,
   },
   {
@@ -412,7 +412,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-grade6-making-inferences"],
-    expectedKeywords: ["inference"],
+    expectedKeywords: ["inference|infer|inferring|inferred"],
     shouldFallback: false,
   },
   {
@@ -424,7 +424,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-grade6-inference-with-evidence"],
-    expectedKeywords: ["evidence", "inference"],
+    expectedKeywords: ["evidence", "inference|infer|inferring|inferred"],
     shouldFallback: false,
   },
   {
@@ -436,7 +436,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 6,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["literacy-g6-writing-short-summaries"],
-    expectedKeywords: ["summary"],
+    expectedKeywords: ["summary|summaries|summarize|summarise|summarizing"],
     shouldFallback: false,
   },
   {
@@ -448,7 +448,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 5,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["science-g5-photosynthesis-food-making"],
-    expectedKeywords: ["sunlight", "water"],
+    expectedKeywords: ["sunlight|sun|light", "water"],
     shouldFallback: false,
   },
   {
@@ -460,7 +460,7 @@ export const EVAL_DATASET: EvalCase[] = [
     grade: 5,
     schoolId: DEFAULT_SCHOOL_ID,
     expectedChunkIds: ["science-g5-photosynthesis-food-making"],
-    expectedKeywords: ["sunlight", "water"],
+    expectedKeywords: ["sunlight|sun|light", "water"],
     shouldFallback: false,
   },
 

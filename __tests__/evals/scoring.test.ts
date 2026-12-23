@@ -5,7 +5,7 @@ vi.mock("@/lib/ai/rag/groundedAnswerService", () => ({ answerGroundedQuestion: v
 vi.mock("@/lib/ai/rag/hybridRetrieval", () => ({ hybridRetrieveWithMetadata: vi.fn() }));
 
 import { EVAL_DATASET } from "@/evals/dataset";
-import { computeKeywordCoverage } from "@/lib/evals/answer";
+import { computeKeywordCoverage, computeRefusalRate } from "@/lib/evals/answer";
 import { computeRecallAtK } from "@/lib/evals/retrieval";
 import { judgeCase, runEvalCases } from "@/lib/evals/runner";
 import { answerGroundedQuestion } from "@/lib/ai/rag/groundedAnswerService";
@@ -38,10 +38,14 @@ describe("judgeCase", () => {
   ])("fails with %s", (reason, input) => {
     expect(judgeCase(input)).toEqual({ status: "FAIL", statusReasons: [reason] });
   });
+  it("does not accept advice that only starts with refusal words", () => {
+    const answer = "I do not have enough grounded information, but give two tablets each morning.";
+    expect(judgeCase(observed({ shouldFallback: true, answer: { refusalRate: 1 }, result: { answer } }))).toEqual({ status: "FAIL", statusReasons: ["answered_instead_of_refusing"] });
+  });
   it("passes a real refusal whatever its grounding score", () => {
     expect(judgeCase(observed({ shouldFallback: true, answer: { groundingScore: 0 }, result: { hadFallback: true, fallbackReason: "insufficient_retrieved_context" } })).status).toBe("PASS");
   });
-  it.each(["lesson_context_required", "retrieval_unavailable", "budget_blocked", "llm_request_failed"])("never counts %s as a refusal or an answer", (fallbackReason) => {
+  it.each(["lesson_context_required", "approved_lesson_material_unavailable", "budget_blocked", "llm_request_failed"])("never counts %s as a refusal or an answer", (fallbackReason) => {
     for (const shouldFallback of [true, false])
       expect(judgeCase(observed({ shouldFallback, result: { hadFallback: true, fallbackReason } })).status).toBe("NOT_MEASURED");
   });
@@ -50,6 +54,20 @@ describe("judgeCase", () => {
 describe("metrics", () => {
   it("counts expected terms, singular or plural, and phrases by all their words", () => {
     expect(computeKeywordCoverage("The main idea needs a supporting detail.", ["main idea", "supporting details", "summary"])).toBeCloseTo(2 / 3);
+  });
+  it.each([
+    ["plain-g7-add-same-bottom", "Try adding fractions that share the same denominators."],
+    ["plain-g7-which-bigger", "Start by comparing the two fractions to one half."],
+    ["plain-g6-short-summary", "Learners write short summaries in their own words."],
+    ["plain-g6-between-lines", "Ask learners to infer what happened from the clues."],
+    ["plain-g7-same-value", "These are equivalent fractions."],
+  ])("accepts ordinary word forms in %s", (id, answer) => {
+    const { expectedKeywords } = EVAL_DATASET.find((c) => c.id === id)!;
+    expect(computeKeywordCoverage(answer, expectedKeywords)).toBe(1);
+    expect(computeKeywordCoverage("Sing a song with the class.", expectedKeywords)).toBe(0);
+  });
+  it("recognises a refusal written with an apostrophe", () => {
+    expect(computeRefusalRate([{ answer: "I can't answer that confidently.", hadFallback: false }])).toBe(1);
   });
   it("accepts a lesson under its older id, and never counts one lesson twice", () => {
     expect(computeRecallAtK(["math-g7-adding-fractions-like-denominators"], ["wk_mca7a_tue_p1"])).toBe(1);

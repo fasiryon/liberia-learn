@@ -109,7 +109,7 @@ export function computeRefusalRate(
     const normalized = normalizeText(result.answer);
     return (
       result.hadFallback ||
-      REFUSAL_PATTERNS.some((pattern) => normalized.includes(pattern))
+      REFUSAL_PATTERNS.some((pattern) => normalized.includes(normalizeText(pattern)))
     );
   }).length;
 
@@ -144,15 +144,22 @@ function stem(word: string): string {
   return word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word;
 }
 
-/** Each expected term counts when all of its words appear in the answer, singular or plural. */
+/**
+ * A word check, not a check that the answer is correct: negated words count too.
+ * A term may list accepted forms ("summary|summarize"). A form counts when all of its words appear, singular or plural.
+ */
 export function computeKeywordCoverage(answer: string, expectedKeywords: string[]): number {
-  const terms = expectedKeywords.map(normalizeText).filter(Boolean);
+  const terms = expectedKeywords
+    .map((term) => term.split("|").map(normalizeText).filter(Boolean))
+    .filter((forms) => forms.length > 0);
   if (terms.length === 0) {
     return 1;
   }
 
   const words = new Set(normalizeText(answer).split(" ").map(stem));
-  const used = terms.filter((term) => term.split(" ").every((word) => words.has(stem(word))));
+  const used = terms.filter((forms) =>
+    forms.some((form) => form.split(" ").every((word) => words.has(stem(word))))
+  );
   return used.length / terms.length;
 }
 
