@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=student-own-enrollment; rationale=an enrolled student of the assignment's own-school class submits their own work; graded or approved work is never replaced
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
