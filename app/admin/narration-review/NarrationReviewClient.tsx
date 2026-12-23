@@ -77,7 +77,7 @@ export function NarrationReviewClient({ total, lessons, canRerecord }: { total: 
       <div role="status" className={`sticky top-2 z-10 flex min-h-11 flex-wrap items-center gap-3 rounded-lg text-sm ${message ? "border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 shadow" : ""}`}>{message && <p>{message}</p>}
         {last && <button type="button" className={quiet} disabled={busy} onClick={() => decide(last.audioId, "UNDO", last.part)}>Undo approve</button>}</div>
       {!lessons.length ? <p className="rounded-xl border border-[var(--ll-border)] p-4">No recordings are waiting for you.</p>
-        : <p className="text-sm">{total === 1 ? "1 lesson is" : `${total} lessons are`} waiting{total > lessons.length ? `. Showing the oldest ${lessons.length}` : ""}.</p>}
+        : <p className="text-sm">{total === 1 ? "1 lesson is" : `${total} lessons are`} on hold{total > lessons.length ? `. Showing ${lessons.length}, with those you can decide on first` : ""}.</p>}
       {lessons.map((lesson) => (
         <section key={lesson.audioId} className="space-y-4 rounded-xl border border-[var(--ll-border)] p-4">
           <h2 className="text-lg font-semibold">{lesson.title} <span className="block text-sm font-normal text-[var(--ll-text-muted)]">Grade {lesson.grade}, {lesson.subject.replaceAll("_", " ").toLowerCase()}</span></h2>

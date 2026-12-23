@@ -3,14 +3,14 @@ import { buildLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIn
 import { narrationListeners, narrationPilotBlockers, learnerAudioParts } from "@/lib/audio/narrationCheck";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
-const s = vi.hoisted(() => ({ row: null as any, audits: [] as any[], auditFails: false, locked: 0, user: { id: "owner-1", role: "ADMIN", isPlatformAdmin: true, schoolId: null } as any }));
+const s = vi.hoisted(() => ({ row: null as any, queue: null as any[] | null, audits: [] as any[], auditFails: false, locked: 0, user: { id: "owner-1", role: "ADMIN", isPlatformAdmin: true, schoolId: null } as any }));
 vi.mock("@/lib/audit", () => ({ logAuditRequired: vi.fn(async (entry: any, client: any) => { if (s.auditFails) throw new Error("audit down"); if (!client?.lessonAudio) throw new Error("audit outside the transaction"); s.audits.push(entry); }) }));
 vi.mock("@/lib/auth", () => ({ requireRole: vi.fn(async (role: string) => { if (s.user.role !== role) throw Object.assign(new Error("Forbidden"), { status: 403 }); return s.user; }) }));
 vi.mock("@/lib/db", () => {
   const lessonAudio = {
     findUnique: async () => { if (!s.locked) throw new Error("read before lock"); return structuredClone(s.row); },
-    findMany: async () => (s.row?.status === "HELD" ? [structuredClone(s.row)] : []),
-    count: async () => (s.row?.status === "HELD" ? 1 : 0),
+    findMany: async ({ take, skip = 0, cursor }: any) => { const all = (s.queue ?? [s.row]).filter((r: any) => r?.status === "HELD"), from = cursor ? all.findIndex((r: any) => r.id === cursor.id) + skip : 0; return structuredClone(all.slice(from, from + take)); },
+    count: async () => (s.queue ?? [s.row]).filter((r: any) => r?.status === "HELD").length,
     update: async ({ data }: any) => { s.row = { ...s.row, ...data }; return s.row; },
   };
   const tx = { lessonAudio, $queryRaw: async () => { s.locked += 1; return []; } };
@@ -26,7 +26,7 @@ const send = async (body: object) => { const { POST } = await import("@/app/api/
 describe("narration review", () => {
   beforeEach(() => {
     vi.unstubAllEnvs(); vi.stubEnv("NARRATION_LISTENER_IDS", "owner-1");
-    Object.assign(s, { row: row(), audits: [], auditFails: false, locked: 0, user: { id: "owner-1", role: "ADMIN", isPlatformAdmin: true, schoolId: null } });
+    Object.assign(s, { row: row(), queue: null, audits: [], auditFails: false, locked: 0, user: { id: "owner-1", role: "ADMIN", isPlatformAdmin: true, schoolId: null } });
   });
 
   it("lists only accounts named in the private setting, and nobody when it is empty", () => {
@@ -36,6 +36,23 @@ describe("narration review", () => {
   it("shows a waiting clip with its words and how each special name should sound", async () => {
     const { listHeldNarration } = await import("@/lib/audio/narrationReview");
     expect(await listHeldNarration()).toMatchObject({ total: 1, lessons: [{ audioId: "audio-1", title: "Our towns", grade: 5, lessonChanged: false, parts: [{ partNumber: 1, text, state: "WAITING", names: [{ term: "Gbarnga", say: "Gbarn ga" }] }] }] });
+  });
+  it.each([21, 130])("%s stuck lessons do not hide one that can be approved (CoS L-1)", async (stuck) => {
+    const { listHeldNarration } = await import("@/lib/audio/narrationReview");
+    const changed = Array.from({ length: stuck }, (_, i) => row(i % 2 ? { id: `stuck-${i}`, audioParts: [part({ review: { decision: "REJECTED" } })] } : { id: `stuck-${i}`, contentVersion: "v0" }));
+    s.queue = [...changed, row({ id: "waiting" })];
+    const list = await listHeldNarration();
+    expect(list.total).toBe(stuck + 1); expect(list.lessons).toHaveLength(20); expect(list.lessons[0]).toMatchObject({ audioId: "waiting", parts: [{ state: "WAITING" }] });
+    s.queue = changed; expect((await listHeldNarration()).lessons).toHaveLength(20);
+  });
+  it.each([["an approved part", { review: { decision: "APPROVED", reviewer: "owner-1" }, spokenSha256: sha256Text("an older spelling") }], ["a finished part from before spellings were recorded", { spokenSha256: undefined }]])("does not release %s whose spelling is out of date (CoS L-2)", async (_name, over) => {
+    const long = `${"Musu went to Gbarnga. ".repeat(160)}\n\n${"They were happy there. ".repeat(140)}`.trim();
+    const { chunkTextForTTS } = await import("@/lib/audio/chunkText"), { listHeldNarration } = await import("@/lib/audio/narrationReview"); const chunks = chunkTextForTTS(long), last = chunks.length;
+    s.row = row({ audioParts: chunks.map((c, i) => part({ partNumber: i + 1, status: i + 1 === last ? "HELD" : "GENERATED", storageUrl: `https://a/${i + 1}.mp3`, spokenSha256: sha256Text(applyPronunciations(c).spoken), ...buildLessonAudioIntegrity({ sourceText: long, audio: clip }), ...(i === 0 ? over : {}) })), lesson: { ...row().lesson, payload: { body_standard: long } } });
+    expect(last).toBeGreaterThan(1);
+    expect(await send({ action: "APPROVE", partNumber: last })).toMatchObject({ status: 200, body: { released: false } });
+    expect(s.row).toMatchObject({ status: "HELD", storageUrl: "" }); expect(s.row.audioParts[0].review).toBeUndefined(); expect(s.row.audioParts[last - 1].review.decision).toBe("APPROVED");
+    expect((await listHeldNarration()).lessons[0].parts).toMatchObject([{ partNumber: 1, state: "OUTDATED" }]);
   });
   it("an approval releases the clip to learners, satisfies the pilot check and is audited", async () => {
     expect(await send({ action: "APPROVE" })).toMatchObject({ status: 200, body: { released: true } });
