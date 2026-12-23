@@ -2,10 +2,10 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
   estimateTtsCostUsd,
-  RECORDING_STALE_MS,
   generateLessonAudioNow,
 } from "@/lib/lessons/audioGeneration";
 import { VOICE_A, isNarrationOpen, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
+import { claimRecording, claimable, isBeingRecorded } from "@/lib/audio/recordingClaim";
 import { isTtsGenerationStopped } from "@/lib/serverFlags";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
@@ -90,7 +90,7 @@ export async function enqueueLessonAudio(
       audioAssets: {
         where: { voice: { in: voices } },
         orderBy: { generatedAt: "desc" },
-        select: { status: true, contentVersion: true, audioParts: true },
+        select: { status: true, contentVersion: true, audioParts: true, voice: true, generatedAt: true },
       },
     },
   });
@@ -105,6 +105,11 @@ export async function enqueueLessonAudio(
       continue;
     }
 
+    // Already waiting or being recorded: writing to it now could start a second, paid recording of the same words.
+    if (lesson.audioAssets.some((existing) => existing.voice === voice && existing.contentVersion === lesson.version && (existing.status === "PENDING" || isBeingRecorded(existing)))) {
+      skipped++;
+      continue;
+    }
     // A held clip waits for a listener; queuing it again would buy it twice.
     if (lesson.audioAssets.some((existing) =>
       (existing.status === "GENERATED" || existing.status === "HELD") &&
@@ -153,9 +158,8 @@ export async function claimNextAudioJobs(input: {
   // finished sections and is taken up again below.
   const limit = voices.includes(VOICE_A) ? 1 : Math.min(MAX_BATCH_SIZE, Math.max(1, input.limit));
 
-  const stopped = voices.includes(VOICE_A) ? [{ status: "PROCESSING", voice: VOICE_A, generatedAt: { lt: new Date(Date.now() - RECORDING_STALE_MS) } }] : [];
   const pending = await prisma.lessonAudio.findMany({
-    where: { OR: [{ status: "PENDING", voice: { in: voices } }, ...stopped] },
+    where: claimable(voices),
     orderBy: { generatedAt: "asc" },
     take: limit,
     select: { id: true, lessonId: true, voice: true, contentVersion: true, estimatedCostUsd: true, status: true, generatedAt: true },
@@ -164,15 +168,7 @@ export async function claimNextAudioJobs(input: {
   if (pending.length === 0) return [];
 
   const claimed = [];
-  const claimedAt = new Date();
-  for (const { status, generatedAt, ...job } of pending) {
-    const result = await prisma.lessonAudio.updateMany({
-      // The time is compared too, so two runs cannot both take up the same stopped lesson.
-      where: status === "PROCESSING" ? { id: job.id, status, generatedAt } : { id: job.id, status: "PENDING" },
-      data: { status: "PROCESSING", generatedAt: claimedAt },
-    });
-    if (result.count === 1) claimed.push(job);
-  }
+  for (const { status, generatedAt, ...job } of pending) if (await claimRecording({ id: job.id, status, generatedAt })) claimed.push(job);
 
   return claimed;
 }

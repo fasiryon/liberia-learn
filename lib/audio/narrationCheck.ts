@@ -149,13 +149,16 @@ export function narrationPilotBlockers(audio: { status: string; voice?: string; 
 }
 
 /**
- * A recording as a learner may see it. Only a finished one has addresses: a held, stopped or failed one may contain clips
- * that no person or transcript has cleared.
+ * A recording as a learner may see it. Only a finished one has addresses, and only when every clip in it is
+ * cleared: a held, stopped or failed recording keeps its clips when it is later marked as out of date.
  */
 export function learnerAudio<T extends { status: string; storageUrl: string | null; audioParts: unknown }>(audio: T) {
-  return ["GENERATED", "STALE"].includes(audio.status) ? { ...audio, audioParts: learnerAudioParts(audio.audioParts) } : { ...audio, storageUrl: null, audioParts: null };
+  return ["GENERATED", "STALE"].includes(audio.status) && isCleared(audio.audioParts) ? { ...audio, audioParts: learnerAudioParts(audio.audioParts) } : { ...audio, storageUrl: null, audioParts: null };
 }
+/** Clips from before statuses were stored have none. */
+const isCleared = (parts: unknown): boolean => !Array.isArray(parts) || parts.every(part => !part?.status || part.status === "GENERATED");
 /** What a learner's device needs to play a clip. Transcripts, verdicts and listeners' names stay on the server. */
 export function learnerAudioParts(parts: unknown): unknown {
+  if (!isCleared(parts)) return null;
   return Array.isArray(parts) ? parts.map(part => { if (!part || typeof part !== "object") return part; const { check: _check, review: _review, spokenSha256: _spoken, ...rest } = part as Record<string, unknown>; return rest; }) : parts;
 }

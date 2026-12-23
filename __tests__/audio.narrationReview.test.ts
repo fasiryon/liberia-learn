@@ -110,6 +110,6 @@ describe("narration review", () => {
   });
 
   it.each([["GENERATED", true], ["STALE", true], ["HELD", false], ["PROCESSING", false], ["PENDING", false], ["FAILED", false]])("a learner is given the clips of a %s recording: %s", (status, given) => {
-    const seen = learnerAudio({ status, storageUrl: "https://a/1.mp3", audioParts: [part({ check: { transcript: "x" } })] }); expect(JSON.stringify(seen).includes("https://a/1.mp3")).toBe(given); expect(JSON.stringify(seen)).not.toContain("transcript");
+    const seen = learnerAudio({ status, storageUrl: "https://a/1.mp3", audioParts: [part({ status: "GENERATED", check: { transcript: "x" } })] }); expect(JSON.stringify(seen).includes("https://a/1.mp3")).toBe(given); expect(JSON.stringify(seen)).not.toContain("transcript");
   });
 });

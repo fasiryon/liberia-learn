@@ -14,6 +14,7 @@ import {
 import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
 import { PREVIOUS_VOICE, VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationModel, narrationSections, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
+import { claimRecording, claimable, isBeingRecorded } from "@/lib/audio/recordingClaim";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 export const LESSON_AUDIO_BUCKET = "lesson-audio";
@@ -92,11 +93,6 @@ export async function getCurrentLessonAudio(
   return { status: audio.status as AudioStatus, audio };
 }
 
-/** A run may last 300 seconds and renews this time after each section, so an older mark means that the run was stopped. */
-export const RECORDING_STALE_MS = 10 * 60_000;
-const isBeingRecorded = (audio: { status: string; voice?: string; generatedAt?: Date | null }) =>
-  audio.voice === VOICE_A && audio.status === "PROCESSING" && Boolean(audio.generatedAt) && Date.now() - audio.generatedAt!.getTime() < RECORDING_STALE_MS;
-
 export async function queueLessonAudioGeneration(input: {
   lessonId: string;
   contentVersion: string;
@@ -121,7 +117,8 @@ export async function queueLessonAudioGeneration(input: {
   // Asking again would buy the same clip twice; a listener decides first.
   if (existing?.status === "HELD" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "HELD" as const, storageUrl: null, audioParts: null };
   // Being recorded now. Queuing it again would buy the same sections twice.
-  if (existing && isBeingRecorded(existing) && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "PENDING" as const, storageUrl: null, audioParts: null };
+  // A waiting lesson is left alone too: a run may claim it at this moment.
+  if (existing && (isBeingRecorded(existing) || (existing.status === "PENDING" && isNarrationOpen(voice) && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)))) return { id: existing.id, status: "PENDING" as const, storageUrl: null, audioParts: null };
   // Nothing is written or queued, so stored audio and its record stay as they are.
   if (!isNarrationOpen(voice)) return { id: existing?.id ?? null, status: "NOT_AVAILABLE" as const, storageUrl: null, audioParts: null };
 
@@ -387,7 +384,7 @@ export async function processPendingLessonAudio(limit = 1) {
   const voices = openNarrationVoices();
   if (!voices.length) return [];
   const pending = await prisma.lessonAudio.findMany({
-    where: { status: { in: ["PENDING", "PROCESSING"] }, voice: { in: voices } },
+    where: claimable(voices),
     orderBy: { generatedAt: "asc" },
     take: Math.min(10, Math.max(1, limit)),
     include: {
@@ -405,6 +402,7 @@ export async function processPendingLessonAudio(limit = 1) {
 
   const results: Array<{ lessonId: string; status: string; error?: string }> = [];
   for (const row of pending) {
+    if (!(await claimRecording(row))) continue;
     try {
       const text = selectStudentLessonAudioText(row.lesson.payload);
       if (!text.trim()) {

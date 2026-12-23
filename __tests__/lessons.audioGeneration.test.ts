@@ -5,6 +5,7 @@ const mockFindUnique = vi.hoisted(() => vi.fn());
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const mockFindMany = vi.hoisted(() => vi.fn());
 const mockUpdate = vi.hoisted(() => vi.fn());
+const mockUpdateMany = vi.hoisted(() => vi.fn(async () => ({ count: 1 })));
 const mockUpsert = vi.hoisted(() => vi.fn());
 const mockEnqueueJob = vi.hoisted(() => vi.fn());
 const mockIsQueueConfigured = vi.hoisted(() => vi.fn());
@@ -19,6 +20,7 @@ vi.mock("@/lib/db", () => ({
       findFirst: mockFindFirst,
       findMany: mockFindMany,
       update: mockUpdate,
+      updateMany: mockUpdateMany,
       upsert: mockUpsert,
     },
   },
@@ -309,6 +311,12 @@ describe("lesson audio generation", () => {
       mockUpsert.mockClear(); mockFindUnique.mockResolvedValueOnce(saved); mockFindFirst.mockResolvedValueOnce(null); expect(await queueLessonAudioGeneration({ ...request, text: long })).toMatchObject({ status: "PENDING" }); expect(mockUpsert).not.toHaveBeenCalled();
       const old = { ...saved, generatedAt: new Date(Date.now() - 11 * 60_000) }; mockFindUnique.mockResolvedValueOnce(old); mockFindFirst.mockResolvedValueOnce(null); await queueLessonAudioGeneration({ ...request, text: long }); expect(mockUpsert.mock.calls[0][0].update.audioParts).toEqual(saved.audioParts);
       stopAt = -1; mockFindUnique.mockResolvedValueOnce(old); expect(await generateLessonAudioNow({ ...request, text: long, voice: "marin", provider })).toMatchObject({ status: "GENERATED" }); expect(asked).toEqual(sections);
+    });
+    it("a request for a waiting lesson, or a run that lost the claim, buys nothing", async () => {
+      const { processPendingLessonAudio, queueLessonAudioGeneration } = await import("@/lib/lessons/audioGeneration"), waiting = { ...finished({ id: "w", voice: "marin", status: "PENDING", generatedAt: new Date() }), lessonId: "lesson-1", lesson: { contentId: "lesson-1", version: "v1", grade: 4, subject: "MATH", payload: { body_standard: text } } };
+      mockFindUnique.mockResolvedValueOnce(waiting); mockFindFirst.mockResolvedValueOnce(null); expect(await queueLessonAudioGeneration(request)).toMatchObject({ status: "PENDING", audioParts: null });
+      mockFindMany.mockResolvedValueOnce([waiting]); mockUpdateMany.mockResolvedValueOnce({ count: 0 }); expect(await processPendingLessonAudio(1)).toEqual([]);
+      for (const mock of [mockUpsert, mockEnqueueJob, mockUploadBinaryToSupabase]) expect(mock).not.toHaveBeenCalled();
     });
     it.each([["the same words", text, "GENERATED"], ["one changed word", "Full lesson test", "HELD"], ["no transcript", null, "HELD"]])("a clip with %s is stored as expected", async (_n, heard, status) => {
       mockFindUnique.mockResolvedValueOnce(null); const { generateLessonAudioNow } = await import("@/lib/lessons/audioGeneration");
