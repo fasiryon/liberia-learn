@@ -2,7 +2,6 @@ import { prisma } from "@/lib/db";
 import { logAIInteraction } from "@/lib/ai/interactionLog";
 import { enqueueJob, isQueueConfigured, JobType } from "@/lib/queue";
 import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
-import { chunkTextForTTS } from "@/lib/audio/chunkText";
 import { lessonAudioObjectPath } from "@/lib/audio/lessonAudioPath";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
@@ -13,7 +12,7 @@ import {
   sha256Text,
 } from "@/lib/audio/lessonAudioIntegrity";
 import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
-import { PREVIOUS_VOICE, VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationModel, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
+import { PREVIOUS_VOICE, VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationModel, narrationSections, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
@@ -93,6 +92,11 @@ export async function getCurrentLessonAudio(
   return { status: audio.status as AudioStatus, audio };
 }
 
+/** A run may last 300 seconds and renews this time after each section, so an older mark means that the run was stopped. */
+export const RECORDING_STALE_MS = 10 * 60_000;
+const isBeingRecorded = (audio: { status: string; voice?: string; generatedAt?: Date | null }) =>
+  audio.voice === VOICE_A && audio.status === "PROCESSING" && Boolean(audio.generatedAt) && Date.now() - audio.generatedAt!.getTime() < RECORDING_STALE_MS;
+
 export async function queueLessonAudioGeneration(input: {
   lessonId: string;
   contentVersion: string;
@@ -116,10 +120,14 @@ export async function queueLessonAudioGeneration(input: {
   if (older) return older;
   // Asking again would buy the same clip twice; a listener decides first.
   if (existing?.status === "HELD" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "HELD" as const, storageUrl: null, audioParts: null };
+  // Being recorded now. Queuing it again would buy the same sections twice.
+  if (existing && isBeingRecorded(existing) && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "PENDING" as const, storageUrl: null, audioParts: null };
   // Nothing is written or queued, so stored audio and its record stay as they are.
   if (!isNarrationOpen(voice)) return { id: existing?.id ?? null, status: "NOT_AVAILABLE" as const, storageUrl: null, audioParts: null };
 
   const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
+  // Sections that an interrupted run already paid for stay, so the next run continues after them.
+  const paidFor = voice === VOICE_A && isLessonAudioIntegrityCurrent(existing?.audioParts, input.text) ? parseAudioParts(existing?.audioParts).filter((part) => part.storageUrl) : [];
   const record = await prisma.lessonAudio.upsert({
     where: {
       lessonId_contentVersion_voice: {
@@ -131,7 +139,7 @@ export async function queueLessonAudioGeneration(input: {
     update: {
       status: "PENDING",
       estimatedCostUsd,
-      audioParts: [{
+      audioParts: paidFor.length ? paidFor : [{
         partNumber: 0,
         status: "PENDING",
         charLength: input.text.length,
@@ -199,7 +207,7 @@ export async function generateLessonAudioNow(input: {
   const voice = input.voice ?? newRecordingVoice();
   const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
   const sourceText = input.text.trim();
-  const chunks = chunkTextForTTS(sourceText);
+  const chunks = narrationSections(sourceText, voice);
   if (chunks.length === 0) {
     throw new Error("Lesson has no readable text.");
   }
@@ -319,6 +327,11 @@ export async function generateLessonAudioNow(input: {
       });
       throw new Error(`Audio part ${partNumber} failed: ${message}`);
     }
+    // Saved after each section, because a server may stop the run before the lesson is finished.
+    if (voice === VOICE_A && !keepsPrior && partNumber < chunks.length) await prisma.lessonAudio.update({
+      where: { lessonId_contentVersion_voice: { lessonId: input.lessonId, contentVersion: input.contentVersion, voice } },
+      data: { generatedAt: new Date(), audioParts: [...audioParts, ...existingParts.filter((part) => part.partNumber > partNumber && isKept(part, chunks[part.partNumber - 1] ?? ""))] },
+    }).catch((error) => console.error("narration progress not saved", error));
   }
 
   const held = audioParts.some((part) => part.status === "HELD");

@@ -300,6 +300,16 @@ describe("lesson audio generation", () => {
       expect(await queueLessonAudioGeneration(request)).toMatchObject({ status: "PENDING", voice: "marin" });
       expect(mockUpsert.mock.calls[0][0].create.estimatedCostUsd).toBeCloseTo(text.length * 70e-6, 6); expect(mockLogAIInteraction).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-realtime-2.1-mini" }));
     });
+    it("continues a stopped lesson after the sections it already paid for", async () => {
+      const long = Array.from({ length: 60 }, (_, i) => `The market in town number ${i} was busy that morning.`).join(" "), { narrationSections } = await import("@/lib/audio/narrationVoice"), sections = narrationSections(long, "marin"); expect(sections.length).toBeGreaterThan(2);
+      const { generateLessonAudioNow, queueLessonAudioGeneration } = await import("@/lib/lessons/audioGeneration"), asked: string[] = []; let stopAt = 2;
+      const provider = { generateMp3: async ({ text: words }: { text: string }) => { if (asked.length === stopAt) return new Promise<Buffer>(() => {}); asked.push(words); return Buffer.from(words); }, transcribe: async (audio: Buffer) => audio.toString() };
+      mockUpdate.mockReset().mockResolvedValue({}); mockFindUnique.mockResolvedValueOnce(null); void generateLessonAudioNow({ ...request, text: long, voice: "marin", provider }); await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+      const saved = { id: "a", voice: "marin", status: "PROCESSING", contentVersion: "v1", storageUrl: "", ...mockUpdate.mock.calls[1][0].data }; expect(saved.audioParts).toHaveLength(2);
+      mockUpsert.mockClear(); mockFindUnique.mockResolvedValueOnce(saved); mockFindFirst.mockResolvedValueOnce(null); expect(await queueLessonAudioGeneration({ ...request, text: long })).toMatchObject({ status: "PENDING" }); expect(mockUpsert).not.toHaveBeenCalled();
+      const old = { ...saved, generatedAt: new Date(Date.now() - 11 * 60_000) }; mockFindUnique.mockResolvedValueOnce(old); mockFindFirst.mockResolvedValueOnce(null); await queueLessonAudioGeneration({ ...request, text: long }); expect(mockUpsert.mock.calls[0][0].update.audioParts).toEqual(saved.audioParts);
+      stopAt = -1; mockFindUnique.mockResolvedValueOnce(old); expect(await generateLessonAudioNow({ ...request, text: long, voice: "marin", provider })).toMatchObject({ status: "GENERATED" }); expect(asked).toEqual(sections);
+    });
     it.each([["the same words", text, "GENERATED"], ["one changed word", "Full lesson test", "HELD"], ["no transcript", null, "HELD"]])("a clip with %s is stored as expected", async (_n, heard, status) => {
       mockFindUnique.mockResolvedValueOnce(null); const { generateLessonAudioNow } = await import("@/lib/lessons/audioGeneration");
       expect(await generateLessonAudioNow({ ...request, voice: "marin", provider: { generateMp3: async () => Buffer.from("mp3"), transcribe: async () => heard } })).toMatchObject({ status, voice: "marin" });

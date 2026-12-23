@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
   estimateTtsCostUsd,
+  RECORDING_STALE_MS,
   generateLessonAudioNow,
 } from "@/lib/lessons/audioGeneration";
 import { VOICE_A, isNarrationOpen, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
@@ -148,23 +149,26 @@ export async function claimNextAudioJobs(input: {
 }): Promise<Array<{ id: string; lessonId: string; voice: string; contentVersion: string; estimatedCostUsd: number }>> {
   const voices = openNarrationVoices();
   if (isTtsGenerationStopped() || !voices.length) return [];
-  // Voice A needs up to a minute for each part. One lesson at a time stays inside the 300 seconds a run may take.
+  // Voice A needs up to a minute for each section, and a run may take 300 seconds. A long lesson that is stopped keeps its
+  // finished sections and is taken up again below.
   const limit = voices.includes(VOICE_A) ? 1 : Math.min(MAX_BATCH_SIZE, Math.max(1, input.limit));
 
+  const stopped = voices.includes(VOICE_A) ? [{ status: "PROCESSING", voice: VOICE_A, generatedAt: { lt: new Date(Date.now() - RECORDING_STALE_MS) } }] : [];
   const pending = await prisma.lessonAudio.findMany({
-    where: { status: "PENDING", voice: { in: voices } },
+    where: { OR: [{ status: "PENDING", voice: { in: voices } }, ...stopped] },
     orderBy: { generatedAt: "asc" },
     take: limit,
-    select: { id: true, lessonId: true, voice: true, contentVersion: true, estimatedCostUsd: true },
+    select: { id: true, lessonId: true, voice: true, contentVersion: true, estimatedCostUsd: true, status: true, generatedAt: true },
   });
 
   if (pending.length === 0) return [];
 
   const claimed = [];
   const claimedAt = new Date();
-  for (const job of pending) {
+  for (const { status, generatedAt, ...job } of pending) {
     const result = await prisma.lessonAudio.updateMany({
-      where: { id: job.id, status: "PENDING" },
+      // The time is compared too, so two runs cannot both take up the same stopped lesson.
+      where: status === "PROCESSING" ? { id: job.id, status, generatedAt } : { id: job.id, status: "PENDING" },
       data: { status: "PROCESSING", generatedAt: claimedAt },
     });
     if (result.count === 1) claimed.push(job);

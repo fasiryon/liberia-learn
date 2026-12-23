@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/db";
 import { logAuditRequired } from "@/lib/audit";
-import { chunkTextForTTS } from "@/lib/audio/chunkText";
 import { readLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIntegrity";
 import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
 import { PRONUNCIATIONS, applyPronunciations } from "@/lib/audio/pronunciationDictionary";
+import { narrationSections } from "@/lib/audio/narrationVoice";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 
 /**
@@ -18,14 +18,14 @@ export type HeldPart = { partNumber: number; storageUrl: string; assetSha256: st
 export type HeldLesson = { audioId: string; title: string; grade: number; subject: string; lessonChanged: boolean; parts: HeldPart[] };
 
 type Part = Record<string, unknown> & { partNumber: number; status: string; storageUrl?: string; spokenSha256?: string; review?: NarrationReview; check?: Partial<NarrationCheck> };
-type Row = { contentVersion: string; audioParts: unknown; lesson: { version: string; payload: unknown } };
+type Row = { voice: string; contentVersion: string; audioParts: unknown; lesson: { version: string; payload: unknown } };
 const refuse = (message: string, status = 409) => Object.assign(new Error(message), { status });
 const partsOf = (value: unknown): Part[] => (Array.isArray(value) ? value.filter((p): p is Part => Boolean(p) && typeof p === "object" && Number.isInteger((p as Part).partNumber)) : []);
 export const isRerecordOpen = () => process.env.NARRATION_RERECORD_ENABLED?.trim() === "true";
 
 /** The words each part should say, or null when the lesson is no longer the one that was recorded. */
 function currentChunks(row: Row): string[] | null {
-  const text = selectStudentLessonAudioText(row.lesson.payload).trim(), chunks = chunkTextForTTS(text), parts = partsOf(row.audioParts);
+  const text = selectStudentLessonAudioText(row.lesson.payload).trim(), chunks = narrationSections(text, row.voice), parts = partsOf(row.audioParts);
   const same = row.contentVersion === row.lesson.version && chunks.length > 0 && parts.length === chunks.length &&
     parts.every((part, i) => part.partNumber === i + 1 && readLessonAudioIntegrity(part)?.sourceTextHash === sha256Text(text));
   return same ? chunks : null;

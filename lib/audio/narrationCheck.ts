@@ -1,4 +1,4 @@
-import { chunkTextForTTS } from "@/lib/audio/chunkText";
+import { PREVIOUS_VOICE, narrationSections } from "@/lib/audio/narrationVoice";
 import { readLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIntegrity";
 import { PRONUNCIATIONS, applyPronunciations, pronunciationVersion, type PronunciationEntry } from "@/lib/audio/pronunciationDictionary";
 
@@ -124,9 +124,9 @@ type Trust = { listeners: readonly string[]; entries: readonly PronunciationEntr
  * Why a lesson that needs narration is not pilot-ready. Empty means nothing blocks it. The parts must be exactly those the
  * lesson's current text needs, in order. Stored verdicts are not believed: each is worked out again from its transcript.
  */
-export function narrationPilotBlockers(audio: { status: string; contentVersion?: string; audioParts?: unknown } | null | undefined, lesson: NarrationLesson,
+export function narrationPilotBlockers(audio: { status: string; voice?: string; contentVersion?: string; audioParts?: unknown } | null | undefined, lesson: NarrationLesson,
   { listeners, entries, today }: Trust = { listeners: narrationListeners(), entries: PRONUNCIATIONS, today: new Date().toISOString().slice(0, 10) }): string[] {
-  const text = lesson.sourceText.trim(), chunks = chunkTextForTTS(text), parts = Array.isArray(audio?.audioParts) ? (audio.audioParts as StoredPart[]) : [];
+  const text = lesson.sourceText.trim(), chunks = narrationSections(text, audio?.voice ?? PREVIOUS_VOICE), parts = Array.isArray(audio?.audioParts) ? (audio.audioParts as StoredPart[]) : [];
   if (!chunks.length) return ["narration_no_text"];
   if (audio?.status !== "GENERATED" || !parts.length) return ["narration_missing"];
   if (audio.contentVersion !== lesson.contentVersion) return ["narration_other_version"];
@@ -148,6 +148,13 @@ export function narrationPilotBlockers(audio: { status: string; contentVersion?:
   });
 }
 
+/**
+ * A recording as a learner may see it. Only a finished one has addresses: a held, stopped or failed one may contain clips
+ * that no person or transcript has cleared.
+ */
+export function learnerAudio<T extends { status: string; storageUrl: string | null; audioParts: unknown }>(audio: T) {
+  return ["GENERATED", "STALE"].includes(audio.status) ? { ...audio, audioParts: learnerAudioParts(audio.audioParts) } : { ...audio, storageUrl: null, audioParts: null };
+}
 /** What a learner's device needs to play a clip. Transcripts, verdicts and listeners' names stay on the server. */
 export function learnerAudioParts(parts: unknown): unknown {
   return Array.isArray(parts) ? parts.map(part => { if (!part || typeof part !== "object") return part; const { check: _check, review: _review, spokenSha256: _spoken, ...rest } = part as Record<string, unknown>; return rest; }) : parts;

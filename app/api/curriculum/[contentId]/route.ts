@@ -1,4 +1,4 @@
-import { learnerAudioParts } from "@/lib/audio/narrationCheck";
+import { learnerAudio } from "@/lib/audio/narrationCheck";
 // route-policy: auth=session; scope=tenant; authority=student-teacher-admin-role-with-school-scope; rationale=curriculum detail is restricted to platform content plus the caller's school, and learners receive a learner-safe projection only for rows that pass the shared learner eligibility gates (content restrictions, approved lifecycle, school and assignment scope)
 import { NextResponse } from "next/server";
 import { head } from "@vercel/blob";
@@ -220,9 +220,7 @@ export async function GET(
             : row.audioAssets[0]?.status ?? "NOT_GENERATED",
     };
     const latestAudio = row.audioAssets[0] ?? null;
-    // A held clip has not been heard by a person yet, so a learner is not given its address.
-    const responseAudio = !latestAudio || user.role !== "STUDENT" ? latestAudio
-      : latestAudio.status === "HELD" ? { ...latestAudio, storageUrl: null, audioParts: null } : { ...latestAudio, audioParts: learnerAudioParts(latestAudio.audioParts) };
+    const responseAudio = !latestAudio || user.role !== "STUDENT" ? latestAudio : learnerAudio(latestAudio);
     const responseData = {
       metadata: responseMetadata,
       payload: user.role === "STUDENT" ? projectStudentLessonPayload(row.payload) : row.payload,

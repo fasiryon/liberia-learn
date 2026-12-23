@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIntegrity";
-import { narrationListeners, narrationPilotBlockers, learnerAudioParts } from "@/lib/audio/narrationCheck";
+import { narrationListeners, narrationPilotBlockers, learnerAudio, learnerAudioParts } from "@/lib/audio/narrationCheck";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 const s = vi.hoisted(() => ({ row: null as any, queue: null as any[] | null, audits: [] as any[], auditFails: false, locked: 0, user: { id: "owner-1", role: "ADMIN", isPlatformAdmin: true, schoolId: null } as any }));
@@ -100,4 +100,16 @@ describe("narration review", () => {
     expect((await send({ action: "RERECORD" })).status).toBe(200); expect(s.row).toMatchObject({ status: "PENDING", audioParts: [{ review: { decision: "REJECTED" } }] });
   });
   it("does not make a new recording of a clip nobody rejected", async () => { vi.stubEnv("NARRATION_RERECORD_ENABLED", "true"); expect(await send({ action: "RERECORD" })).toMatchObject({ status: 409 }); expect(s.row.status).toBe("HELD"); });
+
+  it("splits a Voice A lesson the way it was recorded, for approval and for the pilot check", async () => {
+    const long = Array.from({ length: 60 }, (_, i) => `The market in town number ${i} was busy.`).join(" "), { narrationSections } = await import("@/lib/audio/narrationVoice"), sections = narrationSections(long, "marin"), { listHeldNarration } = await import("@/lib/audio/narrationReview");
+    const audioParts = sections.map((words, i) => ({ ...part({ partNumber: i + 1, spokenSha256: sha256Text(words) }), ...buildLessonAudioIntegrity({ sourceText: long, audio: clip }) })), lesson = { ...row().lesson, payload: { body_standard: long } }; s.row = row({ voice: "marin", audioParts, lesson });
+    expect((await listHeldNarration()).lessons[0]).toMatchObject({ lessonChanged: false, parts: sections.map(words => ({ text: words, state: "WAITING" })) });
+    const recorded = { status: "GENERATED", contentVersion: "v1", audioParts }, words = { sourceText: long, contentVersion: "v1" };
+    expect(narrationPilotBlockers({ ...recorded, voice: "marin" }, words)).not.toContain("narration_parts_do_not_match"); expect(narrationPilotBlockers({ ...recorded, voice: "alloy" }, words)).toEqual(["narration_parts_do_not_match"]);
+  });
+
+  it.each([["GENERATED", true], ["STALE", true], ["HELD", false], ["PROCESSING", false], ["PENDING", false], ["FAILED", false]])("a learner is given the clips of a %s recording: %s", (status, given) => {
+    const seen = learnerAudio({ status, storageUrl: "https://a/1.mp3", audioParts: [part({ check: { transcript: "x" } })] }); expect(JSON.stringify(seen).includes("https://a/1.mp3")).toBe(given); expect(JSON.stringify(seen)).not.toContain("transcript");
+  });
 });

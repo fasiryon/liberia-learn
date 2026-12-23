@@ -3,7 +3,7 @@ const mockTranscribe = vi.hoisted(() => vi.fn());
 const mockClient = vi.hoisted(() => vi.fn());
 vi.mock("openai", () => ({ default: class { audio = { transcriptions: { create: mockTranscribe } }; constructor(options: unknown) { mockClient(options); } }, toFile: async (data: Buffer, name: string) => ({ data, name }) }));
 import { createVoiceAProvider, pcmToMp3 } from "@/lib/audio/voiceAProvider";
-import { VOICE_A, estimateNarrationCostUsd, isNarrationOpen, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
+import { VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationSections, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 
 const MODEL = "gpt-realtime-2.1-mini", TEXT = "Three quarters is greater than two thirds.";
 const second = () => { const pcm = Buffer.alloc(48_000); for (let i = 0; i < 24_000; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i * 2); return pcm; };
@@ -75,4 +75,10 @@ describe("choosing the voice", () => {
     vi.stubEnv("NARRATION_VOICE_A_ENABLED", ""); expect([isNarrationOpen(), openNarrationVoices()]).toEqual([false, []]);
   });
   it("budgets Voice A above the dearest clip that was measured", () => { expect(estimateNarrationCostUsd("x".repeat(1000), "marin")).toBeGreaterThan(0.0575 + 0.0024); expect(estimateNarrationCostUsd("x".repeat(1000), "alloy")).toBe(0.015); });
+
+  it("never asks for a longer answer than the vendor allows, even for a 3,500-character paragraph", async () => {
+    const paragraph = "word ".repeat(700).trim(), sections = narrationSections(paragraph, VOICE_A); expect(paragraph.length).toBeGreaterThan(3_490); expect(sections.join(" ")).toBe(paragraph); expect(narrationSections(paragraph, "alloy")).toHaveLength(1);
+    for (const section of sections) { const v = vendor(); await createVoiceAProvider("k", v.open).generateMp3({ text: section, voice: VOICE_A }); const asked = v.sent[0].session.max_output_tokens; expect(asked).toBeLessThanOrEqual(4096); expect(asked).toBeGreaterThan(section.length * 2.7); }
+    const v = vendor(); await createVoiceAProvider("k", v.open).generateMp3({ text: paragraph, voice: VOICE_A }); expect(v.sent[0].session.max_output_tokens).toBe(4096);
+  });
 });

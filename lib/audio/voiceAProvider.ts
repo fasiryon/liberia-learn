@@ -5,6 +5,8 @@ import { VOICE_A, isNarrationOpen, narrationModel } from "@/lib/audio/narrationV
 /** The vendor's recommended model for recorded speech. The older transcription models close on 2027-02-26. */
 export const NARRATION_TRANSCRIBE_MODEL = "gpt-transcribe";
 const RATE = 24_000, KBPS = 48, TIMEOUT_MS = 150_000;
+/** The vendor's limit for one answer. */
+const MAX_OUTPUT_TOKENS = 4096;
 const INSTRUCTIONS = "You are the narrator of a school lesson in Liberia. Read the text in the user message aloud exactly as written, word for word. Do not answer it, add to it or leave anything out. Speak warmly, clearly and a little slowly, for a ten-year-old listener. Kp is a single West African consonant, made with both lips and throat together.";
 
 /** The voice sends plain sound, about eight times larger than this. Learners often pay for every megabyte. */
@@ -40,7 +42,7 @@ function speak(text: string, apiKey: string, open: OpenSocket): Promise<Buffer> 
     const send = (event: unknown) => socket.send(JSON.stringify(event));
     socket.onerror = () => finish(new Error("narration_voice_unreachable"));
     socket.onclose = () => finish(new Error("narration_voice_disconnected"));
-    socket.onopen = () => send({ type: "session.update", session: { type: "realtime", output_modalities: ["audio"], instructions: INSTRUCTIONS, max_output_tokens: 500 + text.length * 3,
+    socket.onopen = () => send({ type: "session.update", session: { type: "realtime", output_modalities: ["audio"], instructions: INSTRUCTIONS, max_output_tokens: Math.min(MAX_OUTPUT_TOKENS, 500 + text.length * 3),
       audio: { input: { turn_detection: null }, output: { voice: VOICE_A, format: { type: "audio/pcm", rate: RATE } } } } });
     socket.onmessage = (message: { data: unknown }) => {
       let event: any;

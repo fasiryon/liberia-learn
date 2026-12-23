@@ -31,7 +31,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/lessons/audioGeneration", () => ({
-  DEFAULT_TTS_VOICE: "alloy",
+  RECORDING_STALE_MS: 600_000,
   estimateTtsCostUsd: mockEstimateTtsCostUsd,
   generateLessonAudioNow: mockGenerateLessonAudioNow,
 }));
@@ -399,7 +399,12 @@ describe("audioGenerationQueue", () => {
     });
     it("takes one lesson at a time, so a run stays inside its time limit", async () => {
       mockAudioFindMany.mockResolvedValueOnce([]); const { claimNextAudioJobs } = await import("@/lib/audio/audioGenerationQueue"); await claimNextAudioJobs({ limit: 5 });
-      expect(mockAudioFindMany.mock.calls[0][0]).toMatchObject({ take: 1, where: { status: "PENDING", voice: { in: expect.arrayContaining(["marin"]) } } });
+      expect(mockAudioFindMany.mock.calls[0][0]).toMatchObject({ take: 1, where: { OR: [{ status: "PENDING", voice: { in: expect.arrayContaining(["marin"]) } }, { status: "PROCESSING", voice: "marin", generatedAt: { lt: expect.any(Date) } }] } });
+    });
+    it("takes up a lesson whose run was stopped, and only if no other run took it first", async () => {
+      const generatedAt = new Date("2026-12-23T00:00:00Z"); mockAudioFindMany.mockResolvedValue([{ id: "a", voice: "marin", status: "PROCESSING", generatedAt }]); const { claimNextAudioJobs } = await import("@/lib/audio/audioGenerationQueue");
+      expect(await claimNextAudioJobs({ limit: 1 })).toHaveLength(1); expect(mockAudioUpdateMany.mock.calls[0][0].where).toEqual({ id: "a", status: "PROCESSING", generatedAt });
+      mockAudioUpdateMany.mockResolvedValueOnce({ count: 0 }); expect(await claimNextAudioJobs({ limit: 1 })).toEqual([]); mockAudioFindMany.mockReset();
     });
   });
 });
