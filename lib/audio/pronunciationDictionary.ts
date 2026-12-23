@@ -9,9 +9,19 @@ export type PronunciationEntry = { term: string; say: string; heardAs: readonly 
   | { status: "PROPOSED" }
   | { status: "APPROVED"; approvedBy: string; approvedOn: string }
 );
-/** Proposed by T1 on 2026-12-22 and not yet heard by a Liberian listener. */
+/** The owner's own pronunciations, given on 2026-12-23 after hearing the test voices say these words wrongly. */
+const BY_OWNER = { status: "APPROVED", approvedBy: "owner", approvedOn: "2026-12-23" } as const;
+/**
+ * Approved means "say it this way". No voice has been recorded with these spellings yet, so a listener must still
+ * hear every clip that contains one. "Barnga" is not listed for Gbarnga: it drops the "Gb" sound.
+ */
 export const PRONUNCIATIONS: readonly PronunciationEntry[] = [
-  { term: "Gbarnga", say: "Barn-ga", heardAs: ["Barnga"], status: "PROPOSED" },
+  { term: "Gbarnga", say: "Gbarn ga", heardAs: [], ...BY_OWNER },
+  { term: "Gbarpolu", say: "Gbar po lu", heardAs: [], ...BY_OWNER },
+  { term: "Grand Gedeh", say: "Grand Je deh", heardAs: [], ...BY_OWNER },
+  { term: "Kakata", say: "Ca Ca Ta", heardAs: [], ...BY_OWNER },
+  { term: "Dumboy", say: "Dum boy", heardAs: [], ...BY_OWNER },
+  // Proposed by T1 on 2026-12-22 and not yet heard by a Liberian listener.
   { term: "Voinjama", say: "Voyn-jah-ma", heardAs: ["Voynjama"], status: "PROPOSED" },
 ];
 

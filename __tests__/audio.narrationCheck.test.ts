@@ -6,7 +6,8 @@ import { chunkTextForTTS } from "@/lib/audio/chunkText";
 import { PRONUNCIATIONS, applyPronunciations, pronunciationVersion, type PronunciationEntry } from "@/lib/audio/pronunciationDictionary";
 
 const approve = (entry: PronunciationEntry): PronunciationEntry => ({ ...entry, status: "APPROVED", approvedBy: "listener-1", approvedOn: "2026-12-30" });
-const APPROVED = PRONUNCIATIONS.map(approve);
+const SAMPLE: PronunciationEntry[] = [{ term: "Gbarnga", say: "Barn-ga", heardAs: ["Barnga"], status: "PROPOSED" }, { term: "Voinjama", say: "Voyn-jah-ma", heardAs: ["Voynjama"], status: "PROPOSED" }];
+const APPROVED = SAMPLE.map(approve);
 
 describe("the words a reader would say", () => {
   it.each([
@@ -38,8 +39,16 @@ describe("transcript check", () => {
 describe("pronunciation dictionary", () => {
   const text = "Gbarnga is in Bong. We drove from Voinjama to gbarnga. Gbarngaville is not listed.";
   it("changes nothing until a Liberian listener has approved an entry", () => {
-    expect(PRONUNCIATIONS.every(e => e.status === "PROPOSED")).toBe(true);
-    expect(applyPronunciations(text)).toEqual({ spoken: text, found: ["Gbarnga", "Voinjama"] });
+    const proposed = PRONUNCIATIONS.map(({ term, say, heardAs }) => ({ term, say, heardAs, status: "PROPOSED" as const }));
+    expect(applyPronunciations(text, proposed)).toEqual({ spoken: text, found: ["Gbarnga", "Voinjama"] });
+    expect(PRONUNCIATIONS.filter(e => e.status === "PROPOSED").map(e => e.term)).toEqual(["Voinjama"]);
+    expect(applyPronunciations("Voinjama").spoken).toBe("Voinjama");
+  });
+  it("says the owner's five words the owner's way, and still asks a listener to hear them", () => {
+    const words = "Gbarnga, Gbarpolu, Grand Gedeh, Kakata and dumboy.";
+    expect(applyPronunciations(words).spoken).toBe("Gbarn ga, Gbar po lu, Grand Je deh, Ca Ca Ta and Dum boy.");
+    expect(applyPronunciations("Grand Bassa and Grand Kru").spoken).toBe("Grand Bassa and Grand Kru");
+    expect(checkNarration(words, words).listenFor).toEqual(["Gbarnga", "Gbarpolu", "Grand Gedeh", "Kakata", "Dumboy"]);
     expect(checkNarration("Go to Gbarnga.", "Go to Barnga.").verdict).toBe("HOLD");
   });
   it("applies approved entries to whole words only", () => {
