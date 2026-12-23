@@ -29,7 +29,11 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
     await db.enrollment.create({ data: { studentId: "profile-A", classId: "class-A" } });
     await db.assignment.create({ data: { id: "assignment", classId: "class-A", title: "Synthetic" } });
   }, 60_000);
-  beforeEach(async () => { await db.assignmentSubmission.deleteMany(); await db.auditLog.deleteMany(); });
+  // The app refuses to delete audit entries, so each test counts from where it started.
+  let auditedBefore = 0;
+  const allAudited = () => db.auditLog.count({ where: { action: "assignment.submitted" } });
+  const audited = async () => (await allAudited()) - auditedBefore;
+  beforeEach(async () => { await db.assignmentSubmission.deleteMany(); auditedBefore = await allAudited(); });
   afterAll(async () => { await other?.$disconnect(); await db?.$disconnect(); vi.unstubAllGlobals(); });
 
   const write = (content: string, writtenAt?: Date) => record({ user, assignmentId: "assignment", studentId: "profile-A", content, writtenAt });
@@ -62,7 +66,7 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
     );
     expect(result).toMatchObject({ ok: false, refusal: "graded", current: { content: "Original work", score: 75 } });
     expect(await stored()).toMatchObject({ content: "Original work", score: 75, gradedBy: "teacher-A", teacherApproved: true });
-    expect(await db.auditLog.count({ where: { action: "assignment.submitted" } })).toBe(0);
+    expect(await audited()).toBe(0);
   });
 
   it("older offline work that waits for newer online work does not replace it", async () => {
@@ -98,7 +102,7 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
     const result = await record({ user: { id: "student-A", schoolId: "school-B" }, assignmentId: "assignment", studentId: "profile-A", content: "Work" });
     expect(result).toEqual({ ok: false, refusal: "unavailable", current: expect.anything() });
     expect(await db.assignmentSubmission.count()).toBe(0);
-    expect(await db.auditLog.count({ where: { action: "assignment.submitted" } })).toBe(0);
+    expect(await audited()).toBe(0);
   });
 
   it("many writes at once on one connection all finish, and each saved one is audited", async () => {
@@ -106,6 +110,6 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
     const saved = results.filter((r) => r.ok).length;
     expect(saved).toBeGreaterThan(0);
     expect(await db.assignmentSubmission.count()).toBe(1);
-    expect(await db.auditLog.count({ where: { action: "assignment.submitted" } })).toBe(saved);
+    expect(await audited()).toBe(saved);
   });
 });
