@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { readVideoDuration } from "@/lib/lessons/readVideoDuration";
+
 type UploadedVideo = {
   id: string;
   title: string;
@@ -22,7 +24,6 @@ export function TeacherVideoUpload({
   const [videos, setVideos] = useState<UploadedVideo[]>(initialVideos);
   const [title, setTitle] = useState("Teacher introduction");
   const [description, setDescription] = useState("");
-  const [duration, setDuration] = useState("60");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -36,11 +37,13 @@ export function TeacherVideoUpload({
     setUploading(true);
     setMessage(null);
     try {
+      const fileSeconds = await readVideoDuration(file);
+      if (fileSeconds === null) throw new Error("This video's length could not be read. Please try another MP4 or WebM file.");
       const form = new FormData();
       form.set("file", file);
       form.set("title", title);
       form.set("description", description);
-      form.set("durationSeconds", duration);
+      form.set("durationSeconds", String(fileSeconds));
       const res = await fetch(`/api/teacher/lessons/${contentId}/video`, {
         method: "POST",
         body: form,
@@ -88,21 +91,12 @@ export function TeacherVideoUpload({
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-3 text-sm"
         />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-3 text-sm"
             placeholder="Video title"
-          />
-          <input
-            type="number"
-            min={1}
-            max={900}
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-3 text-sm"
-            placeholder="Duration seconds"
           />
         </div>
         <textarea

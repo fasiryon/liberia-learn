@@ -6,6 +6,9 @@ import { handleApiError } from "@/lib/errors/apiErrorHandler";
 
 export const dynamic = "force-dynamic";
 
+// The player rounds its position and the recorder counts whole seconds, so the end can read slightly high.
+const END_ROUNDING_SECS = 2;
+
 export async function POST(
   req: Request,
   { params }: { params: { videoId: string } }
@@ -18,8 +21,8 @@ export async function POST(
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Invalid watch data" }, { status: 400 });
     }
-    const { watchedSecs, totalSecs: reportedTotal } = body as Record<string, unknown>;
-    if (typeof watchedSecs !== "number" || !Number.isSafeInteger(watchedSecs) || watchedSecs < 0 ||
+    const { watchedSecs: reportedSecs, totalSecs: reportedTotal } = body as Record<string, unknown>;
+    if (typeof reportedSecs !== "number" || !Number.isSafeInteger(reportedSecs) || reportedSecs < 0 ||
         (reportedTotal !== undefined && (typeof reportedTotal !== "number" || !Number.isSafeInteger(reportedTotal) || reportedTotal <= 0))) {
       return NextResponse.json({ error: "Invalid watch data" }, { status: 400 });
     }
@@ -34,9 +37,10 @@ export async function POST(
     }
 
     const totalSecs = video.durationSeconds;
-    if (totalSecs <= 0 || watchedSecs > totalSecs) {
+    if (totalSecs <= 0 || reportedSecs > totalSecs + END_ROUNDING_SECS) {
       return NextResponse.json({ error: "Invalid watch data" }, { status: 400 });
     }
+    const watchedSecs = Math.min(reportedSecs, totalSecs);
     // A reported position is telemetry, not academic completion evidence.
     // Canonical metadata determines its bounds; the client cannot set duration.
     await prisma.$transaction(async (tx) => {

@@ -22,6 +22,10 @@ export function validateLessonVideoFile(input: {
   if (input.size > MAX_LESSON_VIDEO_BYTES) {
     throw Object.assign(new Error("Video must be 200MB or smaller."), { status: 413 });
   }
+  // Watch records are measured against this length, so a missing one would silently lose them.
+  if (!Number.isSafeInteger(input.durationSeconds) || input.durationSeconds < 1) {
+    throw Object.assign(new Error("The video's length could not be read. Please choose the file again."), { status: 400 });
+  }
   if (input.durationSeconds > MAX_LESSON_VIDEO_SECONDS) {
     throw Object.assign(new Error("Video must be 15 minutes or shorter."), { status: 400 });
   }

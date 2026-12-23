@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { readVideoDuration } from "@/lib/lessons/readVideoDuration";
 
 type VideoItem = {
   id: string;
@@ -99,11 +100,14 @@ export default function TeacherVideoPage() {
     setUploadProgress(0);
 
     try {
+      const fileSeconds = await readVideoDuration(videoFile);
+      if (fileSeconds === null) throw new Error("This video's length could not be read. Please try another MP4 or WebM file.");
+
       const form = new FormData();
       form.append("file", videoFile);
       form.append("title", title);
       form.append("description", description);
-      form.append("durationSeconds", "0");
+      form.append("durationSeconds", String(fileSeconds));
 
       const thumbFile = thumbFileRef.current?.files?.[0];
       if (thumbFile) form.append("thumbnail", thumbFile);

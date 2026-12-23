@@ -7,6 +7,7 @@ const s = vi.hoisted(() => ({
   sub: null as any,
   audits: [] as any[],
   beforeWrite: null as null | (() => void),
+  enrolled: true,
 }));
 
 vi.mock("@/lib/auth", () => ({ requireRole: async () => ({ id: "u1", role: "STUDENT", schoolId: "s1" }) }));
@@ -21,7 +22,7 @@ vi.mock("@/lib/db", () => {
   // Evaluates the scalar conditions of a guarded write the way the database would.
   const holds = (row: any, where: any): boolean =>
     Object.entries(where).every(([key, want]: [string, any]) => {
-      if (key === "Student" || key === "Assignment") return true;
+      if (key === "Student" || key === "Assignment") return s.enrolled;
       if (key === "OR") return want.some((part: any) => holds(row, part));
       const have = row[key] ?? (key === "teacherApproved" ? false : null);
       if (want && typeof want === "object" && "lte" in want) return have !== null && have <= want.lte;
@@ -48,7 +49,7 @@ vi.mock("@/lib/db", () => {
       createMany: async ({ data }: any) => {
         s.beforeWrite?.();
         if (s.sub) return { count: 0 };
-        s.sub = { id: "x", ...data[0] };
+        s.sub = { id: "x", score: null, gradedAt: null, gradedBy: null, teacherApproved: false, approvedAt: null, ...data[0] };
         return { count: 1 };
       },
       updateMany: async ({ where, data }: any) => {
@@ -58,7 +59,16 @@ vi.mock("@/lib/db", () => {
       },
     },
   };
-  prisma.$transaction = async (fn: any) => fn(prisma);
+  // A failed transaction puts the row back, as the database does.
+  prisma.$transaction = async (fn: any) => {
+    const before = s.sub;
+    try {
+      return await fn(prisma);
+    } catch (error) {
+      if (s.sub?.id === "x" && !before) s.sub = null;
+      throw error;
+    }
+  };
   return { prisma };
 });
 
@@ -94,6 +104,7 @@ beforeEach(() => {
   s.sub = null;
   s.audits = [];
   s.beforeWrite = null;
+  s.enrolled = true;
 });
 
 describe("R-1: a video is never stored without its real length", () => {
@@ -136,6 +147,12 @@ describe("R-3: offline homework follows the online rules", () => {
     s.beforeWrite = () => { s.sub = { ...s.sub, ...change }; };
     expect(await sendOffline()).toMatchObject({ status: "conflict", resolutionHint: "assignment_graded_server_wins" });
     expect(s.sub.content).toBe("OLD");
+    expect(s.audits).toHaveLength(0);
+  });
+  it("leaves no row behind when enrollment ended before the write", async () => {
+    s.beforeWrite = () => { s.enrolled = false; };
+    expect(await sendOffline()).toMatchObject({ status: "conflict", resolutionHint: "assignment_context_unavailable" });
+    expect(s.sub).toBeNull();
     expect(s.audits).toHaveLength(0);
   });
   it("does not replace a newer online submission", async () => {
