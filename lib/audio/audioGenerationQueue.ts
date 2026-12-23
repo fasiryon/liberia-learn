@@ -5,7 +5,7 @@ import {
   generateLessonAudioNow,
 } from "@/lib/lessons/audioGeneration";
 import { VOICE_A, isNarrationOpen, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
-import { claimRecording, claimable, isBeingRecorded } from "@/lib/audio/recordingClaim";
+import { claimRecording, claimable, isBeingRecorded, queueRecording } from "@/lib/audio/recordingClaim";
 import { isTtsGenerationStopped } from "@/lib/serverFlags";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
@@ -126,23 +126,11 @@ export async function enqueueLessonAudio(
     }
 
     const estimatedCostUsd = estimateTtsCostUsd(text, voice);
-    await prisma.lessonAudio.upsert({
-      where: {
-        lessonId_contentVersion_voice: {
-          lessonId: lesson.contentId,
-          contentVersion: lesson.version,
-          voice,
-        },
-      },
-      update: { status: "PENDING", estimatedCostUsd },
-      create: {
-        lessonId: lesson.contentId,
-        contentVersion: lesson.version,
-        voice,
-        status: "PENDING",
-        estimatedCostUsd,
-      },
-    });
+    const seen = lesson.audioAssets.find((existing) => existing.voice === voice && existing.contentVersion === lesson.version);
+    if (!(await queueRecording({ key: { lessonId: lesson.contentId, contentVersion: lesson.version, voice }, seen, data: { estimatedCostUsd } }))) {
+      skipped++;
+      continue;
+    }
     queued++;
   }
 

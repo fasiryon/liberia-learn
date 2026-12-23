@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { LessonAudio, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 /**
@@ -16,4 +16,26 @@ export async function claimRecording(audio: Recording & { id: string }): Promise
   if (isBeingRecorded(audio)) return false;
   const where = audio.status === "PROCESSING" ? { id: audio.id, status: audio.status, generatedAt: audio.generatedAt ?? undefined } : { id: audio.id, status: "PENDING" };
   return (await prisma.lessonAudio.updateMany({ where, data: { status: "PROCESSING", generatedAt: new Date() } })).count === 1;
+}
+
+/**
+ * Puts a lesson in the queue, but only if its record is still as the caller read it. Null means another request or run
+ * got there first, so nothing was written. One conditional UPDATE decides: an upsert may read first and write later.
+ */
+export async function queueRecording<Seen extends Recording = LessonAudio>(input: {
+  key: { lessonId: string; contentVersion: string; voice: string };
+  seen: Seen | null | undefined;
+  data: { estimatedCostUsd: number; audioParts?: Prisma.InputJsonValue };
+}): Promise<Seen | LessonAudio | null> {
+  const data = { status: "PENDING", ...input.data };
+  if (input.seen) {
+    const where = { ...input.key, status: input.seen.status, generatedAt: input.seen.generatedAt ?? null };
+    return (await prisma.lessonAudio.updateMany({ where, data })).count === 1 ? { ...input.seen, ...data } as Seen : null;
+  }
+  try {
+    return await prisma.lessonAudio.create({ data: { ...input.key, ...data } });
+  } catch (error) {
+    if ((error as { code?: string })?.code === "P2002") return null;
+    throw error;
+  }
 }

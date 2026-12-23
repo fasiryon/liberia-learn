@@ -3,14 +3,14 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 // This proposal executes no SDK, provider, database or external transport.
 const h = vi.hoisted(() => ({
   send: vi.fn(), audit: vi.fn(), operationalUpdate: vi.fn(),
-  audioFind: vi.fn(), audioUpsert: vi.fn(), certFind: vi.fn(), certUpdate: vi.fn(),
+  audioFind: vi.fn(), audioCreate: vi.fn(), certFind: vi.fn(), certUpdate: vi.fn(),
   createRun: vi.fn(), actor: vi.fn(),
 }));
 vi.mock("@aws-sdk/client-sqs", () => ({
   SQSClient: class { send = h.send; }, SendMessageCommand: class { constructor(readonly input: unknown) {} },
 }));
 vi.mock("@/lib/db", () => ({ prisma: {
-  lessonAudio: { findUnique: h.audioFind, upsert: h.audioUpsert },
+  lessonAudio: { findUnique: h.audioFind, create: h.audioCreate },
   examCertification: { findUnique: h.certFind, update: h.certUpdate },
 } }));
 vi.mock("@/lib/audit", () => ({ logAudit: h.audit }));
@@ -35,7 +35,7 @@ describe("AWS unavailable: rejected enqueue must not be acknowledged", () => {
     h.send.mockRejectedValue(Error("Synthetic AWS unavailable"));
     h.audit.mockResolvedValue(undefined);
     h.audioFind.mockResolvedValue(null);
-    h.audioUpsert.mockResolvedValue({ id: "synthetic-audio", status: "PENDING" });
+    h.audioCreate.mockResolvedValue({ id: "synthetic-audio", status: "PENDING" });
     h.certFind.mockResolvedValue({ id: "synthetic-cert", exam: { schoolId: "synthetic-school" } });
     h.certUpdate.mockResolvedValue({});
     h.actor.mockResolvedValue({ user: { id: "synthetic-moe" } });
@@ -45,7 +45,7 @@ describe("AWS unavailable: rejected enqueue must not be acknowledged", () => {
 
   it("audio control: retains a durable pending row, not a generated asset, after failed dispatch", async () => {
     await expect(queueLessonAudioGeneration({ lessonId: "synthetic-lesson", contentVersion: "v1", text: "Synthetic text" })).resolves.toMatchObject({ status: "PENDING" });
-    expect(h.audioUpsert).toHaveBeenCalledOnce(); expect(h.send).toHaveBeenCalledOnce();
+    expect(h.audioCreate).toHaveBeenCalledOnce(); expect(h.send).toHaveBeenCalledOnce();
   });
 
   it("thumbnail generation refuses instead of recording an enqueued audit", async () => {

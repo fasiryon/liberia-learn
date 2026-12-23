@@ -14,7 +14,7 @@ import {
 import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
 import { PREVIOUS_VOICE, VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationModel, narrationSections, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
-import { claimRecording, claimable, isBeingRecorded } from "@/lib/audio/recordingClaim";
+import { claimRecording, claimable, isBeingRecorded, queueRecording } from "@/lib/audio/recordingClaim";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 export const LESSON_AUDIO_BUCKET = "lesson-audio";
@@ -125,38 +125,14 @@ export async function queueLessonAudioGeneration(input: {
   const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
   // Sections that an interrupted run already paid for stay, so the next run continues after them.
   const paidFor = voice === VOICE_A && isLessonAudioIntegrityCurrent(existing?.audioParts, input.text) ? parseAudioParts(existing?.audioParts).filter((part) => part.storageUrl) : [];
-  const record = await prisma.lessonAudio.upsert({
-    where: {
-      lessonId_contentVersion_voice: {
-        lessonId: input.lessonId,
-        contentVersion: input.contentVersion,
-        voice,
-      },
-    },
-    update: {
-      status: "PENDING",
-      estimatedCostUsd,
-      audioParts: paidFor.length ? paidFor : [{
-        partNumber: 0,
-        status: "PENDING",
-        charLength: input.text.length,
-        ...buildLessonAudioIntegrity({ sourceText: input.text }),
-      }],
-    },
-    create: {
-      lessonId: input.lessonId,
-      contentVersion: input.contentVersion,
-      voice,
-      status: "PENDING",
-      estimatedCostUsd,
-      audioParts: [{
-        partNumber: 0,
-        status: "PENDING",
-        charLength: input.text.length,
-        ...buildLessonAudioIntegrity({ sourceText: input.text }),
-      }],
-    },
+  const waiting = [{ partNumber: 0, status: "PENDING", charLength: input.text.length, ...buildLessonAudioIntegrity({ sourceText: input.text }) }];
+  const record = await queueRecording({
+    key: { lessonId: input.lessonId, contentVersion: input.contentVersion, voice },
+    seen: existing,
+    data: { estimatedCostUsd, audioParts: paidFor.length ? paidFor : waiting },
   });
+  // Another request or run took this lesson after it was read here, so it is already on its way.
+  if (!record) return { id: existing?.id ?? null, status: "PENDING" as const, storageUrl: null, audioParts: null };
 
   await logAIInteraction({
     route: "/api/admin/curriculum/audio",
