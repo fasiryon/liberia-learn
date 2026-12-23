@@ -59,7 +59,7 @@ export function NarratedPictureBlock({ block, onDone }: { block: NarratedPicture
       <button type="button" className="ll3-btn" aria-pressed={told.slow} onClick={told.toggleSlow}>Slower</button>
       <label className="ll9-check"><input type="checkbox" checked={stopToAsk} onChange={(event) => setStopToAsk(event.target.checked)} /> Let me answer first</label>
     </div>
-    <p className="ll3-small ll3-muted">{told.source === "RECORDED" ? "Recorded voice." : told.source === "DEVICE" ? "Uses this device's own voice." : "This device has no voice. The words and the picture still play."}{topic.note ? ` ${topic.note}` : ""}</p>
+    <p className="ll3-small ll3-muted">{told.source === "RECORDED" ? "Recorded voice." : told.source === "DEVICE" ? "Uses this device's own voice." : told.source === "NONE" ? "This device has no voice. The words and the picture still play." : ""}{topic.note ? ` ${topic.note}` : ""}</p>
 
     {/* Every sentence in reading order: the same lesson for a learner without sound. */}
     <ol className="ll9-steps" aria-label="Steps">{steps.map((step, i) => <li key={step.say}>

@@ -26,7 +26,10 @@ export function useNarration({ sentences, clips, pauseBefore, onFinished }: {
   const [progress, setProgress] = useState(1);
   const [status, setStatus] = useState<"IDLE" | "PLAYING" | "ASKING" | "FINISHED">("IDLE");
   const [slow, setSlow] = useState(false);
-  const [source, setSource] = useState<SoundSource>("NONE");
+  /** Null until the page knows what this device can do. */
+  const [source, setSource] = useState<SoundSource | null>(null);
+  /** Once one recording fails, the device reads the rest, so two voices never take turns. */
+  const lostRecording = useRef(false);
   /** Each start or stop takes a new number, so a late event from an earlier sentence is ignored. */
   const run = useRef(0);
   const frame = useRef(0);
@@ -69,11 +72,11 @@ export function useNarration({ sentences, clips, pauseBefore, onFinished }: {
     };
     setStep(from); setProgress(still ? 1 : 0); setStatus("PLAYING");
 
-    const clip = now.sentences.every((text) => now.clips[text]) ? now.clips[sentence] : undefined;
+    const clip = !lostRecording.current && now.sentences.every((text) => now.clips[text]) ? now.clips[sentence] : undefined;
     if (clip) {
       const player = new Audio(clip.src), until = clip.end ?? Infinity;
       let failed = false;
-      const fallBack = () => { if (mine !== run.current || failed) return; failed = true; player.pause(); speakOnDevice(); };
+      const fallBack = () => { if (mine !== run.current || failed) return; failed = lostRecording.current = true; player.pause(); speakOnDevice(); };
       audio.current = player; setSource("RECORDED");
       player.currentTime = clip.start ?? 0; player.playbackRate = rate;
       player.onended = end; player.onerror = fallBack;

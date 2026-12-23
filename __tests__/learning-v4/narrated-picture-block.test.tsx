@@ -102,6 +102,14 @@ describe("recorded voice", () => {
     const { [said[2]]: _missing, ...rest } = all; await mount(BALANCE, { sources: {}, narration: { ...rest, "Subtract six from both sides.": { src: "/wrong.mp3" } } });
     await press("Play"); expect(players).toEqual([]); expect(spoken).toHaveLength(1);
   });
+  it("stays with the device voice after one recording fails, so voices never take turns", async () => {
+    await mount(BALANCE, { sources: {}, narration: all }); await press("Play"); await act(async () => { players[0].onerror!(); }); await finishSentence();
+    expect(now()).toBe(said[1]); expect(players).toHaveLength(1); expect(spoken.map((u) => u.text)).toEqual([said[0], said[1]]);
+  });
+  it("does not say the device has no voice before the page has looked", () => {
+    const html = renderToStaticMarkup(<NarratedPictureBlock block={{ type: "NARRATED_PICTURE", id: "p", picture: BALANCE }} onDone={done} />);
+    expect(html).not.toContain("no voice"); expect(html).not.toContain("own voice");
+  });
   it("falls back to the device voice if the recording will not load", async () => { await mount(BALANCE, { sources: {}, narration: all }); await press("Play"); await act(async () => { players[0].onerror!(); }); expect(spoken.map((u) => u.text)).toEqual([said[0]]); expect(status()).toBe("PLAYING"); });
 });
 
