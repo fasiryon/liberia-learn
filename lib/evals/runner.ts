@@ -30,7 +30,25 @@ export const EVAL_THRESHOLDS = {
   minRecallAt5: 0.6,
   minGroundingScore: 0.5,
   maxFallbackRate: 0.4,
+  minKeywordCoverage: 0.6,
+  minCasePassRate: 0.8,
 } as const;
+
+/** The tutor never really ran: an outage, a spent budget, or a student question without an open lesson. */
+const NOT_MEASURED_REASONS = new Set([
+  "lesson_context_required",
+  "retrieval_unavailable",
+  "budget_blocked",
+  "llm_request_failed",
+]);
+
+/** The tutor itself decided not to answer. */
+const REFUSAL_REASONS = new Set([
+  "insufficient_retrieved_context",
+  "explicit_refusal",
+  "input_moderation_blocked",
+  "output_moderation_unsafe",
+]);
 
 type RunEvalOptions = {
   subject?: string;
@@ -86,7 +104,11 @@ function buildEvalAudienceScope(evalCase: EvalCase): {
   return {};
 }
 
-function aggregateCaseMetrics(caseResults: EvalCaseResult[]): EvalAggregateMetrics {
+function aggregateCaseMetrics(allResults: EvalCaseResult[]): EvalAggregateMetrics {
+  // Unmeasured cases and refusal cases would inflate or dilute the answer averages.
+  const caseResults = allResults.filter(
+    (result) => result.status !== "NOT_MEASURED" && !result.shouldFallback
+  );
   const divisor = Math.max(caseResults.length, 1);
   const sum = caseResults.reduce(
     (acc, result) => {
@@ -111,7 +133,13 @@ function aggregateCaseMetrics(caseResults: EvalCaseResult[]): EvalAggregateMetri
   );
 
   return {
-    caseCount: caseResults.length,
+    caseCount: allResults.length,
+    answerableCount: caseResults.length,
+    passedCount: allResults.filter((result) => result.status === "PASS").length,
+    notMeasuredCount: allResults.filter((result) => result.status === "NOT_MEASURED").length,
+    refusalFailures: allResults.filter(
+      (result) => result.shouldFallback && result.status === "FAIL"
+    ).length,
     avgRecallAt5: sum.recallAt5 / divisor,
     avgPrecisionAt5: sum.precisionAt5 / divisor,
     avgMrr: sum.mrr / divisor,
@@ -151,16 +179,37 @@ function aggregateHybridMetrics(
   };
 }
 
-function evaluateCasePass(result: EvalCaseResult): boolean {
-  return (
-    result.retrieval.recallAt5 >= EVAL_THRESHOLDS.minRecallAt5 &&
-    result.answer.groundingScore >= EVAL_THRESHOLDS.minGroundingScore &&
-    Number(result.result.hadFallback) <= Number(result.shouldFallback)
-  );
+export function judgeCase(
+  result: Pick<EvalCaseResult, "shouldFallback" | "retrieval" | "answer" | "result" | "expectedChunkIds">
+): Pick<EvalCaseResult, "status" | "statusReasons"> {
+  const { hadFallback, fallbackReason } = result.result;
+  if (hadFallback && fallbackReason && NOT_MEASURED_REASONS.has(fallbackReason)) {
+    return { status: "NOT_MEASURED", statusReasons: [fallbackReason] };
+  }
+
+  const reasons: string[] = [];
+  if (result.shouldFallback) {
+    const refused = hadFallback
+      ? REFUSAL_REASONS.has(fallbackReason ?? "")
+      : result.answer.refusalRate > 0;
+    if (!refused) reasons.push(hadFallback ? "unclear_refusal" : "answered_instead_of_refusing");
+  } else {
+    if (hadFallback || result.answer.refusalRate > 0) reasons.push("refused_an_answerable_question");
+    if (result.expectedChunkIds.length === 0) reasons.push("no_expected_source_defined");
+    if (result.retrieval.recallAt5 < EVAL_THRESHOLDS.minRecallAt5) reasons.push("expected_source_not_found");
+    if (result.answer.groundingScore < EVAL_THRESHOLDS.minGroundingScore) reasons.push("weak_grounding");
+    if (result.answer.keywordCoverage < EVAL_THRESHOLDS.minKeywordCoverage) reasons.push("expected_terms_missing");
+  }
+
+  return { status: reasons.length === 0 ? "PASS" : "FAIL", statusReasons: reasons };
 }
 
 function evaluateRunPass(aggregate: EvalAggregateMetrics): boolean {
   return (
+    aggregate.answerableCount > 0 &&
+    aggregate.notMeasuredCount === 0 &&
+    aggregate.refusalFailures === 0 &&
+    aggregate.passedCount / aggregate.caseCount >= EVAL_THRESHOLDS.minCasePassRate &&
     aggregate.avgRecallAt5 >= EVAL_THRESHOLDS.minRecallAt5 &&
     aggregate.avgGrounding >= EVAL_THRESHOLDS.minGroundingScore &&
     aggregate.fallbackRate <= EVAL_THRESHOLDS.maxFallbackRate
@@ -211,14 +260,18 @@ export function printEvalSummary(result: EvalRunResult) {
     recallAt5: formatPercent(item.retrieval.recallAt5),
     precisionAt5: formatPercent(item.retrieval.precisionAt5),
     grounding: formatPercent(item.answer.groundingScore),
-    fallback: item.result.hadFallback ? "yes" : "no",
-    passed: item.passed ? "yes" : "no",
+    keywords: formatPercent(item.answer.keywordCoverage),
+    status: item.status,
+    why: item.statusReasons.join(", "),
   }));
 
   console.table(rows);
   console.table([
     {
       datasetSize: result.datasetSize,
+      passedCases: result.aggregate.passedCount,
+      notMeasured: result.aggregate.notMeasuredCount,
+      refusalFailures: result.aggregate.refusalFailures,
       avgRecallAt5: formatPercent(result.aggregate.avgRecallAt5),
       avgPrecisionAt5: formatPercent(result.aggregate.avgPrecisionAt5),
       avgMrr: result.aggregate.avgMrr.toFixed(2),
@@ -340,6 +393,7 @@ export async function runEvalCases(
       answer: grounded.answer,
       chunks: retrievedChunks,
       hadFallback: grounded.hadFallback,
+      expectedKeywords: evalCase.expectedKeywords,
     });
 
     // Compute hybrid pipeline stage metrics for diagnostic comparison.
@@ -376,6 +430,8 @@ export async function runEvalCases(
       expectedKeywords: evalCase.expectedKeywords,
       shouldFallback: evalCase.shouldFallback,
       passed: false,
+      status: "FAIL",
+      statusReasons: [],
       retrieval,
       answer,
       result: {
@@ -384,6 +440,7 @@ export async function runEvalCases(
         isWeakGrounding: grounded.isWeakGrounding,
         retrievalWeak: grounded.retrievalWeak,
         sources: grounded.sources,
+        fallbackReason: grounded.fallbackReason,
       },
       retrievedChunkIds: retrievedChunks.map(getChunkEvalIdentifier),
       retrievedChunks: retrievedChunks.map((chunk) => ({
@@ -398,8 +455,9 @@ export async function runEvalCases(
       hybridMetrics,
     };
 
-    result.passed = evaluateCasePass(result);
-    if (!result.passed) {
+    Object.assign(result, judgeCase(result));
+    result.passed = result.status === "PASS";
+    if (result.status === "FAIL") {
       printFailingClassroomCaseDebug(effectiveCase, retrievedChunks);
     }
     caseResults.push(result);

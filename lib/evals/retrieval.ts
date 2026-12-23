@@ -78,8 +78,16 @@ function expandExpectedIdentifier(identifier: string): string[] {
     return [];
   }
 
+  // The same lesson can be indexed under its old or its new id, so accept both directions.
+  const olderIds = Object.entries(LEGACY_EXPECTED_ID_ALIASES)
+    .filter(([, newerIds]) => newerIds.map(normalizeText).includes(normalized))
+    .map(([olderId]) => normalizeText(olderId));
   return Array.from(
-    new Set([normalized, ...(LEGACY_EXPECTED_ID_ALIASES[normalized] ?? []).map(normalizeText)])
+    new Set([
+      normalized,
+      ...(LEGACY_EXPECTED_ID_ALIASES[normalized] ?? []).map(normalizeText),
+      ...olderIds,
+    ])
   );
 }
 
@@ -107,9 +115,11 @@ function buildExpectedIdentifierSet(expectedIds: string[]): Set<string> {
 
 function countMatchedExpectedGroups(expectedIds: string[], retrievedIds: string[]): number {
   const retrieved = new Set(retrievedIds.map(normalizeText).filter(Boolean));
-  return buildExpectedIdentifierGroups(expectedIds).filter((group) =>
-    group.some((identifier) => retrieved.has(identifier))
-  ).length;
+  // One retrieved lesson satisfies one expectation; an old id shared by two lessons is not two hits.
+  return buildExpectedIdentifierGroups(expectedIds).filter((group) => {
+    const match = group.find((identifier) => retrieved.has(identifier));
+    return match !== undefined && retrieved.delete(match);
+  }).length;
 }
 
 function dedupeRetrievedIds(retrievedIds: string[], k?: number): string[] {
