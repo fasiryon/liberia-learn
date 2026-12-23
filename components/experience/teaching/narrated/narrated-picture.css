@@ -1,0 +1,21 @@
+/* NARRATED_PICTURE (teaching-blocks/1.4.0). The picture keeps its own light background so its colours read in every theme. */
+.ll9-stage { background: #fff; color: #14283b; border: 1px solid var(--ll-border); border-radius: 14px; overflow: hidden; }
+.ll9-svg { display: block; width: 100%; height: auto; max-height: 56vh; font-family: inherit; }
+.ll9-line { min-height: 64px; display: grid; place-items: center; padding: 8px 12px; border-top: 1px solid #c9d4dd; font-size: clamp(18px, 4.4cqi, 26px); font-weight: 650; text-align: center; overflow-x: auto; }
+.ll9 .ll9-line * { color: inherit; }
+/* The lesson's own header covers the top of the page. The page already leaves room for the footer. */
+.ll9-stage, .ll9-ask { scroll-margin-top: 176px; }
+.ll9-say { font-size: 20px; line-height: 1.45; font-weight: 650; min-height: 2.9em; }
+.ll9-ask { display: grid; gap: 12px; padding: 16px; border-radius: 14px; border: 2px solid var(--ll-accent); background: var(--ll-surface-muted); }
+.ll9-ask h3 { font-size: 19px; font-weight: 700; }
+.ll9 .ll3-btn[aria-pressed=true] { border-color: var(--ll-accent); outline: 2px solid var(--ll-accent); outline-offset: 2px; }
+.ll9-check { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; }
+.ll9-check input { width: 22px; height: 22px; accent-color: var(--ll-accent); }
+.ll9-steps { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.ll9-steps button { display: flex; gap: 12px; align-items: baseline; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--ll-border); text-align: left; line-height: 1.45; }
+.ll9-steps button[aria-current=step] { border: 2px solid var(--ll-accent); font-weight: 700; }
+.ll9-steps button > span { color: var(--ll-text-muted); }
+.ll9-steps button:focus-visible, .ll9-ask h3:focus-visible { outline: 3px solid var(--ll-accent); outline-offset: 2px; }
+.ll9-lab { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; background: var(--ll-surface-muted); border-left: 5px solid var(--ll-accent); }
+.ll9-lab > svg { flex-shrink: 0; margin-top: 4px; }
+@media (forced-colors: active) { .ll9-steps button[aria-current=step] { outline: 2px solid Highlight; } }

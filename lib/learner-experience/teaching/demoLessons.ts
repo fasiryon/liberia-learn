@@ -193,10 +193,43 @@ export const GRADE6_LIBERIA_TIMELINE: TeachingLesson = {
   ],
 };
 
+/** Narrated pictures (teaching-blocks/1.4.0 candidate): each picture explains one idea in under a minute. */
+export const GRADE7_NARRATED_MATHS: TeachingLesson = {
+  contractVersion: TEACHING_LESSON_CONTRACT_VERSION,
+  id: "demo-g7-narrated-maths", version: "demo-1", title: "Watch and listen: mathematics", subject: "MATHEMATICS", topic: "Fractions and equations",
+  grade: 7, ageBand: "JUNIOR_SECONDARY", authority: DEMO_AUTHORITY,
+  objectives: [{ id: "compare", statement: "Compare two fractions by cutting them into equal pieces." }, { id: "solve", statement: "Solve an equation by doing the same to both sides." }],
+  scenes: [
+    { id: "fractions", kind: "LEARN", title: "Compare two fractions", objectiveIds: ["compare"], lead: "Press Play. Watch the bars while you listen.",
+      blocks: [{ type: "NARRATED_PICTURE", id: "three-quarters-two-thirds", picture: { kind: "COMPARE_FRACTIONS", left: { numerator: 3, denominator: 4 }, right: { numerator: 2, denominator: 3 } } }],
+      textAlternative: "Three-quarters is the same as nine-twelfths, and two-thirds is the same as eight-twelfths. So three-quarters is greater than two-thirds." },
+    { id: "equation", kind: "LEARN", title: "Solve 2x + 5 = 17", objectiveIds: ["solve"], lead: "Both sides of the balance hold the same amount. Watch what happens to each side.",
+      blocks: [{ type: "NARRATED_PICTURE", id: "two-x-plus-five", picture: { kind: "SOLVE_ON_A_BALANCE", boxes: 2, extra: 5, total: 17 } }],
+      textAlternative: "Two x plus five equals seventeen. Subtract five from both sides, so two x equals twelve. Divide both sides by two, so x equals six." },
+  ],
+};
+
+export const GRADE8_NARRATED_SCIENCE: TeachingLesson = {
+  contractVersion: TEACHING_LESSON_CONTRACT_VERSION,
+  id: "demo-g8-narrated-science", version: "demo-1", title: "Watch and listen: science", subject: "SCIENCE", topic: "Biology and chemistry",
+  grade: 8, ageBand: "JUNIOR_SECONDARY", authority: DEMO_AUTHORITY,
+  objectives: [{ id: "leaf", statement: "Say what goes into a leaf and what comes out in photosynthesis." }, { id: "atoms", statement: "Explain that atoms join in a new way in a reaction and none are lost." }],
+  scenes: [
+    { id: "leaf", kind: "LEARN", title: "How a leaf makes food", objectiveIds: ["leaf"], lead: "Press Play. Watch what goes into the leaf.",
+      blocks: [{ type: "NARRATED_PICTURE", id: "leaf-makes-food", picture: { kind: "PHOTOSYNTHESIS" } }],
+      textAlternative: "A leaf takes in sunlight, carbon dioxide and water. It makes glucose and gives out oxygen." },
+    { id: "atoms", kind: "LEARN", title: "Where do the atoms go?", objectiveIds: ["atoms"], lead: "Hydrogen and oxygen can react to make water. Count the atoms before and after.",
+      blocks: [{ type: "NARRATED_PICTURE", id: "hydrogen-and-oxygen", picture: { kind: "ATOMS_REARRANGE" } }],
+      textAlternative: "Two hydrogen molecules and one oxygen molecule have four hydrogen atoms and two oxygen atoms. They make two water molecules with the same atoms." },
+  ],
+};
+
 /** Every demo lesson by preview slug. The Grade 7 lesson keeps its P0 address. */
 export const DEMO_TEACHING_LESSONS: Readonly<Record<string, TeachingLesson>> = {
   "grade-7-place-value": GRADE7_PLACE_VALUE,
   "grade-5-water-cycle": GRADE5_WATER_CYCLE,
   "grade-4-parts-of-speech": GRADE4_PARTS_OF_SPEECH,
   "grade-6-liberia-timeline": GRADE6_LIBERIA_TIMELINE,
+  "grade-7-narrated-maths": GRADE7_NARRATED_MATHS,
+  "grade-8-narrated-science": GRADE8_NARRATED_SCIENCE,
 };
