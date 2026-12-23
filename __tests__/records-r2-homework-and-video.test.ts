@@ -173,6 +173,12 @@ describe("R-3: offline homework follows the online rules", () => {
     expect(s.sub).toMatchObject({ content: "OFFLINE TEXT", aiGrade: null });
     expect(s.sub.turnedInAt.getTime()).toBeLessThanOrEqual(Date.now());
   });
+  it.each([5, 9 * 60_000])("keeps online work saved %s ms after the sync began (R3-1)", async (later) => {
+    s.sub = { ...pending, content: "OLD", turnedInAt: new Date("2026-11-30T10:00:00Z") };
+    s.beforeWrite = () => { s.sub = { ...s.sub, content: "NEW ONLINE TEXT", turnedInAt: new Date(Date.now() + later) }; };
+    expect(await sendOffline()).toMatchObject({ status: "conflict", resolutionHint: "assignment_newer_server_version" });
+    expect(s.sub.content).toBe("NEW ONLINE TEXT");
+  });
   it("still refuses graded work that carries a future time", async () => {
     s.sub = { ...pending, content: "OLD", turnedInAt: new Date(Date.now() + 30 * 86_400_000), score: 80, gradedAt: new Date() };
     expect(await sendOffline()).toMatchObject({ status: "conflict", resolutionHint: "assignment_graded_server_wins" });
