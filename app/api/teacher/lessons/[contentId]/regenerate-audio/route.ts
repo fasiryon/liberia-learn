@@ -69,29 +69,13 @@ export async function POST(
 
     const voice = ELEVENLABS_LESSON_VOICE;
 
-    await prisma.lessonAudio.upsert({
-      where: {
-        lessonId_contentVersion_voice: {
-          lessonId: lesson.contentId,
-          contentVersion: lesson.version,
-          voice,
-        },
-      },
-      update: { status: "PROCESSING", estimatedCostUsd: estimateElevenLabsCostUsd(narrationText) },
-      create: {
-        lessonId: lesson.contentId,
-        contentVersion: lesson.version,
-        voice,
-        status: "PROCESSING",
-        estimatedCostUsd: estimateElevenLabsCostUsd(narrationText),
-      },
-    });
-
+    // Nothing is written until the new audio exists, so a failed attempt leaves the current audio playing.
     const { storageUrl, audioParts } = await generateElevenLabsLessonAudio({
       lessonId: lesson.contentId, contentVersion: String(lesson.version), grade: lesson.grade, subject: lesson.subject, text: narrationText,
     });
 
-    const audio = await prisma.lessonAudio.update({
+    const generated = { status: "GENERATED", storageUrl, generatedAt: new Date(), audioParts, estimatedCostUsd: estimateElevenLabsCostUsd(narrationText) };
+    const audio = await prisma.lessonAudio.upsert({
       where: {
         lessonId_contentVersion_voice: {
           lessonId: lesson.contentId,
@@ -99,12 +83,8 @@ export async function POST(
           voice,
         },
       },
-      data: {
-        status: "GENERATED",
-        storageUrl,
-        generatedAt: new Date(),
-        audioParts,
-      },
+      update: generated,
+      create: { lessonId: lesson.contentId, contentVersion: lesson.version, voice, ...generated },
     });
 
     void logAudit({

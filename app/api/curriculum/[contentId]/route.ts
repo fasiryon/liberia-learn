@@ -218,7 +218,9 @@ export async function GET(
             ? "STALE"
             : row.audioAssets[0]?.status ?? "NOT_GENERATED",
     };
-    const responseAudio = row.audioAssets[0] ?? null;
+    const latestAudio = row.audioAssets[0] ?? null;
+    // A held clip has not been heard by a person yet, so a learner is not given its address.
+    const responseAudio = latestAudio?.status === "HELD" && user.role === "STUDENT" ? { ...latestAudio, storageUrl: null, audioParts: null } : latestAudio;
     const responseData = {
       metadata: responseMetadata,
       payload: user.role === "STUDENT" ? projectStudentLessonPayload(row.payload) : row.payload,

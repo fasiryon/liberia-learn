@@ -16,7 +16,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
 vi.mock("@/lib/audit", () => ({ logAudit: h.audit }));
 vi.mock("@/lib/ai/interactionLog", () => ({ logAIInteraction: vi.fn() }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: vi.fn() }));
-vi.mock("@/lib/audio/lessonAudioProvider", () => ({ createOpenAiLessonAudioProvider: vi.fn() }));
+vi.mock("@/lib/audio/lessonAudioProvider", () => ({ createOpenAiLessonAudioProvider: vi.fn(), isNarrationOpen: () => true, TTS_MODEL: "tts-1", NARRATION_NOT_AVAILABLE: "narration_not_available_yet" }));
 vi.mock("@/lib/serverFlags", () => ({ isCanvaCourseThumbnailsEnabled: () => true, isCertificationAssetGenerationEnabled: () => true }));
 vi.mock("@/lib/curriculum/mutations/repository", () => ({ updateCurriculumOperationalFields: h.operationalUpdate }));
 vi.mock("@/lib/moe/authority", () => ({ requireMoeActor: h.actor }));

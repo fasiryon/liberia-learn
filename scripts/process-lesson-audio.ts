@@ -9,7 +9,7 @@ import {
 import { uploadLessonAudioToSupabase } from "@/lib/supabaseStorage";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
-import { createOpenAiLessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { NARRATION_NOT_AVAILABLE, createOpenAiLessonAudioProvider, isNarrationOpen } from "@/lib/audio/lessonAudioProvider";
 
 config({ path: ".env.local" });
 config();
@@ -115,6 +115,9 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
     throw new Error("Refusing writes: run a dry-run first, then pass --approved for an approved write run.");
   }
 
+  // Before any write: a forced run would otherwise mark good audio as failed.
+  if (!options.dryRun && !options.ttsClient && !isNarrationOpen()) throw new Error(NARRATION_NOT_AVAILABLE);
+
   const subject = normalizeSubject(options.subject);
   const limit = Math.min(25, Math.max(1, options.limit ?? DEFAULT_LIMIT));
   const voice = options.voice ?? DEFAULT_TTS_VOICE;
@@ -219,7 +222,8 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
       rows.push({ lessonId: lesson.contentId, status: "GENERATED", url: uploaded.url, costUsd });
     } catch (error: any) {
       const message = error?.message ?? "Audio generation failed.";
-      await prisma.lessonAudio.update({ where: { id: audio.id }, data: { status: "FAILED" } }).catch(() => {});
+      // The stored file is untouched, so audio that was good before a forced run stays good.
+      await prisma.lessonAudio.update({ where: { id: audio.id }, data: { status: audio.status === "GENERATED" ? "GENERATED" : "FAILED" } }).catch(() => {});
       rows.push({ lessonId: lesson.contentId, status: "FAILED", costUsd, error: message });
     }
   }

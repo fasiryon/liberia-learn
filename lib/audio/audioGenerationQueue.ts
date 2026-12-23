@@ -5,6 +5,7 @@ import {
   estimateTtsCostUsd,
   generateLessonAudioNow,
 } from "@/lib/lessons/audioGeneration";
+import { isNarrationOpen } from "@/lib/audio/lessonAudioProvider";
 import { isTtsGenerationStopped } from "@/lib/serverFlags";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
@@ -36,7 +37,7 @@ export type QueueStatus = {
 export type ProcessResult = {
   jobId: string;
   lessonId: string;
-  status: "GENERATED" | "FAILED" | "STALE";
+  status: "GENERATED" | "FAILED" | "STALE" | "HELD";
   url?: string;
   error?: string;
 };
@@ -113,6 +114,11 @@ export async function enqueueLessonAudio(
       continue;
     }
 
+    if (!isNarrationOpen()) {
+      skipped++;
+      continue;
+    }
+
     const estimatedCostUsd = estimateTtsCostUsd(text);
     await prisma.lessonAudio.upsert({
       where: {
@@ -140,7 +146,7 @@ export async function enqueueLessonAudio(
 export async function claimNextAudioJobs(input: {
   limit: number;
 }): Promise<Array<{ id: string; lessonId: string; voice: string; contentVersion: string; estimatedCostUsd: number }>> {
-  if (isTtsGenerationStopped()) return [];
+  if (isTtsGenerationStopped() || !isNarrationOpen()) return [];
   const limit = Math.min(MAX_BATCH_SIZE, Math.max(1, input.limit));
 
   const pending = await prisma.lessonAudio.findMany({
@@ -219,8 +225,8 @@ export async function processAudioJob(jobId: string): Promise<ProcessResult> {
     return {
       jobId,
       lessonId: row.lessonId,
-      status: "GENERATED",
-      url: result.storageUrl ?? undefined,
+      status: result.status === "HELD" ? "HELD" : "GENERATED",
+      url: result.storageUrl || undefined,
     };
   } catch (error: any) {
     const message = error?.message ?? "Audio generation failed.";

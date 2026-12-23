@@ -35,6 +35,7 @@ export async function POST(req: Request) {
 
     let queued = 0;
     let reused = 0;
+    let notAvailable = 0;
     for (const lesson of lessons) {
       const current = lesson.audioAssets[0];
       if (current?.contentVersion === lesson.version && current.status === "GENERATED") {
@@ -43,17 +44,18 @@ export async function POST(req: Request) {
       }
       const lessonText = payloadText(lesson.payload);
       if (!lessonText.trim()) continue;
-      await queueLessonAudioGeneration({
+      const audio = await queueLessonAudioGeneration({
         lessonId: lesson.contentId,
         contentVersion: lesson.version,
         text: lessonText,
         userId: user.id,
         schoolId: user.schoolId ?? null,
       });
-      queued += 1;
+      if (audio.status === "NOT_AVAILABLE") notAvailable += 1;
+      else if (audio.status === "PENDING") queued += 1;
     }
 
-    return NextResponse.json({ inspected: lessons.length, queued, reused });
+    return NextResponse.json({ inspected: lessons.length, queued, reused, notAvailable });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message ?? "Batch audio queue failed" }, { status: error?.status ?? 500 });
   }

@@ -11,13 +11,16 @@ import {
   readLessonAudioIntegrityFromParts,
   sha256Text,
 } from "@/lib/audio/lessonAudioIntegrity";
-import { createOpenAiLessonAudioProvider, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, isNarrationOpen, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { checkNarration, type NarrationCheck } from "@/lib/audio/narrationCheck";
+import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 export const LESSON_AUDIO_BUCKET = "lesson-audio";
 export const DEFAULT_TTS_VOICE = "alloy";
-export const TTS_MODEL = "tts-1";
+export { TTS_MODEL };
 
-type AudioStatus = "NOT_GENERATED" | "PENDING" | "GENERATED" | "STALE" | "FAILED";
+/** HELD: a person must listen before learners can hear it. NOT_AVAILABLE: no voice can be asked for new audio now. */
+type AudioStatus = "NOT_GENERATED" | "PENDING" | "GENERATED" | "STALE" | "FAILED" | "HELD" | "NOT_AVAILABLE";
 
 export function estimateTtsCostUsd(text: string) {
   const chars = Math.max(0, text.length);
@@ -27,7 +30,8 @@ export function estimateTtsCostUsd(text: string) {
 type AudioPart = {
   partNumber: number;
   storageUrl?: string;
-  status: "PENDING" | "GENERATED" | "FAILED";
+  status: "PENDING" | "GENERATED" | "FAILED" | "HELD";
+  check?: NarrationCheck;
   charLength: number;
   error?: string;
   sourceTextHash?: string;
@@ -65,6 +69,7 @@ export async function getCurrentLessonAudio(
   ) {
     return { status: "STALE" as AudioStatus, audio };
   }
+  if (audio.status === "PENDING" && !isNarrationOpen()) return { status: "NOT_AVAILABLE" as AudioStatus, audio };
   return { status: audio.status as AudioStatus, audio };
 }
 
@@ -87,6 +92,10 @@ export async function queueLessonAudioGeneration(input: {
     },
   });
   if (existing?.status === "GENERATED" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return existing;
+  // Asking again would buy the same clip twice; a listener decides first.
+  if (existing?.status === "HELD" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "HELD" as const, storageUrl: null, audioParts: null };
+  // Nothing is written or queued, so stored audio and its record stay as they are.
+  if (!isNarrationOpen()) return { id: existing?.id ?? null, status: "NOT_AVAILABLE" as const, storageUrl: null, audioParts: null };
 
   const estimatedCostUsd = estimateTtsCostUsd(input.text);
   const record = await prisma.lessonAudio.upsert({
@@ -178,6 +187,9 @@ export async function generateLessonAudioNow(input: {
   if (existing?.status === "GENERATED" && existing.storageUrl && isLessonAudioIntegrityCurrent(existing.audioParts, sourceText)) {
     return existing;
   }
+  // Before the first write, so a refusal leaves stored audio as it is.
+  if (!input.provider && !isNarrationOpen()) throw new Error(NARRATION_NOT_AVAILABLE);
+  if (input.provider && !input.provider.readsExactly && !input.provider.transcribe) throw new Error("narration_check_required");
   const existingParts = isLessonAudioIntegrityCurrent(existing?.audioParts, sourceText)
     ? parseAudioParts(existing?.audioParts)
     : [];
@@ -219,7 +231,8 @@ export async function generateLessonAudioNow(input: {
     }
 
     try {
-      const audioBuffer = await provider.generateMp3({ text: chunks[index], voice });
+      const audioBuffer = await provider.generateMp3({ text: applyPronunciations(chunks[index]).spoken, voice });
+      const check = provider.transcribe ? checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)) : undefined;
       totalBytes += audioBuffer.byteLength;
       const path = lessonAudioObjectPath({
         lessonId: input.lessonId,
@@ -241,8 +254,9 @@ export async function generateLessonAudioNow(input: {
       audioParts.push({
         partNumber,
         storageUrl,
-        status: "GENERATED",
+        status: check?.verdict === "HOLD" ? "HELD" : "GENERATED",
         charLength: chunks[index].length,
+        ...(check ? { check } : {}),
         ...buildLessonAudioIntegrity({ sourceText, audio: audioBuffer }),
       });
     } catch (error: any) {
@@ -273,7 +287,9 @@ export async function generateLessonAudioNow(input: {
     }
   }
 
-  const storageUrl = audioParts[0]?.storageUrl ?? "";
+  const held = audioParts.some((part) => part.status === "HELD");
+  const status = held ? "HELD" : "GENERATED";
+  const storageUrl = held ? "" : audioParts[0]?.storageUrl ?? "";
   const record = await prisma.lessonAudio.upsert({
     where: {
       lessonId_contentVersion_voice: {
@@ -285,7 +301,7 @@ export async function generateLessonAudioNow(input: {
     update: {
       storageUrl,
       audioParts,
-      status: "GENERATED",
+      status,
       generatedAt: new Date(),
       estimatedCostUsd,
     },
@@ -295,7 +311,7 @@ export async function generateLessonAudioNow(input: {
       voice,
       storageUrl,
       audioParts,
-      status: "GENERATED",
+      status,
       generatedAt: new Date(),
       estimatedCostUsd,
     },
@@ -320,6 +336,7 @@ export async function generateLessonAudioNow(input: {
 }
 
 export async function processPendingLessonAudio(limit = 1) {
+  if (!isNarrationOpen()) return [];
   const pending = await prisma.lessonAudio.findMany({
     where: { status: { in: ["PENDING", "PROCESSING"] } },
     orderBy: { generatedAt: "asc" },
@@ -355,7 +372,7 @@ export async function processPendingLessonAudio(limit = 1) {
         results.push({ lessonId: row.lessonId, status: "STALE", error: "Lesson version or narration source changed." });
         continue;
       }
-      await generateLessonAudioNow({
+      const record = await generateLessonAudioNow({
         lessonId: row.lessonId,
         contentVersion: row.contentVersion,
         voice: row.voice,
@@ -363,7 +380,7 @@ export async function processPendingLessonAudio(limit = 1) {
         grade: (row.lesson as any).grade,
         subject: (row.lesson as any).subject,
       });
-      results.push({ lessonId: row.lessonId, status: "GENERATED" });
+      results.push({ lessonId: row.lessonId, status: record.status });
     } catch (error: any) {
       await prisma.lessonAudio.update({ where: { id: row.id }, data: { status: "FAILED" } }).catch(() => {});
       results.push({ lessonId: row.lessonId, status: "FAILED", error: error?.message ?? "Audio generation failed." });

@@ -139,4 +139,12 @@ describe("POST regenerate-audio", () => {
     expect(body.status).toBe("GENERATED");
     expect(body.audioUrl).toBe("https://cdn.example.com/audio.mp3");
   });
+
+  it("writes nothing when the new audio fails, so the current audio keeps playing", async () => {
+    mockCurriculumContentFindFirst.mockResolvedValue({ id: "lesson-1", contentId: "content-1", title: "T", grade: 7, subject: "MATH", version: 1, payload: { body_standard: "A".repeat(500) }, editedById: "teacher-1", scheduledWork: [] });
+    mockGenerateSpeech.mockRejectedValue(new Error("down"));
+    const { POST } = await import("@/app/api/teacher/lessons/[contentId]/regenerate-audio/route");
+    const res = await POST(new Request("http://localhost/x", { method: "POST" }) as any, { params: { contentId: "content-1" } });
+    expect(res.status).toBe(500); expect(mockLessonAudioUpsert).not.toHaveBeenCalled(); expect(mockLessonAudioUpdate).not.toHaveBeenCalled();
+  });
 });

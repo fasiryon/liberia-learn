@@ -403,6 +403,8 @@ export async function GET(
         ? {
             ...latestAudio,
             status: audioStatus,
+            // A held clip has not been heard by a person yet, so its address stays on the server.
+            audioParts: audioStatus === "GENERATED" ? latestAudio.audioParts : null,
           }
         : { status: "NOT_GENERATED" },
       activeVideo: activeVideo
