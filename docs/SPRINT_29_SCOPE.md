@@ -1,3 +1,8 @@
+> **SUPERSEDED (2026-12-22).** Narration is carried into the governed multimedia requirement of the LiberiaLearn Pilot Completion Program (r2, 2026-12-21; revision r3 pending independent review). Any paid text-to-speech needs explicit founder spend authorisation.
+>
+> The program, its requirement register and its execution plan are maintained in the coordination workspace, outside this public repository. Index: [`docs/roadmaps/README.md`](roadmaps/README.md).
+> Nothing in this file was deleted. Its capabilities are carried into the program's requirement register; none was dropped.
+
 # Sprint 29 — ElevenLabs Lesson Audio Narration (PLANNED)
 
 ## Goal

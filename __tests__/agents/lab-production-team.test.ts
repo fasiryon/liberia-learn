@@ -71,6 +71,27 @@ describe("interactive lab production team", () => {
     expect(command).toContain("capture-lab-review.ts");
   });
 
+  it("the playbook is proportional by tier, resumes from the first unverified gate, and never opens a PR unasked", () => {
+    const command = read(".claude/commands/lab-production.md");
+    for (const tier of ["HERO", "STANDARD", "DERIVATIVE"]) expect(command).toMatch(new RegExp(`\\| ${tier} \\|`));
+    expect(command).toMatch(/A tier changes the amount of review, never the standard: scientific accuracy, accessibility, all\s+four profiles, offline package, locked budgets and the governance gate apply to every tier/);
+    expect(command).toMatch(/repeat only the gates that depend on it/);
+    expect(command).toContain("Always dispatch `lab-pedagogy-director`");
+    for (const condition of [/parent\s+lab and version/, /inputs match/, /inherited assets were verified/, /Reuse never replaces a required sign-off/]) expect(command).toMatch(condition);
+    expect(command).toMatch(/Every visual finding must name the exact capture file, scenario, profile, viewport/);
+    expect(command).toMatch(/open a PR only when the owner has authorized it/);
+  });
+
+  it("the vault builder runs only when the owner types it", () => {
+    expect(read(".claude/commands/build-os.md")).toMatch(/^---\n[\s\S]*?disable-model-invocation: true\n[\s\S]*?---\n/);
+  });
+
+  it("Claude Code loads the shared governance files instead of a copy", () => {
+    const entry = read("CLAUDE.md").split("\n");
+    expect(entry).toContain("@AGENTS.md");
+    expect(entry).toContain("@docs/agents/CORE_AGENT_RULES.md");
+  });
+
   it("the production-team doc names every agent and the protocol pieces", () => {
     const doc = read("docs/architecture/INTERACTIVE_LAB_PRODUCTION_TEAM.md");
     for (const name of Object.keys(TEAM)) expect(doc, name).toContain(`\`${name}\``);

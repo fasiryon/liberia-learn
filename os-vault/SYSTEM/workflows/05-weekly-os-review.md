@@ -5,7 +5,8 @@
 ## Instructions for Claude
 
 You are reviewing the entire week and synthesizing it into a single, honest document.
-Read `SYSTEM/CLAUDE.md`, daily notes and generated artifacts from this week,
+Read `SYSTEM/CLAUDE.md`, `docs/roadmaps/ENGINEERING_STATE.md` (current status),
+daily notes and generated artifacts from this week,
 the current overview for each active project, and this week's entries in
 `SYSTEM/logs/operations.md`. Do not open records outside the week unless a
 current item references them.
@@ -16,7 +17,7 @@ Generate the weekly review:
 # Weekly Review — Week of {MONDAY'S DATE}
 
 ## Weekly Focus Results
-**This week's stated priority was:** [From CLAUDE.md Weekly Focus]
+**This week's stated priority was:** [From the owner-confirmed Weekly Focus in SYSTEM/CLAUDE.md, or Unknown]
 **Achieved:** [Yes / Partially / No — with honest reason]
 
 ## What Moved Forward
@@ -31,6 +32,7 @@ What does the distribution of your time and energy reveal?
 What does the gap between planned and actual work tell you?]
 
 ## LiberiaLearn Status
+[State the date of ENGINEERING_STATE.md. Older than 14 days and not corroborated by this week's records: Unknown]
 **Phase progress:** [What moved in current sprint/phase]
 **Open items resolved:** [count]
 **New open items:** [count]
@@ -53,7 +55,8 @@ What does the gap between planned and actual work tell you?]
 **Revenue events this week:** [RECEIVED: entries from daily notes]
 **Notable expenses:** [any AI/TTS/infrastructure costs worth noting]
 
-## Three Priorities for Next Week
+## Three Suggested Priorities for Next Week
+**PROPOSED (AI), not owner-approved**
 1. **[Most leveraged action]** — because [specific reason]
 2. **[Second priority]** — because [specific reason]
 3. **[Third priority]** — because [specific reason]
@@ -63,7 +66,7 @@ What does the gap between planned and actual work tell you?]
 
 ## Monday Morning Action
 **First thing Monday:** [Single specific action, not a category]
-**Update CLAUDE.md Weekly Focus to:**
+**PROPOSED (AI) Weekly Focus, for the owner to confirm or change:**
 ```
 **Week of:** [Next Monday's date]
 **Top priority:** [One thing]
@@ -77,5 +80,5 @@ What does the gap between planned and actual work tell you?]
 ---
 
 Save to GENERATED/reports/ AND copy to 05-REVIEWS/weekly/[week-of-date].md.
-Update the Weekly Focus section in SYSTEM/CLAUDE.md with the suggested new focus.
+Do not edit the Weekly Focus section in SYSTEM/CLAUDE.md. Only the owner does.
 Log all writes to SYSTEM/logs/operations.md.

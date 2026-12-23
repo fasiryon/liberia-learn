@@ -1,3 +1,7 @@
+---
+description: Build or refresh the LiberiaLearn operating-system vault. Runs only when the owner types it.
+disable-model-invocation: true
+---
 # Command: Build or refresh the LiberiaLearn operating-system vault
 
 Use this command only when the user explicitly asks to build or refresh

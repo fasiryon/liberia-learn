@@ -35,11 +35,41 @@ through `CONTEXT_ROUTING.md`.
   latency, or cost reason to route differently. Do not pin model versions in
   general repository instructions.
 - State assumptions that affect scope, and report evidence for completion.
+- Choose the simplest architecture that meets the requirement, and fix root
+  causes rather than symptoms.
+- Work autonomously inside the authorized scope. Do not ask a question that the
+  repository or its records already answer.
+- Report unrelated opportunities separately; do not expand the scope for them.
+
+## Reporting
+
+- Lead with the result, decision, or blocker.
+- Keep these states distinct and never report one as another: implemented,
+  verified, accepted, integrated, deployed.
+- No agent accepts its own work where an independent review is required.
+  Acceptance names an exact commit or file version.
+
+## Sessions and handoffs
+
+- First complete every startup and mailbox check that the entry instructions of
+  the checkout require. Then read the latest handoff and only the files the task
+  needs. Start a new session at a real task boundary.
+- Resume from the last verified checkpoint. A handoff or compaction summary
+  records: goal, exact commit or file version, checks passed and on what, open
+  findings, decisions and who made them, and the next action.
+- Interrupt the owner only for a decision that is theirs: production, spending,
+  security exceptions, release authorization, major trade-offs, or a blocker
+  that no authorized step can clear.
 
 ## Validation
 
 - During editing, run the smallest relevant focused checks. Use
   `npm run validate:changed` after a coherent edit when code is involved.
+- Do not repeat a successful check while the relevant code, inputs, and
+  environment are unchanged. Repeat it when one of them changed, the evidence is
+  incomplete, or a required gate calls for a fresh run.
+- For visual or interactive work, inspect the rendered result. Passing tests are
+  not enough.
 - Run related tests once the change is stable. Reserve the full gate
   (`npx prisma generate`, `npx tsc --noEmit`, `npx vitest run`, `npm run build`)
   for merge, certification, CI, or staging/release decisions unless the task

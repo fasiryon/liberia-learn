@@ -112,6 +112,8 @@ export async function main(args = process.argv.slice(2)) {
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const event = process.env.GITHUB_EVENT_NAME === 'pull_request_target' ? 'pull_request' : process.env.GITHUB_EVENT_NAME;
   let targets = eventTargets(event, payload, policy.repository, policy.base);
+  // A pull-request run that names no PR (fork head, or a PR closed before completion) must never look like a clean observation.
+  if (event === 'workflow_run' && payload.workflow_run?.event === 'pull_request' && !targets.length) throw Error(`workflow-run-pr-unresolved: run ${payload.workflow_run.id} at ${payload.workflow_run.head_sha}`);
   if (targets[0]?.refreshOpen) targets = (await github.pages(`/pulls?state=open&base=${encodeURIComponent(policy.base)}`)).map(pr => ({ number: pr.number, head: pr.head.sha }));
   const output = resolve('artifacts/mergeops'); mkdirSync(output, { recursive: true });
   const results = [];

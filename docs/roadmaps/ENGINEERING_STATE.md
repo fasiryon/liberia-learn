@@ -1,10 +1,19 @@
 # LiberiaLearn engineering state
 
-**Authoritative source of current engineering state.** Version 1.1.0, 2026-11-11. Owner: Chief of Staff (CoS).
+**Authoritative source of current engineering state.** Version 1.2.0, 2026-12-22 (1.1.0: 2026-11-11). Owner: Chief of Staff (CoS).
 
 This file supersedes `docs/roadmaps/CURRENT_EXECUTION_STATE.md`, which was last updated on 2026-09-19 and predates the GAM assessment system, the V4 school day, session revocation, Records V2, the Student Learning Model (SLM) and Package Contract v2. That file is kept as **historical record only**. Do not resume work from it.
 
 Update this file, bumping the version, whenever an accepted commit, owner or gate changes. Detailed evidence, review packets and security ledgers are kept in the coordination workspace, not in this public repository.
+
+## 2026-12-22 update (v1.2.0)
+
+- **Program:** the single live program is the LiberiaLearn Pilot Completion Program. See [`README.md`](./README.md). Older plans in `docs/roadmaps/` are superseded and kept as evidence.
+- **`main`:** `357f6528` (PR #209, 2026-11-15). Since v1.1.0, these were merged: #202 Grade 4 school day, #203, #204, #205, #206, #207 security wave 2, #208 and #209. **None of them deploys:** `vercel.json` disables Git deployments for `main` and `integration/**`. Production state must be verified in Vercel before anyone relies on it.
+- **In integration (not on `main`):**
+  - **PR #212 (draft, verify-only, not for merge):** its branch registers the district-admin assignment table in the canonical schema chain. The canonical clean-bootstrap CI job on that branch passed on 2026-12-22: 23 migrations, 240 tables, RLS on 240. The branch's other checks and its independent review are pending. The change reaches `main` only through the integrated trunk.
+  - **Content Factory M1:** the combined candidate and its zero-cost rehearsal come before any further paid canary. The paid canary waits for independent acceptance and founder authorisation.
+- **The workstream table below is as of 2026-11-11.** Live status per requirement is kept in the program's requirement register.
 
 ## Environments
 

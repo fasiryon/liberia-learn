@@ -41,14 +41,27 @@ truth. Each workflow must verify facts from its named inputs.
 
 | Workflow | Additional context |
 | --- | --- |
-| Daily pulse | Current project overview, records from the last 7 days, and the previous daily note |
+| Daily pulse | `docs/roadmaps/ENGINEERING_STATE.md`, project overviews, records from the last 7 days, and the previous daily note |
 | MOE brief | MOE overview, triggering request, and communications since the last meeting; open older records only when referenced |
 | Security audit | Triggering scope plus only the relevant auth, tenant, privacy, database, or infrastructure files |
 | Sprint review | Triggering sprint/date range, notes from that range, and current project overview |
-| Weekly review | Weekly focus plus records and generated artifacts from that week |
+| Weekly review | `docs/roadmaps/ENGINEERING_STATE.md`, weekly focus, plus records and generated artifacts from that week |
 | Research | Triggering request and directly relevant existing research; verify time-sensitive claims from authoritative sources |
 
+## Status sources
+
+- `docs/roadmaps/ENGINEERING_STATE.md` is the current engineering state. State
+  its date. When it is more than 14 days old, say so and report each status as
+  `Unknown` unless a record from the last 7 days corroborates it.
+- Project overviews and sprint files describe the product and its history. They
+  are not evidence of current status.
+
 ## Weekly focus
+
+Only the owner sets this section. Workflows never edit it. A suggestion from a
+workflow stays in its report, labelled `PROPOSED (AI), not owner-approved`.
+
+**Confirmed by owner on:** Needs human input
 
 **Week of:** Needs human input
 **Top priority:** Needs human input

@@ -3,9 +3,6 @@ name: MergeOps
 on:
   push:
     branches: [main]
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, edited, closed]
   workflow_run:
     workflows: [CI, Runtime Gate 1, Canonical Clean Bootstrap]
     types: [completed]
@@ -17,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mergeops-observe-${{ github.event.pull_request.number || github.event.workflow_run.id || github.run_id }}
+  group: mergeops-observe-${{ github.event.workflow_run.id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
