@@ -110,9 +110,12 @@ export function checkNarration(source: string, transcript: string | null, entrie
 }
 
 /** A listener's decision on one exact clip: this file, saying this text, with these pronunciations. */
-export type NarrationReview = { decision: "APPROVED" | "REJECTED"; reviewer: string; reviewedOn: string; assetSha256: string; sourceSha256: string; pronunciationVersion: string };
-/** Account ids of people whose decision counts. Empty until the owner's own account is set up for it. */
-export const NARRATION_LISTENERS: readonly string[] = Object.freeze([]);
+export type NarrationReview = { decision: "APPROVED" | "REJECTED"; reviewer: string; reviewedOn: string; assetSha256: string; sourceSha256: string; pronunciationVersion: string; note?: string };
+/**
+ * Account ids of people whose decision counts, from a private server setting so that no account id is in the repository.
+ * Empty means nobody. Taking a person off the list also ends the pilot value of what they approved.
+ */
+export const narrationListeners = (setting: string | undefined = process.env.NARRATION_LISTENER_IDS): readonly string[] => (setting ?? "").split(",").map(id => id.trim()).filter(Boolean);
 type StoredPart = { partNumber?: unknown; status?: unknown; storageUrl?: unknown; check?: Partial<NarrationCheck>; review?: Partial<NarrationReview> } | null;
 export type NarrationLesson = { sourceText: string; contentVersion: string };
 type Trust = { listeners: readonly string[]; entries: readonly PronunciationEntry[]; today: string };
@@ -122,7 +125,7 @@ type Trust = { listeners: readonly string[]; entries: readonly PronunciationEntr
  * lesson's current text needs, in order. Stored verdicts are not believed: each is worked out again from its transcript.
  */
 export function narrationPilotBlockers(audio: { status: string; contentVersion?: string; audioParts?: unknown } | null | undefined, lesson: NarrationLesson,
-  { listeners, entries, today }: Trust = { listeners: NARRATION_LISTENERS, entries: PRONUNCIATIONS, today: new Date().toISOString().slice(0, 10) }): string[] {
+  { listeners, entries, today }: Trust = { listeners: narrationListeners(), entries: PRONUNCIATIONS, today: new Date().toISOString().slice(0, 10) }): string[] {
   const text = lesson.sourceText.trim(), chunks = chunkTextForTTS(text), parts = Array.isArray(audio?.audioParts) ? (audio.audioParts as StoredPart[]) : [];
   if (!chunks.length) return ["narration_no_text"];
   if (audio?.status !== "GENERATED" || !parts.length) return ["narration_missing"];
@@ -147,5 +150,5 @@ export function narrationPilotBlockers(audio: { status: string; contentVersion?:
 
 /** What a learner's device needs to play a clip. Transcripts, verdicts and listeners' names stay on the server. */
 export function learnerAudioParts(parts: unknown): unknown {
-  return Array.isArray(parts) ? parts.map(part => { if (!part || typeof part !== "object") return part; const { check: _check, review: _review, ...rest } = part as Record<string, unknown>; return rest; }) : parts;
+  return Array.isArray(parts) ? parts.map(part => { if (!part || typeof part !== "object") return part; const { check: _check, review: _review, spokenSha256: _spoken, ...rest } = part as Record<string, unknown>; return rest; }) : parts;
 }

@@ -13,7 +13,7 @@ import {
   sha256Text,
 } from "@/lib/audio/lessonAudioIntegrity";
 import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, isNarrationOpen, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
-import { checkNarration, type NarrationCheck } from "@/lib/audio/narrationCheck";
+import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 export const LESSON_AUDIO_BUCKET = "lesson-audio";
@@ -33,6 +33,9 @@ type AudioPart = {
   storageUrl?: string;
   status: "PENDING" | "GENERATED" | "FAILED" | "HELD";
   check?: NarrationCheck & { assetSha256: string };
+  review?: NarrationReview;
+  /** The words sent to the voice, with respellings. A held clip made with an older spelling is made again. */
+  spokenSha256?: string;
   charLength: number;
   error?: string;
   sourceTextHash?: string;
@@ -42,6 +45,12 @@ type AudioPart = {
   generatorVersion?: string;
   byteLength?: number;
 };
+
+/** Already paid for and still useful: finished, or held for a listener who has not rejected it. */
+function isKept(part: AudioPart | undefined, chunk: string): part is AudioPart {
+  if (!part?.storageUrl) return false;
+  return part.status === "GENERATED" || (part.status === "HELD" && part.review?.decision !== "REJECTED" && part.spokenSha256 === sha256Text(applyPronunciations(chunk).spoken));
+}
 
 function parseAudioParts(value: unknown): AudioPart[] {
   return Array.isArray(value)
@@ -228,8 +237,7 @@ export async function generateLessonAudioNow(input: {
   for (let index = 0; index < chunks.length; index += 1) {
     const partNumber = index + 1;
     const existingPart = existingParts.find((part) => part.partNumber === partNumber);
-    // A held part is already paid for, so a retry keeps it for the listener.
-    if ((existingPart?.status === "GENERATED" || existingPart?.status === "HELD") && existingPart.storageUrl) {
+    if (isKept(existingPart, chunks[index])) {
       audioParts.push(existingPart);
       continue;
     }
@@ -262,6 +270,7 @@ export async function generateLessonAudioNow(input: {
         // A respelled word may still sound wrong, and no transcript can judge that, so a person listens first.
         status: spoken !== chunks[index] || check?.verdict === "HOLD" ? "HELD" : "GENERATED",
         charLength: chunks[index].length,
+        spokenSha256: sha256Text(spoken),
         ...(check ? { check } : {}),
         ...buildLessonAudioIntegrity({ sourceText, audio: audioBuffer }),
       });
@@ -270,6 +279,7 @@ export async function generateLessonAudioNow(input: {
       const failedParts = [
         ...audioParts,
         { partNumber, status: "FAILED" as const, charLength: chunks[index].length, error: message },
+        ...existingParts.filter((part) => part.partNumber > partNumber && isKept(part, chunks[part.partNumber - 1] ?? "")),
       ];
       if (!keepsPrior) await prisma.lessonAudio.upsert({
         where: {

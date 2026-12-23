@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NARRATION_LISTENERS, checkNarration, learnerAudioParts, narrationPilotBlockers, spokenWords } from "@/lib/audio/narrationCheck";
+import { narrationListeners, checkNarration, learnerAudioParts, narrationPilotBlockers, spokenWords } from "@/lib/audio/narrationCheck";
 import { checkPilotNarration } from "@/lib/audio/narrationPilotCheck";
 import { buildLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIntegrity";
 import { chunkTextForTTS } from "@/lib/audio/chunkText";
@@ -102,7 +102,7 @@ describe("pilot readiness", () => {
       expect(blockers([{ ...good(said), review: review(said, wrong) }], of), JSON.stringify(wrong)).toEqual([names]);
     expect(blockers([{ ...good(said), review: review(said) }], of, { ...trust, entries: APPROVED })).toEqual(["narration_check_not_for_this_clip:part_1"]);
   });
-  it("nobody is a qualified listener yet", () => { expect(NARRATION_LISTENERS).toEqual([]); });
+  it("nobody is a qualified listener until the private setting names them", () => { expect(narrationListeners(undefined)).toEqual([]); });
   it("a new dictionary entry leaves clips without that name alone", () => expect(blockers([good()], lesson, { ...trust, entries: APPROVED })).toEqual([]));
   it("learners receive neither transcripts nor listeners' names", () => {
     expect(learnerAudioParts([{ ...good(), review: review(sourceText) }])).toEqual([expect.not.objectContaining({ check: expect.anything(), review: expect.anything() })]);

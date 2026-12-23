@@ -227,6 +227,18 @@ describe("lesson audio generation", () => {
     it("leaves a lesson without those words, or with a word that is only proposed, as it was", async () => {
       for (const text of ["Musu went to Buchanan.", "Musu went to Voinjama."]) { mockFindUnique.mockResolvedValueOnce(null); expect(await now({ text })).toMatchObject({ status: "GENERATED" }); }
     });
+    it("makes only the rejected part again, and keeps the other parts even if that fails", async () => {
+      const text = `${"Musu went to Gbarnga. ".repeat(160)}\n\n${"They went to Kakata. ".repeat(160)}`;
+      mockFindUnique.mockResolvedValueOnce(null);
+      const first = await now({ text }), parts = first.audioParts as any[]; expect(parts.length).toBeGreaterThan(1);
+      const rejected = [{ ...parts[0], review: { decision: "REJECTED" } }, ...parts.slice(1)];
+      mockSpeechCreate.mockClear().mockRejectedValueOnce(new Error("down")); mockFindUnique.mockResolvedValueOnce({ ...first, status: "PROCESSING", audioParts: rejected });
+      await expect(now({ text })).rejects.toThrow("down");
+      const failed = mockUpsert.mock.calls.at(-1)![0].update; expect(failed.audioParts).toHaveLength(parts.length); expect(failed.audioParts[1]).toMatchObject({ status: "HELD", storageUrl: parts[1].storageUrl });
+      mockSpeechCreate.mockClear(); mockFindUnique.mockResolvedValueOnce({ ...first, ...failed });
+      const again = await now({ text }); expect(mockSpeechCreate).toHaveBeenCalledTimes(1);
+      expect(again).toMatchObject({ status: "HELD" }); expect((again.audioParts as any[])[0].review).toBeUndefined();
+    });
     it("a retry after a failure does not buy the held part again", async () => {
       const text = `${"Musu went to Gbarnga. ".repeat(160)}\n\n${"The market was busy. ".repeat(160)}`;
       mockFindUnique.mockResolvedValueOnce(null); mockSpeechCreate.mockResolvedValueOnce({ arrayBuffer: async () => Buffer.from("one").buffer }).mockRejectedValueOnce(new Error("down"));
