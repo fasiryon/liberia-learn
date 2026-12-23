@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import { RefusedWorkText } from "@/components/student/RefusedWorkText";
 import { getQueue } from "@/lib/offline-queue";
 import { studentConflictMessage } from "@/lib/offline/conflictCopy";
 
-type Item = { id: string; type?: string; entity?: string; status: string; conflict?: { resolutionHint?: string } | null };
+type Item = { id: string; type?: string; entity?: string; status: string; payload?: Record<string, unknown>; conflict?: { resolutionHint?: string } | null };
 const itemName = (item: Item) => (item.entity ?? item.type ?? "offline-item").replace(/-/g, " ");
 
 export default function StudentOfflineStatusPage() {
@@ -47,6 +48,7 @@ export default function StudentOfflineStatusPage() {
               {conflicts.map((item) => (
                 <li key={item.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3" data-conflict-hint={item.conflict?.resolutionHint}>
                   <span className="font-semibold">{itemName(item)}</span>: {studentConflictMessage(item.conflict?.resolutionHint)}
+                  <RefusedWorkText item={item} />
                 </li>
               ))}
             </ul>

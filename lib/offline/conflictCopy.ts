@@ -10,7 +10,7 @@ const COPY: Record<string, string> = {
   completed_lab_session_requires_review: "This lab is already submitted. Your teacher reviews it now.",
   // Homework: the guarded write refused to replace graded or newer work.
   assignment_graded_server_wins: "Your teacher has already graded or approved this homework, so your offline copy did not replace it.",
-  assignment_newer_server_version: "You sent a newer version of this homework, so this older offline copy did not replace it.",
+  assignment_newer_server_version: "The version we have looks newer than this one, so this copy did not replace it. If this one is right, copy your text below and hand it in again.",
 };
 const GENERAL = "Your teacher or school needs to check this. It is saved on this device and will not be sent again by itself.";
 

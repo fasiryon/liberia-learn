@@ -29,6 +29,7 @@ class SubmissionRefused extends Error {
  * The conditions are part of the write itself, so work graded or approved a moment earlier is never replaced.
  * New text always clears the AI proposal, which belonged to the old text. `writtenAt` is when the student wrote
  * the work: older work never replaces newer work, and a device clock set in the future counts as now.
+ * A stored time in the future came from a wrong device clock, so it does not count as newer.
  * The caller must already have checked enrollment and assignment targeting.
  */
 export async function recordStudentSubmission(input: {
@@ -53,7 +54,7 @@ export async function recordStudentSubmission(input: {
         where: {
           ...key,
           ...PENDING_SUBMISSION,
-          OR: [{ turnedInAt: null }, { turnedInAt: { lte: turnedInAt } }],
+          OR: [{ turnedInAt: null }, { turnedInAt: { lte: turnedInAt } }, { turnedInAt: { gt: now } }],
           Student: { userId: user.id, user: { schoolId } },
           Assignment: { Class: { schoolId, enrollments: { some: { studentId } } } },
         },

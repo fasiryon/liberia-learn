@@ -94,6 +94,7 @@ export const SYNC_REASON_CODES = new Set<string>([
   "assignment_context_unavailable",
   "assignment_enrollment_required",
   "assignment_graded_server_wins",
+  "assignment_newer_server_version",
   "assignment_target_mismatch",
   "assignment_tenant_mismatch",
   "attendance_last_write_wins_by_timestamp",
