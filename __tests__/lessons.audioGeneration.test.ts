@@ -219,6 +219,14 @@ describe("lesson audio generation", () => {
       const provider = { generateMp3: vi.fn() };
       await expect(generate(provider)).rejects.toThrow("narration_check_required"); expect(provider.generateMp3).not.toHaveBeenCalled(); expect(mockUpsert).not.toHaveBeenCalled();
     });
+    it("a failed or held replacement leaves finished audio as it was; a good one replaces it", async () => {
+      const { generateLessonAudioNow } = await import("@/lib/lessons/audioGeneration"), { buildLessonAudioIntegrity } = await import("@/lib/audio/lessonAudioIntegrity");
+      const text = "Musu has 12 plantains.", prior = { id: "old", status: "GENERATED", storageUrl: "https://a/old.mp3", audioParts: [{ partNumber: 1, status: "GENERATED", charLength: 22, ...buildLessonAudioIntegrity({ sourceText: text, audio: Buffer.from("old") }), generatorVersion: "older" }] };
+      const replace = (provider: object) => { mockUpsert.mockClear(); mockFindUnique.mockResolvedValueOnce(prior); return generateLessonAudioNow({ lessonId: "lesson-1", contentVersion: "v1", text, provider: provider as never }); };
+      await expect(replace({ ...voice("x"), generateMp3: vi.fn().mockRejectedValue(new Error("down")) })).rejects.toThrow("down"); expect(mockUpsert).not.toHaveBeenCalled();
+      await expect(replace(voice("Musu has twenty plantains."))).rejects.toThrow("narration_replacement_held"); expect(mockUpsert).not.toHaveBeenCalled();
+      expect(await replace(voice("Musu has twelve plantains."))).toMatchObject({ status: "GENERATED" }); expect(mockUpsert).toHaveBeenCalledTimes(1);
+    });
     it("a matching clip is ready, with its check stored", async () => expect(await generate(voice("Musu has twelve plantains."))).toMatchObject({ status: "GENERATED", audioParts: [{ status: "GENERATED", check: { verdict: "PASS" } }] }));
     it.each([["different words", "Hello! Musu has 12 plantains."], ["no transcript", null], ["a failed transcription", new Error("down")]])("a clip with %s is stored for a listener but not served", async (_name, heard) => {
       const record = await generate(voice(heard));

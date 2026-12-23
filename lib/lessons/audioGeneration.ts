@@ -9,6 +9,7 @@ import {
   buildLessonAudioIntegrity,
   isLessonAudioIntegrityCurrent,
   readLessonAudioIntegrityFromParts,
+  sha256Bytes,
   sha256Text,
 } from "@/lib/audio/lessonAudioIntegrity";
 import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, isNarrationOpen, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
@@ -31,7 +32,7 @@ type AudioPart = {
   partNumber: number;
   storageUrl?: string;
   status: "PENDING" | "GENERATED" | "FAILED" | "HELD";
-  check?: NarrationCheck;
+  check?: NarrationCheck & { assetSha256: string };
   charLength: number;
   error?: string;
   sourceTextHash?: string;
@@ -194,7 +195,9 @@ export async function generateLessonAudioNow(input: {
     ? parseAudioParts(existing?.audioParts)
     : [];
 
-  await prisma.lessonAudio.upsert({
+  // Finished audio is replaced only by new audio that is ready, so a failure or a held clip leaves it playing.
+  const keepsPrior = existing?.status === "GENERATED" && Boolean(existing.storageUrl);
+  if (!keepsPrior) await prisma.lessonAudio.upsert({
     where: {
       lessonId_contentVersion_voice: {
         lessonId: input.lessonId,
@@ -232,7 +235,7 @@ export async function generateLessonAudioNow(input: {
 
     try {
       const audioBuffer = await provider.generateMp3({ text: applyPronunciations(chunks[index]).spoken, voice });
-      const check = provider.transcribe ? checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)) : undefined;
+      const check = provider.transcribe ? { ...checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)), assetSha256: sha256Bytes(audioBuffer) } : undefined;
       totalBytes += audioBuffer.byteLength;
       const path = lessonAudioObjectPath({
         lessonId: input.lessonId,
@@ -265,7 +268,7 @@ export async function generateLessonAudioNow(input: {
         ...audioParts,
         { partNumber, status: "FAILED" as const, charLength: chunks[index].length, error: message },
       ];
-      await prisma.lessonAudio.upsert({
+      if (!keepsPrior) await prisma.lessonAudio.upsert({
         where: {
           lessonId_contentVersion_voice: {
             lessonId: input.lessonId,
@@ -289,6 +292,7 @@ export async function generateLessonAudioNow(input: {
 
   const held = audioParts.some((part) => part.status === "HELD");
   const status = held ? "HELD" : "GENERATED";
+  if (held && keepsPrior && readLessonAudioIntegrityFromParts(existing!.audioParts)?.sourceTextHash === sha256Text(sourceText)) throw new Error("narration_replacement_held");
   const storageUrl = held ? "" : audioParts[0]?.storageUrl ?? "";
   const record = await prisma.lessonAudio.upsert({
     where: {

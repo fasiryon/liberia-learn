@@ -1,13 +1,19 @@
+import { chunkTextForTTS } from "@/lib/audio/chunkText";
+import { readLessonAudioIntegrity, sha256Text } from "@/lib/audio/lessonAudioIntegrity";
 import { PRONUNCIATIONS, applyPronunciations, pronunciationVersion, type PronunciationEntry } from "@/lib/audio/pronunciationDictionary";
 
 /**
  * Compares what a clip says with what the lesson says. Any added, missing or changed word or number holds the clip for a
  * person. When unsure it holds: a false hold costs a listener a minute, a false pass teaches a child something wrong.
  */
-export const NARRATION_CHECK_VERSION = "narration-check/1.0.0";
+export const NARRATION_CHECK_VERSION = "narration-check/2.0.0";
 export type NarrationDifference = { kind: "added" | "missing" | "changed"; expected: string; heard: string; number: boolean };
 export type NarrationCheck = {
-  version: string; pronunciationVersion: string; verdict: "PASS" | "HOLD"; reason: "match" | "differences" | "transcript_unavailable";
+  version: string;
+  /** Of the entries for names in this clip only, so a new entry elsewhere does not undo a finished check. */
+  pronunciationVersion: string;
+  /** What was heard, and the hash of what should be said: the verdict can be worked out again from these. */
+  transcript: string | null; sourceSha256: string; verdict: "PASS" | "HOLD"; reason: "match" | "differences" | "ambiguous_notation" | "transcript_unavailable";
   differences: NarrationDifference[];
   /** Listed names in this clip. Only a person can judge how they sound. */
   listenFor: string[];
@@ -38,13 +44,24 @@ function fraction(top: number, bottom: number): string {
 const SPELLINGS: Record<string, string> = { neighbor: "neighbour", neighbors: "neighbours", color: "colour", colors: "colours", favorite: "favourite", center: "centre", meter: "metre", meters: "metres",
   liter: "litre", liters: "litres", fourth: "quarter", fourths: "quarters", okay: "ok" };
 const SYMBOLS: readonly [RegExp, string][] = [[/%/g, " percent "], [/=/g, " equals "], [/\+/g, " plus "], [/[×✕]/g, " times "], [/÷/g, " divided by "], [/°/g, " degrees "], [/&/g, " and "],
-  [/</g, " is less than "], [/>/g, " is greater than "], [/(\d|\s)[−–](?=\s?\d)/g, "$1 minus "], [/(\s)-(?=\s?\d)/g, "$1minus "]];
+  [/</g, " is less than "], [/>/g, " is greater than "], [/−/g, " minus "],
+  // A dash is a minus before a number or a single letter, unless it joins a word ("covid-19", "5-year", "x-ray").
+  [/(?<!\p{L}{2})(?<!\p{L}['’]\p{L})\s?[-–]\s?(?=\d|\p{L}(?![\p{L}'-]))/gu, " minus "]];
+/** Notation that can be read in more than one way, or that would vanish from the comparison. A person decides. */
+const AMBIGUOUS = [/[⁰¹²³⁴-⁹₀-₉⁺⁻₊₋⅐-⅞↉]/u, /[^\S\n]*[^\P{S}$+=<>÷×°−✕]/u, /[_*]\s*\d|\d\s*[_*]/, /\d\s*:\s*\d/, /\d!/, /[\d)]\(/, /\d\.\d+\.\d/, /[′″\\]/, /\d\s*[-–−]\s*[-–−]/];
+/** After fractions are read, a slash beside a number or a single letter has no agreed reading. */
+const SLASH = /\d\s*\/|\/\s*\d|(?<!\p{L})\p{L}\s*\/\s*\p{L}(?!\p{L})/u;
+/** "5-2" in a transcript may be "five minus two" or "five to two". */
+const HEARD_RANGE = /\d[-–]\d/;
+const FRACTION = /(?<![\d./])(\d{1,3})\/(\d{1,3})(?![\d/])/g;
+const isAmbiguous = (text: string) => AMBIGUOUS.some(pattern => pattern.test(text)) || SLASH.test(text.replace(FRACTION, " "));
 
 /** The words a reader would say, in one spelling: numbers become words, symbols become names, punctuation goes. */
 export function spokenWords(text: string): string[] {
   let s = text.replace(/½/g, " 1/2 ").replace(/¼/g, " 1/4 ").replace(/¾/g, " 3/4 ").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'");
   s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/(us|l)?\$\s?(\d+(?:\.\d+)?)/g, (_, country, amount) => `${amount} ${country === "l" ? "liberian " : country === "us" ? "us " : ""}dollars`);
-  s = s.replace(/(?<![\d./])(\d{1,3})\/(\d{1,3})(?![\d/])/g, (_, a, b) => ` ${fraction(+a, +b)} `);
+  s = s.replace(FRACTION, (_, a, b) => ` ${fraction(+a, +b)} `);
+  s = s.replace(/(?<![\d.])\.(?=\d)/g, "0.");
   for (const [symbol, name] of SYMBOLS) s = s.replace(symbol, name);
   s = s.replace(/(\d+)(?:st|nd|rd|th)\b/g, (_, n) => ` ${n.length > 12 ? spell(n) : ordinal(+n)} `)
     .replace(/(\d+)\.(\d+)/g, (_, whole, part) => ` ${spell(whole)} point ${[...part].map(d => ONES[+d]).join(" ")} `).replace(/\d+/g, n => ` ${spell(n)} `);
@@ -84,27 +101,51 @@ function unifyNames(text: string, entries: readonly PronunciationEntry[]): strin
 
 /** `transcript` null: the clip could not be transcribed, so it is held. */
 export function checkNarration(source: string, transcript: string | null, entries: readonly PronunciationEntry[] = PRONUNCIATIONS): NarrationCheck {
-  const base = { version: NARRATION_CHECK_VERSION, pronunciationVersion: pronunciationVersion(entries), listenFor: applyPronunciations(source, entries).found };
+  const listenFor = applyPronunciations(source, entries).found;
+  const base = { version: NARRATION_CHECK_VERSION, pronunciationVersion: pronunciationVersion(entries.filter(entry => listenFor.includes(entry.term))), listenFor, transcript, sourceSha256: sha256Text(source) };
   if (!transcript?.trim()) return { ...base, verdict: "HOLD", reason: "transcript_unavailable", differences: [] };
   const differences = align(spokenWords(unifyNames(source, entries)), spokenWords(unifyNames(transcript, entries)));
+  if (!differences.length && (isAmbiguous(source) || isAmbiguous(transcript) || HEARD_RANGE.test(transcript))) return { ...base, verdict: "HOLD", reason: "ambiguous_notation", differences };
   return { ...base, verdict: differences.length ? "HOLD" : "PASS", reason: differences.length ? "differences" : "match", differences };
 }
 
-export type NarrationReview = { decision: "APPROVED" | "REJECTED"; reviewer: string; reviewedOn: string; assetSha256: string };
-type ReviewablePart = { partNumber?: unknown; status?: unknown; assetSha256?: unknown; check?: NarrationCheck; review?: NarrationReview };
+/** A listener's decision on one exact clip: this file, saying this text, with these pronunciations. */
+export type NarrationReview = { decision: "APPROVED" | "REJECTED"; reviewer: string; reviewedOn: string; assetSha256: string; sourceSha256: string; pronunciationVersion: string };
+/** Account ids of people whose decision counts. Empty until the owner's own account is set up for it. */
+export const NARRATION_LISTENERS: readonly string[] = Object.freeze([]);
+type StoredPart = { partNumber?: unknown; status?: unknown; storageUrl?: unknown; check?: Partial<NarrationCheck>; review?: Partial<NarrationReview> } | null;
+export type NarrationLesson = { sourceText: string; contentVersion: string };
+type Trust = { listeners: readonly string[]; entries: readonly PronunciationEntry[]; today: string };
+
 /**
- * Why a lesson that needs narration cannot be pilot-ready. Empty means nothing blocks it. Audio made before this check
- * keeps playing, but needs a check or a listener's approval of that exact file before a pilot.
+ * Why a lesson that needs narration is not pilot-ready. Empty means nothing blocks it. The parts must be exactly those the
+ * lesson's current text needs, in order. Stored verdicts are not believed: each is worked out again from its transcript.
  */
-export function narrationPilotBlockers(audio: { status: string; audioParts?: unknown } | null | undefined): string[] {
-  const parts = Array.isArray(audio?.audioParts) ? (audio!.audioParts as ReviewablePart[]) : [];
+export function narrationPilotBlockers(audio: { status: string; contentVersion?: string; audioParts?: unknown } | null | undefined, lesson: NarrationLesson,
+  { listeners, entries, today }: Trust = { listeners: NARRATION_LISTENERS, entries: PRONUNCIATIONS, today: new Date().toISOString().slice(0, 10) }): string[] {
+  const text = lesson.sourceText.trim(), chunks = chunkTextForTTS(text), parts = Array.isArray(audio?.audioParts) ? (audio.audioParts as StoredPart[]) : [];
+  if (!chunks.length) return ["narration_no_text"];
   if (audio?.status !== "GENERATED" || !parts.length) return ["narration_missing"];
+  if (audio.contentVersion !== lesson.contentVersion) return ["narration_other_version"];
+  if (parts.length !== chunks.length || parts.some((part, i) => part?.partNumber !== i + 1)) return ["narration_parts_do_not_match"];
   return parts.flatMap((part, i) => {
-    const at = `part_${Number(part?.partNumber) || i + 1}`, review = part?.review;
-    if (part?.status !== "GENERATED" || typeof part.assetSha256 !== "string") return [`narration_missing:${at}`];
-    if (review && review.assetSha256 === part.assetSha256 && review.reviewer) return review.decision === "APPROVED" ? [] : [`narration_rejected:${at}`];
-    if (!part.check) return [`narration_unchecked:${at}`];
-    if (part.check.verdict !== "PASS") return [`narration_held:${at}`];
-    return part.check.listenFor.length ? [`narration_names_not_heard:${at}`] : [];
+    const at = `part_${i + 1}`, file = readLessonAudioIntegrity(part), { check, review } = part!;
+    if (part!.status !== "GENERATED" || typeof part!.storageUrl !== "string" || !part!.storageUrl || !/^[a-f0-9]{64}$/.test(file?.assetSha256 ?? "")) return [`narration_missing:${at}`];
+    if (file!.sourceTextHash !== sha256Text(text)) return [`narration_other_text:${at}`];
+    const now = checkNarration(chunks[i], typeof check?.transcript === "string" ? check.transcript : null, entries);
+    if (review && review.assetSha256 === file!.assetSha256 && review.sourceSha256 === now.sourceSha256 && review.pronunciationVersion === now.pronunciationVersion &&
+      listeners.includes(review.reviewer ?? "") && /^\d{4}-\d\d-\d\d$/.test(review.reviewedOn ?? "") && review.reviewedOn! <= today) {
+      if (review.decision === "APPROVED") return [];
+      if (review.decision === "REJECTED") return [`narration_rejected:${at}`];
+    }
+    if (!check || now.reason === "transcript_unavailable") return [`narration_unchecked:${at}`];
+    if (check.version !== now.version || check.sourceSha256 !== now.sourceSha256 || check.pronunciationVersion !== now.pronunciationVersion || (check as { assetSha256?: unknown }).assetSha256 !== file!.assetSha256) return [`narration_check_not_for_this_clip:${at}`];
+    if (now.verdict !== "PASS" || check.verdict !== "PASS") return [`narration_held:${at}`];
+    return now.listenFor.length ? [`narration_names_not_heard:${at}`] : [];
   });
+}
+
+/** What a learner's device needs to play a clip. Transcripts, verdicts and listeners' names stay on the server. */
+export function learnerAudioParts(parts: unknown): unknown {
+  return Array.isArray(parts) ? parts.map(part => { if (!part || typeof part !== "object") return part; const { check: _check, review: _review, ...rest } = part as Record<string, unknown>; return rest; }) : parts;
 }
