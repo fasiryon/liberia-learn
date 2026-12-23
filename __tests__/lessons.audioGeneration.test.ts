@@ -217,7 +217,7 @@ describe("lesson audio generation", () => {
     it("is held for a listener even with today's voice, which has no transcript check", async () => {
       mockFindUnique.mockResolvedValueOnce(null);
       const record = await now();
-      expect(mockSpeechCreate.mock.calls[0][0]).toMatchObject({ input: "Musu went to Gbarn ga." });
+      expect(mockSpeechCreate.mock.calls[0][0]).toMatchObject({ input: "Musu went to Barn Ga." });
       expect(record).toMatchObject({ status: "HELD", storageUrl: "", audioParts: [{ status: "HELD" }] });
     });
     it("is held even when the transcript matches, because a transcript cannot judge a name", async () => {

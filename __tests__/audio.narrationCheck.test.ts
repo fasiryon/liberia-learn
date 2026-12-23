@@ -46,7 +46,7 @@ describe("pronunciation dictionary", () => {
   });
   it("says the owner's five words the owner's way, and still asks a listener to hear them", () => {
     const words = "Gbarnga, Gbarpolu, Grand Gedeh, Kakata and dumboy.";
-    expect(applyPronunciations(words).spoken).toBe("Gbarn ga, Gbar po lu, Grand Je deh, Ca Ca Ta and Dum boy.");
+    expect(applyPronunciations(words).spoken).toBe("Barn Ga, Bar po lu, Grand Je deh, Ka Ka Ta and Dum boy.");
     expect(applyPronunciations("Grand Bassa and Grand Kru").spoken).toBe("Grand Bassa and Grand Kru");
     expect(checkNarration(words, words).listenFor).toEqual(["Gbarnga", "Gbarpolu", "Grand Gedeh", "Kakata", "Dumboy"]);
     expect(checkNarration("Go to Gbarnga.", "Go to Barnga.").verdict).toBe("HOLD");

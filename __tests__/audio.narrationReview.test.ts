@@ -35,7 +35,7 @@ describe("narration review", () => {
   });
   it("shows a waiting clip with its words and how each special name should sound", async () => {
     const { listHeldNarration } = await import("@/lib/audio/narrationReview");
-    expect(await listHeldNarration()).toMatchObject({ total: 1, lessons: [{ audioId: "audio-1", title: "Our towns", grade: 5, lessonChanged: false, parts: [{ partNumber: 1, text, state: "WAITING", names: [{ term: "Gbarnga", say: "Gbarn ga" }] }] }] });
+    expect(await listHeldNarration()).toMatchObject({ total: 1, lessons: [{ audioId: "audio-1", title: "Our towns", grade: 5, lessonChanged: false, parts: [{ partNumber: 1, text, state: "WAITING", names: [{ term: "Gbarnga", say: "Barn Ga" }] }] }] });
   });
   it.each([21, 130])("%s stuck lessons do not hide one that can be approved (CoS L-1)", async (stuck) => {
     const { listHeldNarration } = await import("@/lib/audio/narrationReview");
@@ -69,8 +69,8 @@ describe("narration review", () => {
     for (let i = 1; i <= chunks.length; i++) { expect((await send({ action: "APPROVE", partNumber: i })).body.released).toBe(i === chunks.length); expect(s.row.status).toBe(i === chunks.length ? "GENERATED" : "HELD"); }
   });
   it("a rejection keeps the clip from learners and stores what sounded wrong", async () => {
-    expect(await send({ action: "REJECT", note: "Gbarnga sounded like Barnga" })).toMatchObject({ status: 200, body: { released: false } });
-    expect(s.row).toMatchObject({ status: "HELD", storageUrl: "", audioParts: [{ status: "HELD", review: { decision: "REJECTED", note: "Gbarnga sounded like Barnga" } }] });
+    expect(await send({ action: "REJECT", note: "Gbarnga was hard to hear" })).toMatchObject({ status: 200, body: { released: false } });
+    expect(s.row).toMatchObject({ status: "HELD", storageUrl: "", audioParts: [{ status: "HELD", review: { decision: "REJECTED", note: "Gbarnga was hard to hear" } }] });
   });
   it("an approval can be undone, which takes the clip away from learners again", async () => {
     await send({ action: "APPROVE" });
@@ -84,7 +84,7 @@ describe("narration review", () => {
     ["a clip that is not the one heard", () => { s.row.audioParts[0].assetSha256 = "b".repeat(64); }, 409],
     ["a lesson with a new version", () => { s.row.lesson.version = "v2"; }, 409],
     ["a lesson whose words changed", () => { s.row.lesson.payload.body_standard = "Other words."; }, 409],
-    ["a clip recorded with an older spelling", () => { s.row.audioParts[0].spokenSha256 = sha256Text("Musu went to Barn-ga."); }, 409],
+    ["a clip recorded with an older spelling", () => { s.row.audioParts[0].spokenSha256 = sha256Text("Musu went to Gbarn ga."); }, 409],
     ["a clip already released", () => { s.row.status = "GENERATED"; s.row.audioParts[0].status = "GENERATED"; }, 409],
     ["a missing recording", () => { s.row = null; }, 404],
   ])("refuses %s, and changes nothing", async (_name, arrange, status) => {
