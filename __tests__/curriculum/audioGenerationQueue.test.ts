@@ -387,4 +387,19 @@ describe("audioGenerationQueue", () => {
       expect(mockAudioFindMany).toHaveBeenCalled();
     });
   });
+
+  describe("with Voice A switched on", () => {
+    beforeEach(() => { vi.stubEnv("NARRATION_VOICE_A_ENABLED", "true"); return () => { vi.unstubAllEnvs(); }; });
+    const words = "Grade 5 English lesson body.", done = (voice: string) => ({ voice, status: "GENERATED", contentVersion: "v1", audioParts: [{ partNumber: 1, status: "GENERATED", charLength: words.length, ...buildLessonAudioIntegrity({ sourceText: words, audio: Buffer.from("mp3") }) }] });
+    it("queues Voice A only for lessons without a finished recording in either voice", async () => {
+      mockCurriculumFindMany.mockResolvedValueOnce([approvedLesson({ audioAssets: [{ ...done("marin"), status: "FAILED" }, done("alloy")] }), approvedLesson({ contentId: "new" })]);
+      const { enqueueLessonAudio } = await import("@/lib/audio/audioGenerationQueue");
+      expect(await enqueueLessonAudio({ grade: 5, subject: "ENGLISH" })).toMatchObject({ queued: 1, skipped: 1 });
+      expect(mockAudioUpsert.mock.calls[0][0].create).toMatchObject({ lessonId: "new", voice: "marin" });
+    });
+    it("takes one lesson at a time, so a run stays inside its time limit", async () => {
+      mockAudioFindMany.mockResolvedValueOnce([]); const { claimNextAudioJobs } = await import("@/lib/audio/audioGenerationQueue"); await claimNextAudioJobs({ limit: 5 });
+      expect(mockAudioFindMany.mock.calls[0][0]).toMatchObject({ take: 1, where: { status: "PENDING", voice: { in: expect.arrayContaining(["marin"]) } } });
+    });
+  });
 });

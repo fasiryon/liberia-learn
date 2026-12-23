@@ -1,11 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
-  DEFAULT_TTS_VOICE,
   estimateTtsCostUsd,
   generateLessonAudioNow,
 } from "@/lib/lessons/audioGeneration";
-import { isNarrationOpen } from "@/lib/audio/lessonAudioProvider";
+import { VOICE_A, isNarrationOpen, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 import { isTtsGenerationStopped } from "@/lib/serverFlags";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
@@ -67,7 +66,9 @@ function extractAudioText(payload: unknown): string {
 export async function enqueueLessonAudio(
   input: EnqueueLessonAudioInput
 ): Promise<{ queued: number; skipped: number; total: number }> {
-  const voice = input.voice ?? DEFAULT_TTS_VOICE;
+  const voice = input.voice ?? newRecordingVoice();
+  // A finished recording in an older voice still counts, so a new voice does not buy it again.
+  const voices = input.voice ? [voice] : playableVoices();
   const limit = Math.min(200, Math.max(1, input.limit ?? 50));
   const subject = input.subject.trim().toUpperCase();
 
@@ -86,9 +87,8 @@ export async function enqueueLessonAudio(
       version: true,
       payload: true,
       audioAssets: {
-        where: { voice },
+        where: { voice: { in: voices } },
         orderBy: { generatedAt: "desc" },
-        take: 1,
         select: { status: true, contentVersion: true, audioParts: true },
       },
     },
@@ -104,23 +104,22 @@ export async function enqueueLessonAudio(
       continue;
     }
 
-    const existing = lesson.audioAssets[0];
-    if (
-      // A held clip waits for a listener; queuing it again would buy it twice.
-      (existing?.status === "GENERATED" || existing?.status === "HELD") &&
+    // A held clip waits for a listener; queuing it again would buy it twice.
+    if (lesson.audioAssets.some((existing) =>
+      (existing.status === "GENERATED" || existing.status === "HELD") &&
       existing.contentVersion === lesson.version &&
       isLessonAudioIntegrityCurrent(existing.audioParts, text)
-    ) {
+    )) {
       skipped++;
       continue;
     }
 
-    if (!isNarrationOpen()) {
+    if (!isNarrationOpen(voice)) {
       skipped++;
       continue;
     }
 
-    const estimatedCostUsd = estimateTtsCostUsd(text);
+    const estimatedCostUsd = estimateTtsCostUsd(text, voice);
     await prisma.lessonAudio.upsert({
       where: {
         lessonId_contentVersion_voice: {
@@ -147,11 +146,13 @@ export async function enqueueLessonAudio(
 export async function claimNextAudioJobs(input: {
   limit: number;
 }): Promise<Array<{ id: string; lessonId: string; voice: string; contentVersion: string; estimatedCostUsd: number }>> {
-  if (isTtsGenerationStopped() || !isNarrationOpen()) return [];
-  const limit = Math.min(MAX_BATCH_SIZE, Math.max(1, input.limit));
+  const voices = openNarrationVoices();
+  if (isTtsGenerationStopped() || !voices.length) return [];
+  // Voice A needs up to a minute for each part. One lesson at a time stays inside the 300 seconds a run may take.
+  const limit = voices.includes(VOICE_A) ? 1 : Math.min(MAX_BATCH_SIZE, Math.max(1, input.limit));
 
   const pending = await prisma.lessonAudio.findMany({
-    where: { status: "PENDING" },
+    where: { status: "PENDING", voice: { in: voices } },
     orderBy: { generatedAt: "asc" },
     take: limit,
     select: { id: true, lessonId: true, voice: true, contentVersion: true, estimatedCostUsd: true },

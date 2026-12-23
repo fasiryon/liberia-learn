@@ -9,7 +9,8 @@ import {
 import { uploadLessonAudioToSupabase } from "@/lib/supabaseStorage";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
-import { NARRATION_NOT_AVAILABLE, createOpenAiLessonAudioProvider, isNarrationOpen } from "@/lib/audio/lessonAudioProvider";
+import { NARRATION_NOT_AVAILABLE, createOpenAiLessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { VOICE_A, isNarrationOpen } from "@/lib/audio/narrationVoice";
 
 config({ path: ".env.local" });
 config();
@@ -115,8 +116,10 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
     throw new Error("Refusing writes: run a dry-run first, then pass --approved for an approved write run.");
   }
 
+  // This script has no transcript check and no listener, and Voice A needs both. Use the audio queue instead.
+  if (options.voice === VOICE_A) throw new Error("narration_check_required");
   // Before any write: a forced run would otherwise mark good audio as failed.
-  if (!options.dryRun && !options.ttsClient && !isNarrationOpen()) throw new Error(NARRATION_NOT_AVAILABLE);
+  if (!options.dryRun && !options.ttsClient && !isNarrationOpen(DEFAULT_TTS_VOICE)) throw new Error(NARRATION_NOT_AVAILABLE);
 
   const subject = normalizeSubject(options.subject);
   const limit = Math.min(25, Math.max(1, options.limit ?? DEFAULT_LIMIT));

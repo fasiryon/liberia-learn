@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { checkModelAvailability } from "@/lib/ai/modelAvailability";
-import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
+import { CHAT_ROUTE, OTHER_MODELS } from "@/lib/ai/modelRegistry";
 
 const now = new Date("2026-12-22T05:00:00Z");
 const list = (...ids: string[]) => new Response(JSON.stringify({ data: ids.map(id => ({ id })) }));
@@ -10,7 +10,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it("reports a model that the provider no longer lists", async () => {
   vi.stubEnv("OPENAI_API_KEY", "synthetic");
-  vi.stubGlobal("fetch", vi.fn(async () => list(...CHAT_ROUTE.slice(1), "tts-1", "text-embedding-3-small")));
+  vi.stubGlobal("fetch", vi.fn(async () => list(...CHAT_ROUTE.slice(1), ...Object.entries(OTHER_MODELS).filter(([, m]) => m.provider === "openai").map(([id]) => id))));
   const report = await checkModelAvailability(now);
   expect(report.missing).toEqual([CHAT_ROUTE[0]]);
   expect(report.warnings).toContainEqual(expect.objectContaining({ model: CHAT_ROUTE[0], severity: "HIGH" }));

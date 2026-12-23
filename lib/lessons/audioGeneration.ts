@@ -12,20 +12,26 @@ import {
   sha256Bytes,
   sha256Text,
 } from "@/lib/audio/lessonAudioIntegrity";
-import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, isNarrationOpen, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { NARRATION_NOT_AVAILABLE, TTS_MODEL, createOpenAiLessonAudioProvider, type LessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { PREVIOUS_VOICE, VOICE_A, estimateNarrationCostUsd, isNarrationOpen, narrationModel, newRecordingVoice, openNarrationVoices, playableVoices } from "@/lib/audio/narrationVoice";
 import { checkNarration, type NarrationCheck, type NarrationReview } from "@/lib/audio/narrationCheck";
 import { applyPronunciations } from "@/lib/audio/pronunciationDictionary";
 
 export const LESSON_AUDIO_BUCKET = "lesson-audio";
-export const DEFAULT_TTS_VOICE = "alloy";
+export const DEFAULT_TTS_VOICE = PREVIOUS_VOICE;
 export { TTS_MODEL };
 
 /** HELD: a person must listen before learners can hear it. NOT_AVAILABLE: no voice can be asked for new audio now. */
 type AudioStatus = "NOT_GENERATED" | "PENDING" | "GENERATED" | "STALE" | "FAILED" | "HELD" | "NOT_AVAILABLE";
 
-export function estimateTtsCostUsd(text: string) {
-  const chars = Math.max(0, text.length);
-  return Number(((chars / 1_000_000) * 15).toFixed(6));
+export const estimateTtsCostUsd = (text: string, voice: string = DEFAULT_TTS_VOICE) => estimateNarrationCostUsd(text, voice);
+
+/** A finished recording of this exact text in an older voice, when a newer voice is in use. It is played, not bought again. */
+async function findOlderVoiceRecording(lessonId: string, contentVersion: string, sourceText: string | undefined) {
+  const older = playableVoices().filter((voice) => voice !== newRecordingVoice());
+  if (!older.length) return null;
+  const audio = await prisma.lessonAudio.findFirst({ where: { lessonId, contentVersion, voice: { in: older }, status: "GENERATED" }, orderBy: { generatedAt: "desc" } });
+  return audio && (sourceText === undefined || isLessonAudioIntegrityCurrent(audio.audioParts, sourceText)) ? audio : null;
 }
 
 type AudioPart = {
@@ -64,13 +70,17 @@ function parseAudioParts(value: unknown): AudioPart[] {
 export async function getCurrentLessonAudio(
   lessonId: string,
   contentVersion: string,
-  voice = DEFAULT_TTS_VOICE,
+  namedVoice?: string,
   sourceText?: string,
 ) {
+  const voice = namedVoice ?? newRecordingVoice();
   const audio = await prisma.lessonAudio.findFirst({
     where: { lessonId, voice },
     orderBy: { generatedAt: "desc" },
   });
+  const isCurrent = audio?.status === "GENERATED" && audio.contentVersion === contentVersion && (sourceText === undefined || isLessonAudioIntegrityCurrent(audio.audioParts, sourceText));
+  const older = isCurrent || namedVoice ? null : await findOlderVoiceRecording(lessonId, contentVersion, sourceText);
+  if (older) return { status: "GENERATED" as AudioStatus, audio: older };
   if (!audio) return { status: "NOT_GENERATED" as AudioStatus, audio: null };
   if (
     audio.status === "GENERATED" &&
@@ -79,7 +89,7 @@ export async function getCurrentLessonAudio(
   ) {
     return { status: "STALE" as AudioStatus, audio };
   }
-  if (audio.status === "PENDING" && !isNarrationOpen()) return { status: "NOT_AVAILABLE" as AudioStatus, audio };
+  if (audio.status === "PENDING" && !isNarrationOpen(voice)) return { status: "NOT_AVAILABLE" as AudioStatus, audio };
   return { status: audio.status as AudioStatus, audio };
 }
 
@@ -91,7 +101,7 @@ export async function queueLessonAudioGeneration(input: {
   userId?: string | null;
   text: string;
 }) {
-  const voice = input.voice ?? DEFAULT_TTS_VOICE;
+  const voice = input.voice ?? newRecordingVoice();
   const existing = await prisma.lessonAudio.findUnique({
     where: {
       lessonId_contentVersion_voice: {
@@ -102,12 +112,14 @@ export async function queueLessonAudioGeneration(input: {
     },
   });
   if (existing?.status === "GENERATED" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return existing;
+  const older = input.voice ? null : await findOlderVoiceRecording(input.lessonId, input.contentVersion, input.text);
+  if (older) return older;
   // Asking again would buy the same clip twice; a listener decides first.
   if (existing?.status === "HELD" && isLessonAudioIntegrityCurrent(existing.audioParts, input.text)) return { id: existing.id, status: "HELD" as const, storageUrl: null, audioParts: null };
   // Nothing is written or queued, so stored audio and its record stay as they are.
-  if (!isNarrationOpen()) return { id: existing?.id ?? null, status: "NOT_AVAILABLE" as const, storageUrl: null, audioParts: null };
+  if (!isNarrationOpen(voice)) return { id: existing?.id ?? null, status: "NOT_AVAILABLE" as const, storageUrl: null, audioParts: null };
 
-  const estimatedCostUsd = estimateTtsCostUsd(input.text);
+  const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
   const record = await prisma.lessonAudio.upsert({
     where: {
       lessonId_contentVersion_voice: {
@@ -149,7 +161,7 @@ export async function queueLessonAudioGeneration(input: {
     contentId: input.lessonId,
     lessonId: input.lessonId,
     requestType: "tts_generation_queued",
-    model: TTS_MODEL,
+    model: narrationModel(voice),
     provider: "openai",
     estimatedCostUSD: estimatedCostUsd,
     contentVersion: input.contentVersion,
@@ -167,6 +179,12 @@ export async function queueLessonAudioGeneration(input: {
   return record;
 }
 
+/** Loaded only when used, so the converter is not part of pages that only play audio. */
+async function createProvider(voice: string): Promise<LessonAudioProvider> {
+  if (voice !== VOICE_A) return createOpenAiLessonAudioProvider();
+  return (await import("@/lib/audio/voiceAProvider")).createVoiceAProvider();
+}
+
 export async function generateLessonAudioNow(input: {
   lessonId: string;
   contentVersion: string;
@@ -178,8 +196,8 @@ export async function generateLessonAudioNow(input: {
   userId?: string | null;
   provider?: LessonAudioProvider;
 }) {
-  const voice = input.voice ?? DEFAULT_TTS_VOICE;
-  const estimatedCostUsd = estimateTtsCostUsd(input.text);
+  const voice = input.voice ?? newRecordingVoice();
+  const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
   const sourceText = input.text.trim();
   const chunks = chunkTextForTTS(sourceText);
   if (chunks.length === 0) {
@@ -198,7 +216,7 @@ export async function generateLessonAudioNow(input: {
     return existing;
   }
   // Before the first write, so a refusal leaves stored audio as it is.
-  if (!input.provider && !isNarrationOpen()) throw new Error(NARRATION_NOT_AVAILABLE);
+  if (!input.provider && !isNarrationOpen(voice)) throw new Error(NARRATION_NOT_AVAILABLE);
   if (input.provider && !input.provider.readsExactly && !input.provider.transcribe) throw new Error("narration_check_required");
   const existingParts = isLessonAudioIntegrityCurrent(existing?.audioParts, sourceText)
     ? parseAudioParts(existing?.audioParts)
@@ -230,7 +248,7 @@ export async function generateLessonAudioNow(input: {
     },
   });
 
-  const provider = input.provider ?? createOpenAiLessonAudioProvider();
+  const provider = input.provider ?? await createProvider(voice);
   const audioParts: AudioPart[] = [];
   let totalBytes = 0;
 
@@ -342,7 +360,7 @@ export async function generateLessonAudioNow(input: {
     contentId: input.lessonId,
     lessonId: input.lessonId,
     requestType: "tts_generation_completed",
-    model: TTS_MODEL,
+    model: narrationModel(voice),
     provider: "openai",
     estimatedCostUSD: estimatedCostUsd,
     contentVersion: input.contentVersion,
@@ -353,9 +371,10 @@ export async function generateLessonAudioNow(input: {
 }
 
 export async function processPendingLessonAudio(limit = 1) {
-  if (!isNarrationOpen()) return [];
+  const voices = openNarrationVoices();
+  if (!voices.length) return [];
   const pending = await prisma.lessonAudio.findMany({
-    where: { status: { in: ["PENDING", "PROCESSING"] } },
+    where: { status: { in: ["PENDING", "PROCESSING"] }, voice: { in: voices } },
     orderBy: { generatedAt: "asc" },
     take: Math.min(10, Math.max(1, limit)),
     include: {

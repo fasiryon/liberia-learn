@@ -49,7 +49,9 @@ export const CHAT_ROUTE: readonly RegisteredModelName[] = ["gpt-6-luna", "gpt-5.
 /** Other models the platform calls directly. They cannot be swapped by the chat route, but their dates are watched. */
 export const OTHER_MODELS: Record<string, { provider: "openai" | "elevenlabs" | "anthropic" | "fal"; use: string; shutdownOn?: string; replacement?: string }> = {
   "text-embedding-3-small": { provider: "openai", use: "tutor search index" },
-  "tts-1": { provider: "openai", use: "lesson narration", shutdownOn: "2027-01-06", replacement: "narration benchmark in progress" },
+  "tts-1": { provider: "openai", use: "lesson narration", shutdownOn: "2027-01-06", replacement: "gpt-realtime-2.1-mini" },
+  "gpt-realtime-2.1-mini": { provider: "openai", use: "lesson narration, Voice A" },
+  "gpt-transcribe": { provider: "openai", use: "check of what a Voice A clip says" },
   eleven_turbo_v2: { provider: "elevenlabs", use: "teacher narration button" },
   "claude-sonnet-5-6": { provider: "anthropic", use: "Canva certificates" },
   "fal-ai/flux/schnell": { provider: "fal", use: "lesson illustrations" },
