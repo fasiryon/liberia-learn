@@ -26,6 +26,7 @@ vi.mock("@/lib/db", () => {
       if (key === "OR") return want.some((part: any) => holds(row, part));
       const have = row[key] ?? (key === "teacherApproved" ? false : null);
       if (want && typeof want === "object" && "lte" in want) return have !== null && have <= want.lte;
+      if (want && typeof want === "object" && "gt" in want) return have !== null && have > want.gt;
       return have === want;
     });
   const prisma: any = {
@@ -165,6 +166,17 @@ describe("R-3: offline homework follows the online rules", () => {
     expect(await sendOffline("FUTURE", "2099-01-01T00:00:00.000Z")).toMatchObject({ status: "synced" });
     expect(s.sub.turnedInAt.getTime()).toBeGreaterThanOrEqual(before);
     expect(s.sub.turnedInAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+  it("lets the student revise work that an old sync stored with a future time (R2-1)", async () => {
+    s.sub = { ...pending, content: "OLD", turnedInAt: new Date(Date.now() + 30 * 86_400_000), aiGrade: 70 };
+    expect(await sendOffline()).toMatchObject({ status: "synced" });
+    expect(s.sub).toMatchObject({ content: "OFFLINE TEXT", aiGrade: null });
+    expect(s.sub.turnedInAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+  it("still refuses graded work that carries a future time", async () => {
+    s.sub = { ...pending, content: "OLD", turnedInAt: new Date(Date.now() + 30 * 86_400_000), score: 80, gradedAt: new Date() };
+    expect(await sendOffline()).toMatchObject({ status: "conflict", resolutionHint: "assignment_graded_server_wins" });
+    expect(s.sub.content).toBe("OLD");
   });
   it("does not send unreleased AI grading back to the student device", async () => {
     s.sub = { ...pending, content: "OLD", turnedInAt: new Date("2026-11-30T10:00:00Z"), score: 80, gradedAt: new Date(), aiGrade: 95, aiRationale: "private" };
