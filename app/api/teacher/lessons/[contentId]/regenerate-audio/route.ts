@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=lesson-editor-or-assigned-class-teacher; rationale=re-recording is allowed only to the lesson's editor or to the own-school teacher of a class that uses the lesson
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
