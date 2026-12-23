@@ -2,6 +2,10 @@
 
 Bound composition: FD-2 c12022b994f76dabcd5a69920e9624e8c28fd725.
 
+**Not yet on main (23 December 2026):** the FD-2 demo-school rules described below
+belong to a later batch. Until it lands, the five native cases that need them fail:
+one in REC-07, three in REC-11 and one in REC-12. Do not skip or remove them.
+
 `HomeworkGrader.gradeSubmission` stores model output in HomeworkSubmission
 `aiScore` and `aiFeedback`. It does not set `teacherScore` or `aiReviewed` and
 does not create official Grade, AssessmentAttempt or mastery records. A teacher's
