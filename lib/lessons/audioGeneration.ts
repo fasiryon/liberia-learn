@@ -228,13 +228,15 @@ export async function generateLessonAudioNow(input: {
   for (let index = 0; index < chunks.length; index += 1) {
     const partNumber = index + 1;
     const existingPart = existingParts.find((part) => part.partNumber === partNumber);
-    if (existingPart?.status === "GENERATED" && existingPart.storageUrl) {
+    // A held part is already paid for, so a retry keeps it for the listener.
+    if ((existingPart?.status === "GENERATED" || existingPart?.status === "HELD") && existingPart.storageUrl) {
       audioParts.push(existingPart);
       continue;
     }
 
     try {
-      const audioBuffer = await provider.generateMp3({ text: applyPronunciations(chunks[index]).spoken, voice });
+      const { spoken } = applyPronunciations(chunks[index]);
+      const audioBuffer = await provider.generateMp3({ text: spoken, voice });
       const check = provider.transcribe ? { ...checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)), assetSha256: sha256Bytes(audioBuffer) } : undefined;
       totalBytes += audioBuffer.byteLength;
       const path = lessonAudioObjectPath({
@@ -257,7 +259,8 @@ export async function generateLessonAudioNow(input: {
       audioParts.push({
         partNumber,
         storageUrl,
-        status: check?.verdict === "HOLD" ? "HELD" : "GENERATED",
+        // A respelled word may still sound wrong, and no transcript can judge that, so a person listens first.
+        status: spoken !== chunks[index] || check?.verdict === "HOLD" ? "HELD" : "GENERATED",
         charLength: chunks[index].length,
         ...(check ? { check } : {}),
         ...buildLessonAudioIntegrity({ sourceText, audio: audioBuffer }),

@@ -106,7 +106,8 @@ export async function enqueueLessonAudio(
 
     const existing = lesson.audioAssets[0];
     if (
-      existing?.status === "GENERATED" &&
+      // A held clip waits for a listener; queuing it again would buy it twice.
+      (existing?.status === "GENERATED" || existing?.status === "HELD") &&
       existing.contentVersion === lesson.version &&
       isLessonAudioIntegrityCurrent(existing.audioParts, text)
     ) {

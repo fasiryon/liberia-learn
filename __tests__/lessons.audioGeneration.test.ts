@@ -211,6 +211,33 @@ describe("lesson audio generation", () => {
     });
   });
 
+  describe("a clip with an approved respelling (CoS N-1)", () => {
+    const input = { lessonId: "lesson-1", contentVersion: "v1", text: "Musu went to Gbarnga." };
+    const now = async (over: object = {}) => (await import("@/lib/lessons/audioGeneration")).generateLessonAudioNow({ ...input, ...over });
+    it("is held for a listener even with today's voice, which has no transcript check", async () => {
+      mockFindUnique.mockResolvedValueOnce(null);
+      const record = await now();
+      expect(mockSpeechCreate.mock.calls[0][0]).toMatchObject({ input: "Musu went to Gbarn ga." });
+      expect(record).toMatchObject({ status: "HELD", storageUrl: "", audioParts: [{ status: "HELD" }] });
+    });
+    it("is held even when the transcript matches, because a transcript cannot judge a name", async () => {
+      mockFindUnique.mockResolvedValueOnce(null);
+      expect(await now({ provider: { generateMp3: async () => Buffer.from("mp3"), transcribe: async () => "Musu went to Gbarnga." } })).toMatchObject({ status: "HELD" });
+    });
+    it("leaves a lesson without those words, or with a word that is only proposed, as it was", async () => {
+      for (const text of ["Musu went to Buchanan.", "Musu went to Voinjama."]) { mockFindUnique.mockResolvedValueOnce(null); expect(await now({ text })).toMatchObject({ status: "GENERATED" }); }
+    });
+    it("a retry after a failure does not buy the held part again", async () => {
+      const text = `${"Musu went to Gbarnga. ".repeat(160)}\n\n${"The market was busy. ".repeat(160)}`;
+      mockFindUnique.mockResolvedValueOnce(null); mockSpeechCreate.mockResolvedValueOnce({ arrayBuffer: async () => Buffer.from("one").buffer }).mockRejectedValueOnce(new Error("down"));
+      await expect(now({ text })).rejects.toThrow("down");
+      const failed = mockUpsert.mock.calls.at(-1)![0].update; expect(failed.audioParts[0]).toMatchObject({ status: "HELD" });
+      mockSpeechCreate.mockClear(); mockFindUnique.mockResolvedValueOnce({ id: "audio-1", ...failed });
+      const record = await now({ text });
+      expect(record).toMatchObject({ status: "HELD" }); expect(mockSpeechCreate).toHaveBeenCalledTimes((record.audioParts as unknown[]).length - 1);
+    });
+  });
+
   describe("a voice that may not read word for word", () => {
     const input = { lessonId: "lesson-1", contentVersion: "v1", text: "Musu has 12 plantains." };
     const voice = (heard: string | null | Error) => ({ generateMp3: vi.fn(async () => Buffer.from("mp3")), transcribe: vi.fn(async () => { if (heard instanceof Error) throw heard; return heard; }) });

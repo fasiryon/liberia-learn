@@ -106,6 +106,15 @@ describe("audioGenerationQueue", () => {
       expect(mockAudioUpsert).not.toHaveBeenCalled();
     });
 
+    it("does not queue a held clip again, which would buy it twice; a changed lesson is queued", async () => {
+      const held = (sourceText: string) => approvedLesson({ audioAssets: [{ status: "HELD", contentVersion: "v1", audioParts: [{ partNumber: 1, status: "HELD", charLength: 25, ...buildLessonAudioIntegrity({ sourceText, audio: Buffer.from("mp3") }) }] }] });
+      const { enqueueLessonAudio } = await import("@/lib/audio/audioGenerationQueue");
+      mockCurriculumFindMany.mockResolvedValueOnce([held("Grade 5 English lesson body.")]);
+      expect(await enqueueLessonAudio({ grade: 5, subject: "ENGLISH" })).toMatchObject({ queued: 0, skipped: 1 }); expect(mockAudioUpsert).not.toHaveBeenCalled();
+      mockCurriculumFindMany.mockResolvedValueOnce([held("Older words.")]);
+      expect(await enqueueLessonAudio({ grade: 5, subject: "ENGLISH" })).toMatchObject({ queued: 1, skipped: 0 });
+    });
+
     it("skips lessons with no readable text", async () => {
       mockCurriculumFindMany.mockResolvedValueOnce([
         approvedLesson({ payload: { body: "" } }),
