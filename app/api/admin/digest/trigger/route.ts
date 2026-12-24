@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-admin-or-platform-admin; rationale=a school administrator previews or sends the weekly message only for children of their own school; a platform administrator for every school
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -14,10 +15,15 @@ export const dynamic = "force-dynamic";
  *
  * previewOnly: true  → return rendered smsText without sending (default: false)
  * guardianIds: []    → send to all eligible guardians
+ * A school administrator reaches only children of their own school; a list with anybody else in it is refused whole.
  */
 export async function POST(req: Request) {
   try {
-    await requireRole("ADMIN", "PLATFORM_ADMIN");
+    const user = await requireRole("ADMIN", "PLATFORM_ADMIN");
+    const everySchool = Boolean(user.isPlatformAdmin);
+    if (!everySchool && !user.schoolId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const inReach = everySchool ? {} : { student: { user: { schoolId: user.schoolId } } };
+    const select = { id: true, guardianOf: { where: inReach, select: { studentId: true } } };
 
     const body = (await req.json().catch(() => ({}))) as {
       guardianIds?: string[];
@@ -33,18 +39,21 @@ export async function POST(req: Request) {
 
     if (body.guardianIds?.length) {
       guardians = await prisma.user.findMany({
-        where: { id: { in: body.guardianIds } },
-        select: { id: true, guardianOf: { select: { studentId: true } } },
+        where: { id: { in: body.guardianIds }, ...(everySchool ? {} : { guardianOf: { some: inReach } }) },
+        select,
       });
+      if (!everySchool && guardians.length !== new Set(body.guardianIds).size) {
+        return NextResponse.json({ error: "You can only send to guardians of children in your school. Nothing was sent." }, { status: 403 });
+      }
     } else {
       guardians = await prisma.user.findMany({
         where: {
           guardianPhoneE164: { not: null },
           smsOptIn: true,
           preferredChannel: { in: ["SMS", "BOTH"] },
-          guardianOf: { some: {} },
+          guardianOf: { some: inReach },
         },
-        select: { id: true, guardianOf: { select: { studentId: true } } },
+        select,
       });
     }
 
