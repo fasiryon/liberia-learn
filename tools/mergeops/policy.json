@@ -21,7 +21,7 @@
   ],
   "merge": {
     "enabled": false,
-    "rulesDigest": "97d7c2204002251e7e8a26ce41fac8202bdf0fc8e0c178b0fac576797f255bea",
+    "rulesDigest": "dd89bcc456e86dea23d6c7017a5cb96cbe89a43fd55589f7bae53fd94ea1d377",
     "authorEmail": "13170309+fasiryon@users.noreply.github.com",
     "reviewers": ["T1", "T2", "COS", "ATLAS"],
     "checks": [
