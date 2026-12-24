@@ -139,6 +139,23 @@ describe("Class schedule page", () => {
     expect(host.querySelector("a[href='https://evil.test']")).toBeNull();
     expect(host.querySelector("a[href='/student/schedule?view=week']")).not.toBeNull();
   });
+  it("names the subject in words, not the class on every row, and keeps breaks plain", async () => {
+    const p = { ...period("Period 4", "upcoming", [{ kind: "lesson", title: "Our counties", href: "/student/work/sw-4" }]), subject: "SOCIAL_STUDIES", isBreak: false };
+    const lunch = { ...period("Lunch Break", "upcoming"), subject: null, isBreak: true };
+    const model = schedule({ days: [{ date: "2026-10-09", dayName: "Friday", isToday: true, periods: [p, lunch], otherWork: [] }] } as any);
+    for (const view of ["today", "week"] as const) {
+      await render(<ScheduleView model={model} view={view} />);
+      const rows = [...host.querySelectorAll(".pdv2-period-list > li")];
+      expect(rows[0].textContent).toContain("Social Studies");
+      expect(rows[0].textContent).not.toMatch(/SOCIAL_STUDIES|Grade 4A Mathematics/);
+      expect(rows[0].querySelector("a[href='/student/work/sw-4']")).not.toBeNull();
+      expect(rows[1].textContent).toContain("Lunch Break");
+      expect(rows[1].textContent).not.toMatch(/Room|Kollie|Math/);
+      expect(rows[1].querySelector("a")).toBeNull();
+      expect(host.textContent).not.toContain("Other scheduled work");
+      act(() => root.unmount()); host.remove();
+    }
+  });
   it("week view renders only the days the server returned", async () => {
     await render(<ScheduleView model={schedule()} view="week" />);
     expect([...host.querySelectorAll(".pdv2-schedule-day h2")].map((h) => h.textContent)).toEqual(["Monday 5 Oct", "Today Fri, 9 Oct"]);
