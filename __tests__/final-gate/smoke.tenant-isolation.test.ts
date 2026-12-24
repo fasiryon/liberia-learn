@@ -47,7 +47,8 @@ vi.mock("@/lib/db", () => ({
       findUnique: vi.fn(async () => ({ id: "student-a", currentGrade: 7, user: { schoolId: "school-a" }, enrollments: [{ classId: "class-a" }] })),
       count: vi.fn(async () => 100),
     },
-    class: { findMany: vi.fn(async (args: any) => args.where.schoolId === "school-a" ? [{ id: "class-a", name: "JSS 1A", subject: "MATH" }] : [{ id: "class-b", name: "JSS 1B", subject: "MATH" }]) },
+    teacherAssignment: { findMany: vi.fn(async () => []) },
+    class: { findUnique: vi.fn(async (args: any) => args.where.id === "class-a" ? { schoolId: "school-a", teacherId: "teacher-user-a" } : null), findMany: vi.fn(async (args: any) => args.where.schoolId === "school-a" ? [{ id: "class-a", name: "JSS 1A", subject: "MATH" }] : [{ id: "class-b", name: "JSS 1B", subject: "MATH" }]) },
     scheduledWork: {
       findMany: vi.fn(async () => [{ id: "sw-a", classId: "class-a", scheduledDate: new Date(), progress: [], content: { contentId: "content-1", subject: "MATH", payload: { title: "Fractions" }, moeAlignments: [{ code: "M1" }], grade: 7, deliveryProfile: null } }]),
       count: vi.fn(async () => 10),

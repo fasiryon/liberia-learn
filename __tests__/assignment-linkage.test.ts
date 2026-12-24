@@ -50,6 +50,7 @@ vi.mock("@/lib/serverFlags", async () => {
 vi.mock("@/lib/db", () => ({
   prisma: {
     class: { findUnique: mockClassFindUnique },
+    teacherAssignment: { findMany: async () => [] },
     curriculumContent: { findUnique: mockCurriculumContentFindUnique },
     scheduledWork: {
       create: mockScheduledWorkCreate,
@@ -137,7 +138,7 @@ describe("POST /api/teacher/schedule — assignment suggestion auto-creation", (
     mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
     mockIsVirtualLabsEnabled.mockReturnValue(false);
     mockIsDeliveryComplianceReportingEnabled.mockReturnValue(false);
-    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockCurriculumContentFindUnique.mockResolvedValue(CONTENT_WITH_EXIT_TICKET);
     mockScheduledWorkCreate.mockResolvedValue({ id: "sw-1", classId: "class-1", suggestedLabs: null });
     mockAssignmentSuggestionCreate.mockResolvedValue({ id: "as-1" });
@@ -351,7 +352,7 @@ describe("POST /api/teacher/assignments/generate", () => {
     vi.clearAllMocks();
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockIsAiAssignmentGenerationEnabled.mockReturnValue(true);
-    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockCurriculumContentFindUnique.mockResolvedValue(CONTENT_WITH_EXIT_TICKET);
     mockGenerateAssessmentItems.mockReturnValue([
       { question: "What is x?", type: "short_answer", standardCode: "MATH-G6-ALG-01" },

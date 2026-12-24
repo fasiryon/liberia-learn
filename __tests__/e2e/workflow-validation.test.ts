@@ -245,7 +245,7 @@ describe("Step 1 — Teacher schedules lesson (POST /api/teacher/schedule)", () 
     mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(false);
     mockIsVirtualLabsEnabled.mockReturnValue(false);
-    mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_A });
+    mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_A, teacherId: TEACHER_A.id });
     mockContentFindUnique.mockResolvedValue(SCIENCE_CONTENT);
     mockSwCreate.mockResolvedValue({ id: "sw-new-1" });
     mockLogAudit.mockResolvedValue(undefined);
@@ -340,7 +340,7 @@ describe("Step 2 — Lab auto-attaches to lesson (virtual labs flag)", () => {
     mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(false);
     mockIsVirtualLabsEnabled.mockReturnValue(true);
-    mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_A });
+    mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_A, teacherId: TEACHER_A.id });
     mockContentFindUnique.mockResolvedValue(SCIENCE_CONTENT);
     mockVirtualLabFindMany.mockResolvedValue([LAB_RECORD]);
     mockSwCreate.mockResolvedValue({ id: "sw-new-2" });
@@ -852,7 +852,7 @@ describe("Step 6 — Teacher sees delivery report (GET /api/teacher/schedule)", 
     const res = await scheduleGet(req as any);
     const body = await res.json();
 
-    expect(body.classes).toEqual([{ id: "cls-cha-math-0", name: "Mathematics — Capitol Hill" }]);
+    expect(body.classes).toEqual([{ id: "cls-cha-math-0", name: "Mathematics — Capitol Hill", addSubjects: null }]);
     expect(typeof body.weekStart).toBe("string");
   });
 });
@@ -1134,7 +1134,7 @@ describe("Multi-school simultaneous validation — 3 concurrent schools (A, B, C
       mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
       mockIsAssignmentLessonLinkageEnabled.mockReturnValue(false);
       mockIsVirtualLabsEnabled.mockReturnValue(false);
-      mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_B }); // matches teacher
+      mockClassFindUnique.mockResolvedValue({ schoolId: SCHOOL_B, teacherId: TEACHER_B.id }); // matches teacher
       mockContentFindUnique.mockResolvedValue(SCIENCE_CONTENT);
       mockSwCreate.mockResolvedValue({ id: "sw-school-b-1" });
       mockLogAudit.mockResolvedValue(undefined);

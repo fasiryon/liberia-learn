@@ -1,5 +1,7 @@
+// route-policy: auth=session; scope=record; authority=class-teacher-subject-coteacher-or-school-admin; rationale=a scheduled lesson's tools are for whoever may teach it, decided by lib/authz/classAuthority for the lesson's class and subject
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { maySupportLesson, NOT_ASSIGNED } from "@/lib/teacher/scheduleAccess";
 import { prisma } from "@/lib/db";
 import { isToolkitLessonIntegrationEnabled } from "@/lib/serverFlags";
 import { getToolsForLesson } from "@/lib/toolkit/toolRegistry";
@@ -25,7 +27,6 @@ export async function GET(
     const sw = await prisma.scheduledWork.findUnique({
       where: { id },
       include: {
-        class: { select: { schoolId: true } },
         content: {
           select: {
             grade: true,
@@ -37,8 +38,8 @@ export async function GET(
       },
     });
 
-    if (!sw || sw.class.schoolId !== user.schoolId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!sw || !(await maySupportLesson(user, sw.classId, sw.content?.subject))) {
+      return NextResponse.json(NOT_ASSIGNED, { status: 403 });
     }
 
     const { grade, subject, deliveryProfile } = sw.content;

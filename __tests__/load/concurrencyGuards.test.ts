@@ -380,7 +380,7 @@ describe("Concurrency Guard 1 — Tenant isolation under concurrent requests", (
     const results = await Promise.all(
       schools.map(async (schoolId, i) => {
         mockRequireRole.mockResolvedValueOnce(teacherUser(schoolId, `teacher-${i}`));
-        mockClassFindUnique.mockResolvedValueOnce({ schoolId });
+        mockClassFindUnique.mockResolvedValueOnce({ schoolId, teacherId: `teacher-${i}` });
         mockScheduledWorkCreate.mockResolvedValueOnce({
           id: `sw-new-${i}`,
           classId: `class-${i}`,
@@ -661,7 +661,7 @@ describe("Concurrency Guard 4 — sessionPairId uniqueness under concurrent sche
         const schoolId = `school-${i % 10}`; // 10 schools, 10 requests each
 
         mockRequireRole.mockResolvedValueOnce(teacherUser(schoolId, `teacher-${i}`));
-        mockClassFindUnique.mockResolvedValueOnce({ schoolId });
+        mockClassFindUnique.mockResolvedValueOnce({ schoolId, teacherId: `teacher-${i}` });
         mockLogAudit.mockResolvedValueOnce(undefined);
 
         const res = await schedulePost(
@@ -696,7 +696,7 @@ describe("Concurrency Guard 4 — sessionPairId uniqueness under concurrent sche
   it("no A/B pairing occurs when flag is OFF — no sessionPairId generated", async () => {
     mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
     mockRequireRole.mockResolvedValue(teacherUser("school-A"));
-    mockClassFindUnique.mockResolvedValue({ schoolId: "school-A" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-A", teacherId: "teacher-1" });
     mockContentFindUnique.mockResolvedValue({
       id: "content-1",
       grade: 7,
