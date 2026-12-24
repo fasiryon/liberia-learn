@@ -4,6 +4,8 @@
  */
 export type PictureName = "math" | "english" | "science" | "social" | "general";
 const KNOWN: ReadonlyArray<readonly [PictureName, RegExp]> = [
+  // First, so that Computer Science does not get the plant.
+  ["general", /comput|technolog|\bict\b/i],
   ["math", /math|algebra|geometry|statistic/i],
   ["social", /social|civic|histor|geograph|econom|government/i],
   ["english", /english|language|literature|reading|writing|phonics/i],

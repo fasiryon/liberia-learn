@@ -1,25 +1,28 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextActionDisplay, studentTarget, dueText, type TodayData } from "@/lib/learner-experience/todayPresentation";
 import { activeDestination, STUDENT_PRIMARY_NAV } from "@/lib/learner-experience/studentNavigation";
 vi.mock("next/navigation", () => ({ usePathname: () => "/student/today" }));
 vi.mock("@/components/LanguageSelector", () => ({ LanguageSelector: () => null }));
 vi.mock("@/lib/hooks/useVisibleInterval", () => ({ useVisibleInterval: (callback: () => void) => { const React = require("react"); React.useEffect(() => { callback(); }, []); } }));
 vi.mock("@/lib/lesson-offline-cache", () => ({ isLessonCached: vi.fn(async () => false) }));
-vi.mock("@/lib/offline-queue", () => ({ getQueue: async () => [{ status: "pending" }, { status: "sending" }], subscribeToQueueChanges: () => () => {} }));
+const saved = vi.hoisted(() => ({ entries: [] as any[], fails: false }));
+vi.mock("@/lib/offline-queue", () => ({ getQueue: async () => { if (saved.fails) throw new Error("no storage"); return saved.entries; }, subscribeToQueueChanges: () => () => {} }));
 vi.mock("@/components/LiveSessionBanner", () => ({ LiveSessionBanner: () => null }));
 vi.mock("@/components/AnnouncementBanner", () => ({ AnnouncementBanner: () => null }));
 vi.mock("@/components/NotificationBell", () => ({ NotificationBell: () => null }));
 import { StudentShellV2 } from "@/components/student/StudentShellV2";
 import { TodayV2 } from "@/components/student/TodayV2";
+import { pictureFor } from "@/components/student/SubjectPicture";
 
 const today: TodayData = { availability: "current", items: [], completedCount: 2 };
 const ready = <T,>(data: T) => ({ state: "ready" as const, data });
 const governed = { available: true, decisionId: "sealed", conceptLabel: "Fractions", action: { kind: "PRACTICE" as const, reason: "Server-supplied reason" } };
 let root: Root; let host: HTMLDivElement;
 beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { saved.entries = [{ status: "pending" }, { status: "sending" }]; saved.fails = false; });
 afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 async function render(responses: Record<string, unknown>, grade = 4, status = 200) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: status === 200, status, json: async () => responses[url] })));
@@ -118,12 +121,23 @@ describe("Today V2 authority and navigation", () => {
       await render(responses()); expect(host.querySelector(".home-art")?.getAttribute("data-picture")).toBe("general");
       expect(host.querySelector(".home-art svg")?.getAttribute("aria-hidden")).toBe("true");
     });
+    it.each([["MATH", "math"], ["SOCIAL_STUDIES", "social"], ["Civics", "social"], ["Language Arts", "english"], ["BIOLOGY", "science"], ["Computer Science", "general"], ["Information Technology", "general"], ["", "general"]])("draws %s as %s", (subject, picture) => expect(pictureFor(subject)).toBe(picture));
     it("puts work that is due first", async () => {
       const order = () => [...host.querySelectorAll(".home-side > section > h2")].map((h) => h.textContent);
       await render(responses()); expect(order()[0]).toBe("To hand in");
       act(() => root.unmount()); host.remove();
       await render({ ...responses(), "/api/student/assignments": { assignments: [] } }); expect(order()[0]).not.toBe("To hand in"); expect(host.textContent).toContain("Nothing to hand in");
     });
+    const notice = () => host.querySelector(".home-unsent");
+    it.each([[{ status: "failed" }], [{ status: "conflict" }], [{ status: "pending", syncState: "AUTH_REQUIRED" }]])("says openly, before the next lesson, that work was not sent (%o)", async (entry) => {
+      saved.entries = [entry, { status: "pending" }]; await render(responses());
+      expect(notice()?.textContent).toContain("Some of your work has not been sent"); expect(notice()?.closest("details")).toBeNull();
+      expect(notice()?.querySelector("a")?.getAttribute("href")).toBe("/student/offline-status");
+      expect(notice()!.compareDocumentPosition(host.querySelector(".home-next")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    it("says openly that work is still waiting to be sent", async () => { await render(responses()); expect(notice()?.textContent).toContain("2 pieces of work are waiting to be sent"); expect(notice()?.closest("details")).toBeNull(); });
+    it("says openly when it cannot tell", async () => { saved.fails = true; await render(responses()); expect(notice()?.textContent).toContain("cannot tell if all your work was sent"); });
+    it("shows no notice when nothing is waiting", async () => { saved.entries = [{ status: "synced" }]; await render(responses()); expect(notice()).toBeNull(); });
     it("says nothing about saving a lesson that is not saved while connected", async () => {
       const a = work("a", "MATH"); await render(plan({ items: [a] }));
       expect(host.textContent).toContain("Lesson a"); expect(host.textContent).not.toMatch(/Availability unknown|not verified|Connected/);

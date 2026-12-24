@@ -73,7 +73,9 @@ export function TodayV2() {
   const [assignments, reloadAssignments] = useRead<{ assignments: AssignedWork[] }>("/api/student/assignments", (d) => d && Array.isArray(d.assignments) && d.assignments.every((row: any) => row && typeof row.id === "string" && typeof row.title === "string" && typeof row.subject === "string"));
   const [teacherLessons, reloadTeachers] = useRead<{ lessons: Array<{ id: string; title: string | null; subject: string; lessonHref: string }> }>("/api/student/teacher-lessons", (d) => d && Array.isArray(d.lessons) && d.lessons.every((row: any) => row && typeof row.id === "string" && nullableText(row.title) && typeof row.subject === "string" && studentTarget(row.lessonHref)));
   const [offline, setOffline] = useState(false);
-  const [queue, setQueue] = useState("Offline save status unknown");
+  const [queue, setQueue] = useState("Not checked yet.");
+  // Said openly at the top: a pupil must not believe that unsent work was handed in.
+  const [unsent, setUnsent] = useState<{ text: string; problem: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [moreLessons, setMoreLessons] = useState(false);
@@ -98,8 +100,9 @@ export function TodayV2() {
         const entries = await getQueue({ userId: identity.userId, schoolId: identity.schoolId });
         const pending = entries.filter((entry) => entry.status === "pending" || entry.status === "sending").length;
         const attention = entries.some((entry) => entry.status === "failed" || entry.status === "conflict" || entry.syncState === "AUTH_REQUIRED");
+        if (live) setUnsent(attention ? { text: "Some of your work has not been sent to your school.", problem: true } : pending ? { text: `${pending} ${pending === 1 ? "piece of work is" : "pieces of work are"} waiting to be sent.`, problem: false } : null);
         if (live) setQueue(attention ? "Saved work needs attention · open sync status" : pending ? `${pending} saved on this device · waiting for server confirmation` : "No pending work found on this device");
-      } catch { if (live) setQueue("Save status unavailable · check sync status"); }
+      } catch { if (live) { setQueue("Save status unavailable · check sync status"); setUnsent({ text: "We cannot tell if all your work was sent.", problem: true }); } }
     }
     void readQueue(); const unsubscribe = subscribeToQueueChanges(() => void readQueue());
     return () => { live = false; unsubscribe(); };
@@ -147,6 +150,7 @@ export function TodayV2() {
   return <main className="home" aria-labelledby="home-heading">
     <header className="home-top"><div><h1 id="home-heading">Hi, {identity.name.split(" ")[0]}!</h1><p>{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: SCHOOL_TIME })}</p></div>
       <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "No connection · this may be old" : ""}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages</InteractiveButton></div></header>
+    <div role="status">{unsent && <div className="home-unsent" data-problem={unsent.problem || undefined}><p>{unsent.text}</p><InteractiveButton href="/student/offline-status">{unsent.problem ? "See what to do" : "See my work"}</InteractiveButton></div>}</div>
     <div className="home-grid">
       <section className="pdv2-hero home-next" aria-labelledby="next-heading" aria-busy={action.state === "loading"}>
         <div className="home-next-words"><p>{action.state === "empty" ? "Nothing is set for you now" : "Your next lesson"}</p><h2 id="next-heading">{title}</h2>

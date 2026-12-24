@@ -53,3 +53,6 @@
 }
 @media (forced-colors:active) { .home-week li[aria-current=date], .home-list li[data-state=current] > .home-row, .home-next { border: 2px solid Highlight; } }
 .home-subjects progress[value="0"]::-webkit-progress-value { border: 0; } .home-subjects progress[value="0"]::-moz-progress-bar { border: 0; }
+
+.home-unsent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 12px 18px; border-radius: 18px; background: var(--ll-surface); border: 1px solid var(--ll-border-strong); }
+.home-unsent p { font-weight: 600; } .home-unsent[data-problem] { border: 2px solid var(--st-page-danger, var(--ll-danger)); } .home-unsent[data-problem] p { color: var(--st-page-danger, var(--ll-danger)); }
