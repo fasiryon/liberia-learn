@@ -71,6 +71,25 @@ test('a change that is too big, or that adds a link, is not sent', async t => {
   w.g('update-index', '--add', '--cacheinfo', `120000,${blob},link`); w.g('commit', '-q', '-m', 'link');
   assert.equal((await w.go({ call, head: w.g('rev-parse', 'HEAD') })).refused, 'links-in-change'); assert.equal(calls, 0);
 });
+test('a change cannot hide a file from the reviewer', async t => {
+  const w = world(t); let seen;
+  w.put('.gitattributes', 'lib/evil.ts export-ignore -diff\n'); w.put('lib/evil.ts', 'export const evil = 1;\n'); const head = w.commit('hide');
+  const report = await w.go({ head, call: async ({ cwd }) => { seen = [existsSync(join(cwd, 'lib/evil.ts')), readFileSync(join(cwd, 'REVIEW.diff'), 'utf8')]; return w.answer([{ ...finding, file: 'lib/evil.ts', line: 1 }]); } });
+  assert.equal(seen[0], true); assert.match(seen[1], /\+export const evil/); assert.equal(report.specialists[0].findings.length, 1);
+  w.put('lib/nul.ts', 'export const evil = 1;\0\n'); let calls = 0;
+  assert.equal((await w.go({ head: w.commit('nul'), call: async () => { calls += 1; } })).refused, 'unreadable-file:lib/nul.ts'); assert.equal(calls, 0);
+});
+test('a file no specialist claims goes to the security auditor, and "nobody looked" is never complete', async t => {
+  assert.deepEqual(pickSpecialists(['package.json']), ['security-auditor']); assert.deepEqual(pickSpecialists(['.claude/agents/security-auditor.md']), ['security-auditor']);
+  assert.deepEqual(pickSpecialists(['components/a.tsx', '.gitattributes']), ['security-auditor', 'test-coverage-analyst']);
+  const w = world(t); w.put('docs/a.md', 'x'); const report = await w.go({ base: w.head, head: w.commit('docs'), call: async () => w.answer([]) });
+  assert.equal(report.complete, false); assert.equal(report.refused, 'no-specialist-for-this-change');
+});
+test('a finding in a deleted file is kept, and files left out of the diff are named', async t => {
+  const w = world(t); rmSync(join(w.repo, 'app/api/a/route.ts')); w.put('lib/b.ts', 'b\n'); w.put('package-lock.json', '{}\n'); const head = w.commit('delete');
+  const report = await w.go({ head, call: async () => w.answer([{ ...finding, line: 2 }, { ...finding, line: 99 }]) });
+  assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unlocated, 1); assert.deepEqual(report.notShown, ['package-lock.json']);
+});
 test('the call can only read, is capped, and carries no key or setting of ours', () => {
   const { args, env } = claudeCall({ system: 'S' }, limits, { PATH: 'p', USERPROFILE: 'u', ANTHROPIC_API_KEY: 'k', DATABASE_URL: 'd', GH_TOKEN: 'g' });
   const value = flag => args[args.indexOf(flag) + 1];
