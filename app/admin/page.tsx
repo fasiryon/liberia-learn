@@ -75,7 +75,7 @@ export default async function AdminConsolePage() {
     return (
       <main className="ll-dashboard-shell">
         <div className="mx-auto max-w-2xl px-4 py-5 space-y-5">
-          <DashboardTopBar
+          <DashboardTopBar framed
             roleLabel="Admin"
             roleBadgeBg="bg-[var(--ll-yellow-soft)] border-amber-400/20"
             roleAccent="text-[var(--ll-text-muted)]"
@@ -345,7 +345,7 @@ export default async function AdminConsolePage() {
   return (
     <main className="ll-dashboard-shell">
       <div className="ll-page-enter mx-auto max-w-6xl px-4 py-5 space-y-5">
-        <DashboardTopBar
+        <DashboardTopBar framed
           roleLabel="Admin"
           roleBadgeBg="bg-[var(--ll-yellow-soft)] border-amber-400/20"
           roleAccent="text-[var(--ll-text-muted)]"

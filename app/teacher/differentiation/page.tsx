@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { TeacherNav } from "@/components/teacher/TeacherNav";
 import { TeacherDashboardBackLink } from "@/app/teacher/TeacherDashboardBackLink";
 import { TeacherDifferentiationDashboard } from "@/components/teacher/TeacherDifferentiationDashboard";
 
@@ -27,7 +26,6 @@ export default async function TeacherDifferentiationPage() {
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_#3b82f622,_transparent_60%)]" />
       <div className="mx-auto max-w-6xl px-4 py-8">
         <TeacherDashboardBackLink />
-        <TeacherNav />
         <TeacherDifferentiationDashboard classes={classes} />
       </div>
     </main>

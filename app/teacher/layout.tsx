@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { TeacherShell } from "@/app/teacher/TeacherShell";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
 import { getOptionalUser } from "@/lib/auth";
@@ -6,6 +7,9 @@ import { prisma } from "@/lib/db";
 import { PushPermissionPrompt } from "@/components/PushPermissionPrompt";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { TeacherTourMount } from "@/components/tours/TourMount";
+import { StaffShell } from "@/components/staff/StaffShell";
+import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
+import { isExamSystemEnabled, isRagTutorEnabled, isTrainingCenterEnabled, isTeacherIntelligenceDashboardEnabled } from "@/lib/serverFlags";
 
 /**
  * Teacher layout — server component.
@@ -44,13 +48,25 @@ export default async function TeacherLayout({
         )?.tourCompletedAt
       : false;
 
+  // The school comes from the signed-in account only. A failed read leaves our own colour and no name.
+  const school = user?.schoolId
+    ? await prisma.school.findUnique({ where: { id: user.schoolId }, select: { name: true, primaryHex: true } }).catch(() => null)
+    : null;
+  const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
+  const off = [
+    ...(isExamSystemEnabled() ? [] : ["/teacher/exams"]),
+    ...(isRagTutorEnabled() ? [] : ["/teacher/rag"]),
+    ...(isTrainingCenterEnabled() ? [] : ["/teacher/training", "/teacher/training/completion-record"]),
+    ...(isTeacherIntelligenceDashboardEnabled() ? [] : ["/teacher/intelligence"]),
+  ];
+
   return (
-    <>
+    <StaffShell role="teacher" name={user?.name ?? null} schoolName={school?.name ?? null} platform={user?.isPlatformAdmin === true} colour={school?.primaryHex ?? null} initialMode={initialMode} off={off}>
       <TeacherShell needsWelcome={needsWelcome}>{children}</TeacherShell>
       <TeacherTourMount showTour={!!showTour} />
       <GlobalAssistantMount />
       <PushPermissionPrompt />
       <PwaInstallPrompt />
-    </>
+    </StaffShell>
   );
 }

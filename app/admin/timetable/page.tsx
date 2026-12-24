@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type TeacherRef = { id: string; name: string };
 type ClassRef = { id: string; name: string; subject: string };
@@ -164,8 +163,6 @@ export default function AdminTimetablePage() {
             Build the fixed weekly schedule teachers use to run daily operations.
           </p>
         </header>
-
-        <AdminNav />
 
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
           <h2 className="text-lg font-semibold">

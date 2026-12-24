@@ -244,7 +244,7 @@ export default function TeacherDashboardPage() {
   return (
     <div className="ll-dashboard-shell px-4 py-5">
       <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <DashboardTopBar
+        <DashboardTopBar framed
           roleLabel="Teacher"
           roleBadgeBg="bg-[var(--ll-silver-soft)] border-[var(--ll-silver)]/20"
           roleAccent="text-[var(--ll-text-muted)]"

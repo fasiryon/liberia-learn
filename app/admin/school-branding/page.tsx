@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { isChosenColour, LIBERIALEARN_GOLD } from "@/lib/student/schoolTheme";
+import { isChosenColour, LIBERIALEARN_GOLD, wordsOn } from "@/lib/student/schoolTheme";
 
 // Empty means "not chosen": it is saved as no colour and the pages use LiberiaLearn gold.
 const chosen = (value: unknown) => (isChosenColour(value) ? value : "");
@@ -187,14 +187,14 @@ export default function SchoolBrandingPage() {
                 />
               ) : (
                 <div
-                  className="h-10 w-10 rounded-lg flex items-center justify-center text-[var(--ll-text)] font-bold text-sm"
-                  style={{ background: shown(branding.primaryHex) }}
+                  className="h-10 w-10 rounded-lg flex items-center justify-center font-bold text-sm"
+                  style={{ background: shown(branding.primaryHex), color: wordsOn(shown(branding.primaryHex)) }}
                 >
                   S
                 </div>
               )}
               <div>
-                <p className="text-sm font-semibold" style={{ color: shown(branding.primaryHex) }}>
+                <p className="text-sm font-semibold">
                   Your School Name
                 </p>
                 {branding.motto && (

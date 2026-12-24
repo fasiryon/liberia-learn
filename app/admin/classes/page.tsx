@@ -69,10 +69,10 @@ export default function AdminClassesPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#05060a] text-[var(--ll-text)] p-6">
+    <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)] p-6">
       <div className="max-w-3xl mx-auto">
         <h1 className="text-2xl font-semibold">Admin � Classes</h1>
-        <p className="text-[var(--ll-text)]/60 mt-1">Create at least one class so Homework can be tenant-scoped.</p>
+        <p className="text-[var(--ll-text-muted)] mt-1">Create at least one class so Homework can be tenant-scoped.</p>
 
         <div className="mt-6 rounded-xl border border-[var(--ll-border)] bg-white/5 p-5 space-y-3">
           <label className="grid gap-1">
@@ -80,7 +80,7 @@ export default function AdminClassesPage() {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="rounded-xl bg-[#0b0d14] border border-[var(--ll-border)] px-3 py-2 outline-none focus:border-emerald-500"
+              className="rounded-xl bg-[var(--ll-surface)] border border-[var(--ll-border)] px-3 py-2 outline-none focus:border-emerald-500"
             />
           </label>
 
@@ -89,7 +89,7 @@ export default function AdminClassesPage() {
             <select
               value={subject}
               onChange={(e) => setSubject(e.target.value as Subject)}
-              className="rounded-xl bg-[#0b0d14] border border-[var(--ll-border)] px-3 py-2 outline-none focus:border-emerald-500"
+              className="rounded-xl bg-[var(--ll-surface)] border border-[var(--ll-border)] px-3 py-2 outline-none focus:border-emerald-500"
             >
               {SUBJECTS.map((s) => (
                 <option key={s.value} value={s.value}>{s.label}</option>
@@ -115,22 +115,22 @@ export default function AdminClassesPage() {
         <div className="mt-6 rounded-xl border border-[var(--ll-border)] bg-white/5 p-5">
           <div className="text-[var(--ll-text)]/80 font-semibold mb-2">Existing classes</div>
           {rows.length === 0 ? (
-            <div className="text-[var(--ll-text)]/60 text-sm">No classes yet.</div>
+            <div className="text-[var(--ll-text-muted)] text-sm">No classes yet.</div>
           ) : (
             <div className="space-y-2">
               {rows.map((r) => (
-                <div key={r.id} className="rounded-xl border border-[var(--ll-border)] bg-[#0b0d14] p-3 text-sm">
+                <div key={r.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-3 text-sm">
                   <div className="text-[var(--ll-text)]/90">
                     {r.name} <span className="text-[var(--ll-text)]/50">({r.subject})</span>
                   </div>
-                  <div className="text-[var(--ll-text)]/60 text-xs">id: {r.id}</div>
+                  <div className="text-[var(--ll-text-muted)] text-xs">id: {r.id}</div>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        <div className="mt-6 text-xs text-[var(--ll-text)]/60">
+        <div className="mt-6 text-xs text-[var(--ll-text-muted)]">
           Next: use the newest classId above to run the Homework Create tenant test.
         </div>
       </div>
