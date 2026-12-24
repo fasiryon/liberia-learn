@@ -152,6 +152,7 @@ export default async function PrintReportCardPage({
             <tr style={{ background: "#f5f5f5", borderBottom: "1px solid #ccc" }}>
               <th style={{ padding: "8px 10px", textAlign: "left", fontWeight: "bold" }}>Subject</th>
               <th style={{ padding: "8px 10px", textAlign: "center", fontWeight: "bold" }}>Avg Score</th>
+              <th style={{ padding: "8px 10px", textAlign: "center", fontWeight: "bold" }}>Homework</th>
               <th style={{ padding: "8px 10px", textAlign: "center", fontWeight: "bold" }}>Exam</th>
               <th style={{ padding: "8px 10px", textAlign: "center", fontWeight: "bold" }}>Mastery</th>
               <th style={{ padding: "8px 10px", textAlign: "center", fontWeight: "bold" }}>Grade</th>
@@ -162,6 +163,7 @@ export default async function PrintReportCardPage({
               <tr key={g.subject} style={{ borderBottom: "1px solid #e0e0e0" }}>
                 <td style={{ padding: "7px 10px" }}>{g.subject.replace(/_/g, " ")}</td>
                 <td style={{ padding: "7px 10px", textAlign: "center" }}>{g.average !== null ? `${g.average}%` : "—"}</td>
+                <td style={{ padding: "7px 10px", textAlign: "center" }}>{g.homeworkAverage != null ? `${g.homeworkAverage}%` : "—"}</td>
                 <td style={{ padding: "7px 10px", textAlign: "center", color: "#555" }}>
                   {g.examScore != null ? `${g.examScore}%` : "—"}
                 </td>

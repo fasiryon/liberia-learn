@@ -50,6 +50,9 @@ const mockPrismaInstance = vi.hoisted(() => {
     grade: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    homeworkSubmission: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     attendance: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -189,7 +192,7 @@ describe("generateReportCard — subject grade aggregation", () => {
     expect(mockPrismaInstance.class.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: CLASS_ID, schoolId: "school-1" } }));
   });
 
-  it("attaches exam score from Grade model to primary subject", async () => {
+  it("does not present the Grade table (a homework average) as an exam score", async () => {
     mockPrismaInstance.grade.findMany.mockResolvedValue([{ percent: 75 }, { percent: 85 }]);
     mockPrismaInstance.assignmentSubmission.findMany.mockResolvedValue([
       {
@@ -205,7 +208,8 @@ describe("generateReportCard — subject grade aggregation", () => {
     const grades = upsertCall.create.subjectGrades as any[];
     const math = grades.find((g: any) => g.subject === "MATH");
 
-    expect(math.examScore).toBe(80); // (75+85)/2
+    expect(math).toBeDefined();
+    expect(math.examScore).toBeUndefined();
   });
 });
 
