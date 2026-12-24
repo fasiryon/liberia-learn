@@ -71,7 +71,10 @@ export async function review({ cwd, base, head, limits, out, run = false, progra
   if (diff.length > limits.maxDiffBytes) return { ...report, refused: 'diff-too-large' };
   // A link could lead a reader out of the copy.
   if (git(cwd, ['ls-tree', '-r', head]).split('\n').some(l => l.startsWith('120000'))) return { ...report, refused: 'links-in-change' };
-  const unreadable = git(cwd, ['diff', '--numstat', '--no-renames', '-z', ...range]).split('\0').filter(l => l.startsWith('-\t-\t')).map(l => l.slice(4)).find(p => !ASSET.test(p) && !NOT_SHOWN.test(p));
+  const binary = git(cwd, ['diff', '--numstat', '--no-renames', '-z', ...range]).split('\0').filter(l => l.startsWith('-\t-\t')).map(l => l.slice(4)).filter(p => !NOT_SHOWN.test(p));
+  const gone = new Set(git(cwd, ['diff', '--name-only', '--no-renames', '--diff-filter=D', '-z', ...range]).split('\0'));
+  report.notShown.push(...binary);
+  const unreadable = binary.find(p => !ASSET.test(p) && !gone.has(p));
   if (unreadable) return { ...report, refused: `unreadable-file:${unreadable}` };
   if (!names.length) return { ...report, refused: 'no-specialist-for-this-change' };
   if (!run) return { ...report, specialists: names.map(name => ({ name, status: 'planned' })) };

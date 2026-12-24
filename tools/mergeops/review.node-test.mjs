@@ -76,8 +76,8 @@ test('a change cannot hide a file from the reviewer', async t => {
   w.put('.gitattributes', 'lib/evil.ts export-ignore -diff\n'); w.put('lib/evil.ts', 'export const evil = 1;\n'); const head = w.commit('hide');
   const report = await w.go({ head, call: async ({ cwd }) => { seen = [existsSync(join(cwd, 'lib/evil.ts')), readFileSync(join(cwd, 'REVIEW.diff'), 'utf8')]; return w.answer([{ ...finding, file: 'lib/evil.ts', line: 1 }]); } });
   assert.equal(seen[0], true); assert.match(seen[1], /\+export const evil/); assert.equal(report.specialists[0].findings.length, 1);
-  w.put('lib/nul.ts', 'export const evil = 1;\0\n'); let calls = 0;
-  assert.equal((await w.go({ head: w.commit('nul'), call: async () => { calls += 1; } })).refused, 'unreadable-file:lib/nul.ts'); assert.equal(calls, 0);
+  w.put('lib/zero.ts', 'export const evil = 1;\0\n'); let calls = 0;
+  assert.equal((await w.go({ head: w.commit('zero'), call: async () => { calls += 1; } })).refused, 'unreadable-file:lib/zero.ts'); assert.equal(calls, 0);
 });
 test('a file no specialist claims goes to the security auditor, and "nobody looked" is never complete', async t => {
   assert.deepEqual(pickSpecialists(['package.json']), ['security-auditor']); assert.deepEqual(pickSpecialists(['.claude/agents/security-auditor.md']), ['security-auditor']);
@@ -89,6 +89,8 @@ test('a finding in a deleted file is kept, and files left out of the diff are na
   const w = world(t); rmSync(join(w.repo, 'app/api/a/route.ts')); w.put('lib/b.ts', 'b\n'); w.put('package-lock.json', '{}\n'); const head = w.commit('delete');
   const report = await w.go({ head, call: async () => w.answer([{ ...finding, line: 2 }, { ...finding, line: 99 }]) });
   assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unconfirmed.length, 1); assert.deepEqual(report.notShown, ['package-lock.json']);
+  w.put('old.db', 'a\0b'); const before = w.commit('db'); rmSync(join(w.repo, 'old.db'));
+  assert.deepEqual((await w.go({ run: false, base: before, head: w.commit('no db') })).notShown, ['old.db']);
 });
 test('the call can only read, is capped, and carries no key or setting of ours', () => {
   const { args, env } = claudeCall({ system: 'S' }, limits, { PATH: 'p', USERPROFILE: 'u', ANTHROPIC_API_KEY: 'k', DATABASE_URL: 'd', GH_TOKEN: 'g' });
