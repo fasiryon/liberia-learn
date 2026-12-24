@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ lessons: [] as any[], users: {} as Record<string, any>, removed: [] as any[], stored: [] as any[], sql: [] as Array<{ text: string; values: unknown[] }>, user: {} as any, failLookup: false }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => h.user) }));
-vi.mock("@/lib/ai/routedCompletion", () => ({ routedEmbedding: vi.fn(async () => ({ embedding: [0.1] })) }));
+vi.mock("@/lib/ai/routedCompletion", () => ({ routedEmbedding: vi.fn(async () => ({ embedding: Array(1536).fill(0.1) })) }));
 vi.mock("@/lib/ai/rag/policyCatalog", () => ({ listPolicySources: () => [], loadPolicySourceText: async () => "" }));
 vi.mock("@/lib/db", () => {
   const ragChunk = { deleteMany: vi.fn(async ({ where }: any) => { h.removed.push(where); }), createMany: vi.fn(async ({ data }: any) => { h.stored.push(...data); }) };
