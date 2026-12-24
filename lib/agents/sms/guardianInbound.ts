@@ -21,6 +21,7 @@ import { detectSafeguardingKeywords } from "@/lib/agents/safeguarding/keywordGat
 import { notifySchoolSafeguarding } from "@/lib/agents/safeguarding/notify";
 import { SAFEGUARDING_ACKNOWLEDGMENT_MESSAGE } from "@/lib/agents/safeguarding/resources";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { studentPeople, type AgentPerson } from "@/lib/agents/people";
 import { logger } from "@/lib/logger";
 
 const CONVERSATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -118,6 +119,8 @@ export async function handleGuardianInbound(input: { from: string; text: string 
   let newlyKnownGuardian = false;
   let contextLine = "[context: unverified]";
   let grantedFirstName: string | null = null;
+  // Who the family is writing about. The agent runtime sends the AI provider a label for each of them.
+  let people: AgentPerson[] = [];
 
   if (!userId) {
     const known = await resolveKnownGuardian(phone);
@@ -135,8 +138,9 @@ export async function handleGuardianInbound(input: { from: string; text: string 
     // invented a literal "<id>" placeholder and every tool call failed).
     const linkedStudents = await prisma.studentGuardian.findMany({
       where: { guardianId: userId },
-      select: { student: { select: { id: true, user: { select: { name: true } } } } },
+      select: { student: { select: { id: true, humanReadableStudentId: true, user: { select: { name: true } } } } },
     });
+    people = linkedStudents.flatMap(({ student }) => studentPeople({ id: student.id, name: student.user.name, code: student.humanReadableStudentId }));
     const studentList = linkedStudents
       .map((sg) => `{studentId=${sg.student.id} name=${sg.student.user.name?.split(" ")[0] ?? "unknown"}}`)
       .join(", ");
@@ -237,6 +241,17 @@ export async function handleGuardianInbound(input: { from: string; text: string 
     };
   }
 
+  if (!userId && state.grantedStudentIds?.length) {
+    const granted = await prisma.student.findMany({
+      where: { id: { in: state.grantedStudentIds } },
+      select: { id: true, humanReadableStudentId: true, user: { select: { name: true } } },
+    });
+    people = [...new Set(state.grantedStudentIds)].flatMap((id) => {
+      const student = granted.find((one) => one.id === id);
+      return studentPeople({ id, name: student?.user.name, code: student?.humanReadableStudentId });
+    });
+  }
+
   const agentInput = `${contextLine}\n${normalized.text}`;
   const result = await runAgent("liberialearn-family", agentInput, {
     userId,
@@ -244,6 +259,7 @@ export async function handleGuardianInbound(input: { from: string; text: string 
     traceId,
     triggeredBy: "USER",
     grantedStudentIds: state.grantedStudentIds ?? null,
+    people,
   });
 
   if (result.response) {

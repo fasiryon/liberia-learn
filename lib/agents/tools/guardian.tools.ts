@@ -11,6 +11,7 @@ import { getTeacherAlertPref } from "@/lib/alert-prefs";
 import { logAudit } from "@/lib/audit";
 import { enqueueEscalation } from "@/lib/agents/escalation";
 import { createInboxNotification } from "@/lib/notifications/inboxService";
+import type { AgentPerson } from "@/lib/agents/people";
 import type { ToolDefinition } from "@/lib/agents/types";
 
 const SUBJECTS = [
@@ -273,6 +274,10 @@ export const getTeacherContactTool: ToolDefinition<
   domain: "guardian",
   inputSchema: getTeacherContactInput,
   outputSchema: getTeacherContactOutput,
+  people: ({ teachers }) => teachers.flatMap(({ name, email }): AgentPerson[] => [
+    ...(name ? [{ kind: "Teacher" as const, shownAs: name, known: [name] }] : []),
+    ...(email ? [{ kind: "Email" as const, shownAs: email, known: [email] }] : []),
+  ]),
   auditTag: "agent.tool.guardian.getTeacherContact",
   estimatedCostUnits: 2,
   requiresAuth: ["guardian", "system"],
