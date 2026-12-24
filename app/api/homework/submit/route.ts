@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=class-enrollment; rationale=a pupil hands in homework of an own-school class; AI marks are left out of the reply until a teacher has reviewed them
 import { requireTenant } from "@/lib/tenant"
 // app/api/homework/submit/route.ts
 // FIXED: was fully unauthenticated and accepted studentId from request body.
@@ -6,6 +7,7 @@ import { requireTenant } from "@/lib/tenant"
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { submissionForPupil } from "@/lib/homework/reviewedScore";
 import { requireRole } from "@/lib/auth";
 
 export async function POST(req: Request) {
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
               { status: 409 },
             );
           }
-          return NextResponse.json({ ok: true, submission: existing }, { status: 200 });
+          return NextResponse.json({ ok: true, submission: submissionForPupil(existing) }, { status: 200 });
         }
       } catch {
         // clientSubmissionId column may not exist on older DB — fall through to upsert
@@ -112,7 +114,7 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({ ok: true, submission }, { status: 200 });
+    return NextResponse.json({ ok: true, submission: submissionForPupil(submission) }, { status: 200 });
   } catch (err: any) {
     const status = err?.status ?? 500;
     return NextResponse.json(
