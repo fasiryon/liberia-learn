@@ -123,6 +123,7 @@ describe("a student's homework", () => {
     expect(links).toContain("/student/assignments/a-1");
     expect(links).not.toContain("/student/homework/handed");
     expect(links[0]).toBe("/student/homework/late");
+    expect(box.querySelector("a[aria-label='Open due work: late']")?.getAttribute("href")).toBe("/student/homework/late");
     expect(box.querySelector("a[aria-label='Open homework: open']")).not.toBeNull();
   });
 });

@@ -88,7 +88,7 @@ html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) b
   }
   .pdv2-shell[data-mode] .pdv2-nav-more details ul a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 8px 14px; font-size: 16px; }
   .pdv2-shell[data-mode] .pdv2-mode { margin-left: auto; margin-right: 10px; }
-  .pdv2-account-menu > div { color: var(--st-page-ink); }
+  .pdv2-account-menu > div, .pdv2-shell[data-mode] .pdv2-rail .pdv2-account-menu > div .pdv2-action-quiet { color: var(--st-page-ink); }
 }
 @media (min-width:768px) {
   .pdv2-shell[data-mode] { grid-template-columns: 96px minmax(0,1fr); }

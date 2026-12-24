@@ -5,6 +5,8 @@
 .home small { display: block; font-size: 14px; color: var(--ll-text-muted); }
 .home-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
 .home-top p { color: var(--ll-text-muted); }
+.home-due { flex: 1 0 100%; min-width: 0; min-height: 56px; padding: 8px 16px; border-radius: 16px; background: var(--ll-surface); border: 1px solid var(--ll-border-strong); overflow-wrap: anywhere; }
+.home-due b { display: block; }
 .home-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; }
 .home-side, .home-main { display: grid; gap: 22px; align-content: start; min-width: 0; }
 .home-panel { background: var(--ll-surface); border-radius: 22px; padding: 18px; display: grid; gap: 12px; justify-items: start; min-width: 0; }
@@ -48,6 +50,7 @@
 
 @media (min-width:700px) { .pdv2-shell .home-next { grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); min-height: 270px; } }
 @media (min-width:1050px) {
+  .home-due { display: none; }
   .home-grid { grid-template-columns: minmax(0,1.9fr) minmax(290px,1fr); grid-template-rows: auto 1fr; gap: 26px; }
   .home-side { grid-column: 2; grid-row: 1 / span 2; }
 }
