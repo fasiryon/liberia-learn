@@ -85,11 +85,12 @@ export default async function AdminConsolePage() {
           <h1 className="text-2xl font-semibold text-[var(--ll-text)]">No School Assigned</h1>
           <p className="text-sm leading-6 text-[var(--ll-text-muted)]">
             Your admin account ({user.email}) does not have a school attached yet.
-            Attach to the demo school to explore the platform, or log out and use the
-            primary demo admin account.
+            {user.isPlatformAdmin === true
+              ? "Attach to the demo school to explore the platform, or log out and use the primary demo admin account."
+              : "Ask LiberiaLearn support to add your school to this account."}
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <AttachDemoSchoolButton />
+            {user.isPlatformAdmin === true && <AttachDemoSchoolButton />}
           </div>
 
           <div className="pt-5 border-t border-[var(--ll-border)] flex flex-wrap justify-center gap-2">

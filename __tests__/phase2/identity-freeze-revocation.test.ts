@@ -30,7 +30,7 @@ const m = vi.hoisted(() => {
     audit: vi.fn(async () => undefined),
   };
 });
-vi.mock("@/lib/auth", () => ({ requireRole: m.requireRole, requireUser: m.requireRole }));
+vi.mock("@/lib/auth", () => ({ requireRole: m.requireRole, requireUser: m.requireRole, requirePlatformAdmin: m.requireMoePlatformAdmin }));
 vi.mock("@/lib/moeAccess", () => ({ requireMoePlatformAdmin: m.requireMoePlatformAdmin }));
 vi.mock("@/lib/auth/privilegedIdentity", () => ({ isPrivilegedMfaEnforced: () => true, hasRecentPrivilegedStepUp: () => true }));
 vi.mock("@/lib/db", () => ({ prisma: m.prisma }));
