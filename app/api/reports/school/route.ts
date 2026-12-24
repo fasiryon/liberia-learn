@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
         orderBy: { computedAt: "desc" },
         take: 500,
       });
-      data.headers = ["Student", "Class", "Subject", "Percent", "Letter", "Date"];
+      data.headers = ["Student", "Class", "Subject", "Homework average %", "Homework letter", "Date"];
       data.rows = grades.map((g) => [
         g.Student.user.name ?? "",
         g.Class.name,

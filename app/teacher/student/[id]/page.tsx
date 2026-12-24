@@ -124,13 +124,13 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
         <section className="grid gap-3 md:grid-cols-3">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm">
             <p className="text-[11px] uppercase tracking-wide text-[var(--ll-text-muted)] mb-1">
-              Average grade
+              Homework average
             </p>
             <p className="text-2xl font-semibold text-[var(--ll-yellow)]">
               {avgGrade ? `${avgGrade}%` : "—"}
             </p>
             <p className="text-[11px] text-[var(--ll-text-faint)]">
-              {student.grades.length} grade records
+              Classes with marked homework: {student.grades.length}
             </p>
           </div>
 
@@ -206,11 +206,11 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
         {/* Recent grades */}
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm space-y-2">
           <p className="text-[11px] uppercase tracking-wide text-[var(--ll-text-muted)]">
-            Recent grades
+            Homework average by class
           </p>
           {student.grades.length === 0 ? (
             <p className="text-xs text-[var(--ll-text-faint)]">
-              No grades recorded yet.
+              No marked homework yet.
             </p>
           ) : (
             <div className="space-y-2">
@@ -232,7 +232,7 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
                       {g.percent}%
                     </p>
                     <p className="text-[11px] text-[var(--ll-text-muted)]">
-                      Grade: {g.letter}
+                      Homework letter: {g.letter}
                     </p>
                   </div>
                 </div>
