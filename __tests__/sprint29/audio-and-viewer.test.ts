@@ -143,7 +143,7 @@ describe("POST regenerate-audio", () => {
   });
 
   it("writes nothing when the new audio fails, so the current audio keeps playing", async () => {
-    mockCurriculumContentFindFirst.mockResolvedValue({ id: "lesson-1", contentId: "content-1", title: "T", grade: 7, subject: "MATH", version: 1, payload: { body_standard: "A".repeat(500) }, editedById: "teacher-1", scheduledWork: [] });
+    mockCurriculumContentFindFirst.mockResolvedValue({ id: "lesson-1", contentId: "content-1", title: "T", grade: 7, subject: "MATH", version: 1, schoolId: "school-1", teacherCreated: true, payload: { body_standard: "A".repeat(500), createdByUserId: "teacher-1" } });
     mockGenerateSpeech.mockRejectedValue(new Error("down"));
     const { POST } = await import("@/app/api/teacher/lessons/[contentId]/regenerate-audio/route");
     const res = await POST(new Request("http://localhost/x", { method: "POST" }) as any, { params: { contentId: "content-1" } });

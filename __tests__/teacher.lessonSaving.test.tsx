@@ -27,7 +27,7 @@ import LessonCreatePage from "@/app/teacher/lessons/create/page";
 describe("earlier versions of a lesson", () => {
   beforeEach(() => {
     h.versions = [];
-    db.curriculumContent.findUnique.mockResolvedValue({ id: "l-1", contentId: "c-1", title: "T", payload: { body: "old" }, editedById: "t-1", scheduledWork: [] });
+    db.curriculumContent.findUnique.mockResolvedValue({ id: "l-1", contentId: "c-1", title: "T", schoolId: "s-1", teacherCreated: true, payload: { body: "old", createdByUserId: "t-1" } });
     db.lessonVersion.create.mockImplementation(async () => { h.versions.push({ id: `v${h.versions.length + 1}`, createdAt: new Date(2026, 0, 1, 0, h.versions.length) }); });
     db.lessonVersion.findMany.mockImplementation(async ({ orderBy, skip = 0 }: any) => {
       const order = orderBy.createdAt === "asc" ? 1 : -1;
