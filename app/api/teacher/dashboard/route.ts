@@ -94,12 +94,12 @@ export async function GET() {
           })
         : [];
 
-    // Classes whose register has been taken today; null when that could not be read.
-    const attendanceTakenToday = await (async () => (await prisma.attendance.findMany({
+    // How many pupils are marked today in each class; null when that could not be read.
+    const attendanceMarkedToday = await (async () => Object.fromEntries((await prisma.attendance.groupBy({
+      by: ["classId"],
       where: { schoolId: user.schoolId!, classId: { in: classIds }, date: startOfDay },
-      select: { classId: true },
-      distinct: ["classId"],
-    })).map((row) => row.classId))().catch(() => null);
+      _count: { _all: true },
+    })).map((row) => [row.classId, row._count._all])))().catch(() => null);
 
     const pupilsByClass = new Map(classes.map((cls) => [cls.id, cls._count?.enrollments ?? 0]));
     const completionRate = completionPercent(todayLessons, todayProgress.filter((row) => row.completedAt), (classId) => pupilsByClass.get(classId) ?? 0);
@@ -267,7 +267,7 @@ export async function GET() {
       assignmentsPendingGrading,
       labsPendingReview,
       classesWithoutLesson,
-      attendanceTakenToday,
+      attendanceMarkedToday,
       todayLessons: todayLessons.map(({ lesson: work, ids }) => {
         const rows = todayProgress.filter((row) => ids.includes(row.scheduledWorkId));
         const pupils = (matches: (row: (typeof rows)[number]) => unknown) => new Set(rows.filter(matches).map((row) => row.studentId)).size;

@@ -92,12 +92,12 @@ describe("the teacher dashboard", () => {
     expect(body.scheduledToday).toBe(6); expect(body.todayLessons).toHaveLength(6);
     expect(body.teacherName).toBe("Mary Pewee"); expect(body.schoolName).toBe("Demo School");
   });
-  it("says which classes have a register today, and that it does not know when that fails", async () => {
-    db.rows.attendance = [{ classId: "c1" }];
-    expect((await load()).attendanceTakenToday).toEqual(["c1"]);
-    expect(db.calls.find(([name]) => name === "attendance.findMany")![1].where).toEqual({ schoolId: "s1", classId: { in: ["c1"] }, date: day(0) });
+  it("says how many pupils are marked today, and that it does not know when that fails", async () => {
+    db.rows.attendance = [{ classId: "c1", _count: { _all: 12 } }];
+    expect((await load()).attendanceMarkedToday).toEqual({ c1: 12 });
+    expect(db.calls.find(([name]) => name === "attendance.groupBy")![1].where).toEqual({ schoolId: "s1", classId: { in: ["c1"] }, date: day(0) });
     db.rows.attendance = { map: () => { throw new Error("down"); } } as any;
-    expect((await load()).attendanceTakenToday).toBeNull();
+    expect((await load()).attendanceMarkedToday).toBeNull();
   });
   it("counts a lesson as taught only when the teacher marked it, once per period", async () => {
     db.rows.scheduledWork = [lesson("w1", "L1", -1, { isDelivered: true }), lesson("w2", "L1", -1, { isDelivered: true }), lesson("w3", "L2"), lesson("w4", "L3", 1, { isDelivered: true })];
