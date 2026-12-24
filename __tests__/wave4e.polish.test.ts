@@ -204,7 +204,7 @@ describe("teacher lesson versioning — v1 visible while v2 is draft", () => {
         curriculumContent: {
           findUnique: vi.fn(async () => ({
             id: "v1-id", contentId: "v1-cc", teacherCreated: true, editReviewStatus: "APPROVED",
-            editedById: "t-1", lessonVersion: 1, title: "Photosynthesis", grade: 7, subject: "SCIENCE", payload: {},
+            editedById: "t-1", lessonVersion: 1, title: "Photosynthesis", grade: 7, subject: "SCIENCE", payload: { createdByUserId: "t-1" }, schoolId: "s-1",
           })),
           create: mockCreate,
           update: mockUpdate,

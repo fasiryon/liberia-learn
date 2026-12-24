@@ -1,7 +1,8 @@
-// route-policy: auth=session; scope=record; authority=lesson-editor-or-assigned-class-teacher; rationale=re-recording is allowed only to the lesson's editor or to the own-school teacher of a class that uses the lesson
+// route-policy: auth=session; scope=record; authority=maker-in-own-school; rationale=replaces a lesson's paid narration only for the teacher who may change the lesson
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { editRefusal, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 import { logAudit } from "@/lib/audit";
 import { selectLessonBody } from "@/lib/lessons";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
@@ -22,34 +23,17 @@ export async function POST(
         OR: [{ id: params.contentId }, { contentId: params.contentId }],
       },
       select: {
-        id: true,
-        contentId: true,
+        ...LESSON_RECORD_SELECT,
         title: true,
         grade: true,
         subject: true,
         version: true,
-        payload: true,
-        editedById: true,
-        scheduledWork: {
-          select: { class: { select: { schoolId: true, teacherId: true } } },
-          take: 1,
-        },
       },
     });
 
-    if (!lesson) {
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    }
-
-    // Auth: teacher must teach a class using this lesson, or be the editor
-    const teacherClass = lesson.scheduledWork[0]?.class;
-    const isEditor = lesson.editedById === user.id;
-    const isClassTeacher = teacherClass?.teacherId === user.id;
-    const isSameSchool = teacherClass?.schoolId === user.schoolId;
-
-    if (!isEditor && (!isClassTeacher || !isSameSchool)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    // The narration belongs to the lesson itself, so whoever may change the lesson may replace it.
+    const refusal = editRefusal(user, lesson);
+    if (!lesson || refusal) return NextResponse.json(refusal!.body, { status: refusal!.status });
 
     const payload = lesson.payload as any;
     const studentPayload = projectStudentLessonPayload(payload);

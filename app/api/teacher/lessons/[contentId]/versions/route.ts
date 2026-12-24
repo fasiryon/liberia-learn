@@ -1,8 +1,10 @@
+// route-policy: auth=session; scope=record; authority=maker-in-own-school; rationale=lists the version history only to the teacher who may change the lesson
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { editRefusal, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 
 export async function GET(
   _req: NextRequest,
@@ -14,23 +16,11 @@ export async function GET(
 
     const lesson = await prisma.curriculumContent.findUnique({
       where: { id: params.contentId },
-      select: { id: true, editedById: true, scheduledWork: { select: { classId: true }, take: 1 } },
+      select: LESSON_RECORD_SELECT,
     });
 
-    if (!lesson) {
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    }
-
-    const ownsLesson = lesson.editedById === user.id;
-    if (!ownsLesson) {
-      const classIds = lesson.scheduledWork.map((s) => s.classId);
-      const taught = classIds.length > 0
-        ? await prisma.class.findFirst({ where: { id: { in: classIds }, teacherId: user.id }, select: { id: true } })
-        : null;
-      if (!taught) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-    }
+    const refusal = editRefusal(user, lesson);
+    if (!lesson || refusal) return NextResponse.json(refusal!.body, { status: refusal!.status });
 
     const versions = await prisma.lessonVersion.findMany({
       where: { lessonId: lesson.id },
