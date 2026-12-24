@@ -1,16 +1,38 @@
+// route-policy: auth=session; scope=tenant; authority=student-guardian-teacher-or-school-admin; rationale=finds platform lessons, and lessons, events and assignments of the signed-in person's own school only
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { learnerRowAllowed, learnerScopeAllows, learnerVisibilityWhere, loadLearnerScope, type LearnerVisibilityScope } from "@/lib/curriculum/learnerEligibility";
+import { lessonAudiences, maySchoolFind, SEARCH_READ_FACTOR } from "@/lib/curriculum/lessonAudience";
 
 export const dynamic = "force-dynamic";
 
 type SearchType = "lessons" | "events" | "assignments";
 
-const ALLOWED_ROLES_FOR_ASSIGNMENTS = new Set(["TEACHER", "ADMIN", "MOE_OFFICIAL"]);
+// A role that is not named here has no rule for what it may find, so it is refused.
+const ROLES = new Set(["STUDENT", "GUARDIAN", "TEACHER", "ADMIN"]);
+const ALLOWED_ROLES_FOR_ASSIGNMENTS = new Set(["TEACHER", "ADMIN"]);
+
+/** Of these lessons, the ones a learner with this scope could open: the same rule as the student's lesson list and the Tutor. */
+async function openToLearner(scope: LearnerVisibilityScope, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await prisma.curriculumContent.findMany({
+    where: { AND: [{ id: { in: ids } }, learnerVisibilityWhere(scope)] },
+    select: {
+      id: true, contentId: true, schoolId: true, teacherCreated: true, visibility: true, versionId: true, payload: true,
+      curriculumVersion: { select: { status: true } },
+      provenance: { select: { lifecycleState: true } },
+    },
+  });
+  const open = new Set<string>();
+  for (const row of rows) if (learnerRowAllowed(row) && (await learnerScopeAllows(prisma, row, scope))) open.add(row.id);
+  return open;
+}
 
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser();
+    if (!ROLES.has(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() ?? "";
     const typesParam = searchParams.get("types") ?? "lessons,events";
@@ -42,16 +64,28 @@ export async function GET(req: NextRequest) {
     // Lessons
     if (types.includes("lessons")) {
       const lessonsRaw = await prisma.$queryRawUnsafe<
-        Array<{ contentId: string; title: string | null; subject: string; grade: number }>
+        Array<{ id: string; contentId: string; title: string | null; subject: string; grade: number }>
       >(
-        `SELECT "contentId", "title", "subject", "grade"
+        `SELECT "id", "contentId", "title", "subject", "grade"
          FROM "CurriculumContent"
          WHERE to_tsvector('english', coalesce(title, '') || ' ' || coalesce(subject, '')) @@ to_tsquery('english', $1)
          AND status = 'published'
-         LIMIT 10`,
-        tsQuery
+         AND ("schoolId" = $2 OR "schoolId" IS NULL)
+         LIMIT ${10 * SEARCH_READ_FACTOR}`,
+        tsQuery,
+        schoolId ?? null
       );
-      results.lessons = lessonsRaw;
+      // The query only narrows the rows; lessonAudiences decides who may find a lesson.
+      const audiences = await lessonAudiences(lessonsRaw.map((row) => row.id));
+      // A guardian finds platform lessons only, until their children's classes decide what they may see.
+      const isGuardian = user.role === "GUARDIAN";
+      const inSchool = lessonsRaw.filter((row) => maySchoolFind(audiences.get(row.id), isGuardian ? null : schoolId));
+      const scope = isGuardian ? { schoolId: null, classIds: [] } : user.role === "STUDENT" ? await loadLearnerScope(prisma, user) : null;
+      const open = scope ? await openToLearner(scope, inSchool.map((row) => row.id)) : null;
+      results.lessons = inSchool
+        .filter((row) => !open || open.has(row.id))
+        .slice(0, 10)
+        .map(({ contentId, title, subject, grade }) => ({ contentId, title, subject, grade }));
     }
 
     // Events

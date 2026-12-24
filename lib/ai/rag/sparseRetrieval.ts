@@ -7,11 +7,12 @@
  *     to_tsvector('english', coalesce(title,'') || ' ' || coalesce(subject,''))
  *   )
  *
- * Note: CurriculumContent has no schoolId column; content is global/curriculum-scoped.
+ * A school's own lessons are found only for that school; platform lessons for every school.
  */
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { lessonAudiences, maySchoolFind, SEARCH_READ_FACTOR } from "@/lib/curriculum/lessonAudience";
 import type { RetrievedChunk } from "@/lib/ai/rag/retrievalService";
 
 export type SparseRetrievalFilters = {
@@ -19,10 +20,7 @@ export type SparseRetrievalFilters = {
   subject?: string | null;
   /** Filter to a specific grade level. */
   gradeLevel?: number | null;
-  /**
-   * Not applied — CurriculumContent has no schoolId column.
-   * Accepted for API symmetry with the hybrid retriever signature.
-   */
+  /** The asking person's school. Without one, only platform lessons are searched. */
   schoolId?: string | null;
 };
 
@@ -72,6 +70,7 @@ export async function sparseRetrieve(
     gradeLevel != null ? Prisma.sql`AND "grade" = ${gradeLevel}` : Prisma.empty;
 
   let rows: SparseRow[];
+  let audiences: Awaited<ReturnType<typeof lessonAudiences>>;
   try {
     rows = await prisma.$queryRaw<SparseRow[]>(
       Prisma.sql`
@@ -89,14 +88,17 @@ export async function sparseRetrieve(
         FROM "CurriculumContent"
         WHERE
           "status" IN ('published', 'APPROVED')
+          AND ("schoolId" = ${filters.schoolId ?? null} OR "schoolId" IS NULL)
           AND to_tsvector('english', COALESCE("title", '') || ' ' || COALESCE("subject", ''))
             @@ plainto_tsquery('english', ${trimmedQuery})
           ${subjectFilter}
           ${gradeFilter}
         ORDER BY "bm25Score" DESC
-        LIMIT ${Math.max(1, topK)}
+        LIMIT ${Math.max(1, topK) * SEARCH_READ_FACTOR}
       `
     );
+    // The query only narrows the rows; lessonAudiences decides. A failure here finds nothing.
+    audiences = await lessonAudiences((rows ?? []).map((row) => String(row.id)));
   } catch (error) {
     console.error("[RAG_SPARSE] Full-text search query failed — returning empty results", {
       error,
@@ -108,7 +110,8 @@ export async function sparseRetrieve(
     return [];
   }
 
-  return rows.map((row) => ({
+  const found = rows.filter((row) => maySchoolFind(audiences.get(String(row.id)), filters.schoolId)).slice(0, Math.max(1, topK));
+  return found.map((row) => ({
     id: String(row.id),
     sourceType: "curriculum_content",
     sourceId: String(row.contentId),
@@ -117,8 +120,8 @@ export async function sparseRetrieve(
     chunkIndex: 0,
     subject: String(row.subject),
     grade: row.grade != null ? Number(row.grade) : null,
-    schoolId: null,
-    scope: "GLOBAL",
+    schoolId: audiences.get(String(row.id))!.schoolId,
+    scope: audiences.get(String(row.id))!.scope,
     sourceLabel: String(row.contentId),
     similarity: Number(row.bm25Score),
     rankingScore: Number(row.bm25Score),
