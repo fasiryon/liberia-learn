@@ -61,7 +61,7 @@ export default function AdminClassesPage() {
         setStatus(data?.error ? `Error: ${data.error}` : "Error creating class");
         return;
       }
-      setStatus(`? Created class "${data.class?.name}" (${data.class?.subject}) (id: ${data.class?.id})`);
+      setStatus(`Class "${data.class?.name}" was created.`);
       await load();
     } finally {
       setBusy(false);
@@ -71,8 +71,8 @@ export default function AdminClassesPage() {
   return (
     <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)] p-6">
       <div className="max-w-3xl mx-auto">
-        <h1 className="text-2xl font-semibold">Admin � Classes</h1>
-        <p className="text-[var(--ll-text-muted)] mt-1">Create at least one class so Homework can be tenant-scoped.</p>
+        <h1 className="text-2xl font-semibold">Classes</h1>
+        <p className="text-[var(--ll-text-muted)] mt-1">Add the classes in your school. Homework and lessons are given to a class.</p>
 
         <div className="mt-6 rounded-xl border border-[var(--ll-border)] bg-white/5 p-5 space-y-3">
           <label className="grid gap-1">
@@ -102,7 +102,7 @@ export default function AdminClassesPage() {
             disabled={busy}
             className="rounded-xl bg-[var(--ll-yellow)] hover:opacity-90 disabled:opacity-60 text-black font-semibold px-4 py-3"
           >
-            {busy ? "..." : "Create Class"}
+            {busy ? "Creating..." : "Create class"}
           </button>
 
           {status && (
@@ -123,15 +123,10 @@ export default function AdminClassesPage() {
                   <div className="text-[var(--ll-text)]/90">
                     {r.name} <span className="text-[var(--ll-text)]/50">({r.subject})</span>
                   </div>
-                  <div className="text-[var(--ll-text-muted)] text-xs">id: {r.id}</div>
                 </div>
               ))}
             </div>
           )}
-        </div>
-
-        <div className="mt-6 text-xs text-[var(--ll-text-muted)]">
-          Next: use the newest classId above to run the Homework Create tenant test.
         </div>
       </div>
     </main>

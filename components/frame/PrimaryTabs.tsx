@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Ellipsis, type LucideIcon } from "lucide-react";
+import { MenuDetails } from "./MenuDetails";
 import { ReserveBottomBar } from "@/components/learner-experience/ReserveBottomBar";
 
 export type FrameTab = { id: string; label: string; href: string; icon: LucideIcon; tour?: string; count?: number };
@@ -18,9 +19,9 @@ export function PrimaryTabs({ label, tabs, more, active, path }: { label: string
     <nav aria-label={label} className="pdv2-nav"><ul>
       {tabs.map((tab) => <li key={tab.id} className={more.includes(tab.id) ? "pdv2-nav-wide" : undefined}>{link(tab, true)}</li>)}
       {/* A new page starts with the list closed. */}
-      <li className="pdv2-nav-more"><details key={path}><summary data-active={hidden.some((tab) => tab.id === active) || undefined}><Ellipsis size={24} aria-hidden="true" /><span>More</span></summary>
+      <li className="pdv2-nav-more"><MenuDetails key={path}><summary data-active={hidden.some((tab) => tab.id === active) || undefined}><Ellipsis size={24} aria-hidden="true" /><span>More</span></summary>
         <ul>{hidden.map((tab) => <li key={tab.id}>{link(tab)}</li>)}</ul>
-      </details></li>
+      </MenuDetails></li>
     </ul></nav>
   </>;
 }

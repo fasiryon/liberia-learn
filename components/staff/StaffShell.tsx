@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, CalendarDays, ChartColumn, ClipboardCheck, House, LifeBuoy, MessageSquare, Presentation, Settings, Users } from "lucide-react";
+import { MenuDetails } from "@/components/frame/MenuDetails";
 import { ModeSwitch } from "@/components/frame/ModeSwitch";
 import { PrimaryTabs } from "@/components/frame/PrimaryTabs";
 import { activeStaffTab, currentHref, PHONE_TABS, PLATFORM_LINKS, STAFF_TABS, type StaffLink, type StaffRole, type StaffTabId } from "@/lib/staff/staffNavigation";
@@ -53,11 +54,11 @@ export function StaffShell({ role, name, schoolName, platform, colour = null, in
       <PrimaryTabs label={role === "teacher" ? "Teacher" : "Administrator"} path={path} active={active} more={tabs.slice(PHONE_TABS).map((item) => item.id)}
         tabs={tabs.map((item) => ({ id: item.id, label: item.label, href: item.href, tour: item.tour, icon: ICONS[item.id], count: item.id === "HELP" ? news : undefined }))} />
       <ModeSwitch mode={mode} onChange={setMode} />
-      <details className="staff-account" key={path}><summary>Account</summary><div>
+      <MenuDetails className="staff-account" key={path}><summary>Account</summary><div>
         <p><strong>{name ?? "Signed in"}</strong>{schoolName && <span>{schoolName}</span>}</p>
         {role === "teacher" && <Link href="/teacher/profile">My profile</Link>}
         <a href="/signout">Sign out</a>
-      </div></details>
+      </div></MenuDetails>
     </aside>
     <div className="pdv2-body" id="staff-content" tabIndex={-1}>
       {links.length > 1 && <Links title={`${tab.label} pages`} links={links} path={path} news={news} />}
