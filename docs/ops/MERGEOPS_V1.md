@@ -345,20 +345,22 @@ its exact commit, and empty approval fields. Remove what should stay, then recor
 date only after the owner has approved that exact list.
 
 ```
-git bundle create ../backup.bundle --all
+git bundle create ../backup.bundle --all --reflog
 node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle            # says what it would do
 node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle --execute  # does it
 ```
 
 - It stops before the first item if the approval is incomplete, or the backup is damaged or partial.
 - It checks each item again just before acting and refuses, with a reason: a commit that is not in main,
-  not in the backup, or changed since approval; `main`; a checked-out branch; the branch of an open PR;
+  not in the backup, or changed since approval; `main`, in any letter case; a branch that
+  is checked out, being rebased or only points to another; a remote with a second address; the branch of an open PR;
   a worktree with unsaved, untracked, hidden or private files, a lock, an unfinished merge or rebase,
-  commits no branch holds, or a link to a folder outside it. A `node_modules` that is only a link is
+  commits or refs only it holds, a Git repository inside it, or a link. A `node_modules` that is only a link is
   taken off first, so the shared folder stays.
 - Each branch is kept under `refs/archive/<date>/` first. Restore: `git branch <name> refs/archive/<date>/<name>`.
 - It uses no forcing command. Every intent and result is added to the hash-chained `cleanup.jsonl`.
-- Limit: commits held only by a worktree's own reflog (for example, before an amend) are not looked for.
+- Commits held only by a reflog (for example, before an amend) are not looked for. The `--reflog` backup above
+  keeps them, so always make it that way.
 
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is

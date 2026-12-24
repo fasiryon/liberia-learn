@@ -113,8 +113,8 @@ export async function main(args = process.argv.slice(2)) {
     // The only command here that changes anything, and only with --execute and a list the owner approved.
     const approval = JSON.parse(readFileSync(option(args, 'approval'), 'utf8')), dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/cleanup');
     mkdirSync(dir, { recursive: true });
-    const openPrs = await new GitHub(policy.repository, process.env.GH_TOKEN || undefined).pages('/pulls?state=open');
-    const report = await cleanup({ cwd: process.cwd(), approval, backup: option(args, 'backup'), ledgerPath: resolve(dir, 'cleanup.jsonl'), openPrs, execute: args.includes('--execute') });
+    const openPrs = () => new GitHub(policy.repository, process.env.GH_TOKEN || undefined).pages('/pulls?state=open');
+    const report = await cleanup({ cwd: process.cwd(), approval, backup: option(args, 'backup'), ledgerPath: resolve(dir, 'cleanup.jsonl'), openPrs, repository: policy.repository, execute: args.includes('--execute') });
     writeFileSync(resolve(dir, 'cleanup-result.json'), JSON.stringify(report, null, 2) + '\n');
     for (const r of report.results) console.log(`${r.done ? 'DONE' : r.reason === 'would-do' ? 'WOULD DO' : 'KEPT'}\t${r.kind}\t${r.target}\t${r.reason}`);
     return report;

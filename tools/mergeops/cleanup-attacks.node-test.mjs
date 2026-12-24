@@ -44,10 +44,11 @@ test('a branch in the middle of a rebase stays', async t => {
   mkdirSync(state); writeFileSync(join(state, 'head-name'), 'refs/heads/done\n'); w.run(path, 'checkout', '-q', '--detach');
   assert.deepEqual(await outcome(w.go([branch('done', w.done)])), [[false, 'checked-out']]);
 });
-test('git location variables from the shell cannot point the checks at another repository', async t => {
-  const w = world(t), saved = process.env.GIT_DIR; t.after(() => { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; });
-  const run = w.go([branch('unique', w.unique)], { openPrs: async () => [] }); process.env.GIT_DIR = join(w.root, 'nowhere');
-  assert.deepEqual(await outcome(run), [[false, 'not-in-main']]);
+test('git location variables from the shell cannot point the checks at another repository', t => {
+  const w = world(t), script = `const { cleanup } = await import(process.argv[1]); console.log(JSON.stringify((await cleanup(JSON.parse(process.argv[2]))).results[0].reason));`;
+  const options = { cwd: w.repo, approval: { approvedBy: 'owner', approvedAt: '2026-12-24T03:00:00Z', items: [branch('unique', w.unique)] }, backup: w.bundle, ledgerPath: join(w.root, 'x.jsonl'), openPrs: [] };
+  const said = execFileSync(process.execPath, ['--input-type=module', '-e', script, new URL('./cleanup.mjs', import.meta.url).href, JSON.stringify(options)], { encoding: 'utf8', env: { ...process.env, GIT_DIR: join(w.root, 'nowhere') } });
+  assert.equal(said.trim(), '"not-in-main"');
 });
 test('open pull requests are read only after the backup is checked', async t => {
   const w = world(t); let asked = false, openPrs = async () => { asked = true; return [{ head: { ref: 'done' }, base: { ref: 'main' } }]; };
