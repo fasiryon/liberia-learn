@@ -3,7 +3,7 @@
  * stay on this side, and go back in when a tool is called or a person reads the answer.
  */
 export type AgentPerson = {
-  kind: "Student" | "Surname" | "Teacher" | "Email";
+  kind: "Student" | "Surname" | "Teacher" | "Email" | "ClassRef" | "SchoolRef";
   /** What a person reads in place of the label. */
   shownAs: string;
   /** What a tool gets where it asks for an id. */
@@ -24,7 +24,7 @@ export function studentPeople(student: { id: string; name?: string | null; code?
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const LABEL = /\b(Student|Surname|Teacher|Email) (\d+)\b/gi;
+const LABEL = /\b(Student|Surname|Teacher|Email|ClassRef|SchoolRef) (\d+)\b/gi;
 
 export function labelsFor(people: AgentPerson[]) {
   const byLabel = new Map<string, AgentPerson>(), counts = new Map<string, number>();
