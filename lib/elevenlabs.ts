@@ -10,8 +10,14 @@
 export const ELEVENLABS_VOICE_ID =
   process.env.ELEVENLABS_VOICE_ID ?? "21m00Tcm4TlvDq8ikWAM";
 
-export const ELEVENLABS_MODEL = "eleven_turbo_v2"; // fastest + cheapest for batch
-export const ELEVENLABS_MAX_CHARS = 4800; // hard limit: 5000; leave 200 buffer
+/** USD per 1,000 characters, from the vendor price page on 2026-12-22. */
+export const ELEVENLABS_PRICES = {
+  eleven_flash_v2_5: 0.04,
+  eleven_multilingual_v2: 0.08,
+  // Deprecated: the vendor says it equals eleven_flash_v2, which costs the same.
+  eleven_turbo_v2: 0.04,
+} as const;
+export const ELEVENLABS_MODEL: keyof typeof ELEVENLABS_PRICES = "eleven_turbo_v2";
 
 export async function generateSpeech(text: string): Promise<Buffer> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
@@ -45,30 +51,7 @@ export async function generateSpeech(text: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-/**
- * Prepare lesson text for TTS. Strips HTML, normalises whitespace,
- * and truncates at a sentence boundary near the 4800-char limit.
- */
-export function lessonToNarrationText(lesson: {
-  title: string;
-  body_standard?: string | null;
-  body?: string | null;
-}): string {
-  const raw = lesson.body_standard ?? lesson.body ?? "";
-  const text = raw
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  const titled = `${lesson.title}. ${text}`;
-  if (titled.length <= ELEVENLABS_MAX_CHARS) return titled;
-
-  // Truncate at sentence boundary
-  const truncated = titled.slice(0, ELEVENLABS_MAX_CHARS).replace(/[^.!?]*$/, "");
-  return truncated || titled.slice(0, ELEVENLABS_MAX_CHARS);
-}
-
-/** Rough char-based cost estimate for ElevenLabs (turbo_v2: ~$0.0003/1k chars) */
-export function estimateElevenLabsCostUsd(text: string): number {
-  return Number(((text.length / 1_000) * 0.0003).toFixed(6));
+/** Character-based cost estimate at the vendor list price. */
+export function estimateElevenLabsCostUsd(text: string, model: keyof typeof ELEVENLABS_PRICES = ELEVENLABS_MODEL): number {
+  return Number(((text.length / 1_000) * ELEVENLABS_PRICES[model]).toFixed(6));
 }

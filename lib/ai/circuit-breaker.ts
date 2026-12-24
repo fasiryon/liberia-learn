@@ -63,5 +63,13 @@ export class CircuitBreaker {
   }
 }
 
-export const openAiBreaker = new CircuitBreaker();
-export const groqBreaker = new CircuitBreaker();
+const breakers = new Map<string, CircuitBreaker>();
+/** One breaker per model, per server instance. */
+export function breakerFor(model: string): CircuitBreaker {
+  let breaker = breakers.get(model);
+  if (!breaker) breakers.set(model, (breaker = new CircuitBreaker()));
+  return breaker;
+}
+export function resetBreakers(): void {
+  breakers.clear();
+}

@@ -32,6 +32,7 @@ const NAV: NavSection[] = [
     items: [
       { label: "Curriculum Factory", href: "/admin/curriculum" },
       { label: "Content Review", href: "/admin/content-review" },
+      { label: "Listen & Approve", href: "/admin/narration-review" },
       { label: "Homework", href: "/admin/homework" },
       { label: "Exams", href: "/admin/exams" },
     ],

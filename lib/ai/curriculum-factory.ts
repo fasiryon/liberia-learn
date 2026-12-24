@@ -408,26 +408,14 @@ deliveryProfile rules:
 - omit labComponent (set to null) when it doesn't apply.`;
 }
 
-// Lazy Groq singleton — same pattern as routedCompletion.ts
-let _groqFactory: any = null;
-function getGroqForFactory() {
-  if (!_groqFactory) {
-    const Groq = require("groq-sdk").default ?? require("groq-sdk"); // eslint-disable-line
-    _groqFactory = new Groq({ apiKey: process.env.GROQ_API_KEY });
-  }
-  return _groqFactory;
-}
-
-const GROQ_SMART_MODEL_FACTORY = "llama-3.3-70b-versatile";
 const ELITE_CURRICULUM_TIMEOUT_MS = 240_000;
 
 /**
  * Two-pass lesson body generation:
- *   Pass 1 — Groq (llama-3.3-70b-versatile, NO JSON mode) writes the lesson as rich Markdown prose.
- *            Without JSON constraints Groq reliably produces 2500-4000 words.
+ *   Pass 1 — the shared chat route, in text mode, writes the lesson as rich Markdown prose.
  *   Pass 2 — OpenAI (JSON mode) extracts ONLY the compact metadata fields (title, objectives,
  *            assessmentQuestions). The body from Pass 1 is used verbatim — OpenAI never re-generates it.
- * Falls back to single-pass OpenAI if Groq is unavailable or produces < 1200 words.
+ * Falls back to a single pass if Pass 1 fails, is cut off or produces < 1200 words.
  */
 async function generateTwoPassLessonBody(
   grade: number,
@@ -507,6 +495,9 @@ TOTAL MINIMUM: 2,500 words. Start writing immediately. Begin with ## 1.`;
     },
   });
 
+  if (pass1Result.stopIssue) {
+    throw new Error(`Two-pass Pass 1 incomplete (${pass1Result.stopIssue}) via ${pass1Result.model}`);
+  }
   const rawBody: string = pass1Result.content.trim();
   // Strip any accidental markdown fences the model might add
   const cleanBody = rawBody.startsWith("```")

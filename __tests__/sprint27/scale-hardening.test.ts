@@ -237,12 +237,12 @@ vi.mock("@/lib/ai/interactionLog", () => ({
 }));
 
 describe("routedCompletion circuit breaker", () => {
-  it("10. returns fallback content when openAiBreaker is OPEN", async () => {
+  it("10. returns fallback content when every model's breaker is OPEN", async () => {
     const { routedCompletion } = await import("@/lib/ai/routedCompletion");
-    const { openAiBreaker } = await import("@/lib/ai/circuit-breaker");
+    const { breakerFor, resetBreakers } = await import("@/lib/ai/circuit-breaker");
 
     // Reset state from any previous test runs
-    openAiBreaker.reset();
+    resetBreakers();
 
     // Disable Groq so only OpenAI is attempted
     const oldGroq = process.env.GROQ_API_KEY;
@@ -253,7 +253,7 @@ describe("routedCompletion circuit breaker", () => {
       for (let i = 0; i < 5; i++) {
         await routedCompletion({ messages: [{ role: "user", content: "hello" }] });
       }
-      expect(openAiBreaker.getState()).toBe("OPEN");
+      expect(breakerFor("gpt-6-luna").getState()).toBe("OPEN");
 
       // 6th call — breaker is OPEN, fallback returned immediately
       const result = await routedCompletion({
@@ -264,7 +264,7 @@ describe("routedCompletion circuit breaker", () => {
       expect(result.model).toBe("__openai_cb_fallback__");
     } finally {
       if (oldGroq !== undefined) process.env.GROQ_API_KEY = oldGroq;
-      openAiBreaker.reset();
+      resetBreakers();
     }
   });
 });

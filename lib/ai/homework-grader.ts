@@ -1,4 +1,5 @@
 // lib/ai/homework-grader.ts
+import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
@@ -66,7 +67,7 @@ async function getOrCreateGraderAgent() {
         type: "grader",
         status: "idle",
         config: {
-          model: "gpt-4o-mini",
+          model: CHAT_ROUTE[0],
           description:
             "AI agent that grades student homework and gives structured feedback.",
         },
