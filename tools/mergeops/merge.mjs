@@ -2,7 +2,7 @@
 // A change on the owner's list is never merged here, whatever the gates say. Anything unknown, unanswered or unreadable is a refusal.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { digest, isSha, redact } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
@@ -14,7 +14,13 @@ const commonDir = cwd => resolve(cwd, git(cwd, ['rev-parse', '--git-common-dir']
 const ledgerFor = cwd => { const dir = join(commonDir(cwd), 'mergeops'); mkdirSync(dir, { recursive: true }); return new FileLedger(join(dir, 'merge.jsonl')); };
 // "Halted" is a file of its own, so losing the end of the record cannot forget it.
 const haltFile = cwd => join(commonDir(cwd), 'mergeops', 'HALTED');
-const halt = (cwd, why) => { mkdirSync(dirname(haltFile(cwd)), { recursive: true }); writeFileSync(haltFile(cwd), `${why}\n`); };
+// Added, never replaced: one halt must not hide another.
+const halt = (cwd, why) => { mkdirSync(dirname(haltFile(cwd)), { recursive: true }); appendFileSync(haltFile(cwd), `${why}\n`); };
+const haltText = cwd => existsSync(haltFile(cwd)) ? readFileSync(haltFile(cwd), 'utf8') : '';
+const unhalt = (cwd, own) => { if (haltText(cwd) === `${own}\n`) rmSync(haltFile(cwd)); };
+// A long test run and a merge never overlap. A mark left by a program that has ended does not count.
+const busyFile = cwd => join(commonDir(cwd), 'mergeops', 'BUSY');
+const busy = cwd => { try { process.kill(Number(readFileSync(busyFile(cwd), 'utf8')), 0); return true; } catch { return false; } };
 const readRecord = ledger => existsSync(ledger.path) ? readFileSync(ledger.path, 'utf8') : '';
 let counter = 0;
 const note = (ledger, type, details, decide) => ledger.transact({ id: `${type}:${Date.now()}:${process.pid}:${++counter}`, type, at: new Date().toISOString(), details }, decide);
@@ -23,14 +29,9 @@ const note = (ledger, type, details, decide) => ledger.transact({ id: `${type}:$
 // Only what is named here is ordinary. Everything else goes to the owner, so a new or forgotten place is safe by default.
 // The owner decides whether this list grows.
 const ORDINARY = {
-  document: /^docs\/(?!(?:agents|ops|security|governance|legal|privacy)\/)[\w/-]+\.md$/,
-  'new-test': /^__tests__\/[\w./-]+\.test\.tsx?$/,
-  picture: /^public\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif)$/i,
-  // Display only: these take no pupil, class or school data.
-  display: /^components\/(?:ui|toolkit\/tools)\/\w+\.tsx$/,
+  'new test': /^__tests__\/[\w./-]+\.test\.tsx?$/,
+  'new review document': /^docs\/(?:reviews|qa|research)\/[\w./-]+\.md$/,
 };
-// A second look inside display components, in case one starts to do more than display.
-const LINES = /schoolId|tenantId|userId|studentId|require(?:Role|Permission|User|Auth)|assertPermission|getServerSession|authOptions|\brole\b|permission|prisma|\$(?:query|execute)Raw|process\.env|ENABLE_|NEXT_PUBLIC_|score|percent|grade|mastery|visibility|PUBLISHED|publish|release|approv|consent|safeguard|openai|anthropic|elevenlabs|gpt-|claude-|generate(?:Text|Object|Speech|Image)|completions?\b|dangerouslySetInnerHTML|\beval\b|new Function|child_process|https?:\/\/|localStorage|document\.cookie|["']use server["']|@ts-(?:ignore|nocheck)|eslint-disable/i;
 
 /** Why this change needs the owner. An empty list means ordinary work. It compares the base with what the base would become. */
 export function ownerReasons(cwd, base, head) {
@@ -39,17 +40,12 @@ export function ownerReasons(cwd, base, head) {
   if (!raw.length) add('(none)', 'empty-change');
   for (let i = 0; i + 1 < raw.length; i += 2) {
     const [oldMode, newMode, , , status] = raw[i].slice(1).split(' '), path = raw[i + 1];
-    const kind = Object.keys(ORDINARY).find(name => ORDINARY[name].test(path));
-    if (!kind) { add(path, 'not-on-the-ordinary-list'); continue; }
-    if (!['A', 'M'].includes(status) || newMode !== '100644' || !['000000', '100644'].includes(oldMode)) { add(path, kind === 'new-test' ? 'existing-test-changed' : 'removed-or-not-an-ordinary-file'); continue; }
-    if (kind === 'new-test' && status !== 'A') { add(path, 'existing-test-changed'); continue; }
-    if (kind === 'picture') continue;
+    if (!Object.values(ORDINARY).some(kind => kind.test(path))) { add(path, 'not-on-the-ordinary-list'); continue; }
+    // Only something new: changing a test can weaken it, and changing a document can change a rule.
+    if (status !== 'A' || oldMode !== '000000' || newMode !== '100644') { add(path, 'not-a-new-ordinary-file'); continue; }
     if (git(cwd, ['diff', '--numstat', '--no-renames', base, tree, '--', `:(literal)${path}`]).startsWith('-')) { add(path, 'unreadable'); continue; }
-    const patch = git(cwd, ['diff', '--unified=0', '--no-renames', '--no-ext-diff', '--no-textconv', base, tree, '--', `:(literal)${path}`]).split('\n');
-    // Headers end at the first "@@". A changed line may itself begin with "++" or "--".
-    const changed = patch.slice(patch.findIndex(l => l.startsWith('@@'))).filter(l => /^[+-]/.test(l));
-    if (changed.some(l => l[0] === '+' && redact(l) !== l)) add(path, 'possible-secret');
-    else if (kind === 'display' && changed.some(l => LINES.test(l))) add(path, 'sensitive-line');
+    const text = git(cwd, ['show', `${tree}:${path}`]);
+    if (redact(text) !== text) add(path, 'possible-secret');
   }
   return out;
 }
@@ -71,7 +67,10 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
     // Ignored files, such as private settings, could change what the tests see.
     const extra = git(worktree, ['status', '--porcelain', '--ignored=matching', '--untracked-files=all', '-z']).split('\0').filter(l => l.startsWith('!! ')).map(l => l.slice(3)).find(p => !/^(?:.*\/)?node_modules\/$|^(?:\.next|coverage)\/$|\.tsbuildinfo$|^next-env\.d\.ts$/.test(p));
     if (extra) throw Error(`ignored-file:${extra}`);
-    const ledger = ledgerFor(cwd), before = readRecord(ledger);
+    const ledger = ledgerFor(cwd), before = readRecord(ledger), halted = haltText(cwd);
+    if (busy(cwd)) throw Error('checks-already-running');
+    writeFileSync(busyFile(cwd), String(process.pid));
+    try {
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => KEEP_ENV.test(key))), DATABASE_URL: 'postgresql://x:x@127.0.0.1:1/x', DIRECT_URL: 'postgresql://x:x@127.0.0.1:1/x' };
     const results = [];
     for (const [program, ...args] of policy.merge.checks) {
@@ -79,12 +78,21 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
       results.push({ check: [program, ...args].join(' ').slice(0, 200), exit: run.status });
       print(`exit ${run.status}\t${args.join(' ').slice(0, 120)}${run.status === 0 ? '' : `\n${redact(`${run.stdout ?? ''}${run.stderr ?? ''}`.slice(-3000))}`}`);
     }
-    // The tests run code from the change as this user. If they touched the record, put it back and stop everything.
-    if (readRecord(ledger) !== before) { writeFileSync(ledger.path, before); halt(cwd, 'the record changed while tests of a change ran'); throw Error('record-changed'); }
+    // The tests run code from the change as this user, so look at what they could reach. Nothing is put back over the record:
+    // a look from another window may have added to it. Anything else stops every merge until a person has looked.
+    const haltedNow = haltText(cwd);
+    if (haltedNow !== halted) { halt(cwd, `a halt changed while tests of a change ran; before: ${halted.trim() || 'none'}`); throw Error('halt-changed'); }
+    const now = readRecord(ledger); let added = null;
+    try { if (now.startsWith(before)) { ledger.read(); added = now.slice(before.length).trim().split('\n').filter(Boolean).map(JSON.parse); } } catch { /* unreadable: treated as touched */ }
+    if (!added || added.some(e => e.type !== 'merge-decision')) {
+      if (existsSync(ledger.path)) copyFileSync(ledger.path, `${ledger.path}.touched-${Date.now()}`);
+      halt(cwd, 'the record changed while tests of a change ran'); throw Error('record-changed');
+    }
     same();
     const details = { head, base, tree, checks: digest(policy.merge.checks), results, passed: results.length > 0 && results.every(r => r.exit === 0) };
     await note(ledger, 'combination-tested', details);
     return details;
+    } finally { rmSync(busyFile(cwd), { force: true }); }
   })();
 }
 
@@ -100,6 +108,8 @@ function reviewGate(cwd, head, reviewers) {
     const lines = text.split(/\r?\n/).map(l => l.trim());
     // PASS must be exact. Any line that says REVISE next to this commit, however it is written, stops the merge.
     if (lines.some(l => /\brevise\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
+    // A verdict line that names no commit belongs to the commit the file is about.
+    if (lines.some(l => /\bverdict\b/i.test(l) && /\brevise\b/i.test(l) && !/\b[0-9a-f]{7,40}\b/i.test(l))) return 'review-says-revise';
     const by = file.split('-TO-')[0].toUpperCase(), authors = lines.filter(l => l.startsWith('AUTHOR: ')).flatMap(l => l.slice(8).split(',')).map(a => a.trim().toUpperCase()).filter(Boolean);
     if (lines.includes(`VERDICT: PASS ${head}`) && reviewers.includes(by) && authors.length) passes.push({ by, authors });
   }
@@ -125,6 +135,7 @@ function look({ cwd, number, head, policy, github, toolDir, ledger, own = false 
   const blocks = [], add = reason => { if (reason) blocks.push(reason); };
   const ask = (name, question) => { try { return question(); } catch { blocks.push(`gate-error:${name}`); return undefined; } };
   let base, tree, owner = [];
+  if (busy(cwd)) add('checks-running');
   if (policy.merge?.enabled !== true) add('switched-off');
   ask('records', () => { if (!own && (existsSync(haltFile(cwd)) || OPEN(ledger.read()))) add('earlier-merge-needs-a-person'); });
   ask('pull', () => {
@@ -151,8 +162,9 @@ function look({ cwd, number, head, policy, github, toolDir, ledger, own = false 
   if (base) {
     ask('combination', () => {
       tree = combined(cwd, base, head);
-      const last = ledger.read().filter(r => r.type === 'combination-tested' && r.details.tree === tree && r.details.checks === digest(policy.merge.checks)).at(-1);
+      const records = ledger.read(), last = records.slice(records.findLastIndex(r => r.type === 'merge-resolved') + 1).filter(r => r.type === 'combination-tested' && r.details.tree === tree && r.details.checks === digest(policy.merge.checks)).at(-1);
       if (last?.details.passed !== true) add('combination-not-tested');
+      // Evidence from before a person had to settle something is not used again.
       // The merged commit's own settings decide whether the host deploys it.
       const suppressed = JSON.parse(git(cwd, ['show', `${tree}:vercel.json`])).git?.deploymentEnabled;
       if (suppressed !== false && suppressed?.[policy.base] !== false) add('merging-would-deploy');
@@ -175,10 +187,11 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
   }
   const before = github.latestDeployment();
   await note(ledger, 'merge-started', { number, head, base: first.base, tree: first.tree }, records => !OPEN(records) && !existsSync(haltFile(cwd)));
-  halt(cwd, `merge of #${number} started`);
+  const own = `merge of #${number} started ${Date.now()} ${process.pid}`;
+  halt(cwd, own);
   const second = look({ ...question, own: true });
   if (second.blocks.length || second.tree !== first.tree || second.base !== first.base) {
-    await note(ledger, 'merge-abandoned', { number, head, blocks: second.blocks }); rmSync(haltFile(cwd));
+    await note(ledger, 'merge-abandoned', { number, head, blocks: second.blocks }); unhalt(cwd, own);
     return { ...report, ...second, blocks: second.blocks.length ? second.blocks : ['base-moved'], status: 'refused' };
   }
   let problem = null, commit = null;
@@ -192,7 +205,7 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
   } catch (error) { problem = `the outcome is unclear: ${redact(String(error?.message ?? error)).slice(0, 300)}`; }
   // Without "merge-finished" every later merge is refused until a person has looked.
   await note(ledger, problem ? 'merge-problem' : 'merge-finished', { number, head, commit, problem });
-  if (problem) halt(cwd, `merge of #${number}: ${problem}`); else rmSync(haltFile(cwd));
+  if (problem) halt(cwd, `merge of #${number}: ${problem}`); else unhalt(cwd, own);
   return { ...report, commit, problem, status: problem ? 'problem' : 'merged' };
 }
 /** A person looked at an unclear merge and says how it was settled. */

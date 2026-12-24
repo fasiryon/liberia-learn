@@ -53,3 +53,13 @@ test('an unclear or unexpected merge stops every later merge until a person has 
   const r = await w.go(); assert.equal(r.status, 'problem'); assert.match(r.problem, /deployment/);
   assert.ok((await w.go()).blocks.includes('earlier-merge-needs-a-person'));
 });
+test('a test cannot leave itself a pass for after a person has settled the halt', async t => {
+  const w = world(t), dir = w.combine(), { resolveMerge } = await import('./merge.mjs'), { FileLedger } = await import('./ledger.mjs'), { digest } = await import('./core.mjs');
+  const passed = await verifyCombination({ cwd: w.cwd, worktree: dir, head: w.head, policy: w.policy }); assert.equal((await w.go({ execute: false })).status, 'would-merge');
+  await new FileLedger(join(w.cwd, '.git/mergeops/merge.jsonl')).transact({ id: 'forged', type: 'combination-tested', details: { ...passed, checks: digest(w.policy.merge.checks) } });
+  await resolveMerge({ cwd: w.cwd, reason: 'looked' }); assert.deepEqual((await w.go({ execute: false })).blocks, ['combination-not-tested']);
+});
+test('a merge waits while the checks run, and a mark left by an ended program does not count', async t => {
+  const w = world(t); await w.verified(); put(w.cwd, '.git/mergeops/BUSY', String(process.pid)); assert.deepEqual((await w.go()).blocks, ['checks-running']);
+  put(w.cwd, '.git/mergeops/BUSY', '999999999'); assert.equal((await w.go()).status, 'merged');
+});

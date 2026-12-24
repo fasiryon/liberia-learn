@@ -10,17 +10,16 @@ test('the owner list: these always go to the owner', t => {
   const w = world(t, dir => { for (const path of cases) put(dir, path, 'changed\n'); });
   const found = ownerReasons(w.cwd, w.main, w.head).map(r => r.path); for (const path of cases) assert.ok(found.includes(path), path);
 });
-test('the owner list: ordinary work does not, and sensitive lines in ordinary files do', t => {
-  const plain = world(t, dir => { put(dir, 'components/ui/Button.tsx', 'export const B = 1;\n'); put(dir, 'components/toolkit/tools/Ruler.tsx', 'export const R = 1;\n'); put(dir, 'docs/guide.md', 'schoolId is explained here\n'); put(dir, '__tests__/a.test.ts', 'const schoolId = 1;\n'); put(dir, 'public/logo.png', 'a\0b'); });
+test('the owner list: only a new test or a new review document is ordinary, and only without a secret in it', t => {
+  const plain = world(t, dir => { put(dir, 'docs/qa/guide.md', 'schoolId is explained here\n'); put(dir, '__tests__/a.test.ts', 'const schoolId = 1;\n'); });
   assert.deepEqual(ownerReasons(plain.cwd, plain.main, plain.head), []);
-  const lines = ['where: { schoolId }', 'await prisma.user.findMany()', 'process.env.SECRET', 'await openai.chat()', 'score = 100', 'await requireRole("TEACHER")', 'dangerouslySetInnerHTML', 'status: "PUBLISHED"', 'fetch("https://x.example/a")'];
-  const w = world(t, dir => lines.forEach((line, i) => put(dir, `components/ui/Line${i}.tsx`, `${line}\n`)));
-  assert.deepEqual(ownerReasons(w.cwd, w.main, w.head).map(r => r.reason), lines.map(() => 'sensitive-line'));
+  const not = ['components/ui/Button.tsx', 'public/logo.png', 'docs/guide.md', 'docs/roadmaps/PLAN.md'], w = world(t, dir => { for (const path of not) put(dir, path, 'x\n'); put(dir, 'docs/qa/key.md', 'password = "abcdef123"\n'); });
+  assert.deepEqual(ownerReasons(w.cwd, w.main, w.head).map(r => r.path).sort(), [...not, 'docs/qa/key.md'].sort());
 });
 test('the owner list: a deleted test, and a test switched off', t => {
   const w = world(t, dir => { put(dir, '__tests__/a.test.ts', 'it("a", () => {});\n'); put(dir, '__tests__/b.test.ts', 'it("b", () => {});\n'); });
   run(w.cwd, 'checkout', '-q', 'work'); run(w.cwd, 'rm', '-q', '__tests__/a.test.ts'); put(w.cwd, '__tests__/b.test.ts', 'it.skip("b", () => {});\n'); run(w.cwd, 'add', '-A'); run(w.cwd, 'commit', '-q', '-m', 'weaker');
-  assert.deepEqual(ownerReasons(w.cwd, w.head, run(w.cwd, 'rev-parse', 'HEAD')).map(r => r.reason), ['existing-test-changed', 'existing-test-changed']);
+  assert.deepEqual(ownerReasons(w.cwd, w.head, run(w.cwd, 'rev-parse', 'HEAD')).map(r => r.reason), ['not-a-new-ordinary-file', 'not-a-new-ordinary-file']);
 });
 test('the owner list: removed guards, deleted tests, links, hidden and unreadable files', t => {
   const w = world(t, dir => {

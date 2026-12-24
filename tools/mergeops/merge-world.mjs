@@ -18,7 +18,7 @@ process.on('exit', () => rmSync(template, { recursive: true, force: true }));
   put(template, 'tools/mergeops/policy.json', '{"merge":{"enabled":true}}'); put(template, 'package.json', '{}\n');
   save(template, 'base');
 }
-export function world(t, change = dir => put(dir, 'components/ui/Card.tsx', 'export const Card = 2;\n')) {
+export function world(t, change = dir => put(dir, 'docs/qa/note.md', 'a note\n')) {
   const root = mkdtempSync(join(tmpdir(), 'mergeops-merge-')), cwd = join(root, 'repo');
   t.after(() => rmSync(root, { recursive: true, force: true })); cpSync(template, cwd, { recursive: true });
   run(cwd, 'checkout', '-q', '-b', 'work'); change(cwd); const head = save(cwd, 'change');
