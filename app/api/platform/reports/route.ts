@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=platform; authority=moe-platform-admin; rationale=reads cross-school report rows for MOE platform administrators only
 import { NextRequest, NextResponse } from "next/server";
 import { requireMoePlatformAdmin } from "@/lib/moeAccess";
 import { prisma } from "@/lib/db";

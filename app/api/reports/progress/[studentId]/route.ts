@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=student-guardian-or-own-school-staff; rationale=reads one student's report for that student, a linked guardian, own-school staff or a platform administrator
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
