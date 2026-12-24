@@ -153,7 +153,9 @@ describe("POST regenerate-audio", () => {
       grade: 7,
       subject: "MATH",
       version: 1,
-      payload: { body_standard: "A".repeat(500) },
+      payload: { body_standard: "A".repeat(500), createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
       editedById: "teacher-1",
       scheduledWork: [],
     });

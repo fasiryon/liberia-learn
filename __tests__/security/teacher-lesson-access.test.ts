@@ -64,18 +64,23 @@ beforeEach(() => {
     row("platform", { contentId: "g5-math-1", schoolId: null, teacherCreated: false, payload: { body: "t" } }),
     row("colleague", { payload: { body: "t", createdByUserId: OTHER } }),
     row("colleagueCopy", { contentId: "fork-bbbbbbbb-0123abcd" }),
+    // Same last eight characters, another person; and a copy whose two records disagree.
+    row("lookalike", { contentId: "fork-aaaaaaaa-1123abcd", payload: { body: "t", copiedByUserId: "cmsomeoneelse0aaaaaaaa" } }),
+    row("disagrees", { contentId: "fork-bbbbbbbb-1123abcd", payload: { body: "t", copiedByUserId: ME } }),
+    row("newCopy", { contentId: "fork-aaaaaaaa-2123abcd", payload: { body: "t", createdByUserId: OTHER, copiedByUserId: ME } }),
+    row("imported", { contentId: "import-math-g5-unit-1-abcdef01", payload: { body: "t", source: { importedByUserId: ME } } }),
     row("abroad", { schoolId: "s-2" }),
     row("noSchool", { schoolId: null }),
   ];
 });
 
 describe("changing a lesson in place", () => {
-  it.each(["own", "ownCopy"])("allows the teacher's own lesson: %s", async (id) => {
+  it.each(["own", "ownCopy", "newCopy"])("allows the teacher's own lesson: %s", async (id) => {
     expect((await edit(id)).status).toBe(200);
     expect(h.updated).toHaveLength(1);
   });
 
-  it.each(["platform", "colleague", "colleagueCopy", "noSchool"])("refuses, offers a copy and changes nothing: %s", async (id) => {
+  it.each(["platform", "colleague", "colleagueCopy", "noSchool", "lookalike", "disagrees", "imported"])("refuses, offers a copy and changes nothing: %s", async (id) => {
     const res = await edit(id);
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "MAKE_A_COPY", error: expect.stringMatching(/make your own copy/i) });
@@ -89,6 +94,14 @@ describe("changing a lesson in place", () => {
     expect(h.updated).toEqual([]);
   });
 
+  it.each(["own", "newCopy"])("an edit, or a restored version, cannot change who made it: %s", async (id) => {
+    const before = h.lessons.find((l) => l.id === id).payload;
+    const res = await call(PATCH, id, { bodyHtml: "restored", createdByUserId: OTHER, copiedByUserId: OTHER, payload: { createdByUserId: OTHER, copiedByUserId: OTHER }, schoolId: "s-2", teacherCreated: false, contentId: "fork-bbbbbbbb-9999abcd" }, "PATCH");
+    expect(res.status).toBe(200);
+    expect(h.updated[0].data.payload).toEqual({ ...before, body: "restored" });
+    for (const key of ["schoolId", "teacherCreated", "contentId"]) expect(h.updated[0].data).not.toHaveProperty(key);
+  });
+
   it("refuses a teacher with no school, even for a lesson with no school", async () => {
     h.user = { id: ME, role: "TEACHER", schoolId: null };
     for (const id of ["own", "noSchool", "platform"]) expect((await edit(id)).status).not.toBe(200);
@@ -97,7 +110,7 @@ describe("changing a lesson in place", () => {
 });
 
 describe("the same rule everywhere", () => {
-  it.each(["platform", "colleague", "colleagueCopy", "noSchool", "abroad"])("history, sharing and paid audio are refused: %s", async (id) => {
+  it.each(["platform", "colleague", "colleagueCopy", "noSchool", "lookalike", "disagrees", "imported", "abroad"])("history, sharing and paid audio are refused: %s", async (id) => {
     expect((await call(VERSIONS, id, undefined, "GET")).status).not.toBe(200);
     expect((await call(SHARE, id, { schoolId: "s-2" })).status).not.toBe(200);
     expect([403, 404]).toContain((await call(AUDIO, id)).status);
@@ -129,6 +142,8 @@ describe("copying a lesson", () => {
     expect((await call(FORK, source(id))).status).toBe(200);
     expect(h.created[0]).toMatchObject({ schoolId: "s-1", teacherCreated: true });
     expect(h.created[0].contentId).toMatch(/^fork-aaaaaaaa-/);
+    const original = h.lessons.find((l) => l.id === id).payload;
+    expect(h.created[0].payload).toEqual({ ...original, copiedByUserId: ME });
   });
 
   it("counts a colleague's lesson as theirs even when this teacher edited it last", async () => {
