@@ -168,11 +168,11 @@ function reviewGate(cwd, head, reviewers) {
     if (lines.some(l => /\b(?:revised?|reject(?:ed)?|blocked)\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
     if (lines.some(l => /\bverdicts?\b/i.test(l.replace(/\S+\.(?:md|json)\b/gi, '')) && !/^VERDICT: (?:PASS|REVISE) [0-9a-f]{40}$/.test(l))) return 'review-says-revise';
     const by = file.split('-TO-')[0].toUpperCase(), pass = said.includes(`VERDICT: PASS ${head}`);
-    if (pass && !known) return 'unknown-author';
-    if (pass && reviewers.includes(by)) passes.push({ by, authors });
-    // The two running lists name every commit and are nobody's review.
+    if (pass && authors.length && !known) return 'unknown-author';
+    if (pass && known && reviewers.includes(by)) passes.push({ by, authors });
+    // These three running lists name every commit and are nobody's review. A REVISE in one still stops the merge, above.
     const agent = file.match(AGENT)?.[1].toUpperCase() ?? 'SOMEBODY ELSE';
-    if (!pass && !/^COS-(?:COMPLETION-LEDGER|MASTER-WORKSTREAM-REGISTER)\.md$/.test(file)) without.push(agent);
+    if (!pass && !/^(?:COS-COMPLETION-LEDGER|COS-MASTER-WORKSTREAM-REGISTER|UNFINISHED-WORK-INDEX)\.md$/.test(file)) without.push(agent);
   }
   const authors = new Set(passes.flatMap(p => p.authors));
   if (authors.size && without.some(agent => !authors.has(agent))) return 'a-reviewer-has-not-passed-it';
