@@ -41,7 +41,7 @@ describe("the day", () => {
 });
 
 const report = (over: Record<string, unknown> = {}) => ({ classId: "g7", className: "Grade 7", subject: "MATH", studentCount: 44, lessonCount: 13, lessonsTaught: 8, averageQuizScore: null, findingItHard: [], notStartedOrAway: [], ...over });
-const base = { assignmentsPendingGrading: 6, labsPendingReview: 0, classPerformance: [report()], classesWithoutLesson: [], attendanceTakenToday: [], todayLessons: [lesson("w1", "Area and perimeter", { startTime: "08:00" })], classes: [{ id: "g7", name: "Grade 7", gradeLevel: 7 }], teacherAlerts: [], teacherName: "Mary Pewee", schoolCode: "CHA", schoolName: "Demo School", schoolId: "s1" };
+const base = { assignmentsPendingGrading: 6, labsPendingReview: 0, classPerformance: [report()], classesWithoutLesson: [], attendanceMarkedToday: {}, todayLessons: [lesson("w1", "Area and perimeter", { startTime: "08:00" })], classes: [{ id: "g7", name: "Grade 7", gradeLevel: 7 }], teacherAlerts: [], teacherName: "Mary Pewee", schoolCode: "CHA", schoolName: "Demo School", schoolId: "s1" };
 let answers: Record<string, unknown>, root: Root, host: HTMLDivElement;
 beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
@@ -65,8 +65,8 @@ describe("Home", () => {
     expect(now.textContent).toContain("Now · 8:00 AM – 8:45 AM · Grade 7"); expect(now.textContent).toContain("44 pupils. Attendance is not taken yet.");
     expect([...now.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Take attendance", "/teacher/attendance?classId=g7"], ["Open lesson", "/teacher/lesson/c-w1"]]);
   });
-  it.each<[string, unknown, string]>([["taken", ["g7"], "Attendance is taken."], ["not readable", null, "It is not known if attendance was taken."]])("says when the register is %s", async (_name, attendanceTakenToday, words) => {
-    expect(box(await open({ attendanceTakenToday }), "Area and perimeter").textContent).toContain(words);
+  it.each<[string, unknown, string]>([["taken", { g7: 44 }, "Attendance is taken."], ["half filled", { g7: 12 }, "Attendance: 12 marked, 32 not marked yet."], ["not readable", null, "It is not known if attendance was taken."]])("says when the register is %s", async (_name, attendanceMarkedToday, words) => {
+    expect(box(await open({ attendanceMarkedToday }), "Area and perimeter").textContent).toContain(words);
   });
   it("offers no register for a class that belongs to another teacher", async () => {
     const now = box(await open({ classPerformance: [] }), "Area and perimeter");

@@ -28,7 +28,7 @@ type ClassReport = {
   notStartedOrAway: Array<Pupil & { daysSinceActivity: number | null }>;
 };
 type Dashboard = {
-  assignmentsPendingGrading: number; labsPendingReview: number; classPerformance: ClassReport[]; classesWithoutLesson: string[]; attendanceTakenToday: string[] | null; todayLessons: HomeLesson[];
+  assignmentsPendingGrading: number; labsPendingReview: number; classPerformance: ClassReport[]; classesWithoutLesson: string[]; attendanceMarkedToday: Record<string, number> | null; todayLessons: HomeLesson[];
   classes: Array<{ id: string; name: string; gradeLevel: number | null }>; teacherAlerts: unknown[]; teacherName: string | null; schoolCode: string | null; schoolName: string | null; schoolId: string | null;
 };
 /** `null` is "not known": still loading, or it could not be read. It is never shown as 0. */
@@ -77,7 +77,8 @@ export default function TeacherHomePage() {
   const report = (classId: string) => data?.classPerformance.find((row) => row.classId === classId);
   const main = day.main, mainClass = main && report(main.classId);
   // The register belongs to the class teacher, so another teacher's class says nothing about it here.
-  const register = !main || !mainClass || data?.attendanceTakenToday === undefined ? null : data!.attendanceTakenToday === null ? "It is not known if attendance was taken." : data!.attendanceTakenToday.includes(main.classId) ? "Attendance is taken." : "Attendance is not taken yet.";
+  const marks = data?.attendanceMarkedToday, markedHere = main ? marks?.[main.classId] ?? 0 : 0;
+  const register = !main || !mainClass || marks === undefined ? null : marks === null ? "It is not known if attendance was taken." : markedHere === 0 ? "Attendance is not taken yet." : markedHere < mainClass.studentCount ? `Attendance: ${markedHere} marked, ${mainClass.studentCount - markedHere} not marked yet.` : "Attendance is taken.";
   const reports = data?.classPerformance ?? [];
   const hard = reports.flatMap((row) => row.findingItHard.map((pupil) => ({ key: `${row.classId}-${pupil.studentId}`, name: pupil.name, href: pupil.profileHref, average: pupil.averageQuizScore, says: `${pupil.averageQuizScore}% on average in ${plural(pupil.attemptCount, "quiz", "quizzes")} · ${row.className}` }))).sort((a, b) => a.average - b.average);
   const away = reports.flatMap((row) => row.notStartedOrAway.map((pupil) => ({ key: `${row.classId}-${pupil.studentId}`, name: pupil.name, href: pupil.profileHref, says: `${pupil.daysSinceActivity === null ? "Has not started any lesson yet" : `No work for ${plural(pupil.daysSinceActivity, "day")}`} · ${row.className}` })));
