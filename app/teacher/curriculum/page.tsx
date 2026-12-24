@@ -6,11 +6,6 @@ import Link from "next/link";
 import { teacherWelcomeStorageKey } from "@/app/teacher/TeacherWelcomeGate";
 import { TeacherDashboardBackLink } from "@/app/teacher/TeacherDashboardBackLink";
 
-const SUBJECTS = [
-  "MATH", "SCIENCE", "LITERACY", "CIVICS",
-  "COMPUTER_SCIENCE", "ENGINEERING", "ARTS", "PE", "CAREER",
-];
-
 type CurriculumItem = {
   id: string;
   contentId: string;
@@ -36,20 +31,6 @@ function statusBadge(status: string, payloadStatus?: string) {
 export default function TeacherCurriculumPage() {
   const router = useRouter();
 
-  const [mode, setMode] = useState<"lesson" | "term_plan" | "unit_plan" | "full_pack">("lesson");
-  const [grade, setGrade] = useState(5);
-  const [subject, setSubject] = useState("MATH");
-  const [topic, setTopic] = useState("");
-  const [moeCodes, setMoeCodes] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    contentId: string;
-    title: string;
-    objectivesCount: number;
-    approvalStatus: string;
-    labsCount: number;
-  } | null>(null);
   const [items, setItems] = useState<CurriculumItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);
   const [expandedLabs, setExpandedLabs] = useState<string | null>(null);
@@ -75,55 +56,6 @@ export default function TeacherCurriculumPage() {
     window.localStorage.setItem("teacher_has_viewed_lesson", "true");
     window.localStorage.setItem(teacherWelcomeStorageKey, "true");
   }, []);
-
-  async function handleGenerate(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setResult(null);
-
-    try {
-      const codes = moeCodes
-        .split(",")
-        .map((c) => c.trim())
-        .filter(Boolean);
-
-      const endpoint = mode === "full_pack"
-        ? "/api/admin/curriculum/generate-full-pack"
-        : "/api/admin/curriculum/generate";
-      const reqBody = mode === "full_pack"
-        ? { grade, subject, topic: topic.trim() }
-        : { grade, subject, topic: topic.trim(), mode, ...(codes.length > 0 ? { moeAlignmentCodes: codes } : {}) };
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(reqBody),
-      });
-
-      const data = await res.json();
-
-      if (res.status === 401 || res.status === 403) {
-        router.push("/login");
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(data.error || "Generation failed");
-      }
-
-      setResult({
-        contentId: data.contentId,
-        title: data.payloadPreview?.title ?? data.contentId,
-        objectivesCount: data.payloadPreview?.objectivesCount ?? 0,
-        approvalStatus: data.approvalStatus ?? "PENDING_APPROVAL",
-        labsCount: data.labsCount ?? 0,
-      });
-      loadItems();
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function handleApprove(contentId: string) {
     setApproving(contentId);
@@ -151,138 +83,11 @@ export default function TeacherCurriculumPage() {
         <TeacherDashboardBackLink />
 
         <h1 className="text-2xl font-bold">
-          Curriculum &amp; AI Factory
+          Lessons
         </h1>
         <p className="text-sm text-[var(--ll-text-muted)]">
-          Generate AI-powered lessons with labs, aligned to Liberian MOE standards.
-          Teacher-generated items are submitted for approval.
+          Lessons are made by the LiberiaLearn team and shared by every school. Open one to read it.
         </p>
-
-        <form
-          onSubmit={handleGenerate}
-          className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 space-y-5"
-        >
-          <h2 className="text-lg font-semibold">Run AI Factory &mdash; Generate Curriculum</h2>
-
-          {/* Mode selector */}
-          <div className="flex gap-2">
-            {(["lesson", "unit_plan", "term_plan", "full_pack"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={`rounded-full border px-3 py-1.5 text-xs capitalize ${
-                  mode === m
-                    ? "border-emerald-400 bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)]"
-                    : "border-[var(--ll-border)] bg-[var(--ll-bg)]/80 text-[var(--ll-text)] hover:border-[var(--ll-border)]"
-                }`}
-              >
-                {m.replace(/_/g, " ")}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-[var(--ll-text-muted)] mb-1">Grade</label>
-              <select
-                value={grade}
-                onChange={(e) => setGrade(Number(e.target.value))}
-                className="w-full rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-sm text-[var(--ll-text)] focus:outline-none focus:border-emerald-500"
-              >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((g) => (
-                  <option key={g} value={g}>Grade {g}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--ll-text-muted)] mb-1">Subject</label>
-              <select
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                className="w-full rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-sm text-[var(--ll-text)] focus:outline-none focus:border-emerald-500"
-              >
-                {SUBJECTS.map((s) => (
-                  <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--ll-text-muted)] mb-1">Topic</label>
-            <input
-              type="text"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              placeholder='e.g. "Fractions and Mixed Numbers"'
-              required
-              className="w-full rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-sm text-[var(--ll-text)] focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--ll-text-muted)] mb-1">
-              MOE Alignment Codes (optional, comma-separated)
-            </label>
-            <input
-              type="text"
-              value={moeCodes}
-              onChange={(e) => setMoeCodes(e.target.value)}
-              placeholder="e.g. LR-MATH-G4_6-02, LR-MATH-G4_6-03"
-              className="w-full rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-sm text-[var(--ll-text)] focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || !topic.trim()}
-            className="w-full rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)] shadow-lg shadow-emerald-500/30 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? "Running AI Factory..." : `Generate ${mode.replace(/_/g, " ")}`}
-          </button>
-        </form>
-
-        {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
-            {error}
-          </div>
-        )}
-
-        {result && (
-          <div className="rounded-xl border border-emerald-500/30 bg-[var(--ll-yellow)]/10 p-5 space-y-3">
-            <h2 className="text-lg font-semibold text-[var(--ll-yellow)]">Lesson + Labs Generated</h2>
-            <dl className="grid grid-cols-2 gap-2 text-sm text-[var(--ll-text)]">
-              <div>
-                <dt className="text-xs text-[var(--ll-text-faint)]">Title</dt>
-                <dd className="font-medium">{result.title}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--ll-text-faint)]">Content ID</dt>
-                <dd className="font-mono text-xs">{result.contentId}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--ll-text-faint)]">Objectives</dt>
-                <dd>{result.objectivesCount} learning objectives</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--ll-text-faint)]">Labs</dt>
-                <dd>{result.labsCount} lab(s) included</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--ll-text-faint)]">Status</dt>
-                <dd>{statusBadge(result.approvalStatus)}</dd>
-              </div>
-            </dl>
-            <Link
-              href={`/teacher/lesson/${result.contentId}`}
-              className="inline-block rounded-lg bg-[var(--ll-yellow)] px-4 py-2 text-xs font-semibold text-[var(--ll-bg)] hover:opacity-90"
-            >
-              View Lesson
-            </Link>
-          </div>
-        )}
 
         {/* Curriculum items with status + labs */}
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">

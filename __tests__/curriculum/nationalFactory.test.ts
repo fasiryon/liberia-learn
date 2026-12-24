@@ -44,7 +44,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/auth", () => ({
-  requireRole: vi.fn().mockResolvedValue({ id: "admin-1", role: "ADMIN" }),
+  requireRole: vi.fn().mockResolvedValue({ id: "admin-1", role: "ADMIN", isPlatformAdmin: true }),
   requirePrivilegedStepUp: vi.fn().mockResolvedValue({ id: "admin-1", role: "ADMIN" }),
 }));
 

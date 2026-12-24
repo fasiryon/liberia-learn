@@ -75,15 +75,17 @@ beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("PRIVILEGED_MFA_ENFORCEMENT_EN
   m.actor = actor("ADMIN"); m.effects = []; m.parses = 0; m.audits = []; m.classSchool = "school-A"; m.upgradeArgs = null; m.importArgs = null; });
 afterEach(() => vi.unstubAllEnvs());
 
+const platformOnly = new Set(["generate", "generate-full-pack", "upgrade"]);
 for (const [name, handler] of routes) describe(name, () => {
+  beforeEach(() => { m.actor.isPlatformAdmin = platformOnly.has(name); });
   it.each(["school-A", "school-B"])("ordinary teacher in %s is denied before parsing/effects", async school => {
     m.actor = actor("TEACHER", false, school); expect((await handler(request())).status).toBe(403); expect(m.parses).toBe(0); expect(m.effects).toEqual([]);
   });
   it("admin without step-up is denied before parsing/effects", async () => {
-    m.actor = actor("ADMIN", false); expect((await handler(request())).status).toBe(428); expect(m.parses).toBe(0); expect(m.effects).toEqual([]);
+    m.actor = { ...actor("ADMIN", false), isPlatformAdmin: platformOnly.has(name) }; expect((await handler(request())).status).toBe(428); expect(m.parses).toBe(0); expect(m.effects).toEqual([]);
   });
   it("expired admin assurance is denied", async () => {
-    m.actor = { ...actor("ADMIN"), assuranceExpiresAt: Date.now() - 1 }; expect((await handler(request())).status).toBe(428); expect(m.effects).toEqual([]); expect(m.parses).toBe(0);
+    m.actor = { ...actor("ADMIN"), isPlatformAdmin: platformOnly.has(name), assuranceExpiresAt: Date.now() - 1 }; expect((await handler(request())).status).toBe(428); expect(m.effects).toEqual([]); expect(m.parses).toBe(0);
   });
   it.each(["STUDENT", "GUARDIAN", "DISTRICT_ADMIN", "MOE_OFFICIAL", "MOE_SUPER_ADMIN"])("role %s is not newly admitted", async role => {
     m.actor = actor(role); expect((await handler(request())).status).toBe(403); expect(m.parses).toBe(0); expect(m.effects).toEqual([]);
@@ -94,6 +96,7 @@ for (const [name, handler] of routes) describe(name, () => {
   });
 });
 it("authorized upgrade preserves canonical school/user and audit metadata", async () => {
+  m.actor.isPlatformAdmin = true;
   const res = await upgrade(request({ contentId: "synthetic-content", schoolId: "school-B", userId: "forged" }));
   expect(res.status).toBe(200); expect(m.upgradeArgs).toEqual({ contentId: "synthetic-content", userId: m.actor.id, schoolId: "school-A" });
   expect(m.audits[0]).toMatchObject({ userId: m.actor.id, schoolId: "school-A", action: "curriculum.elite_upgrade.created" });
