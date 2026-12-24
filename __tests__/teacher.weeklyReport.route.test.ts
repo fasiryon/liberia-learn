@@ -30,7 +30,6 @@ const MOCK_REPORT = {
       lessonCompletionRate: 80,
       assignmentSubmissionRate: 60,
       absencesThisWeek: 2,
-      atRiskStudentCount: 1,
       enrolledStudentCount: 25,
     },
   ],

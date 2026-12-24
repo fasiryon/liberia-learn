@@ -32,7 +32,8 @@ const SAMPLE_CLASS = {
   },
   topStudents: [],
   bottomStudents: [],
-  atRiskStudents: [],
+  findingItHard: [],
+  notStartedOrAway: [],
 } satisfies TeacherClassPerformance;
 
 describe("teacher class insights service", () => {
