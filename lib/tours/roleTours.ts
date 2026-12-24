@@ -23,14 +23,14 @@ export type TourRole = "teacher" | "guardian" | "admin" | "official";
 const TEACHER_STEPS: RoleTourStep[] = [
   {
     selector: "[data-tour='teacher-overview']",
-    title: "Your day at a glance",
-    body: "Lessons scheduled today, completion rate, and how much grading is waiting — your whole day in one row.",
+    title: "What is waiting for you",
+    body: "Work to mark, messages from parents, and classes that still have no lesson today.",
     side: "bottom",
   },
   {
     selector: "[data-tour='teacher-classes']",
     title: "Your classes",
-    body: "Open any class to see student rosters, progress, and who is falling behind on a topic.",
+    body: "Open a class to see its pupils and their work. The bar shows how many lessons you have marked as taught.",
     side: "top",
   },
   {

@@ -63,7 +63,9 @@ export default function TeacherAttendancePage() {
       const nextClasses = data.classes ?? [];
       setClasses(nextClasses);
       if (!selectedClassId && nextClasses.length > 0) {
-        setClassId(nextClasses[0].id);
+        // Home opens this page for the class being taught.
+        const wanted = new URLSearchParams(window.location.search).get("classId");
+        setClassId(nextClasses.find((item: ClassInfo) => item.id === wanted)?.id ?? nextClasses[0].id);
         setDate(selectedDate ?? formatDate(new Date()));
         return;
       }
