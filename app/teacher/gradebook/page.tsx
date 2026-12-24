@@ -7,6 +7,7 @@ import { ChevronLeft } from "lucide-react";
 type ClassOption = { id: string; name: string; subject: string };
 type StudentRow = { id: string; name: string };
 type AssignmentCol = { id: string; title: string; points: number; dueAt: string | null };
+type HomeworkCol = { id: string; title: string; dueAt: string | null };
 type SubmissionCell = {
   id: string;
   studentId: string;
@@ -24,6 +25,8 @@ type GradebookData = {
   students?: StudentRow[];
   assignments?: AssignmentCol[];
   submissions?: SubmissionCell[];
+  homework?: HomeworkCol[];
+  homeworkMarks?: Array<{ homeworkId: string; studentId: string; mark: number | null }>;
 };
 
 function scoreColor(score: number | null) {
@@ -106,6 +109,17 @@ export default function GradebookPage() {
     return avgs;
   }, [data?.students, visibleAssignments, cellMap]);
 
+  // Homework stands beside the assignments and is never counted in their average. Null means handed in, not marked yet.
+  const homework = pendingAiOnly ? [] : data?.homework ?? [];
+  const homeworkMark = useMemo(
+    () => new Map((data?.homeworkMarks ?? []).map((m) => [`${m.studentId}:${m.homeworkId}`, m.mark])),
+    [data?.homeworkMarks],
+  );
+  const homeworkAverage = (studentId: string) => {
+    const marks = homework.map((hw) => homeworkMark.get(`${studentId}:${hw.id}`)).filter((m): m is number => typeof m === "number");
+    return marks.length > 0 ? Math.round(marks.reduce((a, b) => a + b, 0) / marks.length) : null;
+  };
+
   const classes = data?.classes ?? [];
   const students = data?.students ?? [];
   const assignments = visibleAssignments;
@@ -124,7 +138,7 @@ export default function GradebookPage() {
           <div>
             <h1 className="text-3xl font-bold">Gradebook</h1>
             <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-              Student grades across all assignments.
+              Assignment grades and homework marks, shown apart.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -215,12 +229,20 @@ export default function GradebookPage() {
                       <span className="text-xs text-[var(--ll-text-faint)]">{a.points}pts</span>
                     </th>
                   ))}
-                  <th className="px-3 py-3 text-center font-semibold text-[var(--ll-text)]">Avg</th>
+                  <th className="px-3 py-3 text-center font-semibold text-[var(--ll-text)]">Assignment avg</th>
+                  {homework.map((hw) => (
+                    <th key={hw.id} className="max-w-[120px] px-3 py-3 text-center font-medium text-[var(--ll-text-muted)]" title={hw.title}>
+                      <span className="line-clamp-2 block">{hw.title}</span>
+                      <span className="text-xs text-[var(--ll-text-faint)]">Homework</span>
+                    </th>
+                  ))}
+                  {homework.length > 0 ? <th className="px-3 py-3 text-center font-semibold text-[var(--ll-text)]">Homework avg</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {students.map((student) => {
                   const avg = studentAverages.get(student.id) ?? null;
+                  const homeworkAvg = homeworkAverage(student.id);
                   return (
                     <tr key={student.id} className="border-b border-[var(--ll-border)] last:border-b-0 hover:bg-[var(--ll-bg)]/50">
                       <td className="sticky left-0 z-10 bg-[var(--ll-bg)] px-4 py-3 font-medium text-[var(--ll-text)]">
@@ -244,6 +266,19 @@ export default function GradebookPage() {
                       <td className={`px-3 py-3 text-center font-bold ${scoreColor(avg)}`}>
                         {avg !== null ? avg : <span className="text-[var(--ll-text-faint)]">–</span>}
                       </td>
+                      {homework.map((hw) => {
+                        const mark = homeworkMark.get(`${student.id}:${hw.id}`);
+                        return (
+                          <td key={hw.id} className={`px-3 py-3 text-center font-semibold ${scoreColor(mark ?? null)}`}>
+                            {mark === undefined ? <span className="text-[var(--ll-text-faint)]">–</span> : mark === null ? <span className="text-xs">To mark</span> : mark}
+                          </td>
+                        );
+                      })}
+                      {homework.length > 0 ? (
+                        <td className={`px-3 py-3 text-center font-bold ${scoreColor(homeworkAvg)}`}>
+                          {homeworkAvg !== null ? homeworkAvg : <span className="text-[var(--ll-text-faint)]">–</span>}
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
