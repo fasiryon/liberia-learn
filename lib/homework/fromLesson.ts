@@ -25,7 +25,7 @@ export async function readLessonHomework(db: Db, scheduledWorkId: string, school
   const work = await db.scheduledWork.findUnique({
     where: { id: scheduledWorkId },
     select: {
-      id: true, classId: true, contentId: true, scheduledDate: true, bundleId: true, itemId: true,
+      id: true, classId: true, contentId: true, isDelivered: true, bundleId: true, itemId: true,
       class: { select: { schoolId: true } }, content: { select: { title: true, payload: true, moeAlignments: true } },
     },
   });
@@ -36,7 +36,7 @@ export async function readLessonHomework(db: Db, scheduledWorkId: string, school
   const refusal = homework ? null
     : factory ? refuse(422, "Homework from this kind of lesson is not ready yet.")
     : !questions.length ? refuse(422, "This lesson has no homework questions that can be given.")
-    : work.scheduledDate.toISOString().slice(0, 10) > new Date().toISOString().slice(0, 10) ? refuse(409, "Teach the lesson first.")
+    : !work.isDelivered ? refuse(409, "Mark the lesson as delivered first.")
     : (await db.assignment.findFirst({ where: { scheduledWorkId }, select: { id: true } })) ? refuse(409, "This lesson already has an assignment.")
     : null;
   return { work, homework, questions, refusal };
