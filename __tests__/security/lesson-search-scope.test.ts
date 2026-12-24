@@ -142,6 +142,14 @@ describe("what a student finds inside their own school", () => {
     expect(await ids("TEACHER")).toEqual([record.id]);
   });
 
+  it("a guardian finds platform lessons a learner may see, and none of the school's own", async () => {
+    h.lessons = [mine("wide", { visibility: "school_wide" }), mine("given"), lesson("old", PLATFORM, { createdByUserId: "ann" }),
+      lesson("teachers", { ...PLATFORM, visibility: "teacher_only" }), lesson("platform", PLATFORM)];
+    h.classes = ["c-1"]; h.assigned = ["lesson-given:c-1"];
+    expect(await ids("GUARDIAN")).toEqual(["platform"]);
+    expect(await ids("TEACHER")).toEqual(["wide", "given", "old", "teachers", "platform"]);
+  });
+
   it("hidden lessons do not use up the student's ten results", async () => {
     h.lessons = [...[...Array(10)].map((_, i) => mine(`x${i}`, { visibility: "teacher_only" })), mine("open", { visibility: "school_wide" })];
     expect(await ids("STUDENT")).toEqual(["open"]);
