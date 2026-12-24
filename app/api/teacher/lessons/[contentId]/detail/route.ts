@@ -1,8 +1,10 @@
+// route-policy: auth=session; scope=record; authority=maker-or-scheduled-class-teacher; rationale=opens a lesson for its maker, or for a teacher whose own-school class has it scheduled
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { canEditLesson, canOpenLesson, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 
 export async function GET(
   _req: NextRequest,
@@ -15,34 +17,16 @@ export async function GET(
     const lesson = await prisma.curriculumContent.findUnique({
       where: { id: params.contentId },
       select: {
-        id: true,
-        contentId: true,
+        ...LESSON_RECORD_SELECT,
         title: true,
-        payload: true,
-        editedById: true,
         editReviewStatus: true,
         lessonVersion: true,
         learningObjectives: true,
-        scheduledWork: { select: { classId: true }, take: 1 },
       },
     });
 
-    if (!lesson) {
+    if (!lesson || !(await canOpenLesson(user, lesson))) {
       return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    }
-
-    const ownsLesson = lesson.editedById === user.id;
-    if (!ownsLesson) {
-      const classIds = lesson.scheduledWork.map((s) => s.classId);
-      if (classIds.length > 0) {
-        const taught = await prisma.class.findFirst({
-          where: { id: { in: classIds }, teacherId: user.id },
-          select: { id: true },
-        });
-        if (!taught) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      } else {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
     }
 
     const payload = lesson.payload as Record<string, unknown>;
@@ -54,6 +38,7 @@ export async function GET(
       contentId: lesson.contentId,
       title: lesson.title,
       bodyHtml,
+      canEdit: canEditLesson(user, lesson),
       editReviewStatus: lesson.editReviewStatus,
       lessonVersion: lesson.lessonVersion,
       learningObjectives: Array.isArray(lesson.learningObjectives) ? lesson.learningObjectives : [],

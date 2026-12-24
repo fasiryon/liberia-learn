@@ -46,7 +46,7 @@ describe("POST /api/teacher/lessons/[contentId]/fork", () => {
     const mockCreate = vi.fn(async () => ({ id: "n-1", contentId: "n-cc" }));
     setupMocks({
       id: "src-id", contentId: "c-src", teacherCreated: true, editReviewStatus: "APPROVED",
-      editedById: "t-1", lessonVersion: 2, title: "My Lesson", grade: 7, subject: "SCIENCE", payload: {},
+      editedById: "t-1", lessonVersion: 2, title: "My Lesson", grade: 7, subject: "SCIENCE", payload: { createdByUserId: "t-1" }, schoolId: "s-1",
     }, mockCreate);
     const { POST } = await import("@/app/api/teacher/lessons/[contentId]/fork/route");
     const res = await POST(makeReq(), { params: { contentId: "c-src" } });
@@ -61,7 +61,7 @@ describe("POST /api/teacher/lessons/[contentId]/fork", () => {
     const mockCreate = vi.fn(async () => ({ id: "n-1", contentId: "n-cc" }));
     setupMocks({
       id: "src-id", contentId: "c-src", teacherCreated: true, editReviewStatus: "APPROVED",
-      editedById: "other-teacher", lessonVersion: 1, title: "Their Lesson", grade: 6, subject: "ENGLISH", payload: {},
+      editedById: "other-teacher", lessonVersion: 1, title: "Their Lesson", grade: 6, subject: "ENGLISH", payload: { createdByUserId: "other-teacher" }, schoolId: "s-1",
     }, mockCreate);
     const { POST } = await import("@/app/api/teacher/lessons/[contentId]/fork/route");
     const res = await POST(makeReq(), { params: { contentId: "c-src" } });

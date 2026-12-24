@@ -149,7 +149,7 @@ describe("composeGuardianDigest", () => {
       { studentId: "stu-1", scheduledWork: { id: "sw-1", content: { subject: "MATH", title: "Understanding Fractions" } } },
       { studentId: "stu-1", scheduledWork: { id: "sw-2", content: { subject: "SCIENCE", title: "Food Chains" } } },
     ]);
-    mockHwSub.mockResolvedValue([{ aiScore: 0.82 }]);
+    mockHwSub.mockResolvedValue([{ teacherScore: null, aiReviewed: true, aiScore: 82 }]);
     mockGradedSub.mockResolvedValue([]);
     mockStuck.mockResolvedValue([
       { lessonId: "sw-stuck-1", signal: "wrong_answers" },
@@ -167,6 +167,39 @@ describe("composeGuardianDigest", () => {
     expect(r!.smsText).toContain("Pewu");
     expect(r!.smsText).toContain("STOP");
     expect(r!.smsText.length).toBeLessThanOrEqual(160);
+  });
+
+  it("counts only scores a teacher has given or reviewed", async () => {
+    mockUser.mockResolvedValue(BASE_GUARDIAN);
+    mockConsent.mockResolvedValue([]);
+    mockProgress.mockResolvedValue([{ studentId: "stu-1", scheduledWork: { id: "sw-1", content: { subject: "MATH", title: "Halves" } } }]);
+    mockHwSub.mockResolvedValue([
+      { teacherScore: 90, aiReviewed: false, aiScore: 10 },
+      { teacherScore: null, aiReviewed: true, aiScore: 70 },
+      { teacherScore: null, aiReviewed: false, aiScore: 5 },
+    ]);
+    mockGradedSub.mockResolvedValue([{ score: 0.01 }]);
+    mockStuck.mockResolvedValue([]);
+
+    const r = await composeGuardianDigest({ guardianId: "g-1", studentIds: ["stu-1"], weekStart: WEEK_START, weekEnd: WEEK_END });
+    expect(r!.metrics.avgScore).toBe(80);
+    expect(r!.smsText).toContain("80% avg");
+  });
+
+  it("says nothing about an average when no teacher has scored anything", async () => {
+    mockUser.mockResolvedValue(BASE_GUARDIAN);
+    mockConsent.mockResolvedValue([]);
+    mockProgress.mockResolvedValue([{ studentId: "stu-1", scheduledWork: { id: "sw-1", content: { subject: "MATH", title: "Halves" } } }]);
+    mockHwSub.mockResolvedValue([{ teacherScore: null, aiReviewed: false, aiScore: 5 }]);
+    mockGradedSub.mockResolvedValue([{ score: 0.4 }]);
+    mockStuck.mockResolvedValue([]);
+
+    const r = await composeGuardianDigest({ guardianId: "g-1", studentIds: ["stu-1"], weekStart: WEEK_START, weekEnd: WEEK_END });
+    expect(r!.metrics.avgScore).toBeNull();
+    expect(r!.smsText).toContain("Pewu finished 1 lesson(s) this week.");
+    expect(r!.smsText).not.toMatch(/%|avg|null/);
+    // The weekly job writes the message again from these numbers.
+    expect(renderGuardianTemplate("weekly_digest", { ...r!.metrics, studentName: "Pewu" })).not.toMatch(/%|avg|null/);
   });
 
   it("SMS text always fits within 160 chars", async () => {

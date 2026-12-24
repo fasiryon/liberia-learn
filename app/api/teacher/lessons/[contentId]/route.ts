@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=maker-in-own-school; rationale=changes a lesson in place only for the teacher who made it, in their own school; otherwise offers a copy
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -5,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { editRefusal, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 import { updateCurriculumContent } from "@/lib/curriculum/mutations/repository";
 
 const PatchSchema = z.object({
@@ -26,36 +28,11 @@ export async function PATCH(
 
     const lesson = await prisma.curriculumContent.findUnique({
       where: { id: params.contentId },
-      select: {
-        id: true,
-        contentId: true,
-        title: true,
-        payload: true,
-        editedById: true,
-        scheduledWork: { select: { classId: true }, take: 1 },
-      },
+      select: LESSON_RECORD_SELECT,
     });
 
-    if (!lesson) {
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    }
-
-    // Teacher must own the lesson (editedById) OR teach a class that uses it
-    const ownsLesson = lesson.editedById === user.id;
-    if (!ownsLesson) {
-      const classIds = lesson.scheduledWork.map((s) => s.classId);
-      if (classIds.length > 0) {
-        const taught = await prisma.class.findFirst({
-          where: { id: { in: classIds }, teacherId: user.id },
-          select: { id: true },
-        });
-        if (!taught) {
-          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-        }
-      } else {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-    }
+    const refusal = editRefusal(user, lesson);
+    if (!lesson || refusal) return NextResponse.json(refusal!.body, { status: refusal!.status });
 
     // Snapshot current body before overwriting
     if (body.bodyHtml !== undefined) {
@@ -71,10 +48,10 @@ export async function PATCH(
         },
       });
 
-      // Prune versions beyond 20
+      // Keep the newest 20, the ones the version list shows.
       const oldest = await prisma.lessonVersion.findMany({
         where: { lessonId: lesson.id },
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
         skip: 20,
         select: { id: true },
       });

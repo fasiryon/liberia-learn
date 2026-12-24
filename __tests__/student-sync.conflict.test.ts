@@ -71,6 +71,16 @@ describe("student sync conflict detection", () => {
     (prisma.scheduledWork.findFirst as any).mockResolvedValue({ id: "sw-1" });
   });
 
+  it.each([[false, null, null], [true, 41, "AI ONLY"]])("homework already marked, AI score reviewed %s: sends the pupil only reviewed AI scores", async (aiReviewed, aiScore, aiFeedback) => {
+    (prisma.learningEvent.findFirst as any).mockResolvedValue(null);
+    (prisma.homeworkSubmission.findUnique as any).mockResolvedValue({ id: "sub-1", homeworkId: "hw-1", answers: ["old"], submittedAt: new Date("2026-02-20T12:00:00.000Z"), teacherScore: 80, aiReviewed, aiScore: 41, aiFeedback: "AI ONLY" });
+    const res = await POST(new Request("http://localhost/api/student/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      items: [{ entity: "submission", opId: "op-hw-1", payload: { homeworkId: "hw-1", answers: ["new"], clientUpdatedAt: "2026-02-20T13:00:00.000Z" } }],
+    }) }) as any);
+    const { results } = await res.json();
+    expect(results[0]).toMatchObject({ status: "conflict", resolutionHint: "submission_graded_server_wins", serverState: { id: "sub-1", answers: ["old"], teacherScore: 80, aiScore, aiFeedback } });
+  });
+
   function observation(overrides: Record<string, unknown> = {}) {
     return {
       protocolVersion: 1,

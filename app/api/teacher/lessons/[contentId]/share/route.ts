@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=maker-in-own-school; rationale=only the teacher who made the lesson, in their own school, shares it or stops sharing it
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -5,17 +6,16 @@ import { requireRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { canEditLesson, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 
 const ShareSchema = z.object({ schoolId: z.string().min(1) });
 
-async function assertLessonOwner(userId: string, lessonId: string) {
+async function assertLessonOwner(user: { id: string; schoolId?: string | null }, lessonId: string) {
   const lesson = await prisma.curriculumContent.findUnique({
     where: { id: lessonId },
-    select: { id: true, editedById: true },
+    select: LESSON_RECORD_SELECT,
   });
-  if (!lesson) return null;
-  if (lesson.editedById !== userId) return null;
-  return lesson;
+  return lesson && canEditLesson(user, lesson) ? lesson : null;
 }
 
 export async function POST(
@@ -27,7 +27,7 @@ export async function POST(
     const user = await requireRole("TEACHER");
     const body = ShareSchema.parse(await req.json());
 
-    const lesson = await assertLessonOwner(user.id, params.contentId);
+    const lesson = await assertLessonOwner(user, params.contentId);
     if (!lesson) {
       return NextResponse.json({ error: "Forbidden or lesson not found" }, { status: 403 });
     }
@@ -67,7 +67,7 @@ export async function DELETE(
     const user = await requireRole("TEACHER");
     const { schoolId } = ShareSchema.parse(await req.json());
 
-    const lesson = await assertLessonOwner(user.id, params.contentId);
+    const lesson = await assertLessonOwner(user, params.contentId);
     if (!lesson) {
       return NextResponse.json({ error: "Forbidden or lesson not found" }, { status: 403 });
     }

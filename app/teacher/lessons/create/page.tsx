@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LessonEditor } from "@/components/editor/LessonEditor";
@@ -20,13 +20,13 @@ export default function LessonCreatePage() {
   const [bodyHtml, setBodyHtml] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedContentId, setSavedContentId] = useState<string | null>(null);
-  const [autoSavedAt, setAutoSavedAt] = useState<string | null>(null);
+  const [created, setCreated] = useState(false);
   const [forkQuery, setForkQuery] = useState("");
   const [forkResults, setForkResults] = useState<{ id: string; contentId: string; title: string; grade: number; subject: string }[]>([]);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [classId, setClassId] = useState("");
-  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasBody = Boolean(bodyHtml.trim()) && bodyHtml !== "<p></p>";
+  const unsaved = !created && (hasBody || Boolean(form.title.trim()) || objectives.some((o) => o.trim()));
 
   useEffect(() => {
     fetch("/api/teacher/dashboard")
@@ -35,25 +35,13 @@ export default function LessonCreatePage() {
       .catch(() => null);
   }, []);
 
-  const triggerAutoSave = useCallback((html: string, titleVal: string) => {
-    if (!savedContentId) return;
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-    autoSaveTimer.current = setTimeout(async () => {
-      try {
-        await fetch(`/api/teacher/lessons/${savedContentId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: titleVal, bodyHtml: html, learningObjectives: objectives.filter(Boolean) }),
-        });
-        setAutoSavedAt(new Date().toLocaleTimeString());
-      } catch { /* silent */ }
-    }, 30000);
-  }, [savedContentId, objectives]);
-
-  function handleBodyChange(html: string) {
-    setBodyHtml(html);
-    triggerAutoSave(html, form.title);
-  }
+  // Nothing here is saved until the teacher creates the lesson, so leaving with writing asks first.
+  useEffect(() => {
+    if (!unsaved) return;
+    function handleUnload(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = ""; }
+    window.addEventListener("beforeunload", handleUnload);
+    return () => window.removeEventListener("beforeunload", handleUnload);
+  }, [unsaved]);
 
   async function searchForkable() {
     if (!forkQuery.trim()) return;
@@ -71,7 +59,7 @@ export default function LessonCreatePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!bodyHtml.trim() || bodyHtml === "<p></p>") { setError("Lesson body is required."); return; }
+    if (!hasBody) { setError("Lesson body is required."); return; }
     setSaving(true); setError(null);
     try {
       const res = await fetch("/api/teacher/lessons", {
@@ -92,7 +80,7 @@ export default function LessonCreatePage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to create lesson");
-      setSavedContentId(data.contentId);
+      setCreated(true);
       router.push("/teacher/lessons");
     } catch (err: any) { setError(err.message); } finally { setSaving(false); }
   }
@@ -115,7 +103,6 @@ export default function LessonCreatePage() {
         </div>
 
         {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</div>}
-        {autoSavedAt && <p className="text-xs text-[var(--ll-text-muted)]">Auto-saved {autoSavedAt}</p>}
 
         {tab === "fork" ? (
           <div className="space-y-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
@@ -204,7 +191,7 @@ export default function LessonCreatePage() {
 
               <div>
                 <label className="block text-xs text-[var(--ll-text-muted)]">Lesson body *</label>
-                <div className="mt-1"><LessonEditor onChange={handleBodyChange} /></div>
+                <div className="mt-1"><LessonEditor onChange={setBodyHtml} /></div>
               </div>
             </div>
 
@@ -215,6 +202,7 @@ export default function LessonCreatePage() {
               </button>
               <Link href="/teacher/lessons" className="rounded-xl border border-[var(--ll-border)] px-5 py-3 text-sm">Cancel</Link>
             </div>
+            <p className="text-xs text-[var(--ll-text-muted)]">Your lesson is saved when you choose Create Lesson.</p>
           </form>
         )}
       </div>
