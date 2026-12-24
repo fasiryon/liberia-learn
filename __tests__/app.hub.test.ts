@@ -53,13 +53,14 @@ describe("app hub redirects", () => {
     ).toBe("/platform");
   });
 
-  it("routes district admin to /platform", () => {
+  // CoS-F-DA1 (Atlas design 12-17): district admins have their own portal; /platform never admitted them.
+  it("routes district admin to /district", () => {
     expect(
       resolveAppRedirect({
         id: "d1",
         role: "DISTRICT_ADMIN",
         isPlatformAdmin: false,
       } as any)
-    ).toBe("/platform");
+    ).toBe("/district");
   });
 });

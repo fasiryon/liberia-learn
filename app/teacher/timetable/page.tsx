@@ -1,5 +1,6 @@
 "use client";
 
+import { blockContentNote } from "@/lib/timetable/blockContentNote";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Clock, BookOpen, X } from "lucide-react";
@@ -60,6 +61,7 @@ function timeRange(period: Period): string {
 
 export default function TeacherTimetablePage() {
   const [periods, setPeriods] = useState<Period[]>([]);
+  const [unavailableClassIds, setUnavailableClassIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [assignForm, setAssignForm] = useState<AssignForm | null>(null);
@@ -74,6 +76,7 @@ export default function TeacherTimetablePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to load timetable.");
       setPeriods(data.periods ?? []);
+      setUnavailableClassIds(Array.isArray(data.unavailableClassIds) ? data.unavailableClassIds : []);
     } catch (err: any) {
       setError(err.message ?? "Failed to load timetable.");
     } finally {
@@ -165,6 +168,12 @@ export default function TeacherTimetablePage() {
           </p>
         ) : null}
 
+        {!loading && unavailableClassIds.length > 0 && (
+          <p role="status" data-schedule-unavailable="" className="mb-4 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm">
+            The block timetable for {unavailableClassIds.length === 1 ? "one of your classes" : `${unavailableClassIds.length} of your classes`} is not available today
+            (school scheduling configuration missing or invalid). No blocks are shown for it rather than both A and B days.
+          </p>
+        )}
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
@@ -229,7 +238,7 @@ export default function TeacherTimetablePage() {
                       </div>
                     ) : (
                       <p className="mt-2 text-xs text-[var(--ll-text-faint)]">
-                        No lesson assigned for today
+                        {blockContentNote(period.startTime, period.endTime, false) ?? "No lesson assigned for today"}
                       </p>
                     )}
                   </div>

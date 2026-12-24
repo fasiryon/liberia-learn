@@ -4,6 +4,8 @@
 .ll7-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ll7-day-eyebrow { color: var(--ll-text-muted); font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
 .ll7-day-title { font-size: clamp(26px, 5vw, 36px); line-height: 1.15; margin: 4px 0 8px; }
+/* A/B rotation day label (from the loader's dayType only). */
+.ll7-day-rotation { display: inline-block; margin: 0 0 8px; padding: 2px 10px; border: 1px solid var(--ll-border, currentColor); border-radius: 999px; font-size: 14px; font-weight: 600; }
 .ll7-day-rehearsal { margin: 0 0 12px; padding: 8px 12px; border-left: 4px solid var(--ll-accent); background: var(--ll-surface); border-radius: 8px; }
 .ll7-day-status { display: grid; gap: 4px 24px; margin: 0; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .ll7-day-status div { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -1,10 +1,11 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
 import {NextRequest} from "next/server";
 vi.mock("next-auth/jwt",()=>({getToken:vi.fn()}));
 import {getToken} from "next-auth/jwt";
 import {middleware} from "@/middleware";
 const token=vi.mocked(getToken);
-const request=(path:string)=>new NextRequest(new URL(path,"http://localhost"));
+const request=(path:string)=>ingressRequest(new URL(path,"http://localhost"));
 beforeEach(()=>{vi.clearAllMocks();vi.stubEnv("NODE_ENV","production");token.mockResolvedValue(null);});
 afterEach(()=>{vi.unstubAllEnvs();});
 describe("production preview concealment before generic authentication",()=>{

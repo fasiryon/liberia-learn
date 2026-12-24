@@ -33,6 +33,8 @@ function defaultRouteForRole(role: string, mustChangePIN = false): string {
       return "/teacher";
     case "GUARDIAN":
       return "/guardian";
+    case "MOE_OFFICIAL":
+      return "/moe/dashboard";
     case "STUDENT":
       return mustChangePIN ? "/student/change-pin" : "/dashboard";
     default:
@@ -46,6 +48,15 @@ function isNextUrlSafeForRole(url: string, role: string): boolean {
   if (role === "TEACHER" && url.startsWith("/admin")) return false;
   if (role === "GUARDIAN" && (url.startsWith("/admin") || url.startsWith("/teacher") || url.startsWith("/platform"))) return false;
   return true;
+}
+
+/**
+ * Managed (Auth0) administrator sign-in: a safe `next` wins; otherwise the role hub /app, which resolves the signed-in
+ * user's own portal (platform admin -> /platform, school admin -> /admin) through the normal guards. Hard-coding
+ * /admin sent platform admins to the school-admin panel (H e53bccc4, CoS 12-16).
+ */
+export function managedAdminCallbackUrl(nextUrl: string | null): string {
+  return isSafeInternalPath(nextUrl) ? nextUrl : "/app";
 }
 
 export function resolvePostLoginDestination(params: {
@@ -343,7 +354,7 @@ export default function LoginClient({
             </p>
             <button
               type="button"
-              onClick={() => signIn("auth0", { callbackUrl: isSafeInternalPath(nextUrl) ? nextUrl : "/admin" })}
+              onClick={() => signIn("auth0", { callbackUrl: managedAdminCallbackUrl(nextUrl) })}
               className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[var(--ll-yellow)] px-4 py-3 text-base font-semibold text-[var(--ll-bg)]"
             >
               Continue with secure administrator sign-in

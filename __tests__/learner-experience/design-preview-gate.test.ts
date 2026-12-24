@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { isStudentDesignPreviewEnabled } from "@/lib/learner-experience/demo/designPreview";
@@ -41,7 +42,7 @@ describe("Student design preview gate", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.resetModules();
     const { middleware } = await import("@/middleware");
-    const response = await middleware(new NextRequest("https://example.test/design-preview/grade-7-place-value"));
+    const response = await middleware(ingressRequest("https://example.test/design-preview/grade-7-place-value"));
     expect(response.status).toBeGreaterThanOrEqual(300);
     expect(response.status).toBeLessThan(400);
     expect(response.headers.get("location") ?? "").toMatch(/\/login/);
@@ -51,7 +52,7 @@ describe("Student design preview gate", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.resetModules();
     const { middleware } = await import("@/middleware");
-    const response = await middleware(new NextRequest("http://localhost:3000/design-preview/grade-7-place-value"));
+    const response = await middleware(ingressRequest("http://localhost:3000/design-preview/grade-7-place-value"));
     expect(response.headers.get("location")).toBeNull();
   });
 });

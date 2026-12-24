@@ -1,3 +1,4 @@
+import { teacherMfaRequired } from "@/lib/auth/teacherMfa";
 /**
  * Server-enforced session revocation (founder-authorized P0, 2026-11-04; Atlas REVISE R1 on 1589800a). No schema change.
  *
@@ -21,6 +22,7 @@ import { prisma } from "@/lib/db";
 import { logAuditRequired } from "@/lib/audit";
 import { isPrivilegedAccount, isPrivilegedMfaEnforced } from "@/lib/auth/privilegedIdentity";
 import { claimsShapeFailure, lifetimeExceeded } from "@/lib/auth/sessionClaims";
+import { DISABLED_CREDENTIAL } from "@/lib/auth/disabledCredential";
 
 // Lifetimes and the claim-shape rules live in the Edge-safe module so middleware (U1) and this server check cannot drift.
 export { PRIVILEGED_SESSION_MAX_AGE_MS, ORDINARY_SESSION_MAX_AGE_MS, sessionMaxAgeMs } from "@/lib/auth/sessionClaims";
@@ -29,9 +31,7 @@ export { PRIVILEGED_SESSION_MAX_AGE_MS, ORDINARY_SESSION_MAX_AGE_MS, sessionMaxA
  * A disabled account's password hash. It is never a bcrypt hash, so it can never verify, and every provider and every
  * session refresh refuses an account carrying it. An empty hash is NOT disabled: Google-created accounts have one.
  */
-export const DISABLED_CREDENTIAL = "!disabled";
-export const isDisabledCredential = (hashedPwd: unknown): boolean =>
-  typeof hashedPwd === "string" && hashedPwd.startsWith(DISABLED_CREDENTIAL);
+export { DISABLED_CREDENTIAL, isDisabledCredential } from "@/lib/auth/disabledCredential";
 
 export type SessionRevokedCode =
   | "SESSION_IDENTITY_MISSING"
@@ -131,7 +131,9 @@ type FreshnessReader = { user: { findFirst: (args: any) => Promise<any> } };
  */
 export async function assertTokenFresh(claims: SessionClaims, db: FreshnessReader = prisma, nowMs = Date.now()): Promise<void> {
   if (typeof claims.id !== "string" || !claims.id) throw new SessionRevokedError("SESSION_IDENTITY_MISSING");
-  const privileged = isPrivilegedAccount({ role: typeof claims.role === "string" ? claims.role : null, isPlatformAdmin: claims.isPlatformAdmin === true })
+  const teacherRequired = await teacherMfaRequired(claims);
+  if (teacherRequired && claims.authProvider !== "auth0") throw new SessionRevokedError("SESSION_PRIVILEGED_ASSURANCE_INVALID");
+  const privileged = teacherRequired || isPrivilegedAccount({ role: typeof claims.role === "string" ? claims.role : null, isPlatformAdmin: claims.isPlatformAdmin === true })
     && isPrivilegedMfaEnforced();
   const row = await db.user.findFirst({
     // A disabled account reads as missing.

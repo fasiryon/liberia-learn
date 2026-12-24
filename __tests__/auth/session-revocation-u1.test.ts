@@ -16,6 +16,7 @@
  *    (revoked, disabled, changed, or the database failed), so they never render for such a session;
  *  - the league routes run the authoritative server check and are never shared-cached.
  */
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -57,7 +58,7 @@ const DAY = 24 * HOUR;
 const now = Date.now();
 const token = (over: Record<string, unknown> = {}) => ({ id: "u1", role: "STUDENT", isPlatformAdmin: false, authTime: now - HOUR, credStamp: 0, ...over });
 const req = (path: string, headers: Record<string, string> = {}) =>
-  new NextRequest(new URL(path, "http://localhost"), { headers: { cookie: "next-auth.session-token=signed.jwt.value", ...headers } });
+  ingressRequest(new URL(path, "http://localhost"), { headers: { cookie: "next-auth.session-token=signed.jwt.value", ...headers } });
 const admitted = (res: Response) => res.headers.get(`x-middleware-request-${SESSION_ADMITTED_HEADER}`);
 const clearsSessionCookie = (res: Response) => /next-auth\.session-token=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i.test(res.headers.get("set-cookie") ?? "");
 
@@ -177,7 +178,7 @@ describe("league routes run the authoritative server check", () => {
   ])("%s refuses a revoked session before reading any data", async (_p, load, url) => {
     revoked();
     const { GET } = await load();
-    const res = await (GET as (r: NextRequest) => Promise<Response>)(new NextRequest(url));
+    const res = await (GET as (r: NextRequest) => Promise<Response>)(ingressRequest(url));
     expect(res.status).toBe(401);
     expect(mocks.leagueFindMany).not.toHaveBeenCalled();
     expect(mocks.computeSchoolWeeklyScores).not.toHaveBeenCalled();
@@ -186,7 +187,7 @@ describe("league routes run the authoritative server check", () => {
   it("a database failure in the server check is not served as data (fails closed)", async () => {
     mocks.requireUser.mockRejectedValue(new Error("connect ECONNREFUSED"));
     const { GET } = await import("@/app/api/league/district/route");
-    const res = await GET(new NextRequest("http://localhost/api/league/district?district=Monrovia"));
+    const res = await GET(ingressRequest("http://localhost/api/league/district?district=Monrovia"));
     expect(res.status).toBe(500);
     expect(mocks.computeSchoolWeeklyScores).not.toHaveBeenCalled();
   });
@@ -195,7 +196,7 @@ describe("league routes run the authoritative server check", () => {
     mocks.requireUser.mockResolvedValue({ id: "u1", role: "STUDENT" });
     mocks.leagueFindMany.mockResolvedValue([]);
     const { GET } = await import("@/app/api/league/route");
-    const res = await GET(new NextRequest("http://localhost/api/league"));
+    const res = await GET(ingressRequest("http://localhost/api/league"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control") ?? "").not.toMatch(/public|s-maxage/);
   });

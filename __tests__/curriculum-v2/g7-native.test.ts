@@ -1,5 +1,6 @@
 // Grade 7 Native Curriculum V1: candidate validity, honest authority gaps, provenance, learner/reviewer
 // separation, exit-ticket keys, release-binding preparation, evidence handoff and the committed package.
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 import { NextRequest } from "next/server";
@@ -306,12 +307,12 @@ describe("dev-only preview through the existing prototype route", () => {
     const asset = "/curriculum-candidates/g7-native-v1/math-place-value-chart.svg";
     vi.stubEnv("NODE_ENV", "production");
     vi.resetModules();
-    const production = await (await import("@/middleware")).middleware(new NextRequest(`https://example.test${asset}`));
+    const production = await (await import("@/middleware")).middleware(ingressRequest(`https://example.test${asset}`));
     expect(production.status).toBe(404);
     expect(production.headers.get("cache-control")).toContain("no-store");
     vi.stubEnv("NODE_ENV", "development");
     vi.resetModules();
-    const development = await (await import("@/middleware")).middleware(new NextRequest(`http://localhost:3000${asset}`));
+    const development = await (await import("@/middleware")).middleware(ingressRequest(`http://localhost:3000${asset}`));
     expect(development.headers.get("location")).toBeNull();
   });
 

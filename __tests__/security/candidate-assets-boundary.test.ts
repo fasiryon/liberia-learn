@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
@@ -23,7 +24,7 @@ describe("unreleased candidate assets", () => {
       vi.stubEnv("NODE_ENV", "production");
       vi.mocked(getToken).mockResolvedValue(token as never);
       for (const path of paths) {
-        const response = await middleware(new NextRequest(`https://example.test${path}`));
+        const response = await middleware(ingressRequest(`https://example.test${path}`));
         expect(response.status, path).toBe(404);
         expect(response.headers.get("cache-control")).toContain("no-store");
         expect(response.headers.get("content-security-policy")).toBeTruthy();
@@ -34,7 +35,7 @@ describe("unreleased candidate assets", () => {
 
   it("denies hosted previews even with a non-production NODE_ENV", async () => {
     vi.stubEnv("NODE_ENV", "development"); vi.stubEnv("VERCEL", "1");
-    const response = await middleware(new NextRequest(`https://example.test${paths[0]}`));
+    const response = await middleware(ingressRequest(`https://example.test${paths[0]}`));
     expect(response.status).toBe(404);
   });
 
@@ -60,10 +61,10 @@ describe("unreleased candidate assets", () => {
 
   it("preserves local development candidate diagrams and ordinary public assets", async () => {
     vi.stubEnv("NODE_ENV", "development"); vi.stubEnv("VERCEL", "");
-    const candidate = await middleware(new NextRequest(`http://localhost:3000${paths[0]}`));
+    const candidate = await middleware(ingressRequest(`http://localhost:3000${paths[0]}`));
     expect(candidate.headers.get("x-middleware-next")).toBe("1");
     vi.stubEnv("NODE_ENV", "production");
-    const manifest = await middleware(new NextRequest("https://example.test/manifest.json"));
+    const manifest = await middleware(ingressRequest("https://example.test/manifest.json"));
     expect(manifest.headers.get("x-middleware-next")).toBe("1");
   });
 });

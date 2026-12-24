@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 // route-policy: auth=session; scope=tenant; authority=learning-orchestrator-or-schoolwork; rationale=governed releases use the orchestrator and unregistered learners use schedule, assignments, and published lessons only
+import { blockContentNote } from "@/lib/timetable/blockContentNote";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
@@ -526,6 +527,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
             teacherId: period.teacherId,
             teacherName: null,
             title: work?.assignment?.title ?? work?.title ?? period.assignment?.title ?? null,
+            contentNote: blockContentNote(period.startTime, period.endTime, !!(lessonHref || assignmentHref)),
             status: scheduleStatus,
             primaryAction: primaryActionFor({
               scheduleStatus,
@@ -745,7 +747,9 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
       schoolDay: {
         mode: timetable?.configured ? "timetable" : items.length > 0 ? "learning_plan" : "setup_needed",
         title: "Todays School Day",
-        note: timetable?.configured
+        note: (timetable as { scheduleStatus?: string } | null)?.scheduleStatus === "CONFIGURATION_UNAVAILABLE"
+          ? "Your school's block timetable is not available today. Your teacher will guide the day."
+          : timetable?.configured
           ? null
           : items.length > 0
             ? "Your school has not configured a full timetable yet, so we are showing todays learning plan."

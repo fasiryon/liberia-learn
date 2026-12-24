@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -7,7 +8,7 @@ import { getToken } from "next-auth/jwt";
 import { middleware, portalRoleRedirect } from "../../middleware";
 
 const mockGetToken = vi.mocked(getToken);
-const req = (path: string) => new NextRequest(new URL(path, "http://localhost"));
+const req = (path: string) => ingressRequest(new URL(path, "http://localhost"));
 const location = (res: Response) => res.headers.get("location");
 
 describe("portal role gates (defense in depth)", () => {

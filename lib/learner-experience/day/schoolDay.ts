@@ -46,6 +46,8 @@ export type SchoolDay = Readonly<{
   /** COS_RESOLVED_DAY: the CoS plan itself. PILOT_TIMETABLE: real Timetable periods from T2's resolvePilotDay. */
   source: "COS_RESOLVED_DAY" | "PILOT_TIMETABLE"; timetableMode: string; theme: Readonly<{ title: string; why: string }> | null;
   blocks: readonly DayBlock[];
+  /** A/B rotation day from the loader's dayType (D1 §9 / D-7); absent or null on a traditional day. Never inferred. */
+  rotation?: Readonly<{ dayType: "A" | "B"; rotationId: string | null }> | null;
 }>;
 type MatrixRow = { grade: number; section: string; slot: string; stage: string; stageNote?: string | null; g3?: string | null; academicReview?: string | null; humanSubjectExpert?: string | null };
 

@@ -629,6 +629,40 @@
       "expectedInStaging": true,
       "expectedInCleanBootstrap": true,
       "allowedPrismaDiffKeys": []
+    },
+    {
+      "id": "district-admin-assignment-v1",
+      "objectType": "governedAssignmentTableChecksPartialUniqueIndexAndRls",
+      "objectNames": [
+        "public.DistrictAdminAssignment",
+        "public.DistrictAdminAssignment_userId_status_idx",
+        "public.DistrictAdminAssignment_districtId_status_idx",
+        "public.DistrictAdminAssignment_userId_fkey",
+        "public.DistrictAdminAssignment_districtId_fkey",
+        "public.DistrictAdminAssignment_status_check",
+        "public.DistrictAdminAssignment_revoked_consistency_check",
+        "public.DistrictAdminAssignment_one_live_per_user"
+      ],
+      "prismaState": "DECLARED_WITH_CHECKS_AND_PARTIAL_INDEX_IN_CANONICAL_MIGRATION",
+      "physicalState": "ADDITIVE_AND_DATABASE_ENFORCED",
+      "authorityLayer": "CANONICAL_MIGRATION",
+      "classification": "APPROVED_DISTRICT_ADMIN_ASSIGNMENT_DA1",
+      "rationale": "Governed district-admin assignment is the only source of district-wide authority (CoS-F-DA1, Atlas 12-17): only PENDING/ACTIVE/REVOKED, REVOKED exactly when revokedAt is set, at most one live ACTIVE assignment per user, RLS enabled. Atlas 12-21 chose canonical registration (option a).",
+      "risk": "CRITICAL_IF_MISSING",
+      "owner": "security",
+      "introducedBy": ["20261218_000001_district_admin_assignment"],
+      "evidence": [
+        "prisma/canonical/migrations/20261218_000001_district_admin_assignment/migration.sql",
+        "prisma/migrations/20261218_000001_district_admin_assignment/migration.sql"
+      ],
+      "reviewCondition": "Replace only with equal or stronger lifecycle, single-live-assignment and RLS invariants.",
+      "reviewDate": null,
+      "destructiveIfAutoConverged": true,
+      "acceptedAsIntentional": true,
+      "expectedInProduction": true,
+      "expectedInStaging": true,
+      "expectedInCleanBootstrap": true,
+      "allowedPrismaDiffKeys": []
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pilotScheduleSource, readSchoolSchedule, rotationsOnDate, type SchoolScheduleConfig } from "@/lib/timetable/schoolRotation";
 import type { PrismaClient } from "@prisma/client";
 import { loadDraft6Review, type VerifiedTeachingVersions } from "./draft6Review";
 import { GRADE4_SCHOOLDAY_ACCEPTED, isRegisteredSchooldaySelection, loadSchooldayPackage } from "./schooldayPackage";
@@ -7,6 +8,7 @@ import type { LessonExperience, Scene } from "@/lib/learner-experience/types";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { geographicAttachments } from "@/lib/learner-experience/geography/draft6Binding";
 import geography from "@/lib/learner-experience/geography/liberia-adm1-2021.json";
+import {rotationSchema,rotationDeliveryDecision} from "./rotation";
 
 export const LEARNING_PREVIEW_POLICY_KEY = "V4_DRAFT6_LEARNING_PREVIEW";
 export const PILOT_RELEASE_APPROVAL_KEY = "V4_PILOT_RELEASE_APPROVAL";
@@ -44,6 +46,7 @@ export const previewPolicySchema = z.strictObject({
   revokedAt: z.string().datetime().nullable(), startsAt: z.string().datetime(), endsAt: z.string().datetime(),
   schoolId: identity, studentUserIds: z.array(identity).max(1024), classIds: z.array(identity).min(1).max(64),
   canonicalRecordWrites: z.literal(false), offlineDelivery: z.boolean(), offlineMaxAgeSeconds: z.number().int().min(60).max(1800).optional(),
+  rotations: z.array(rotationSchema).max(64).optional(),
   lessons: z.array(z.strictObject({ selection: z.string().refine(value => DRAFT6_SELECTION.test(value) || isRegisteredSchooldaySelection(value), "Registered selection required"),
     packageHash: z.string().regex(/^[a-f0-9]{64}$/), revokedAt: z.string().datetime().nullable(), approvalRecordId: identity,
     classIds: z.array(identity).min(1).max(64).optional(),
@@ -59,6 +62,9 @@ export const previewPolicySchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "Explicit bounded offline validity required" });
   if(new Set(policy.classIds).size!==policy.classIds.length || new Set(policy.studentUserIds).size!==policy.studentUserIds.length)
     ctx.addIssue({code:"custom",message:"Duplicate cohort identity"});
+  const rotations=policy.rotations??[],rotatingClasses=rotations.flatMap(rotation=>rotation.classIds);
+  if(new Set(rotations.map(rotation=>rotation.id)).size!==rotations.length||new Set(rotatingClasses).size!==rotatingClasses.length||
+    rotatingClasses.some(classId=>!policy.classIds.includes(classId)))ctx.addIssue({code:"custom",message:"Invalid or ambiguous rotation cohort"});
   for(const lesson of policy.lessons) {
     if(registeredHash(lesson.selection)!==lesson.packageHash) ctx.addIssue({code:"custom",message:"Exact registered candidate required"});
     if(policy.classIds.length>1 && !lesson.classIds?.length) ctx.addIssue({code:"custom",message:"Multiple-class policy requires per-lesson cohorts"});
@@ -83,7 +89,10 @@ export function authorizeLearningPreview(raw: unknown, user: PreviewUser | null,
   return entry && entry.revokedAt === null && accepted !== undefined && accepted === entry.packageHash ? { ...entry, expiresAt: policy.endsAt, policy } : null;
 }
 
-export function pilotApprovalBinding(policy: z.infer<typeof previewPolicySchema>, selection: string, packageHash: string) {
+/** schoolSchedule: the school's scheduling configuration in force (one source, owner 12-15). When given, the approval
+ * covers it whole (model + rotations) instead of policy rotations, so any configuration change makes the approval stale.
+ * Omitted (legacy D-7 policies with their own rotations), the binding is byte-for-byte as before. */
+export function pilotApprovalBinding(policy: z.infer<typeof previewPolicySchema>, selection: string, packageHash: string, schoolSchedule: SchoolScheduleConfig | null = null) {
   const entry = policy.lessons.find(lesson => lesson.selection === selection);
   if (!entry) throw Error("pilot_approval_selection_missing");
   return hash({ status: "PILOT_ONLY", schoolId: policy.schoolId, classIds: policy.classIds.slice().sort(),
@@ -91,7 +100,10 @@ export function pilotApprovalBinding(policy: z.infer<typeof previewPolicySchema>
     reviews: entry.reviews, approvalRecordId: entry.approvalRecordId,
     ...(entry.classIds ? {lessonClassIds:entry.classIds.slice().sort()} : {}),
     ...(entry.timetable ? {timetable:entry.timetable.slice().sort((a,b)=>a.timetableId===b.timetableId?0:a.timetableId<b.timetableId?-1:1)} : {}),
-    ...(policy.offlineDelivery ? {offlineDelivery:true,offlineMaxAgeSeconds:policy.offlineMaxAgeSeconds} : {}) });
+    ...((policy.rotations??[]).some(rotation=>rotation.classIds.some(id=>(entry.classIds??policy.classIds).includes(id))) ?
+      {rotations:policy.rotations!.filter(rotation=>rotation.classIds.some(id=>(entry.classIds??policy.classIds).includes(id))).slice().sort((a,b)=>a.id.localeCompare(b.id))} : {}),
+    ...(policy.offlineDelivery ? {offlineDelivery:true,offlineMaxAgeSeconds:policy.offlineMaxAgeSeconds} : {}),
+    ...(schoolSchedule ? {schoolSchedule} : {}) });
 }
 
 export function pilotExperience(source: LessonExperience, teachingVersions?: VerifiedTeachingVersions): LessonExperience {
@@ -109,8 +121,18 @@ export function pilotExperience(source: LessonExperience, teachingVersions?: Ver
   return experience;
 }
 
-/** No cache or policy fallback. Each request sees cohort removal, expiry and revocation in the primary DB. */
-export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog">,
+/** The one disclosable refusal (D-7 U5). Returned only after every other admission check below has passed. */
+export const NOT_SCHEDULED_NOW = Object.freeze({ refused: "NOT_SCHEDULED_NOW" as const });
+type PreviewDb = Pick<PrismaClient, "user" | "policyConfig" | "auditLog"> & Partial<Pick<PrismaClient,"timetable">>;
+
+/** No cache or policy fallback. Each request sees cohort removal, expiry and revocation in the primary DB. Unchanged contract: admission or null. */
+export async function authorizeStudentLearningPreview(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const outcome = await authorizeStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
+  return outcome && !("refused" in outcome) ? outcome : null;
+}
+
+/** As authorizeStudentLearningPreview, but a valid rotation's off-schedule refusal is {refused:"NOT_SCHEDULED_NOW"}; every other refusal is null. */
+export async function authorizeStudentLearningPreviewOutcome(db: PreviewDb,
   user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
   if (user.role !== "STUDENT" || !user.schoolId) return null;
   const current = await db.user.findUnique({ where: { id: user.id }, select: {
@@ -141,25 +163,53 @@ export async function authorizeStudentLearningPreview(db: Pick<PrismaClient, "us
     createdById: true, createdBy: { select: { role: true, isPlatformAdmin: true } },
   } });
   const approvalSchema = z.strictObject({ status: z.literal("AUTHORIZED_PILOT_RELEASE"), bindingSha256: z.string(), auditLogId: z.string().min(1) });
+  // One rotation source: the school's scheduling configuration (fails closed if unreadable or duplicated by the policy).
+  const source = pilotScheduleSource(await readSchoolSchedule(db, current.schoolId), admission.policy.rotations);
+  if (!source) return null;
   const approved = approvalSchema.safeParse(approval?.config);
   if (!approval || !approval.isActive || approval.policyKey !== PILOT_RELEASE_APPROVAL_KEY || approval.scope !== "SCHOOL" ||
     approval.schoolId !== current.schoolId || !approval.createdBy.isPlatformAdmin || approval.createdBy.role !== "ADMIN" || !approved.success ||
-    approved.data.bindingSha256 !== pilotApprovalBinding(admission.policy, selection, admission.packageHash)) return null;
+    approved.data.bindingSha256 !== pilotApprovalBinding(admission.policy, selection, admission.packageHash, source.schoolSchedule)) return null;
   const audit = await db.auditLog.findUnique({ where: { id: approved.data.auditLogId }, select: {
     userId: true, action: true, resourceId: true, resourceType: true, schoolId: true, details: true,
   } });
   if (!audit || audit.userId !== approval.createdById || audit.action !== "V4_PILOT_RELEASE_AUTHORIZED" ||
     audit.resourceId !== approval.id || audit.resourceType !== "PolicyConfig" || audit.schoolId !== current.schoolId ||
     !z.object({ bindingSha256: z.literal(approved.data.bindingSha256) }).safeParse(audit.details).success) return null;
+  if(source.rotations.length||db.timetable){
+    if(!db.timetable)return null;
+    const classIds=current.student.enrollments.filter(({Class:roster})=>roster.schoolId===current.schoolId&&
+      (admission.classIds??admission.policy.classIds).includes(roster.id)).map(({Class:roster})=>roster.id);
+    const days=["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"] as const;
+    const slots=await db.timetable.findMany({where:{schoolId:current.schoolId,classId:{in:classIds},class:{schoolId:current.schoolId},dayOfWeek:days[new Date(now).getUTCDay()]},
+      select:{id:true,schoolId:true,classId:true,subject:true,periodLabel:true,startTime:true,endTime:true},take:257});
+    const bindings=expectedTimetable?[expectedTimetable]:(admission.timetable??[]);
+    const bindingIds=bindings.filter(binding=>slots.some(slot=>slot.id===binding.timetableId&&slot.classId===binding.classId&&slot.subject===binding.subject)).map(binding=>binding.timetableId);
+    if(slots.length>256||slots.some(slot=>slot.schoolId!==current.schoolId||!classIds.includes(slot.classId)))return null;
+    const today=new Date(now).toISOString().slice(0,10);
+    // A closed day has no scheduled lessons for any class (CoS P1-E); unscheduled practice follows the rotation rules.
+    if(expectedTimetable&&source.closures.has(today))return null;
+    const decision=rotationDeliveryDecision({rotations:rotationsOnDate(source.rotations,source.closures,today),classIds,slots,bindingIds,now,scheduled:!!expectedTimetable});
+    // Last check: every cohort, enrolment, policy, approval and audit check above has already passed.
+    // Only an unscheduled direct link can carry the reason, so U5's "open it outside your lesson times" is always true.
+    if(decision==="NOT_SCHEDULED_NOW")return expectedTimetable?null:NOT_SCHEDULED_NOW;
+    if(decision!=="ALLOWED")return null;
+  }
   return { status: "PILOT_ONLY" as const, identity: { selection, packageHash: admission.packageHash, candidateVersion: selection.split("@")[1] }, expiresAt: admission.expiresAt,
     offlineAuthorization: admission.policy.offlineDelivery ? { mode:"MEMORY_ONLY" as const, issuedAt:new Date(now).toISOString(), validUntil:new Date(Math.min(Date.parse(admission.expiresAt),now+admission.policy.offlineMaxAgeSeconds!*1000)).toISOString(), maxAgeSeconds:admission.policy.offlineMaxAgeSeconds! } : null };
 }
 
 /** Every new content delivery verifies all sealed file bytes. Heartbeats deliver no content. */
-export async function loadStudentLearningPreview(db: Pick<PrismaClient, "user" | "policyConfig" | "auditLog">,
-  user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
-  const admission = await authorizeStudentLearningPreview(db, user, selection, now, expectedTimetable);
+export async function loadStudentLearningPreview(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const outcome = await loadStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
+  return outcome && !("refused" in outcome) ? outcome : null;
+}
+
+/** As loadStudentLearningPreview; a NOT_SCHEDULED_NOW refusal is returned as-is and delivers no package bytes. */
+export async function loadStudentLearningPreviewOutcome(db: PreviewDb, user: PreviewUser, selection: string, now = Date.now(), expectedTimetable?: PilotTimetableBinding) {
+  const admission = await authorizeStudentLearningPreviewOutcome(db, user, selection, now, expectedTimetable);
   if (!admission) return null;
+  if ("refused" in admission) return admission;
   // The 8 Grade 4 school-day packages load only through their sealed loader; everything else stays draft.6.
   const loaded = isRegisteredSchooldaySelection(selection) ? loadSchooldayPackage(selection) : loadDraft6Review(selection);
   if (loaded.identity.packageHash !== admission.identity.packageHash) return null;

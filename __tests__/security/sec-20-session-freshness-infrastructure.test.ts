@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ token: null as any, row: null as any, dbError: null as any, cacheError: null as any,
   dbReads: 0, protectedEffects: 0 }));
 vi.mock("next-auth", () => ({ getServerSession: async () => m.token ? { user: m.token } : null }));
-vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: async () => { m.dbReads++; if (m.dbError) throw m.dbError; return m.row; } } } }));
+vi.mock("@/lib/db", () => ({ prisma: { policyConfig: { findMany: async () => [] }, user: { findUnique: async () => { m.dbReads++; if (m.dbError) throw m.dbError; return m.row; } } } }));
 vi.mock("@/lib/cache/redisCache", () => ({ withRedisCache: async (_key: string, _ttl: number, fn: () => unknown) => { if (m.cacheError) throw m.cacheError; return fn(); } }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));
 vi.mock("@/lib/metrics/events", () => ({ recordMetricEvent: vi.fn() }));

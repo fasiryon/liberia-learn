@@ -1,7 +1,7 @@
 /** Display-only contracts over existing authorized endpoints. No learning ranking. */
 export type TodayWork = { id: string; title: string; subject: string; status: "not_started" | "in_progress" | "completed"; lessonHref: string; contentId: string };
 export type TodayData = { availability: "current" | "stale" | "unavailable"; generatedAt?: string; items: TodayWork[]; catchUpItems?: TodayWork[]; completedCount?: number; remainingCount?: number;
-  todayFocus?: { primaryLabel: string; primaryHref: string; currentOrNext: string }; schoolDay?: { note: string | null; items: Array<{ id: string; title: string | null; subject: string | null; timeRange: string | null; status: string; primaryAction: { href: string; label: string } }> } };
+  todayFocus?: { primaryLabel: string; primaryHref: string; currentOrNext: string }; schoolDay?: { note: string | null; items: Array<{ id: string; title: string | null; subject: string | null; timeRange: string | null; contentNote?: string | null; status: string; primaryAction: { href: string; label: string } }> } };
 export type GovernedAction = { available: boolean; status?: string; conceptLabel?: string; subject?: string; decisionId?: string; action?: { kind: "DIAGNOSTIC" | "PRACTICE"; reason: string } };
 export type AssignedWork = { id: string; title: string; subject: string; dueAt: string | null; isOverdue: boolean; submission: { turnedInAt: string | null } | null };
 export type ReadState<T> = { state: "loading" | "ready" | "error"; data: T | null; error?: string };

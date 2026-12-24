@@ -1,3 +1,4 @@
+import { districtAssignmentFor } from "@/lib/district/portal";
 ﻿import type { SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
@@ -8,12 +9,12 @@ export async function resolveDistrictContext(params: {
   const { user, searchParams } = params;
   const requestedDistrictId = searchParams.get("districtId");
 
-  if (user.isPlatformAdmin) {
+  if (user.role === "ADMIN" && user.isPlatformAdmin) {
     if (!requestedDistrictId) {
       throw Object.assign(new Error("districtId required"), { status: 400 });
     }
     const district = await prisma.district.findUnique({
-      where: { id: requestedDistrictId },
+      where: { id: requestedDistrictId, isActive: true },
       select: { id: true, tenantId: true },
     });
     if (!district) {
@@ -22,30 +23,12 @@ export async function resolveDistrictContext(params: {
     return { districtId: district.id, tenantId: district.tenantId };
   }
 
-  if (!user.schoolId) {
-    throw Object.assign(new Error("schoolId required"), { status: 400 });
-  }
-
-  const school = await prisma.school.findUnique({
-    where: { id: user.schoolId },
-    select: { districtId: true },
-  });
-
-  if (!school?.districtId) {
-    throw Object.assign(new Error("district access not configured"), { status: 403 });
-  }
-
-  if (requestedDistrictId && requestedDistrictId !== school.districtId) {
+  if (user.role !== "DISTRICT_ADMIN" || user.isPlatformAdmin) {
     throw Object.assign(new Error("Forbidden"), { status: 403 });
   }
-
-  const district = await prisma.district.findUnique({
-    where: { id: school.districtId },
-    select: { id: true, tenantId: true },
-  });
-  if (!district) {
-    throw Object.assign(new Error("district not found"), { status: 404 });
+  const { districtId, tenantId } = await districtAssignmentFor(user);
+  if (searchParams.getAll("districtId").some((requested) => requested !== districtId)) {
+    throw Object.assign(new Error("Forbidden"), { status: 403 });
   }
-
-  return { districtId: district.id, tenantId: district.tenantId };
+  return { districtId, tenantId };
 }

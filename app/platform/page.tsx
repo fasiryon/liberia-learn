@@ -14,22 +14,8 @@ export default async function PlatformDashboard() {
     redirect("/login");
   }
 
-  if (user.role === "DISTRICT_ADMIN") {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">District Portal</h1>
-          <p className="text-sm text-[var(--ll-text-muted)] mt-1">
-            District insights are being prepared. Contact LiberiaLearn support
-            for early access.
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-sm text-[var(--ll-text-muted)]">
-          Your district dashboard will appear here once it is enabled.
-        </div>
-      </div>
-    );
-  }
+  // CoS-F-DA1: the former DISTRICT_ADMIN placeholder here was unreachable (see requireMoePortalUser); district
+  // admins are routed to /district by lib/appHub.ts.
 
   const [schoolCount, userCount, studentCount, teacherCount, curriculumCount] =
     await Promise.all([

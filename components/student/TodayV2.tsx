@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useStudentIdentity } from "./StudentShellV2";
@@ -48,7 +49,7 @@ function ResourceState({ contentId, href }: { contentId: string; href: string })
   return <span className="pdv2-status">{state}</span>;
 }
 
-export function TodayV2() {
+export function TodayV2({ schoolDayHref = null }: { schoolDayHref?: string | null } = {}) {
   const identity = useStudentIdentity();
   const [today, reloadToday] = useRead<TodayData>("/api/student/today", validToday);
   const [governed, reloadGoverned] = useRead<GovernedAction>("/api/student/learning-authority/next-action", (d) => d && typeof d.available === "boolean" && (!d.available || (typeof d.decisionId === "string" && typeof d.action?.reason === "string" && (!d.conceptLabel || typeof d.conceptLabel === "string") && ["DIAGNOSTIC", "PRACTICE"].includes(d.action.kind))));
@@ -97,6 +98,9 @@ export function TodayV2() {
   return <main className="pdv2-today" aria-labelledby="today-heading">
     <header className="pdv2-topbar"><div><p className="pdv2-eyebrow">{new Date().toLocaleDateString("en-LR", { weekday: "long", day: "numeric", month: "long" })}</p><h1 id="today-heading">Today, {identity.name.split(" ")[0]}</h1></div>
       <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "Offline · current state unknown" : "Connected"}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages →</InteractiveButton></div></header>
+    {schoolDayHref && <nav className="pdv2-school-day" aria-label="School day"><p className="pdv2-eyebrow">Your timetable</p>
+      <Link href={schoolDayHref} className="pdv2-action pdv2-school-day-link" data-school-day-entry="">{young ? "My school day" : "Open my school day"} →</Link>
+      <p className="pdv2-meta">Today&apos;s periods, now and next, and the lessons your school has approved.</p></nav>}
     <section className="pdv2-hero" aria-labelledby="next-heading" aria-busy={action.state === "loading"}>
       <div><p className="pdv2-eyebrow">Your next step</p><h2 id="next-heading">{title}</h2>
         <p>{action.state === "ready" ? action.reason : action.state === "loading" ? "Checking your authorized learning activity and school plan." : action.message}</p>
@@ -122,7 +126,7 @@ export function TodayV2() {
         {today.state === "loading" ? <p role="status">Loading school plan…</p> : !planCurrent ? <p className="pdv2-error" role="status">{today.data?.availability === "stale" ? "Last known school plan · current status unknown." : "School plan could not load. This does not mean there is no work."}</p> : lessons.length === 0 ? <p>No unfinished scheduled lessons were returned.</p> : null}
         <ul className="pdv2-plan-list">{lessons.slice(0, expanded ? undefined : limit).map((item) => <li key={item.id}><div><p className="pdv2-meta">{item.subject.replaceAll("_", " ")}</p><h3>{item.title}</h3><p>{item.status === "in_progress" ? "In progress" : "Scheduled lesson"}{!planCurrent ? " · Last loaded" : ""}</p><ResourceState contentId={item.contentId} href={item.lessonHref} /></div>{studentTarget(item.lessonHref) ? <InteractiveButton href={item.lessonHref} aria-label={`Open lesson: ${item.title}`}>Open →</InteractiveButton> : <span className="pdv2-error">Target unavailable</span>}</li>)}</ul>
         {lessons.length > limit && !expanded && <InteractiveButton onClick={() => setExpanded(true)}>Show more lessons</InteractiveButton>}
-        <details><summary>School timetable</summary>{planCurrent && today.data?.schoolDay ? <><p>{today.data.schoolDay.note}</p><ul className="pdv2-plan-list">{today.data.schoolDay.items.map((item) => <li key={item.id}><div><h3>{item.title ?? item.subject?.replaceAll("_", " ") ?? "Class period"}</h3><p>{item.timeRange ?? "Time not provided"} · {item.status}</p></div>{studentTarget(item.primaryAction.href) && <InteractiveButton href={item.primaryAction.href}>{item.primaryAction.label} →</InteractiveButton>}</li>)}</ul></> : <p>Current timetable unavailable.</p>}<InteractiveButton href="/student/schedule">Open class schedule →</InteractiveButton></details>
+        <details><summary>School timetable</summary>{planCurrent && today.data?.schoolDay ? <><p>{today.data.schoolDay.note}</p><ul className="pdv2-plan-list">{today.data.schoolDay.items.map((item) => <li key={item.id}><div><h3>{item.title ?? item.subject?.replaceAll("_", " ") ?? "Class period"}</h3><p>{item.timeRange ?? "Time not provided"} · {item.status}</p>{item.contentNote && <p className="pdv2-meta" data-content-gap="">{item.contentNote}</p>}</div>{studentTarget(item.primaryAction.href) && <InteractiveButton href={item.primaryAction.href}>{item.primaryAction.label} →</InteractiveButton>}</li>)}</ul></> : <p>Current timetable unavailable.</p>}<InteractiveButton href="/student/schedule">Open class schedule →</InteractiveButton></details>
       </section>
       <div className="pdv2-context-column"><section aria-labelledby="progress-heading"><p className="pdv2-eyebrow">Progress</p><h2 id="progress-heading">Work you finished</h2>
         {planCurrent && typeof today.data?.completedCount === "number" ? <p className="pdv2-completion">{today.data.completedCount} scheduled lesson{today.data.completedCount === 1 ? "" : "s"} completed today</p> : <p>Current completion information is unavailable.</p>}

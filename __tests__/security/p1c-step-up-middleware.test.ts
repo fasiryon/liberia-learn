@@ -1,3 +1,4 @@
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -9,8 +10,8 @@ import { middleware } from "../../middleware";
 const mockGetToken = vi.mocked(getToken);
 const originalEnforcement = process.env.PRIVILEGED_MFA_ENFORCEMENT_ENABLED;
 
-function request(path: string, method = "GET") {
-  return new NextRequest(new URL(path, "http://localhost"), { method });
+function request(path: string, method = "GET", headers: Record<string, string> = {}) {
+  return ingressRequest(new URL(path, "http://localhost"), { method, headers });
 }
 
 function token(overrides: Record<string, unknown> = {}) {
@@ -42,14 +43,45 @@ describe("P1-C middleware step-up backstop", () => {
     }
   });
 
-  it("returns 428 and an encoded step-up URL for a stale privileged export", async () => {
+  // Atlas 12-21: the return destination is the originating trusted page, never the API path (previously this test
+  // expected any callbackUrl, which encoded the API path itself).
+  it("returns 428 for a stale privileged export; the step-up URL returns to the originating page, never the API", async () => {
     mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
-    const response = await middleware(request("/api/admin/governance/exports/jobs?page=2"));
+    const response = await middleware(request("/api/admin/governance/exports/jobs?page=2", "GET", { referer: "http://localhost/admin/governance?tab=exports" }));
     expect(response.status).toBe(428);
-    await expect(response.json()).resolves.toMatchObject({
-      code: "PRIVILEGED_STEP_UP_REQUIRED",
-      stepUpUrl: expect.stringContaining("callbackUrl="),
-    });
+    const body = await response.json();
+    expect(body).toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up?callbackUrl=%2Fadmin%2Fgovernance%3Ftab%3Dexports" });
+    expect(decodeURIComponent(body.stepUpUrl)).not.toContain("/api/");
+  });
+
+  it("428 without a trusted page Referer carries no callback (role-hub default), never the API path", async () => {
+    mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
+    for (const headers of [{}, { referer: "https://evil.invalid/admin" }, { referer: "http://localhost/api/admin/other" }]) {
+      const response = await middleware(request("/api/admin/governance/exports/jobs?page=2", "GET", headers));
+      expect(response.status).toBe(428);
+      await expect(response.json()).resolves.toMatchObject({ code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl: "/auth/step-up" });
+    }
+  });
+
+  it("a document navigation (link or form post) is sent to step-up with 303, returning to its page; the action is not replayed", async () => {
+    mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
+    for (const method of ["GET", "POST"]) {
+      const response = await middleware(request("/api/admin/governance/exports/jobs?page=2", method, {
+        "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", referer: "http://localhost/admin/governance",
+      }));
+      expect(response.status, method).toBe(303);
+      const location = new URL(response.headers.get("location")!);
+      expect(`${location.pathname}${location.search}`).toBe("/auth/step-up?callbackUrl=%2Fadmin%2Fgovernance");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    }
+  });
+
+  it("fetch callers (cors/same-origin mode, or no fetch metadata) still get the 428 JSON", async () => {
+    mockGetToken.mockResolvedValue(token({ mfaVerifiedAt: Date.now() - 700_000 }));
+    for (const headers of [{ "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" }, { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" }, {}]) {
+      const response = await middleware(request("/api/admin/governance/exports/jobs", "GET", headers));
+      expect(response.status).toBe(428);
+    }
   });
 
   it("allows a recent privileged assurance to reach the sensitive route", async () => {

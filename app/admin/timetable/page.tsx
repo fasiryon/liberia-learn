@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ScheduleConfigPanel from "@/components/admin/ScheduleConfigPanel";
 import { useEffect, useMemo, useState } from "react";
 import { AdminNav } from "@/components/admin/AdminNav";
 
@@ -166,6 +167,8 @@ export default function AdminTimetablePage() {
         </header>
 
         <AdminNav />
+
+        <ScheduleConfigPanel classNames={Object.fromEntries(classes.map((c) => [c.id, c.name]))} />
 
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
           <h2 className="text-lg font-semibold">

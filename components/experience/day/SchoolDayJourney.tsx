@@ -31,6 +31,8 @@ type Props = {
    * sessionStorage. Never sent anywhere and never a completion record; without it, state stays in memory.
    */
   sessionKey?: string | null;
+  /** The student's daily overview to return to (owner 12-15 navigation); omitted, no link is shown. */
+  homeHref?: string | null;
 };
 
 type DaySession = { opened: string[]; ended: boolean };
@@ -77,7 +79,7 @@ export function blockTitle(block: DayBlock) {
 }
 const clockNow = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
-export function SchoolDayJourney({ day, lessons, attendance, clockAt = null, initialBlockId = null, initialAnnouncement = null, returnedFromBlockId = null, sessionKey = null }: Props) {
+export function SchoolDayJourney({ day, lessons, attendance, clockAt = null, initialBlockId = null, initialAnnouncement = null, returnedFromBlockId = null, sessionKey = null, homeHref = null }: Props) {
   const [now, setNow] = useState(clockAt ?? "07:30");
   useEffect(() => {
     if (clockAt) { setNow(clockAt); return; }
@@ -131,6 +133,14 @@ export function SchoolDayJourney({ day, lessons, attendance, clockAt = null, ini
       <header className="ll7-day-head">
         <p className="ll7-day-eyebrow">{day.gradeLabel ? `Grade ${day.gradeLabel} · ` : ""}{day.section ? `Section ${day.section} · ` : ""}School day</p>
         <h1 className="ll7-day-title">{young ? "My school day" : day.theme ? day.theme.title : "Today at school"}</h1>
+        {day.rotation && (
+          // A/B label from the loader's dayType only (never the weekday); the rotation id is data, not shown.
+          <p className="ll7-day-rotation" data-day-type={day.rotation.dayType}
+            {...(day.rotation.rotationId ? { "data-rotation-id": day.rotation.rotationId } : {})}>
+            {`Day ${day.rotation.dayType}`}
+          </p>
+        )}
+        {homeHref && <p className="ll7-day-home"><a href={homeHref} data-day-home="">← Back to Today</a></p>}
         <p className="ll7-day-rehearsal" role="note">Rehearsal day. Nothing here is saved, graded or sent to your school record.</p>
         <dl className="ll7-day-status">
           <div><dt>Attendance</dt><dd data-attendance={attendance.status}>{attendance.status === "NOT_RECORDED" ? "Not recorded here" : attendance.status.toLowerCase()} · {attendance.note}</dd></div>

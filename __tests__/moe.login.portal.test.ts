@@ -18,6 +18,7 @@
  *    (enforced by middleware — verified by redirect behaviour)
  */
 
+import { ingressRequest } from "@/__tests__/helpers/trustedIngress";
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -41,7 +42,7 @@ import { middleware } from "@/middleware";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function makeReq(pathname: string): NextRequest {
-  return new NextRequest(`http://localhost${pathname}`);
+  return ingressRequest(`http://localhost${pathname}`);
 }
 
 function getRedirectLocation(res: Response | undefined): string | null {

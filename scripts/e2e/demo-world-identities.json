@@ -1,0 +1,22 @@
+{
+  "DEMO_WORLD_ROTATION_ANCHOR": "2026-12-07",
+  "DEMO_WORLD_SCHOOLS": { "A": "demo-world-school-a", "B": "demo-world-school-b" },
+  "DEMO_WORLD_CLASSES": { "A4": "demo-world-a-grade4", "A9": "demo-world-a-grade9", "B4": "demo-world-b-grade4", "B9": "demo-world-b-grade9" },
+  "DEMO_WORLD_USERS": {
+    "adminA":    { "id": "demo-world-a-admin",      "email": "demo-a-admin@example.invalid" },
+    "teacherA4": { "id": "demo-world-a-teacher-g4", "email": "demo-a-teacher-g4@example.invalid" },
+    "teacherA9": { "id": "demo-world-a-teacher-g9", "email": "demo-a-teacher-g9@example.invalid" },
+    "student1A": { "id": "demo-world-user-1a",      "email": "demo-student-1a@example.invalid" },
+    "student1B": { "id": "demo-world-user-1b",      "email": "demo-student-1b@example.invalid" },
+    "guardian1A":{ "id": "demo-world-guardian-1a",  "email": "demo-guardian-1a@example.invalid" },
+    "adminB":    { "id": "demo-world-b-admin",      "email": "demo-b-admin@example.invalid" },
+    "teacherB4": { "id": "demo-world-b-teacher-g4", "email": "demo-b-teacher-g4@example.invalid" },
+    "teacherB9": { "id": "demo-world-b-teacher-g9", "email": "demo-b-teacher-g9@example.invalid" },
+    "student2A": { "id": "demo-world-user-2a",      "email": "demo-student-2a@example.invalid" },
+    "student2B": { "id": "demo-world-user-2b",      "email": "demo-student-2b@example.invalid" },
+    "controlAX": { "id": "demo-world-user-ax",      "email": "demo-student-ax-control@example.invalid" },
+    "moe":       { "id": "demo-world-moe",          "email": "demo-moe@example.invalid" },
+    "platform":  { "id": "demo-world-platform",     "email": "demo-platform@example.invalid" },
+    "districtAdmin": { "id": "demo-world-district-admin", "email": "demo-district-admin@example.invalid" }
+  }
+}

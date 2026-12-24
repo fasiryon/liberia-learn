@@ -6,6 +6,8 @@ vi.mock("next-auth", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    // 99d8868a (Atlas): teacher sign-in reads the school security policy; no policy row = MFA not required.
+    policyConfig: { findMany: vi.fn().mockResolvedValue([]) },
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),

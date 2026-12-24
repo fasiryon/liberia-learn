@@ -11,6 +11,7 @@ import {
   isSensitivePrivilegedRequest,
 } from "@/lib/auth/privilegedIdentity";
 import { buildContentSecurityPolicy } from "@/lib/security/contentSecurityPolicy";
+import { trustedIngressOrigin, withTrustedOrigin } from "@/lib/security/appOrigin";
 import { assertReviewReadScope } from "@/lib/curriculum/review/access";
 import { SESSION_ADMITTED_HEADER, sessionClaimsFailure } from "@/lib/auth/sessionClaims";
 import {isLearningPreviewEnabled} from "@/lib/curriculum/v4/previewFlag";
@@ -106,24 +107,36 @@ function clearSessionCookies<T extends NextResponse>(req: NextRequest, res: T): 
   return res;
 }
 
+/** Fetch Metadata: the browser is loading a top-level document (link, typed URL, form submit), not fetch()/XHR. */
+function isDocumentNavigation(req: NextRequest): boolean {
+  return req.headers.get("sec-fetch-mode") === "navigate" && req.headers.get("sec-fetch-dest") === "document";
+}
+
 function privilegedStepUpResponse(req: NextRequest, token: Record<string, unknown>) {
   if (!isPrivilegedMfaEnforced()) return null;
   if (!isSensitivePrivilegedRequest(req.nextUrl.pathname, req.method)) return null;
   if (!isPrivilegedAccount(token as any)) return null;
   if (hasRecentPrivilegedStepUp(token as any)) return null;
 
+  const stepUpUrl = getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search, {
+    referer: req.headers.get("referer"),
+    appOrigin: trustedIngressOrigin(req),
+  });
+  // A document navigation (a plain link or form post to a gated endpoint) would otherwise show raw 428 JSON. Send the
+  // browser to step-up with 303 (a form body is dropped: the action is never replayed). Fetch callers keep the 428.
+  if (isDocumentNavigation(req)) {
+    const res = NextResponse.redirect(withTrustedOrigin(new URL(stepUpUrl, req.nextUrl)), 303);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
   return NextResponse.json(
-    {
-      ok: false,
-      error: "Step-up authentication required",
-      code: "PRIVILEGED_STEP_UP_REQUIRED",
-      stepUpUrl: getStepUpCallbackUrl(req.nextUrl.pathname, req.nextUrl.search),
-    },
+    { ok: false, error: "Step-up authentication required", code: "PRIVILEGED_STEP_UP_REQUIRED", stepUpUrl },
     { status: 428 }
   );
 }
 
 export async function middleware(req: NextRequest) {
+  if (!trustedIngressOrigin(req)) return new NextResponse(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const { pathname } = req.nextUrl;
   const nonce = crypto.randomUUID().replaceAll("-", "");
   const csp = buildContentSecurityPolicy(nonce);
@@ -221,7 +234,9 @@ export async function middleware(req: NextRequest) {
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
     pathname === "/platform" ||
-    pathname.startsWith("/platform/");
+    pathname.startsWith("/platform/") ||
+    pathname === "/district" ||
+    pathname.startsWith("/district/");
 
   if (isPortalRoute) {
     const token = await readToken();
@@ -230,29 +245,39 @@ export async function middleware(req: NextRequest) {
       if (!token) {
         const url = req.nextUrl.clone();
         url.pathname = "/moe/login";
-        return deny(NextResponse.redirect(url));
+        return deny(NextResponse.redirect(withTrustedOrigin(url)));
       }
       if (!isMoeAuthorized(token as any)) {
         const url = req.nextUrl.clone();
         url.pathname = roleDefaultPortal((token as any).role);
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
 
-    // /admin/* and /platform/* unauthenticated requests go to /login.
+    // /admin/*, /platform/* and /district/* unauthenticated requests go to /login.
     if (!token) {
       const url = req.nextUrl.clone();
       url.pathname = "/login";
       url.searchParams.set("next", pathname);
-      return deny(NextResponse.redirect(url));
+      return deny(NextResponse.redirect(withTrustedOrigin(url)));
     }
 
     if (pathname === "/admin" || pathname.startsWith("/admin/")) {
       if ((token as any).role !== "ADMIN" && !(token as any).isPlatformAdmin) {
         const url = req.nextUrl.clone();
         url.pathname = "/unauthorized";
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
+      }
+      return admit();
+    }
+
+    // CoS-F-DA1: role gate only; the page and any API re-check the governed district assignment server-side.
+    if (pathname === "/district" || pathname.startsWith("/district/")) {
+      if ((token as any).role !== "DISTRICT_ADMIN") {
+        const url = req.nextUrl.clone();
+        url.pathname = "/unauthorized";
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
@@ -261,7 +286,7 @@ export async function middleware(req: NextRequest) {
       if (!(token as any).isPlatformAdmin) {
         const url = req.nextUrl.clone();
         url.pathname = "/unauthorized";
-        return finalize(NextResponse.redirect(url));
+        return finalize(NextResponse.redirect(withTrustedOrigin(url)));
       }
       return admit();
     }
@@ -310,7 +335,7 @@ export async function middleware(req: NextRequest) {
     if (req.nextUrl.pathname.startsWith("/api/")) {
       return deny(NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }));
     }
-    return deny(NextResponse.redirect(url));
+    return deny(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   const stepUpResponse = privilegedStepUpResponse(req, token as any);
@@ -324,7 +349,7 @@ export async function middleware(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = portalRedirect;
     url.search = "";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   if (
@@ -335,7 +360,7 @@ export async function middleware(req: NextRequest) {
   ) {
     const url = req.nextUrl.clone();
     url.pathname = "/student/change-pin";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   if (
@@ -346,7 +371,7 @@ export async function middleware(req: NextRequest) {
   ) {
     const url = req.nextUrl.clone();
     url.pathname = "/teacher/change-password";
-    return finalize(NextResponse.redirect(url));
+    return finalize(NextResponse.redirect(withTrustedOrigin(url)));
   }
 
   return admit();

@@ -16,6 +16,7 @@ import { DistrictRankWidget } from "@/components/league/DistrictRankWidget";
 import { getServerSession } from "next-auth";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { roleDefaultPortal } from "@/lib/moe/routeGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ export default async function DashboardPage() {
   if (session.user.role === "TEACHER") redirect("/teacher");
   if (session.user.role === "ADMIN") redirect("/admin");
   if (session.user.role === "STUDENT") redirect("/student/today");
+  // Every other non-student role goes to its own portal, never this student dashboard (demo G, 12-15).
+  if (session.user.role && session.user.role !== "STUDENT" && roleDefaultPortal(session.user.role) !== "/login")
+    redirect(roleDefaultPortal(session.user.role));
 
   let student: any = null;
   let error: string | null = null;

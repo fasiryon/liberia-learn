@@ -116,6 +116,7 @@ model User {
   portfolioCredentials              PortfolioCredential[]
   // Wave 4A
   teacherLessonAssignments          TeacherLessonAssignment[]         @relation("TeacherLessonAssignments")
+  districtAdminAssignments          DistrictAdminAssignment[]
 }
 
 model District {
@@ -131,9 +132,34 @@ model District {
   policyConfigs       PolicyConfig[]
   policyOverrides     PolicyOverride[]
   moePolicyDirectives MoePolicyDirective[]
+  adminAssignments    DistrictAdminAssignment[]
 
   @@index([tenantId])
   @@index([isActive])
+}
+
+/// CoS-F-DA1 (Atlas 12-17): the ONLY source of district-wide authority for DISTRICT_ADMIN. Granted and revoked through a
+/// governed, audited process (approvalRef names the approval). School affiliation never confers district authority.
+model DistrictAdminAssignment {
+  id           String    @id @default(cuid())
+  userId       String
+  districtId   String
+  tenantId     String
+  status       String    @default("PENDING") // PENDING | ACTIVE | REVOKED
+  approvalRef  String
+  grantedById  String?
+  grantedAt    DateTime?
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  revokedById  String?
+  revokeReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district     District  @relation(fields: [districtId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([districtId, status])
 }
 
 model School {
