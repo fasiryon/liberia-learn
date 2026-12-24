@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LessonHomework } from "@/components/teacher/LessonHomework";
 
 type ScheduleItem = {
   id: string;
@@ -195,6 +196,9 @@ export default function TeacherSchedulePage() {
     setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
+  // The lesson just closed on this screen: its homework opens by itself.
+  const [justDelivered, setJustDelivered] = useState<string | null>(null);
+
   async function handleDeliver(id: string) {
     const ok = confirm("Mark this lesson as delivered?");
     if (!ok) return;
@@ -210,6 +214,7 @@ export default function TeacherSchedulePage() {
     setItems((prev) =>
       prev.map((i) => (i.id === id ? { ...i, isDelivered: true, deliveredAt: new Date().toISOString() } : i))
     );
+    setJustDelivered(id);
   }
 
   async function bindPlan(slotId: string) {
@@ -780,6 +785,7 @@ export default function TeacherSchedulePage() {
                                     Remove
                                   </button>
                                 </div>
+                                {delivered && <LessonHomework scheduledWorkId={item.id} lesson={item.title} startOpen={justDelivered === item.id} />}
                                 {item.lessonPlan ? (
                                   <p className="mt-2 rounded-full bg-[var(--ll-yellow)]/15 px-2 py-0.5 text-[9px] text-[var(--ll-yellow)]">
                                     Plan attached
