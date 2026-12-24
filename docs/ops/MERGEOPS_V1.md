@@ -337,10 +337,27 @@ following are never removal candidates:
 - head and base branches of open PRs;
 - branches checked out in any worktree.
 
-Another agent may own them. A human runs any
-cleanup with non-forcing commands such as `git worktree remove` without `--force` and
-`git branch -d`, never `-D`. Squash-merged branches are not detected as merged and show up as
+Another agent may own them. Nothing is removed by the report itself. Squash-merged branches are not detected as merged and show up as
 `stale-no-pr`.
+
+**Cleanup** carries out a list the owner approved. `hygiene` writes `cleanup-list.json`: every item with
+its exact commit, and empty approval fields. Remove what should stay, then record the owner's name and
+date only after the owner has approved that exact list.
+
+```
+git bundle create ../backup.bundle --all
+node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle            # says what it would do
+node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle --execute  # does it
+```
+
+- It stops before the first item if the approval is incomplete, or the backup is damaged or partial.
+- It checks each item again just before acting and refuses, with a reason: a commit that is not in main,
+  not in the backup, or changed since approval; `main`; a checked-out branch; the branch of an open PR;
+  a worktree with unsaved, untracked, hidden or private files, a lock, an unfinished merge or rebase,
+  commits no branch holds, or a link to a folder outside it.
+- Each branch is kept under `refs/archive/<date>/` first. Restore: `git branch <name> refs/archive/<date>/<name>`.
+- It uses no forcing command. Every intent and result is added to the hash-chained `cleanup.jsonl`.
+- Limit: commits held only by a worktree's own reflog (for example, before an amend) are not looked for.
 
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is

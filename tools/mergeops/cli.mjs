@@ -9,6 +9,7 @@ import { digest, redact } from './core.mjs';
 import { mergePlan } from './plan.mjs';
 import { readiness, recordProposals, markdown } from './report.mjs';
 import { hygieneReport } from './hygiene.mjs';
+import { cleanup, cleanupList } from './cleanup.mjs';
 import { historicalSnapshots, freshness } from './history.mjs';
 import { collectLocal, relations, git } from './localgit.mjs';
 
@@ -70,9 +71,11 @@ export async function main(args = process.argv.slice(2)) {
     const staleDays = Number(option(args, 'stale-days') ?? 14);
     if (!Number.isInteger(staleDays) || staleDays < 1) throw Error('--stale-days must be a positive integer');
     if (args[0] === 'hygiene') {
+      const hygiene = localHygiene(policy, open, staleDays), dir = resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/hygiene');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(resolve(dir, 'cleanup-list.json'), JSON.stringify(cleanupList(hygiene), null, 2) + '\n');
       return publish({ mode: 'hygiene', repository: policy.repository, generatedAt: new Date().toISOString(), automation: { autoMerge: policy.autoMerge, autoRepair: policy.autoRepair },
-        readiness: [], plan: mergePlan([]), hygiene: localHygiene(policy, open, staleDays), notes, inputs: { open: open.map(p => [p.number, p.head.sha]) } },
-        resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/hygiene'));
+        readiness: [], plan: mergePlan([]), hygiene, notes, inputs: { open: open.map(p => [p.number, p.head.sha]) } }, dir);
     }
     const wanted = option(args, 'pr')?.split(',').map(Number);
     const snapshots = [];
@@ -106,7 +109,17 @@ export async function main(args = process.argv.slice(2)) {
     report.discovered = open.map(p => ({ number: p.number, head: p.head.sha, headRef: p.head.ref, base: p.base.ref, draft: p.draft, updatedAt: p.updated_at, evaluated: snapshots.some(s => s.pr.number === p.number) }));
     return publish(report, resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/live'));
   }
-  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | budget <export.json> <YYYY-MM>');
+  if (args[0] === 'cleanup') {
+    // The only command here that changes anything, and only with --execute and a list the owner approved.
+    const approval = JSON.parse(readFileSync(option(args, 'approval'), 'utf8')), dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/cleanup');
+    mkdirSync(dir, { recursive: true });
+    const openPrs = await new GitHub(policy.repository, process.env.GH_TOKEN || undefined).pages('/pulls?state=open');
+    const report = await cleanup({ cwd: process.cwd(), approval, backup: option(args, 'backup'), ledgerPath: resolve(dir, 'cleanup.jsonl'), openPrs, execute: args.includes('--execute') });
+    writeFileSync(resolve(dir, 'cleanup-result.json'), JSON.stringify(report, null, 2) + '\n');
+    for (const r of report.results) console.log(`${r.done ? 'DONE' : r.reason === 'would-do' ? 'WOULD DO' : 'KEPT'}\t${r.kind}\t${r.target}\t${r.reason}`);
+    return report;
+  }
+  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | budget <export.json> <YYYY-MM>');
   // This entry point is permanently read-only, even if a PR changes an env var.
   const github = new GitHub(policy.repository, process.env.GH_TOKEN);
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -132,4 +145,4 @@ export async function main(args = process.argv.slice(2)) {
   return results;
 }
 // Fail closed with a redacted reason so permission failures are diagnosable without leaking credentials.
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => { console.error(`MergeOps failed closed (${redact(String(error?.message ?? error))}); no write authority is available in this mode.`); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => { console.error(`MergeOps failed closed (${redact(String(error?.message ?? error))}); ${process.argv[2] === 'cleanup' ? 'see cleanup.jsonl for anything already done' : 'no write authority is available in this mode'}.`); process.exitCode = 1; });
