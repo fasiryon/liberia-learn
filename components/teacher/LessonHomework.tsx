@@ -57,9 +57,9 @@ export function LessonHomework({ scheduledWorkId, lesson, startOpen = false }: {
               <ol className="list-decimal space-y-1 pl-4">{loaded.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
               <label className="block">
                 Due day
-                <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} className="mt-1 block w-full rounded border border-[var(--ll-border)] bg-[var(--ll-bg)] px-2 py-1.5" />
+                <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} className="mt-1 block w-full rounded border [color-scheme:dark] border-[var(--ll-border)] bg-[var(--ll-bg)] px-2 py-1.5" />
               </label>
-              <button type="button" className={small} disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</button>
+              <button type="button" className="rounded-lg bg-[var(--ll-yellow)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-bg)] disabled:opacity-60" disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</button>
             </>
           )}
         </section>

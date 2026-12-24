@@ -35,14 +35,14 @@ describe("the lessons of a school day", () => {
     const lesson = (id: string, title: string, startTime: string | null, endTime: string | null, periodNumber: number | null) =>
       ({ id, classId: "c-1", className: "Grade 4 A", contentId: id, title, subject: "MATH", scheduledDate: "2027-01-11T00:00:00.000Z", completedCount: 0, totalStudents: 1, startTime, endTime, periodNumber });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("meetings") ? { meetings: [] } : {
-      items: [lesson("a", "No time", null, null, null), lesson("b", "Afternoon", "13:00", "13:45", null), lesson("c", "Morning", "08:00", "08:45", 1)],
+      items: [lesson("a", "Untimed", null, null, null), lesson("b", "Afternoon", "13:00", "13:45", null), lesson("c", "Morning", "08:00", "08:45", 1)],
       classes: [], timetable: [], weekStart: "2027-01-11T00:00:00.000Z",
     } })));
     await act(async () => root.render(<SchedulePage />));
     const text = box.textContent!;
     expect(text).toContain("08:00 - 08:45"); expect(text).toContain("Period 1"); expect(text).toContain("13:00 - 13:45"); expect(text).toContain("No class time set");
     expect(text.indexOf("Morning")).toBeLessThan(text.indexOf("Afternoon"));
-    expect(text.indexOf("Afternoon")).toBeLessThan(text.indexOf("No time"));
+    expect(text.indexOf("Afternoon")).toBeLessThan(text.indexOf("Untimed"));
   });
 
   it("every box on the new homework form has a name a screen reader can say", async () => {

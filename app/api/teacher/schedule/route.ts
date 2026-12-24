@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-teacher-or-admin; rationale=a teacher reads the schedule of their own and assigned classes, an administrator the whole school; schedule changes are checked against the school of the class
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -113,6 +114,9 @@ async function _scheduleGET(req: NextRequest) {
       title: (sw.content.payload as any)?.title || sw.content.subject,
       subject: sw.content.subject,
       scheduledDate: sw.scheduledDate,
+      startTime: sw.startTime,
+      endTime: sw.endTime,
+      periodNumber: sw.periodNumber,
       completedCount: sw.progress.length,
       totalStudents: enrollMap[sw.classId] || 0,
       // Part 2 fields

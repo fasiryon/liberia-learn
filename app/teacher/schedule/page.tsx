@@ -12,6 +12,9 @@ type ScheduleItem = {
   title: string;
   subject: string;
   scheduledDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  periodNumber?: number | null;
   completedCount: number;
   totalStudents: number;
   isDelivered?: boolean;
@@ -90,6 +93,11 @@ function addMinutes(time: string, minutes: number) {
 function isBreakPeriod(label: string): boolean {
   return /break|lunch|recess|assembly|free/i.test(label);
 }
+
+/** Lessons in the order of the school day. A lesson without a class time comes last. */
+const dayOrder = (item: ScheduleItem) => (item.startTime ? item.startTime.padStart(5, "0") : "99:99");
+const classTime = (item: ScheduleItem) =>
+  [item.periodNumber != null ? `Period ${item.periodNumber}` : "", [item.startTime, item.endTime].filter(Boolean).join(" - ")].filter(Boolean).join(", ") || "No class time set";
 
 export default function TeacherSchedulePage() {
   const [items, setItems] = useState<ScheduleItem[]>([]);
@@ -733,7 +741,7 @@ export default function TeacherSchedulePage() {
                   const dateStr = date.toISOString().slice(0, 10);
                   const dayItems = items.filter(
                     (i) => new Date(i.scheduledDate).toISOString().slice(0, 10) === dateStr
-                  );
+                  ).sort((a, b) => dayOrder(a).localeCompare(dayOrder(b)));
                   const isToday = dateStr === new Date().toISOString().slice(0, 10);
 
                   return (
@@ -762,6 +770,7 @@ export default function TeacherSchedulePage() {
                               : "bg-[var(--ll-silver-soft)] text-[var(--ll-silver)]";
                             return (
                               <div key={item.id} className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 p-3">
+                                <p className="text-[11px] text-[var(--ll-text-muted)]">{classTime(item)}</p>
                                 <p className="text-[11px] font-medium text-[var(--ll-text)] truncate">{item.title}</p>
                                 <div className="mt-1 flex items-center justify-between">
                                   <span className="text-[9px] text-[var(--ll-yellow)]">{pct}% done</span>
