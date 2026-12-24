@@ -39,9 +39,9 @@ const templateRegistry: Record<GuardianTemplateKey, TemplateDefinition> = {
       `LiberiaLearn: Great news. ${String(payload.studentName)}: ${String(payload.achievement).slice(0, 110)}.`,
   },
   weekly_digest: {
-    requiredFields: ["studentName", "lessonsCompleted", "avgScore"],
+    requiredFields: ["studentName", "lessonsCompleted"],
     render: (payload) => {
-      const base = `LiberiaLearn: ${String(payload.studentName)} finished ${String(payload.lessonsCompleted)} lesson(s) this week, ${String(payload.avgScore)}% avg.`;
+      const base = `LiberiaLearn: ${String(payload.studentName)} finished ${String(payload.lessonsCompleted)} lesson(s) this week${payload.avgScore == null ? "" : `, ${String(payload.avgScore)}% avg`}.`;
       const stop = ` Reply STOP to opt out.`;
       const budget = 160 - base.length - stop.length;
       const tipRaw = payload.actionTip ? ` ${String(payload.actionTip)}` : ` Keep it up!`;

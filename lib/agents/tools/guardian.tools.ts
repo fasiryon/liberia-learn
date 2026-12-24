@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
+import { reviewedHomeworkScore } from "@/lib/homework/reviewedScore";
 import { registerTool } from "@/lib/agents/toolRegistry";
 import { assertGuardianOf } from "@/lib/agents/tools/guardianAuth";
 import { composeGuardianDigest, mostRecentWeekWindow } from "@/lib/notifications/guardianDigest";
@@ -193,13 +195,16 @@ export const getRecentActivityTool: ToolDefinition<
         where: { studentId: input.studentId, turnedInAt: { gte: since } },
         orderBy: { turnedInAt: "desc" },
         take: 20,
-        select: { turnedInAt: true, score: true, Assignment: { select: { title: true } } },
+        select: {
+          turnedInAt: true, score: true, gradedBy: true, gradedAt: true, teacherApproved: true, autoReleasedAt: true, aiGrade: true,
+          Assignment: { select: { title: true } },
+        },
       }),
       prisma.homeworkSubmission.findMany({
         where: { studentId: input.studentId, submittedAt: { gte: since } },
         orderBy: { submittedAt: "desc" },
         take: 20,
-        select: { submittedAt: true, aiScore: true, teacherScore: true, Homework: { select: { title: true } } },
+        select: { submittedAt: true, aiScore: true, aiReviewed: true, teacherScore: true, Homework: { select: { title: true } } },
       }),
     ]);
 
@@ -211,12 +216,12 @@ export const getRecentActivityTool: ToolDefinition<
       })),
       assignments: assignmentSubs.map((a) => ({
         title: a.Assignment.title,
-        score: a.score,
+        score: legacyAssignmentScoreAuthority(a) === "TEACHER" ? a.score : null,
         submittedAt: a.turnedInAt?.toISOString() ?? null,
       })),
       completions: homeworkSubs.map((h) => ({
         title: h.Homework.title,
-        score: h.teacherScore ?? h.aiScore ?? null,
+        score: reviewedHomeworkScore(h),
         submittedAt: h.submittedAt.toISOString(),
       })),
     };

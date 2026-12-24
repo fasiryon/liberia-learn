@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { reviewedHomeworkScore } from "@/lib/homework/reviewedScore";
 import { renderGuardianTemplate } from "@/lib/guardian/sms-templates";
 
 export type DigestInput = {
@@ -10,7 +11,8 @@ export type DigestInput = {
 
 export type DigestMetrics = {
   lessonsCompleted: number;
-  avgScore: number;
+  /** Null when no teacher has given or reviewed a score this week. */
+  avgScore: number | null;
   strongestSubject: string | null;
   stuckLessonTitle: string | null;
   actionTip: string | null;
@@ -94,32 +96,13 @@ export async function composeGuardianDigest(input: DigestInput): Promise<DigestR
   if (!lessonsCompleted) return null;
 
   // --- Scores ---
-  const [hwSubmissions, gradedSubmissions] = await Promise.all([
-    prisma.homeworkSubmission.findMany({
-      where: {
-        studentId: { in: activeStudentIds },
-        submittedAt: { gte: weekStart, lte: weekEnd },
-        aiScore: { not: null },
-      },
-      select: { aiScore: true },
-    }),
-    prisma.gradedSubmission.findMany({
-      where: {
-        studentId: { in: activeStudentIds },
-        createdAt: { gte: weekStart, lte: weekEnd },
-        score: { not: null },
-      },
-      select: { score: true },
-    }),
-  ]);
-
-  const allScores = [
-    ...hwSubmissions.map((h) => h.aiScore! * 100),
-    ...gradedSubmissions.map((g) => g.score! * 100),
-  ];
-  const avgScore = allScores.length
-    ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length)
-    : 0;
+  // GradedSubmission is left out: the AI marks that practice and no teacher reviews it.
+  const homework = await prisma.homeworkSubmission.findMany({
+    where: { studentId: { in: activeStudentIds }, submittedAt: { gte: weekStart, lte: weekEnd } },
+    select: { teacherScore: true, aiReviewed: true, aiScore: true },
+  });
+  const scores = homework.map(reviewedHomeworkScore).filter((score): score is number => score !== null);
+  const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
 
   // --- Strongest subject ---
   const subjectCounts = new Map<string, number>();
@@ -181,7 +164,7 @@ export async function composeGuardianDigest(input: DigestInput): Promise<DigestR
   const smsText = renderGuardianTemplate("weekly_digest", {
     studentName: studentFirstName,
     lessonsCompleted: String(lessonsCompleted),
-    avgScore: String(avgScore),
+    avgScore,
     actionTip: actionTip ?? undefined,
   });
 
