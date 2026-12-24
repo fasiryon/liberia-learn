@@ -54,7 +54,7 @@ describe("Today V2 authority and navigation", () => {
     expect(host.textContent).toContain("waiting for server confirmation");
   });
   it.each([2, 6])("renders authorized grade %i variant", async (grade) => { await render(responses(), grade); expect(host.querySelector("[data-age-band]")?.getAttribute("data-age-band")).toBe(grade <= 3 ? "young" : "middle"); });
-  it("exercises API failure without a cheerful empty state", async () => { await render(responses(), 4, 503); expect(host.textContent).toContain("unavailable"); expect(host.textContent).not.toContain("No open assignments were returned"); });
+  it("exercises API failure without a cheerful empty state", async () => { await render(responses(), 4, 503); expect(host.textContent).toContain("unavailable"); expect(host.textContent).not.toContain("Nothing to hand in"); expect(host.querySelector("[data-subject]")).toBeNull(); });
   it("survives malformed partial work while retaining governed action", async () => { await render({ ...responses(), "/api/student/today": { availability: "current", items: [null] } }); expect(host.textContent).toContain("School plan could not load"); expect(host.textContent).toContain("Fractions"); });
   it("rejects malformed timetable text without crashing on disclosure", async () => { await render({ ...responses(), "/api/student/today": { ...today, schoolDay: { note: null, items: [{ id: "p", subject: 42, status: "upcoming", primaryAction: { href: "/student/lessons", label: "Open" } }] } } }); expect(host.textContent).toContain("School plan could not load"); });
   it("shows today's periods in the open, each lesson once, in its period", async () => {
@@ -76,4 +76,57 @@ describe("Today V2 authority and navigation", () => {
     expect([...host.querySelectorAll("summary")].map((s) => s.textContent)).not.toContain("School timetable");
   });
   it("rejects malformed teacher titles while preserving the learning action", async () => { await render({ ...responses(), "/api/student/teacher-lessons": { lessons: [{ id: "l", subject: "MATH", title: {}, lessonHref: "/student/lesson/l" }] } }); expect(host.textContent).toContain("Teacher lessons could not load"); expect(host.textContent).toContain("Fractions"); });
+
+  describe("the approved Home", () => {
+    const work = (id: string, subject: string, status = "not_started") => ({ id, contentId: `c-${id}`, title: `Lesson ${id}`, subject, status, lessonHref: `/student/lessons/c-${id}` });
+    const period = (id: string, subject: string, status: string, item: any) => ({ id: `period:${id}`, periodLabel: `Period ${id} - ${subject}`, subject, scheduledWorkId: item.id, title: item.title, timeRange: "08:00-08:45", status, primaryAction: { href: item.lessonHref, label: "Open lesson" } });
+    const plan = (extra: object) => ({ ...responses(), "/api/student/learning-authority/next-action": { available: false }, "/api/student/today": { ...today, ...extra } });
+    const cards = () => Object.fromEntries([...host.querySelectorAll<HTMLElement>("[data-subject]")].map((card) => [card.dataset.subject, card.textContent]));
+
+    it("greets the pupil and shows this week's school days with today marked", async () => {
+      vi.setSystemTime(new Date("2026-12-24T10:00:00Z"));
+      try { await render(responses()); } finally { vi.useRealTimers(); }
+      expect(host.querySelector("h1")?.textContent).toBe("Hi, Learner!");
+      const days = [...host.querySelectorAll("[aria-label='This week'] > li")];
+      expect(days.map((day) => day.textContent)).toEqual(["Mon21", "Tue22", "Wed23", "Thu24", "Fri25"]);
+      expect(days.filter((day) => day.getAttribute("aria-current") === "date").map((day) => day.textContent)).toEqual(["Thu24"]);
+    });
+    it("shows the coming school week at the weekend, with no day marked", async () => {
+      vi.setSystemTime(new Date("2026-12-26T10:00:00Z"));
+      try { await render(responses()); } finally { vi.useRealTimers(); }
+      expect([...host.querySelectorAll("[aria-label='This week'] > li")].map((day) => day.textContent)).toEqual(["Mon28", "Tue29", "Wed30", "Thu31", "Fri1"]);
+      expect(host.querySelector("[aria-current=date]")).toBeNull();
+    });
+    it("counts only what the school plan says, by subject", async () => {
+      const [a, b, c] = [work("a", "MATH", "completed"), work("b", "MATH"), work("c", "SCIENCE")];
+      await render(plan({ items: [a, b, c], schoolDay: { mode: "timetable", note: null, items: [period("1", "MATH", "completed", a), period("2", "MATH", "current", b), period("3", "SCIENCE", "upcoming", c), { ...period("4", "ENGLISH", "upcoming", c), title: null, scheduledWorkId: null }] } }));
+      expect(cards()).toEqual({ Math: "Math1 of 2 lessons finished today", Science: "Science0 of 1 lesson finished today", English: "EnglishNo lesson set for today" });
+      expect(host.querySelector("[data-subject=English] progress")).toBeNull();
+      expect(host.querySelector("[data-subject=Math] progress")).toMatchObject({ value: 1, max: 2 });
+      expect(host.querySelector("[aria-label=\"Today's classes\"] > li[data-state=current]")?.textContent).toContain("Now");
+    });
+    it("counts a lesson for the subject of the period it is taught in", async () => {
+      const law = work("law", "CIVICS", "completed");
+      await render(plan({ items: [law], schoolDay: { mode: "timetable", note: null, items: [period("1", "SOCIAL_STUDIES", "completed", law)] } }));
+      expect(cards()).toEqual({ "Social Studies": "Social Studies1 of 1 lesson finished today" });
+    });
+    it("shows no subject counts from an old plan", async () => { await render(plan({ availability: "stale", items: [work("a", "MATH", "completed")] })); expect(cards()).toEqual({}); });
+    it("draws the subject of the next lesson, and a general picture when it is not known", async () => {
+      const b = work("b", "SCIENCE"), focus = { primaryLabel: "Start lesson", primaryHref: b.lessonHref, currentOrNext: b.title };
+      await render(plan({ items: [b], todayFocus: focus })); expect(host.querySelector(".home-art")?.getAttribute("data-picture")).toBe("science");
+      act(() => root.unmount()); host.remove();
+      await render(responses()); expect(host.querySelector(".home-art")?.getAttribute("data-picture")).toBe("general");
+      expect(host.querySelector(".home-art svg")?.getAttribute("aria-hidden")).toBe("true");
+    });
+    it("puts work that is due first", async () => {
+      const order = () => [...host.querySelectorAll(".home-side > section > h2")].map((h) => h.textContent);
+      await render(responses()); expect(order()[0]).toBe("To hand in");
+      act(() => root.unmount()); host.remove();
+      await render({ ...responses(), "/api/student/assignments": { assignments: [] } }); expect(order()[0]).not.toBe("To hand in"); expect(host.textContent).toContain("Nothing to hand in");
+    });
+    it("says nothing about saving a lesson that is not saved while connected", async () => {
+      const a = work("a", "MATH"); await render(plan({ items: [a] }));
+      expect(host.textContent).toContain("Lesson a"); expect(host.textContent).not.toMatch(/Availability unknown|not verified|Connected/);
+    });
+  });
 });
