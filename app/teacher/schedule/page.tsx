@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LessonHomework } from "@/components/teacher/LessonHomework";
 
 type ScheduleItem = {
   id: string;
@@ -15,6 +14,7 @@ type ScheduleItem = {
   startTime?: string | null;
   endTime?: string | null;
   periodNumber?: number | null;
+  homework?: { id: string; dueAt: string | null } | null;
   completedCount: number;
   totalStudents: number;
   isDelivered?: boolean;
@@ -22,6 +22,7 @@ type ScheduleItem = {
   lessonPlan?: LessonPlanSummary | null;
 };
 
+type HomeworkDue = { id: string; title: string; className: string; dueAt: string };
 type ClassInfo = { id: string; name: string; subject?: string | null };
 type TimetableItem = {
   id: string;
@@ -99,8 +100,11 @@ const dayOrder = (item: ScheduleItem) => (item.startTime ? item.startTime.padSta
 const classTime = (item: ScheduleItem) =>
   [item.periodNumber != null ? `Period ${item.periodNumber}` : "", [item.startTime, item.endTime].filter(Boolean).join(" - ")].filter(Boolean).join(", ") || "No class time set";
 
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
 export default function TeacherSchedulePage() {
   const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [homeworkDue, setHomeworkDue] = useState<HomeworkDue[]>([]);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [timetable, setTimetable] = useState<TimetableItem[]>([]);
   const [savedPlans, setSavedPlans] = useState<LessonPlanSummary[]>([]);
@@ -144,6 +148,7 @@ export default function TeacherSchedulePage() {
       .then((r) => r.json())
       .then((d) => {
         setItems(d.items || []);
+        setHomeworkDue(d.homeworkDue || []);
         setClasses(d.classes || []);
         setTimetable(d.timetable || []);
         setSavedPlans(d.savedLessonPlans || []);
@@ -205,7 +210,6 @@ export default function TeacherSchedulePage() {
   }
 
   // The lesson just closed on this screen: its homework opens by itself.
-  const [justDelivered, setJustDelivered] = useState<string | null>(null);
 
   async function handleDeliver(id: string) {
     const ok = confirm("Mark this lesson as delivered?");
@@ -222,7 +226,6 @@ export default function TeacherSchedulePage() {
     setItems((prev) =>
       prev.map((i) => (i.id === id ? { ...i, isDelivered: true, deliveredAt: new Date().toISOString() } : i))
     );
-    setJustDelivered(id);
   }
 
   async function bindPlan(slotId: string) {
@@ -742,6 +745,7 @@ export default function TeacherSchedulePage() {
                   const dayItems = items.filter(
                     (i) => new Date(i.scheduledDate).toISOString().slice(0, 10) === dateStr
                   ).sort((a, b) => dayOrder(a).localeCompare(dayOrder(b)));
+                  const dueToday = homeworkDue.filter((row) => row.dueAt.slice(0, 10) === dateStr);
                   const isToday = dateStr === new Date().toISOString().slice(0, 10);
 
                   return (
@@ -794,7 +798,15 @@ export default function TeacherSchedulePage() {
                                     Remove
                                   </button>
                                 </div>
-                                {delivered && <LessonHomework scheduledWorkId={item.id} lesson={item.title} startOpen={justDelivered === item.id} />}
+                                {delivered && (item.homework ? (
+                                  <Link href={`/teacher/homework/${item.homework.id}`} aria-label={`Open the homework for ${item.title}`} className="mt-2 inline-block text-[11px] text-[var(--ll-yellow)] underline">
+                                    {item.homework.dueAt ? `Homework due ${shortDay(item.homework.dueAt)}` : "Homework given"}
+                                  </Link>
+                                ) : (
+                                  <Link href={`/teacher/schedule/${item.id}/homework`} aria-label={`Give homework for ${item.title}`} className="mt-2 inline-block rounded-lg bg-[var(--ll-yellow)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ll-bg)]">
+                                    Give homework
+                                  </Link>
+                                ))}
                                 {item.lessonPlan ? (
                                   <p className="mt-2 rounded-full bg-[var(--ll-yellow)]/15 px-2 py-0.5 text-[9px] text-[var(--ll-yellow)]">
                                     Plan attached
@@ -807,6 +819,13 @@ export default function TeacherSchedulePage() {
                           })}
                         </div>
                       )}
+                      {dueToday.map((row) => (
+                        <Link key={row.id} href={`/teacher/homework/${row.id}`} className="mt-2 block rounded-lg border border-dashed border-[var(--ll-border-strong)] p-2 text-[11px] text-[var(--ll-text)] hover:border-[var(--ll-yellow)]">
+                          <span className="block text-[var(--ll-yellow)]">Homework due</span>
+                          <span className="block">{row.title}</span>
+                          <span className="block text-[var(--ll-text-muted)]">{row.className}</span>
+                        </Link>
+                      ))}
                     </div>
                   );
                 })}

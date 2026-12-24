@@ -52,6 +52,7 @@ vi.mock("@/lib/db", () => ({
       findMany: vi.fn(async () => [{ id: "sw-a", classId: "class-a", scheduledDate: new Date(), progress: [], content: { contentId: "content-1", subject: "MATH", payload: { title: "Fractions" }, moeAlignments: [{ code: "M1" }], grade: 7, deliveryProfile: null } }]),
       count: vi.fn(async () => 10),
     },
+    homework: { findMany: vi.fn(async (args: any) => ["class-a", "class-b"].filter((id) => args.where.classId?.in ? args.where.classId.in.includes(id) : true).map((classId) => ({ id: "hw-" + classId, title: "Homework", classId, scheduledWorkId: null, dueAt: new Date("2026-03-25T23:59:59Z") }))) },
     enrollment: { groupBy: vi.fn(async () => [{ classId: "class-a", _count: 20 }]) },
     school: { count: vi.fn(async () => 2), findMany: vi.fn(async () => [{ id: "school-a", districtId: "district-a", district: "District A", District: { id: "district-a", name: "District A" } }]) },
     district: { count: vi.fn(async () => 1) },
@@ -97,6 +98,7 @@ describe("Final gate tenant isolation certification", () => {
     state.currentUser = { id: "teacher-user-a", role: "TEACHER", schoolId: "school-a", isPlatformAdmin: false };
     state.flags.deliveryCompliance = false;
     expect((await (await teacherScheduleGet(req("http://localhost/api/teacher/schedule?weekOf=2026-03-24"))).json()).items.every((item: any) => item.classId === "class-a")).toBe(true);
+    expect((await (await teacherScheduleGet(req("http://localhost/api/teacher/schedule?weekOf=2026-03-24"))).json()).homeworkDue.map((row: any) => row.id)).toEqual(["hw-class-a"]);
     state.flags.deliveryCompliance = true;
 
     state.currentUser = { id: "admin-user-a", role: "ADMIN", schoolId: "school-a", isPlatformAdmin: false };

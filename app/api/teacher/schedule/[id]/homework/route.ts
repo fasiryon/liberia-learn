@@ -38,8 +38,9 @@ function failed(error: unknown): Response {
 export async function GET(_req: Request, { params }: Context) {
   try {
     const user = await requireRole("TEACHER", "ADMIN");
-    const { homework, questions, refusal } = await prisma.$transaction((tx) => readForTeacher(tx, user, params.id));
-    return NextResponse.json({ homework, questions, refusal: refusal?.message ?? null, suggestedDueOn: nextWeekday() });
+    const { work, homework, questions, refusal } = await prisma.$transaction((tx) => readForTeacher(tx, user, params.id));
+    const lesson = { title: work.content.title?.trim() || "Lesson", className: work.class.name, scheduledDate: work.scheduledDate, startTime: work.startTime, endTime: work.endTime };
+    return NextResponse.json({ lesson, homework, questions, refusal: refusal?.message ?? null, suggestedDueOn: nextWeekday() });
   } catch (error) { return failed(error); }
 }
 

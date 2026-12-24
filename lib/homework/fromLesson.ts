@@ -25,8 +25,8 @@ export async function readLessonHomework(db: Db, scheduledWorkId: string, school
   const work = await db.scheduledWork.findUnique({
     where: { id: scheduledWorkId },
     select: {
-      id: true, classId: true, contentId: true, isDelivered: true, bundleId: true, itemId: true,
-      class: { select: { schoolId: true } }, content: { select: { title: true, payload: true, moeAlignments: true } },
+      id: true, classId: true, contentId: true, isDelivered: true, bundleId: true, itemId: true, scheduledDate: true, startTime: true, endTime: true,
+      class: { select: { schoolId: true, name: true } }, content: { select: { title: true, payload: true, moeAlignments: true } },
     },
   });
   // Another school's lesson and a missing one look the same.

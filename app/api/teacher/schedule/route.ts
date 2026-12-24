@@ -65,6 +65,14 @@ async function _scheduleGET(req: NextRequest) {
       orderBy: { scheduledDate: "asc" },
     });
 
+    // Titles and due days only. The questions stay on the homework's own page.
+    const homework = await prisma.homework.findMany({
+      where: { classId: { in: classIds }, OR: [{ scheduledWorkId: { in: schedule.map((sw) => sw.id) } }, { dueAt: { gte: rangeStart, lte: rangeEnd } }] },
+      select: { id: true, title: true, classId: true, scheduledWorkId: true, dueAt: true },
+      orderBy: { dueAt: "asc" },
+    });
+    const homeworkByLesson = new Map(homework.filter((row) => row.scheduledWorkId).map((row) => [row.scheduledWorkId, { id: row.id, dueAt: row.dueAt }]));
+
     // Get total enrollments per class for completion %
     const enrollmentCounts = await prisma.enrollment.groupBy({
       by: ["classId"],
@@ -117,6 +125,7 @@ async function _scheduleGET(req: NextRequest) {
       startTime: sw.startTime,
       endTime: sw.endTime,
       periodNumber: sw.periodNumber,
+      homework: homeworkByLesson.get(sw.id) ?? null,
       completedCount: sw.progress.length,
       totalStudents: enrollMap[sw.classId] || 0,
       // Part 2 fields
@@ -156,6 +165,9 @@ async function _scheduleGET(req: NextRequest) {
           },
         };
       }),
+      homeworkDue: homework
+        .filter((row) => row.dueAt && row.dueAt >= rangeStart && row.dueAt <= rangeEnd)
+        .map((row) => ({ id: row.id, title: row.title, className: classes.find((c) => c.id === row.classId)?.name || "", dueAt: row.dueAt })),
       savedLessonPlans: planOptions,
       weekStart: monday.toISOString(),
       rangeStart: rangeStart.toISOString(),

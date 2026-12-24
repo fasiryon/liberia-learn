@@ -4,19 +4,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type Given = { id: string; title: string; dueAt: string | null };
-type Loaded = { homework: Given | null; questions: string[]; refusal: string | null; suggestedDueOn: string };
+type Lesson = { title: string; className: string; scheduledDate: string; startTime: string | null; endTime: string | null };
+type Loaded = { lesson: Lesson; homework: Given | null; questions: string[]; refusal: string | null; suggestedDueOn: string };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const small = "rounded-full bg-[var(--ll-silver-soft)] px-3 py-1.5 text-xs text-[var(--ll-silver)] disabled:opacity-60";
+const lessonLine = (lesson: Lesson) => [lesson.className, day(lesson.scheduledDate), [lesson.startTime, lesson.endTime].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
 
 /** The teacher confirms a taught lesson's homework. The questions come from the lesson; the teacher only picks the due day. */
-export function LessonHomework({ scheduledWorkId, lesson, startOpen = false }: { scheduledWorkId: string; lesson: string; startOpen?: boolean }) {
-  const [open, setOpen] = useState(startOpen);
+export function LessonHomework({ scheduledWorkId }: { scheduledWorkId: string }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [dueOn, setDueOn] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const address = `/api/teacher/schedule/${scheduledWorkId}/homework`;
+  const address = `/api/teacher/schedule/${encodeURIComponent(scheduledWorkId)}/homework`;
 
   const load = useCallback(async () => {
     setProblem(null);
@@ -27,7 +27,7 @@ export function LessonHomework({ scheduledWorkId, lesson, startOpen = false }: {
       setLoaded(body); setDueOn(body.suggestedDueOn);
     } catch { setProblem("The homework could not be loaded."); }
   }, [address]);
-  useEffect(() => { if (open && !loaded) void load(); }, [open, loaded, load]);
+  useEffect(() => { void load(); }, [load]);
 
   async function give() {
     setSaving(true); setProblem(null);
@@ -41,28 +41,31 @@ export function LessonHomework({ scheduledWorkId, lesson, startOpen = false }: {
   }
 
   return (
-    <div className="mt-2">
-      <button type="button" className={small} aria-expanded={open} onClick={() => setOpen(!open)}>Homework</button>
-      {open && (
-        <section aria-label={`Homework for ${lesson}`} className="mt-2 space-y-2 text-xs text-[var(--ll-text)]">
-          {problem && <p role="alert" className="text-[var(--ll-yellow)]">{problem}</p>}
-          {!loaded && (problem ? <button type="button" className={small} onClick={() => void load()}>Try again</button> : <p>Loading...</p>)}
-          {loaded?.homework ? (
-            <p>
-              <Link className="underline" href={`/teacher/homework/${loaded.homework.id}`}>Homework given</Link>
-              {loaded.homework.dueAt && <>, due {day(loaded.homework.dueAt)}</>}
-            </p>
-          ) : loaded?.refusal ? <p>{loaded.refusal}</p> : loaded && (
-            <>
-              <ol className="list-decimal space-y-1 pl-4">{loaded.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
-              <label className="block">
-                Due day
-                <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} className="mt-1 block w-full rounded border [color-scheme:dark] border-[var(--ll-border)] bg-[var(--ll-bg)] px-2 py-1.5" />
-              </label>
-              <button type="button" className="rounded-lg bg-[var(--ll-yellow)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-bg)] disabled:opacity-60" disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</button>
-            </>
-          )}
-        </section>
+    <div className="space-y-4 text-sm">
+      {problem && <p role="alert" className="text-[var(--ll-yellow)]">{problem}</p>}
+      {!loaded && (problem
+        ? <button type="button" className="rounded-lg border border-[var(--ll-border-strong)] px-4 py-2" onClick={() => void load()}>Try again</button>
+        : <p role="status">Loading...</p>)}
+      {loaded && (
+        <div>
+          <h2 className="text-lg font-semibold">{loaded.lesson.title}</h2>
+          <p className="text-[var(--ll-text-muted)]">{lessonLine(loaded.lesson)}</p>
+        </div>
+      )}
+      {loaded?.homework ? (
+        <p role="status">
+          Homework given{loaded.homework.dueAt && <>, due {day(loaded.homework.dueAt)}</>}.{" "}
+          <Link className="underline" href={`/teacher/homework/${loaded.homework.id}`}>Open the homework</Link>
+        </p>
+      ) : loaded?.refusal ? <p>{loaded.refusal}</p> : loaded && (
+        <>
+          <ol className="list-decimal space-y-2 pl-5">{loaded.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
+          <label className="block max-w-xs">
+            Due day
+            <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 [color-scheme:dark]" />
+          </label>
+          <button type="button" className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 font-semibold text-[var(--ll-bg)] disabled:opacity-60" disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</button>
+        </>
       )}
     </div>
   );

@@ -72,6 +72,7 @@ async function dbReturn(model: string, method: string, args: any) {
   if (model === "studentProgress" && method === "findMany") return [{ scheduledWorkId: "sw-1", startedAt: new Date(), completedAt: new Date(), exitTicketScore: 4, scheduledWork: { content: { payload: { title: "Fractions" } }, class: { subject: "MATH" } } }];
   if (model === "assignment" && method === "findUnique") return { id: "assignment-1", classId: "class-a-1", title: "Fractions HW", Class: { schoolId: "school-a", School: { name: "School A" } } };
   if (model === "assignment" && method === "findMany") return [];
+  if (model === "homework" && method === "findMany") return [];
   if (model === "assignment" && method === "count") return 4;
   if (model === "assignmentSubmission" && method === "findMany") return [{ id: "submission-1", assignmentId: "assignment-1", studentId: "student-rec-1", score: null, feedback: "", content: "Work", turnedInAt: new Date(), Assignment: { id: "assignment-1", title: "Fractions HW", points: 10, dueAt: new Date(), Class: { id: "class-a-1", name: "JSS 1A", subject: "MATH", schoolId: "school-a", teacherId: "teacher-user-1", School: { name: "School A" } } }, Student: { id: "student-rec-1", user: { id: "student-user-1", name: "Student A", email: "student@example.com" } } }];
   if (model === "assignmentSubmission" && method === "count") return 1;
