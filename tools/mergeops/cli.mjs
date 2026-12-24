@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GitHub } from './github.mjs';
 import { FileLedger } from './ledger.mjs';
 import { lifecycle, eventTargets } from './controller.mjs';
@@ -11,6 +11,7 @@ import { readiness, recordProposals, markdown } from './report.mjs';
 import { hygieneReport } from './hygiene.mjs';
 import { cleanup, cleanupList } from './cleanup.mjs';
 import { review } from './review.mjs';
+import { ghClient, mergePullRequest, resolveMerge, verifyCombination } from './merge.mjs';
 import { historicalSnapshots, freshness } from './history.mjs';
 import { collectLocal, relations, git } from './localgit.mjs';
 
@@ -136,7 +137,24 @@ export async function main(args = process.argv.slice(2)) {
     }
     return report;
   }
-  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | review [--base <ref>] [--head <ref>] [--run] | budget <export.json> <YYYY-MM>');
+  if (args[0] === 'verify') {
+    // Runs the full checks on base + head in a clean worktree that already holds that combination.
+    const result = await verifyCombination({ cwd: process.cwd(), worktree: resolve(option(args, 'worktree')), head: option(args, 'head'), policy, print: console.log });
+    console.log(`${result.passed ? 'PASSED' : 'FAILED'}: ${result.head.slice(0, 12)} with ${policy.base} ${result.base.slice(0, 12)}`);
+    if (!result.passed) process.exitCode = 1;
+    return result;
+  }
+  if (args[0] === 'merge') {
+    // Without --execute it only says what it would do. The switch is policy.merge.enabled in the base branch.
+    if (option(args, 'resolved')) return resolveMerge({ cwd: process.cwd(), reason: option(args, 'resolved') });
+    const github = ghClient({ cwd: process.cwd(), repository: policy.repository, base: policy.base, email: policy.merge.authorEmail });
+    const report = await mergePullRequest({ cwd: process.cwd(), number: Number(option(args, 'pr')), head: option(args, 'head'), policy, github, toolDir: dirname(fileURLToPath(import.meta.url)), execute: args.includes('--execute') });
+    console.log(`#${report.number} ${report.head.slice(0, 12)}: ${report.status}${report.problem ? ` (${report.problem})` : ''}${report.blocks.length ? `\n  stopped by: ${report.blocks.join(', ')}` : ''}`);
+    for (const reason of [...new Set(report.owner.map(o => o.reason))]) { const paths = report.owner.filter(o => o.reason === reason).map(o => o.path); console.log(`  owner decides, ${reason}: ${paths.length} file(s), such as ${paths[0]}`); }
+    if (args.includes('--execute') && report.status !== 'merged') process.exitCode = 1;
+    return report;
+  }
+  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | review [--base <ref>] [--head <ref>] [--run] | verify --worktree <folder> --head <sha> | merge --pr <n> --head <sha> [--execute] | budget <export.json> <YYYY-MM>');
   // This entry point is permanently read-only, even if a PR changes an env var.
   const github = new GitHub(policy.repository, process.env.GH_TOKEN);
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));

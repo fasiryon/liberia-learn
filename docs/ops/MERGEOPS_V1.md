@@ -376,6 +376,29 @@ node tools/mergeops/cli.mjs review --base origin/main --head HEAD --run   # asks
 - An error, a cap or an unreadable answer is `not-reviewed`, never "no findings". The same change is asked once.
 - Findings stay in local files. They may describe an unfixed weakness, so do not paste them into a public PR.
 
+**Merge** (owner's approval of 23 December 2026) merges a pull request without asking again, when every gate
+passes and the change is not on the owner's list. It is off until `merge.enabled` is true on main.
+
+```
+node tools/mergeops/cli.mjs verify --worktree <folder with main + the change> --head <sha>   # the full checks
+node tools/mergeops/cli.mjs merge --pr <number> --head <sha>                                 # says what it would do
+node tools/mergeops/cli.mjs merge --pr <number> --head <sha> --execute                       # merges
+```
+
+Gates: the required GitHub checks passed on that commit; `verify` passed on that commit combined with the
+current main; every author has a PASS for that commit from somebody else; no open review comments, and the
+GitHub rules are the ones pinned in `policy.json`; the merged settings do not deploy main.
+
+- A review file in `artifacts/v4-coordination` counts when it has the lines `AUTHOR: <names>` and
+  `VERDICT: PASS <commit>`. One `VERDICT: REVISE <commit>` stops the merge. All agents share one machine and one
+  GitHub account, so this is a record of who reviewed, not proof of identity.
+- The owner still decides on: the database; sign-in, permissions, privacy and safety; grades and records; lesson
+  release; AI spending; MergeOps and GitHub settings; and any file or line the tool does not know as ordinary.
+- The tool must be identical to the one on main. It looks at everything twice, merges one change at a time, then
+  compares the result with what was tested. If anything is unclear, it refuses all later merges until a person has
+  looked and recorded why: `merge --resolved "<what was found>"`.
+- It never pushes, deletes a branch or deploys. Records are in `.git/mergeops/merge.jsonl`.
+
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is
 retried, and other PRs continue. 401/403/404 on branch protection is recorded as
