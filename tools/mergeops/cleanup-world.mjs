@@ -36,4 +36,3 @@ export function world(t) {
 }
 export const refs = (w, pattern) => w.g('for-each-ref', '--format=%(refname)', pattern).split('\n').filter(Boolean);
 export const outcome = async promise => (await promise).results.map(r => [r.done, r.reason]);
-
