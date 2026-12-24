@@ -779,7 +779,7 @@ export default function TeacherSchedulePage() {
                                   </span>
                                 </div>
                                 {item.canChange === false ? (
-                                  <p className="mt-2 text-[10px] text-[var(--ll-text-muted)]">You can look at this lesson. Your school's administrator can assign you to the class so you can change it.</p>
+                                  <p className="mt-2 text-[10px] text-[var(--ll-text-muted)]">You can look at this lesson. Your school&apos;s administrator can assign you to the class so you can change it.</p>
                                 ) : (
                                 <div className="mt-2 flex items-center gap-2">
                                   {!delivered && (
