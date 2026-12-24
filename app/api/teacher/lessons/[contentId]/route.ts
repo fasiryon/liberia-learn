@@ -73,8 +73,8 @@ export async function PATCH(
       {
         ...(body.title !== undefined ? { title: body.title } : {}),
         payload: updatePayload,
-        editedById: user.id,
-        editedAt: new Date(),
+        // Sending a lesson for review again is not an edit.
+        ...((body.title ?? body.bodyHtml ?? body.learningObjectives) !== undefined ? { editedById: user.id, editedAt: new Date() } : {}),
         ...(body.editReviewStatus !== undefined
           ? { editReviewStatus: body.editReviewStatus }
           : {}),

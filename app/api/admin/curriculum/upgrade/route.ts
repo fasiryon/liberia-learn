@@ -1,7 +1,7 @@
-// route-policy: auth=session; scope=tenant; authority=curriculum-approve; rationale=admin curriculum operations require approval permission before parsing or effects
+// route-policy: auth=session; scope=platform; authority=platform-content-admin; rationale=an upgrade buys AI work on a shared lesson, so only a platform administrator asks for it
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requirePlatformContentAdmin } from "@/lib/auth/platformContentAuthority";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { createEliteUpgradeDraft } from "@/lib/curriculum/eliteUpgrade";
@@ -13,7 +13,7 @@ const RequestSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireRole("ADMIN", "TEACHER");
+    const user = await requirePlatformContentAdmin();
     assertPermission(user, PERMISSIONS.CURRICULUM_APPROVE);
     const parsed = RequestSchema.safeParse(await req.json());
     if (!parsed.success) {

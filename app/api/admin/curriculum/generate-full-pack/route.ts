@@ -1,8 +1,8 @@
-// route-policy: auth=session; scope=tenant; authority=curriculum-approve; rationale=admin curriculum operations require approval permission before parsing or effects
+// route-policy: auth=session; scope=platform; authority=platform-content-admin; rationale=lessons are shared by every school, so only a platform administrator makes them; the maker never approves
 import { deferLessonEmbedding } from "@/lib/ai/rag/embeddingDeferral";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requirePlatformContentAdmin } from "@/lib/auth/platformContentAuthority";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
@@ -41,7 +41,7 @@ const RequestSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireRole("TEACHER", "ADMIN");
+    const user = await requirePlatformContentAdmin();
     assertPermission(user, PERMISSIONS.CURRICULUM_APPROVE);
     const rateLimit = await checkRateLimit(user.id, {
       windowMs: RATE_LIMIT_POLICIES.ADMIN.windowMs,
@@ -166,34 +166,18 @@ export async function POST(req: Request) {
       },
     };
 
-    // Determine approval status
-    let approvalStatus = "PENDING_APPROVAL";
-    if (user.role === "ADMIN") {
-      approvalStatus = "APPROVED";
-    } else if (user.role === "TEACHER" && user.schoolId) {
-      const school = await prisma.school.findUnique({
-        where: { id: user.schoolId },
-        select: { approvalRequired: true, allowTeacherPublish: true },
-      });
-      if (school?.allowTeacherPublish && !school?.approvalRequired) {
-        approvalStatus = "APPROVED";
-      }
-    }
+    // Making a lesson never approves it, whoever makes it: a review is a separate step.
+    const approvalStatus = "PENDING_APPROVAL";
 
     packPayload.approvalStatus = approvalStatus;
     packPayload.createdByRole = user.role;
     packPayload.createdByUserId = user.id;
-    if (user.role === "ADMIN") {
-      packPayload.approvedByUserId = user.id;
-      packPayload.approvedAt = new Date().toISOString();
-    }
 
     const contentId = `full_pack-${subject.toLowerCase()}-g${grade}-${slugify(topic)}`;
     const payloadStr = JSON.stringify(packPayload);
     const hash = createHash("sha256").update(payloadStr).digest("hex").slice(0, 40);
     const traceId = randomUUID();
     const writersEnabled = provenanceWritersEnabled();
-    if (!writersEnabled) packPayload.approvalStatus = "PENDING_APPROVAL";
     const dbStatus = "pending_approval";
 
     const write = await upsertCurriculumContent(
@@ -239,27 +223,10 @@ export async function POST(req: Request) {
       await appendCurriculumGovernanceEvent({
         contentId,
         revisionId: write.revision?.id,
-        eventType: approvalStatus === "APPROVED" ? "APPROVED" : "SUBMITTED",
+        eventType: "SUBMITTED",
         actorType: "USER",
         actorUserId: user.id,
-        ...(approvalStatus === "APPROVED"
-          ? {
-              approvalBasis: user.role === "ADMIN" ? "HUMAN_REVIEW" as const : "SCHOOL_POLICY" as const,
-              reviewAuthority: user.role === "ADMIN" ? "PLATFORM" as const : "SCHOOL" as const,
-            }
-          : {}),
         reviewerRoleSnapshot: user.role,
-        ...(approvalStatus === "APPROVED" && user.role === "ADMIN"
-          ? {
-              reviewerQualificationRef: `platform-admin:${user.id}`,
-              reviewerQualificationSnapshot: {
-                schemaVersion: 1,
-                basis: "PLATFORM_ADMIN_ROLE",
-                userId: user.id,
-                role: user.role,
-              },
-            }
-          : {}),
         idempotencyKey: `full-pack-governance:${contentId}:${traceId}`,
         schoolId: user.schoolId ?? null,
         traceId,

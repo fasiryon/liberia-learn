@@ -20,7 +20,7 @@ vi.mock("@/lib/db", () => ({
 
 import { POST } from "@/app/api/admin/curriculum/generate-full-pack/route";
 
-const ADMIN_USER = { id: "user-1", role: "ADMIN", schoolId: "school-1" };
+const ADMIN_USER = { id: "user-1", role: "ADMIN", schoolId: "school-1", isPlatformAdmin: true };
 const MOCK_RECORD = { id: "rec-1", contentId: "full_pack-math-g4-fractions" };
 
 function makeReq(body: object) {

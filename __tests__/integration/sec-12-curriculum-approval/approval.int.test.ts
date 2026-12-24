@@ -3,13 +3,13 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
-const h = vi.hoisted(() => ({ userId: "teacher-A", fresh: true }));
+const h = vi.hoisted(() => ({ userId: "teacher-A", fresh: true, platform: false }));
 vi.mock("@/lib/auth", () => ({ requireRole: async (...roles: string[]) => {
   const { prisma } = await import("@/lib/db");
   const user = await prisma.user.findUnique({ where: { id: h.userId } });
   if (!user) throw Object.assign(Error("Unauthorized"), { status: 401 });
   if (!roles.includes(user.role)) throw Object.assign(Error("Forbidden"), { status: 403 });
-  return { ...user, authProvider: "auth0", mfaVerifiedAt: h.fresh ? Date.now() - 1000 : null,
+  return { ...user, isPlatformAdmin: h.platform, authProvider: "auth0", mfaVerifiedAt: h.fresh ? Date.now() - 1000 : null,
     assuranceExpiresAt: h.fresh ? Date.now() + 600000 : null };
 } }));
 vi.mock("@/lib/ai/curriculum-factory", () => ({ generateCurriculumPayload: () => { throw Error("Provider calls forbidden in native acceptance"); } }));
@@ -49,11 +49,12 @@ describe.skipIf(!admitted)("SEC-12 native curriculum approval boundary", () => {
     await db.curriculumContent.create({ data: { contentId: "synthetic-content", grade: 4, subject: "MATH", contentType: "lesson",
       status: "published", version: "synthetic-1", payload: { title: "Synthetic native fixture" } } });
   });
-  beforeEach(() => { h.userId = "teacher-A"; h.fresh = true; });
+  beforeEach(() => { h.userId = "teacher-A"; h.fresh = true; h.platform = false; });
   afterAll(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await db?.$disconnect(); });
   const req = (body: unknown = {}) => new Request("http://localhost/api/admin/curriculum/synthetic", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
+  const platformOnly = new Set(["generate", "generate-full-pack", "upgrade"]);
   for (const name of ["generate", "generate-full-pack", "schedule", "import", "upgrade"]) {
     it.each(["A", "B"])(`${name}: a persisted teacher in school %s cannot approve or write`, async school => {
       h.userId = `teacher-${school}`;
@@ -63,11 +64,11 @@ describe.skipIf(!admitted)("SEC-12 native curriculum approval boundary", () => {
       expect([await db.scheduledWork.count(), await db.curriculumContent.count(), await db.auditLog.count()]).toEqual(before);
     });
     it(`${name}: persisted administrator requires step-up`, async () => {
-      h.userId = "admin-A"; h.fresh = false;
+      h.userId = "admin-A"; h.fresh = false; h.platform = platformOnly.has(name);
       expect((await routes.find(([key]) => key === name)![1](req())).status).toBe(428);
     });
     it(`${name}: approved administrator reaches existing input validation`, async () => {
-      h.userId = "admin-A";
+      h.userId = "admin-A"; h.platform = platformOnly.has(name);
       const input = name === "import" ? new Request("http://localhost/api/admin/curriculum/import", { method: "POST", body: new FormData() }) : req();
       expect((await routes.find(([key]) => key === name)![1](input)).status).toBe(400);
     });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { usePlatformAdmin } from "@/components/admin/PlatformAdmin";
 
 type PackData = {
   contentId: string;
@@ -57,6 +58,7 @@ function statusBadge(status: string) {
 }
 
 export default function PackReviewPage() {
+  const platformAdmin = usePlatformAdmin();
   const params = useParams();
   const router = useRouter();
   const contentId = params.contentId as string;
@@ -321,13 +323,13 @@ export default function PackReviewPage() {
                     <p className="text-xs font-semibold text-[var(--ll-text-muted)]">Weak categories</p>
                     <p className="mt-1 text-xs text-[var(--ll-text)]">{weakCategories.join(", ")}</p>
                   </div>
-                  <button
+                  {platformAdmin && <button
                     onClick={() => handleRefineEliteDraft(upgradeMetadata.originalContentId)}
                     disabled={refining}
                     className="rounded-lg border border-[var(--ll-yellow)]/30 bg-[var(--ll-yellow-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-yellow)] disabled:opacity-50"
                   >
                     {refining ? "Refining..." : "Refine weak categories"}
-                  </button>
+                  </button>}
                 </div>
                 {upgradeMetadata.refinement?.attempted ? (
                   <p className="mt-2 text-xs text-[var(--ll-text-muted)]">
