@@ -48,11 +48,45 @@ function buildSystemPrompt() {
   return buildPrompt("teacher.classInsights.system");
 }
 
-function buildUserPrompt(input: TeacherClassPerformance) {
+type Pupil = { studentId: string; name: string };
+
+/** Each pupil's label for this one request. Only this side knows who it is. */
+function pupilLabels(input: TeacherClassPerformance) {
+  const pupils: Pupil[] = [
+    ...input.topStudents, ...input.bottomStudents, ...input.findingItHard, ...input.notStartedOrAway,
+    ...(input.intelligence?.strugglingStudents ?? []), ...(input.intelligence?.topPerformers ?? []),
+  ];
+  const names = new Map(pupils.map((pupil) => [pupil.studentId, pupil.name]));
+  const ids = [...names.keys()];
+  const label = (id: string) => `Student ${ids.indexOf(id) + 1}`;
+  // Longest first, so that one pupil's name inside another's is not left half replaced.
+  const byLength = ids.filter((id) => names.get(id)!.trim()).sort((a, b) => names.get(b)!.length - names.get(a)!.length);
+  return {
+    label,
+    hide: (text: string) => byLength.reduce((said, id) => said.split(names.get(id)!).join(label(id)), text),
+    restore: (text: string) => text.replace(/\bStudent (\d+)\b/gi, (said, number) => names.get(ids[Number(number) - 1]) ?? said),
+  };
+}
+
+/** What the adviser is sent, field by field, so that a field added to the report later is not sent by itself. */
+function performanceForAdvice(input: TeacherClassPerformance, { label, hide }: ReturnType<typeof pupilLabels>) {
+  const standings = (rows: TeacherClassPerformance["topStudents"]) => rows.map((row) => ({ student: label(row.studentId), averageQuizScore: row.averageQuizScore, attemptCount: row.attemptCount }));
+  const lessons = (rows: TeacherClassPerformance["lessonQuizPerformance"]) => rows.map((row) => ({ lessonTitle: row.lessonTitle, averageQuizScore: row.averageQuizScore, attemptCount: row.attemptCount }));
+  return {
+    studentCount: input.studentCount, lessonCount: input.lessonCount, lessonCompletionRate: input.lessonCompletionRate, averageQuizScore: input.averageQuizScore,
+    lessonQuizPerformance: lessons(input.lessonQuizPerformance),
+    strugglingLesson: input.strugglingLesson ? lessons([input.strugglingLesson])[0] : null,
+    topStudents: standings(input.topStudents), bottomStudents: standings(input.bottomStudents), findingItHard: standings(input.findingItHard),
+    notStartedOrAway: input.notStartedOrAway.map((row) => ({ student: label(row.studentId), daysSinceActivity: row.daysSinceActivity })),
+    suggestions: (input.intelligence?.interventionSuggestions ?? []).map((row) => ({ type: row.type, label: hide(row.label), reason: hide(row.reason), priority: row.priority })),
+  };
+}
+
+function buildUserPrompt(input: TeacherClassPerformance, labels: ReturnType<typeof pupilLabels>) {
   return buildPrompt("teacher.classInsights.user", {
     className: input.className,
     subject: input.subject.replace(/_/g, " "),
-    performanceJson: JSON.stringify(input),
+    performanceJson: JSON.stringify(performanceForAdvice(input, labels)),
   });
 }
 
@@ -99,10 +133,11 @@ export async function getTeacherClassInsightsResponse(
   usageContext?: TeacherClassInsightsUsageContext
 ): Promise<TeacherClassInsightsResult> {
   try {
+    const labels = pupilLabels(input);
     const result = await routedCompletion({
       messages: [
         { role: "system", content: buildSystemPrompt() },
-        { role: "user", content: buildUserPrompt(input) },
+        { role: "user", content: buildUserPrompt(input, labels) },
       ],
       maxTokens: 500,
       forceSmartTier: true,
@@ -135,6 +170,8 @@ export async function getTeacherClassInsightsResponse(
       return { ...FALLBACK };
     }
 
+    parsed.recommendations = parsed.recommendations.map(labels.restore);
+    parsed.reteachApproach = labels.restore(parsed.reteachApproach);
     parsed.hadFallback = result.budgetBlocked === true;
     parsed.estimatedCostUSD = result.estimatedCostUSD;
     parsed.tokensUsed = result.inputTokens + result.outputTokens;
