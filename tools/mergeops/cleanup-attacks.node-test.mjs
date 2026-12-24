@@ -55,3 +55,20 @@ test('open pull requests are read only after the backup is checked', async t => 
   await assert.rejects(w.go([], { openPrs, backup: join(w.root, 'none') }), /backup-unverified/); assert.equal(asked, false);
   assert.deepEqual(await outcome(w.go([{ kind: 'delete-remote-branch', target: 'origin/done', sha: w.done }], { openPrs })), [[false, 'open-pull-request']]);
 });
+test('commits that only a reflog holds must be in the backup', async t => {
+  const w = world(t), path = join(w.root, 'amended'), items = [tree(path, w.done), branch('done', w.done)], bundle = join(w.root, 'with-reflog.bundle');
+  w.g('worktree', 'add', '-q', path, 'done'); const dropped = w.commit('dropped', path); w.run(path, 'reset', '-q', '--hard', w.done); w.backup();
+  assert.deepEqual(await outcome(w.go(items)), [[false, 'dropped-commits-not-in-backup'], [false, 'checked-out']]);
+  w.g('bundle', 'create', '-q', bundle, '--all', '--reflog');
+  assert.deepEqual(await outcome(w.go(items, { backup: bundle })), [[true, 'done'], [true, 'done']]);
+  const restored = join(w.root, 'restored'); execFileSync('git', ['init', '-q', '--bare', restored]); w.run(restored, 'bundle', 'unbundle', bundle);
+  assert.equal(w.run(restored, 'cat-file', '-t', dropped), 'commit');
+});
+test('a branch whose own reflog holds a dropped commit stays when the backup lacks it', async t => {
+  const w = world(t); w.g('switch', '-q', 'done'); w.commit('dropped'); w.g('reset', '-q', '--hard', w.done); w.g('switch', '-q', 'main'); w.backup();
+  assert.deepEqual(await outcome(w.go([branch('done', w.done)])), [[false, 'dropped-commits-not-in-backup']]);
+});
+test('a branch being bisected stays', async t => {
+  const w = world(t), path = join(w.root, 'bisecting'); w.g('worktree', 'add', '-q', path, 'done'); w.run(path, 'bisect', 'start'); w.run(path, 'checkout', '-q', '--detach');
+  assert.deepEqual(await outcome(w.go([branch('done', w.done)])), [[false, 'checked-out']]);
+});
