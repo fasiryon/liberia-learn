@@ -30,7 +30,7 @@ export function world(t) {
   cpSync(template.root, root, { recursive: true });
   const g = (...args) => run(repo, ...args), commit = (name, cwd = repo) => commitIn(cwd, name);
   const bundle = join(root, 'backup.bundle'), backup = () => g('bundle', 'create', '-q', bundle, '--all');
-  const go = (items, options = {}) => cleanup({ cwd: repo, approval: { approvedBy: 'owner', approvedAt: NOW, items }, backup: bundle, ledgerPath: join(root, 'cleanup.jsonl'), openPrs: [], now: NOW, execute: true, ...options });
+  const go = (items, options = {}) => cleanup({ cwd: repo, approval: { approvedBy: 'owner', approvedAt: NOW, items }, backup: bundle, ledgerPath: join(root, 'cleanup.jsonl'), openPrs: [], repository: '../remote.git', now: NOW, execute: true, ...options });
   const tree = (name, ref) => { const path = join(root, name); g('worktree', 'add', '-q', '--detach', path, ref); return path; };
   return { root, repo, remote, g, run, commit, done, unique, bundle, backup, go, tree, ledger: () => readFileSync(join(root, 'cleanup.jsonl'), 'utf8') };
 }
