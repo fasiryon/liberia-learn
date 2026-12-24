@@ -1,6 +1,8 @@
+// route-policy: auth=session; scope=tenant; authority=signed-in-own-school; rationale=finds platform lessons, and lessons, events and assignments of the signed-in person's own school only
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { lessonAudiences, maySchoolFind, SEARCH_READ_FACTOR } from "@/lib/curriculum/lessonAudience";
 
 export const dynamic = "force-dynamic";
 
@@ -42,16 +44,23 @@ export async function GET(req: NextRequest) {
     // Lessons
     if (types.includes("lessons")) {
       const lessonsRaw = await prisma.$queryRawUnsafe<
-        Array<{ contentId: string; title: string | null; subject: string; grade: number }>
+        Array<{ id: string; contentId: string; title: string | null; subject: string; grade: number }>
       >(
-        `SELECT "contentId", "title", "subject", "grade"
+        `SELECT "id", "contentId", "title", "subject", "grade"
          FROM "CurriculumContent"
          WHERE to_tsvector('english', coalesce(title, '') || ' ' || coalesce(subject, '')) @@ to_tsquery('english', $1)
          AND status = 'published'
-         LIMIT 10`,
-        tsQuery
+         AND ("schoolId" = $2 OR "schoolId" IS NULL)
+         LIMIT ${10 * SEARCH_READ_FACTOR}`,
+        tsQuery,
+        schoolId ?? null
       );
-      results.lessons = lessonsRaw;
+      // The query only narrows the rows; lessonAudiences decides who may find a lesson.
+      const audiences = await lessonAudiences(lessonsRaw.map((row) => row.id));
+      results.lessons = lessonsRaw
+        .filter((row) => maySchoolFind(audiences.get(row.id), schoolId))
+        .slice(0, 10)
+        .map(({ contentId, title, subject, grade }) => ({ contentId, title, subject, grade }));
     }
 
     // Events

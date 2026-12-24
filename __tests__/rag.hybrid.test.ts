@@ -27,7 +27,11 @@ const MockCohereClientClass = vi.hoisted(() => vi.fn());
 
 // ─── module-level mocks ────────────────────────────────────────────────────
 vi.mock("@/lib/db", () => ({
-  prisma: { $queryRaw: mockPrismaQueryRaw },
+  prisma: {
+    $queryRaw: mockPrismaQueryRaw,
+    // Every example lesson here is a released platform lesson.
+    curriculumContent: { findMany: async ({ where }: any) => where.id.in.map((id: string) => ({ id, contentId: id, schoolId: null, teacherCreated: false, versionId: null, payload: {}, curriculumVersion: null, provenance: null })) },
+  },
 }));
 
 // Mock retrievalService so hybridRetrieve tests can control dense results.
