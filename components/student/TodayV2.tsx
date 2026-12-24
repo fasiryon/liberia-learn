@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useStudentIdentity } from "./StudentShellV2";
 import { nextActionDisplay, studentTarget, dueText, type AssignedWork, type GovernedAction, type ReadState, type TodayData } from "@/lib/learner-experience/todayPresentation";
+import { clockRange, describePeriod } from "@/lib/timetable/periodDisplay";
+import { subjectLabel } from "./classes/classesPresentation";
 import { isLessonCached } from "@/lib/lesson-offline-cache";
 import { getQueue, subscribeToQueueChanges } from "@/lib/offline-queue";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
@@ -89,7 +91,11 @@ export function TodayV2() {
   const planCurrent = today.state === "ready" && today.data?.availability === "current";
   const assignedCurrent = assignments.state === "ready";
   const work = (assignments.data?.assignments ?? []).filter((item) => !item.submission?.turnedInAt);
-  const lessons = [...(today.data?.items ?? []), ...(today.data?.catchUpItems ?? [])].filter((item, index, all) => item.status !== "completed" && all.findIndex((other) => other.id === item.id) === index);
+  const lessons = [...(today.data?.items ?? []), ...(today.data?.catchUpItems ?? [])].filter((item, index, all) => item.status !== "completed" && all.findIndex((other) => other.id === item.id || other.contentId === item.contentId) === index);
+  // A lesson that sits in one of today's periods is shown there and nowhere else.
+  const periods = planCurrent && today.data?.schoolDay?.mode === "timetable" ? today.data.schoolDay.items : [];
+  const inPeriod = new Set((today.data?.items ?? []).filter((item) => periods.some((period) => period.scheduledWorkId === item.id)).map((item) => item.contentId));
+  const otherLessons = lessons.filter((item) => !inPeriod.has(item.contentId));
   const limit = young ? 3 : 5;
   const dueWork = work.filter((item) => item.isOverdue || item.dueAt && Date.parse(item.dueAt) <= Date.now() + 86400000);
   const rows = [...dueWork, ...work.filter((item) => !dueWork.includes(item))];
@@ -116,13 +122,26 @@ export function TodayV2() {
     <div className="pdv2-content-grid">
       <section className="pdv2-plan" aria-labelledby="plan-heading"><div className="pdv2-section-header"><div><p className="pdv2-eyebrow">Assigned and scheduled</p><h2 id="plan-heading">Your learning plan</h2></div><InteractiveButton onClick={() => void refresh()} disabled={refreshing} aria-busy={refreshing}>{refreshing ? "Checking…" : "Refresh"}</InteractiveButton></div>
         {assignments.state === "loading" ? <p role="status">Loading assigned work…</p> : !assignedCurrent ? <p role="status" className="pdv2-error">Assigned work could not refresh. Last loaded items may have changed; try again.</p> : rows.length === 0 ? <p>No open assignments were returned. Scheduled lessons appear below.</p> : null}
-        <ul className="pdv2-plan-list">{(expanded ? rows : rows.slice(0, limit)).map((item) => <li key={item.id}><div><p className="pdv2-meta">{item.subject.replaceAll("_", " ")}</p><h3>{item.title}</h3><p className={item.isOverdue ? "pdv2-due" : ""}>{dueText(item)}{!assignedCurrent ? " · Last loaded" : ""}</p></div><InteractiveButton href={`/student/assignments/${encodeURIComponent(item.id)}`} aria-label={`Open assignment: ${item.title}`}>Open →</InteractiveButton></li>)}</ul>
+        <ul className="pdv2-plan-list">{(expanded ? rows : rows.slice(0, limit)).map((item) => <li key={item.id}><div><p className="pdv2-meta">{subjectLabel(item.subject)}</p><h3>{item.title}</h3><p className={item.isOverdue ? "pdv2-due" : ""}>{dueText(item)}{!assignedCurrent ? " · Last loaded" : ""}</p></div><InteractiveButton href={`/student/assignments/${encodeURIComponent(item.id)}`} aria-label={`Open assignment: ${item.title}`}>Open →</InteractiveButton></li>)}</ul>
         {rows.length > limit && <InteractiveButton onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Show fewer" : `Show all ${rows.length} assignments`}</InteractiveButton>}
         <div className="pdv2-support-actions"><InteractiveButton href="/student/assignments">All assignments →</InteractiveButton><InteractiveButton href="/student/schedule">Class schedule →</InteractiveButton></div>
-        {today.state === "loading" ? <p role="status">Loading school plan…</p> : !planCurrent ? <p className="pdv2-error" role="status">{today.data?.availability === "stale" ? "Last known school plan · current status unknown." : "School plan could not load. This does not mean there is no work."}</p> : lessons.length === 0 ? <p>No unfinished scheduled lessons were returned.</p> : null}
-        <ul className="pdv2-plan-list">{lessons.slice(0, expanded ? undefined : limit).map((item) => <li key={item.id}><div><p className="pdv2-meta">{item.subject.replaceAll("_", " ")}</p><h3>{item.title}</h3><p>{item.status === "in_progress" ? "In progress" : "Scheduled lesson"}{!planCurrent ? " · Last loaded" : ""}</p><ResourceState contentId={item.contentId} href={item.lessonHref} /></div>{studentTarget(item.lessonHref) ? <InteractiveButton href={item.lessonHref} aria-label={`Open lesson: ${item.title}`}>Open →</InteractiveButton> : <span className="pdv2-error">Target unavailable</span>}</li>)}</ul>
-        {lessons.length > limit && !expanded && <InteractiveButton onClick={() => setExpanded(true)}>Show more lessons</InteractiveButton>}
-        <details><summary>School timetable</summary>{planCurrent && today.data?.schoolDay ? <><p>{today.data.schoolDay.note}</p><ul className="pdv2-plan-list">{today.data.schoolDay.items.map((item) => <li key={item.id}><div><h3>{item.title ?? item.subject?.replaceAll("_", " ") ?? "Class period"}</h3><p>{item.timeRange ?? "Time not provided"} · {item.status}</p></div>{studentTarget(item.primaryAction.href) && <InteractiveButton href={item.primaryAction.href}>{item.primaryAction.label} →</InteractiveButton>}</li>)}</ul></> : <p>Current timetable unavailable.</p>}<InteractiveButton href="/student/schedule">Open class schedule →</InteractiveButton></details>
+        {periods.length > 0 && <><h3 className="pdv2-subhead">Today&apos;s classes</h3>
+          <ol className="pdv2-period-list" aria-label="Today's classes">{periods.map((item) => {
+            const period = describePeriod(item.periodLabel ?? "Class", item.subject);
+            const work = today.data?.items.find((row) => row.id === item.scheduledWorkId);
+            return <li key={item.id} data-state={item.status}>
+              <span className="pdv2-period-time">{clockRange(item.timeRange) ?? "Time not set"}</span>
+              <div><p className="pdv2-row-title">{period.subject ? subjectLabel(period.subject) : period.name}</p>
+                {period.subject && <p className="pdv2-meta">{period.name}</p>}
+                {!period.isBreak && item.title && <><p>{item.title}</p>{work && <div><ResourceState contentId={work.contentId} href={work.lessonHref} /></div>}
+                  {studentTarget(item.primaryAction.href) && <InteractiveButton href={item.primaryAction.href} aria-label={`${item.primaryAction.label}: ${item.title}`}>{item.primaryAction.label} →</InteractiveButton>}</>}</div>
+              {!period.isBreak && <span className="pdv2-period-state">{PERIOD_STATE[item.status] ?? "Upcoming"}</span>}
+            </li>;
+          })}</ol>
+          {otherLessons.length > 0 && <h3 className="pdv2-subhead">Other lessons</h3>}</>}
+        {today.state === "loading" ? <p role="status">Loading school plan…</p> : !planCurrent ? <p className="pdv2-error" role="status">{today.data?.availability === "stale" ? "Last known school plan · current status unknown." : "School plan could not load. This does not mean there is no work."}</p> : lessons.length === 0 && !periods.length ? <p>No unfinished scheduled lessons were returned.</p> : null}
+        <ul className="pdv2-plan-list">{otherLessons.slice(0, expanded ? undefined : limit).map((item) => <li key={item.id}><div><p className="pdv2-meta">{subjectLabel(item.subject)}</p><h3>{item.title}</h3><p>{item.status === "in_progress" ? "In progress" : "Scheduled lesson"}{!planCurrent ? " · Last loaded" : ""}</p><ResourceState contentId={item.contentId} href={item.lessonHref} /></div>{studentTarget(item.lessonHref) ? <InteractiveButton href={item.lessonHref} aria-label={`Open lesson: ${item.title}`}>Open →</InteractiveButton> : <span className="pdv2-error">Target unavailable</span>}</li>)}</ul>
+        {otherLessons.length > limit && !expanded && <InteractiveButton onClick={() => setExpanded(true)}>Show more lessons</InteractiveButton>}
       </section>
       <div className="pdv2-context-column"><section aria-labelledby="progress-heading"><p className="pdv2-eyebrow">Progress</p><h2 id="progress-heading">Work you finished</h2>
         {planCurrent && typeof today.data?.completedCount === "number" ? <p className="pdv2-completion">{today.data.completedCount} scheduled lesson{today.data.completedCount === 1 ? "" : "s"} completed today</p> : <p>Current completion information is unavailable.</p>}
@@ -132,12 +151,13 @@ export function TodayV2() {
     </div>
     <div className="ll3-disclosures">
     <details><summary>School updates</summary><AnnouncementBanner /></details>
-    <details><summary>From your teachers</summary>{teacherLessons.state !== "ready" && <p role="status">{teacherLessons.state === "loading" ? "Loading teacher lessons…" : "Teacher lessons could not load. Try Refresh."}</p>}<ul className="pdv2-plan-list">{teacherLessons.data?.lessons.map((lesson) => <li key={lesson.id}><div><h3>{lesson.title ?? "Teacher lesson"}</h3><p>{lesson.subject.replaceAll("_", " ")}{teacherLessons.state === "error" ? " · Last loaded" : ""}</p></div><InteractiveButton href={lesson.lessonHref}>Open →</InteractiveButton></li>)}</ul>{teacherLessons.state === "ready" && teacherLessons.data?.lessons.length === 0 && <p>No teacher lessons were returned.</p>}</details>
+    <details><summary>From your teachers</summary>{teacherLessons.state !== "ready" && <p role="status">{teacherLessons.state === "loading" ? "Loading teacher lessons…" : "Teacher lessons could not load. Try Refresh."}</p>}<ul className="pdv2-plan-list">{teacherLessons.data?.lessons.map((lesson) => <li key={lesson.id}><div><h3>{lesson.title ?? "Teacher lesson"}</h3><p>{subjectLabel(lesson.subject)}{teacherLessons.state === "error" ? " · Last loaded" : ""}</p></div><InteractiveButton href={lesson.lessonHref}>Open →</InteractiveButton></li>)}</ul>{teacherLessons.state === "ready" && teacherLessons.data?.lessons.length === 0 && <p>No teacher lessons were returned.</p>}</details>
     <details><summary>Live classes and calendar</summary><p>Live classes require a connection.</p><LiveSessionBanner /><InteractiveButton href="/student/events">Open calendar →</InteractiveButton></details>
     </div>
   </main>;
 }
 
+const PERIOD_STATE: Record<string, string> = { current: "Now", upcoming: "Upcoming", missed: "Ended", completed: "Finished" };
 function validLesson(row: any): boolean {
   return !!row && typeof row.id === "string" && typeof row.title === "string" && typeof row.subject === "string" && typeof row.lessonHref === "string" && typeof row.contentId === "string" && ["not_started", "in_progress", "completed"].includes(row.status);
 }
@@ -148,5 +168,5 @@ function validToday(d: any): boolean {
     (!d.catchUpItems || Array.isArray(d.catchUpItems) && d.catchUpItems.every(validLesson)) &&
     (d.completedCount == null || Number.isInteger(d.completedCount) && d.completedCount >= 0) &&
     (!d.todayFocus || typeof d.todayFocus.primaryHref === "string" && typeof d.todayFocus.primaryLabel === "string" && typeof d.todayFocus.currentOrNext === "string") &&
-    (!d.schoolDay || nullableText(d.schoolDay.note) && Array.isArray(d.schoolDay.items) && d.schoolDay.items.every((row: any) => row && typeof row.id === "string" && nullableText(row.subject) && nullableText(row.title) && nullableText(row.timeRange) && typeof row.status === "string" && row.primaryAction && typeof row.primaryAction.href === "string" && typeof row.primaryAction.label === "string"));
+    (!d.schoolDay || nullableText(d.schoolDay.note) && Array.isArray(d.schoolDay.items) && d.schoolDay.items.every((row: any) => row && typeof row.id === "string" && nullableText(row.subject) && nullableText(row.title) && nullableText(row.periodLabel) && nullableText(row.timeRange) && typeof row.status === "string" && row.primaryAction && typeof row.primaryAction.href === "string" && typeof row.primaryAction.label === "string"));
 }
