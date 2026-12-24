@@ -27,14 +27,14 @@ describe.skipIf(!admitted)("one homework from one lesson, real database", () => 
       `CREATE TABLE "Class" (id text PRIMARY KEY, "schoolId" text NOT NULL, "teacherId" text)`,
       `CREATE TABLE "TeacherAssignment" (id text PRIMARY KEY, "schoolId" text, "teacherId" text, "classId" text, subject text)`,
       `CREATE TABLE "CurriculumContent" (id text PRIMARY KEY, "contentId" text UNIQUE NOT NULL, title text, payload jsonb NOT NULL, "moeAlignments" jsonb)`,
-      `CREATE TABLE "ScheduledWork" (id text PRIMARY KEY, "classId" text NOT NULL, "contentId" text NOT NULL, "scheduledDate" timestamp(3) NOT NULL, "bundleId" text, "itemId" text)`,
+      `CREATE TABLE "ScheduledWork" (id text PRIMARY KEY, "classId" text NOT NULL, "contentId" text NOT NULL, "scheduledDate" timestamp(3) NOT NULL, "isDelivered" boolean NOT NULL, "bundleId" text, "itemId" text)`,
       `CREATE TABLE "Assignment" (id text PRIMARY KEY, "scheduledWorkId" text)`,
       `CREATE TABLE "Homework" (id text PRIMARY KEY, "classId" text NOT NULL REFERENCES "Class"(id), title text NOT NULL, "dueAt" timestamp(3), "createdAt" timestamp(3) NOT NULL DEFAULT now(), questions jsonb,
         "createdById" text NOT NULL, "scheduledWorkId" text, "contentId" text, "moeStandardCodes" text[] DEFAULT '{}', "generationMethod" text)`,
       `CREATE TABLE "AuditLog" (id text PRIMARY KEY, "userId" text, action text NOT NULL, details jsonb, "createdAt" timestamp(3) NOT NULL DEFAULT now(), "ipAddress" text, "resourceId" text, "resourceType" text, "schoolId" text, "traceId" text)`,
       `INSERT INTO "Class" VALUES ('c-1', 's-1', 'ann')`,
       `INSERT INTO "CurriculumContent" VALUES ('l-1', 'lesson-1', 'Halves', '{"homework":[{"prompt":"Shade one half.","answer":"KEY"}]}', NULL)`,
-      `INSERT INTO "ScheduledWork" VALUES ('sw-1', 'c-1', 'lesson-1', now() - interval '1 hour', NULL, NULL)`,
+      `INSERT INTO "ScheduledWork" VALUES ('sw-1', 'c-1', 'lesson-1', now() - interval '1 hour', true, NULL, NULL)`,
     ]) await other.$executeRawUnsafe(sql);
   });
   beforeEach(async () => { await other.$executeRawUnsafe(`TRUNCATE "Homework", "AuditLog"`); });

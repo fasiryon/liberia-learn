@@ -32,7 +32,7 @@ import { assertNoLessonHomework } from "@/lib/homework/fromLesson";
 
 const DAY = 86_400_000, day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
 const work = (over: any = {}, content: any = {}) => ({
-  id: "sw-1", classId: "c-1", contentId: "lesson-1", scheduledDate: new Date(), bundleId: null, itemId: null, class: { schoolId: "s-1" },
+  id: "sw-1", classId: "c-1", contentId: "lesson-1", scheduledDate: new Date(), isDelivered: true, bundleId: null, itemId: null, class: { schoolId: "s-1" },
   content: { title: "Halves", payload: { homework: [{ prompt: "Shade one half.", answer: "SECRET KEY" }, { prompt: " Write one half. ", answer: "1/2" }] }, moeAlignments: null, ...content }, ...over,
 });
 const params = (id = "sw-1") => ({ params: { id } });
@@ -98,7 +98,7 @@ describe("homework from a taught lesson", () => {
     expect((await give()).status).toBe(422); expect(h.homework).toEqual([]);
   });
   it("a lesson that has not been taught yet is refused", async () => {
-    h.work = [work({ scheduledDate: new Date(Date.now() + 2 * DAY) })];
+    h.work = [work({ isDelivered: false })];
     expect((await give({ dueOn: day(4) })).status).toBe(409); expect(h.homework).toEqual([]);
   });
   it.each([[{}], [{ dueOn: "" }], [{ dueOn: "2027-02-30" }], [{ dueOn: day(-1) }], [{ dueOn: day(400) }], [null]])("the due day %j is refused", async (body) => {
