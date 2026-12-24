@@ -142,6 +142,12 @@ describe("what a student finds inside their own school", () => {
     expect(await ids("TEACHER")).toEqual([record.id]);
   });
 
+  it.each(["DISTRICT_ADMIN", "MOE_OFFICIAL", "MOE_SUPER_ADMIN", "MOE_DISTRICT_ADMIN", "SOMETHING_NEW"])("%s has no rule here and is refused", async (role) => {
+    h.user = { id: "x", role, schoolId: "s-1" };
+    const res = await SEARCH({ url: "http://localhost/api/search?q=fractions&types=lessons,events,assignments" } as any);
+    expect(res.status).toBe(403);
+  });
+
   it("a guardian finds platform lessons a learner may see, and none of the school's own", async () => {
     h.lessons = [mine("wide", { visibility: "school_wide" }), mine("given"), lesson("old", PLATFORM, { createdByUserId: "ann" }),
       lesson("teachers", { ...PLATFORM, visibility: "teacher_only" }), lesson("platform", PLATFORM)];
