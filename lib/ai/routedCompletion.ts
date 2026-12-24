@@ -5,10 +5,11 @@ import {
   type AiBudgetFeature,
   type LogAIInteractionInput,
 } from "@/lib/ai/interactionLog";
-import { openAiBreaker, groqBreaker } from "@/lib/ai/circuit-breaker";
+import { breakerFor } from "@/lib/ai/circuit-breaker";
 import { randomUUID } from "crypto";
 import { provenanceWritersEnabled } from "@/lib/curriculum/mutations/repository";
 import { getPrompt } from "@/lib/ai/promptRegistry";
+import { MODEL_REGISTRY, chatStopIssue, estimateModelCostUsd, findModel, isCallable, isServedModel, openChatRoute, outputLimitFields, type StopIssue } from "@/lib/ai/modelRegistry";
 
 let _groq: any = null;
 function getGroq() {
@@ -58,7 +59,7 @@ export interface RouterOptions {
   aiUsage?: AiUsageContext;
   /** When set to "json", instructs the model to return only valid JSON (JSON mode). */
   responseFormat?: "json" | "text";
-  /** Override the OpenAI model. Only applies when the request routes to OpenAI (not Groq/Grok). */
+  /** Tried first. Ignored unless the registry lists it as VALIDATED and open. */
   modelOverride?: string;
 }
 
@@ -70,6 +71,11 @@ export interface RouterResult {
   outputTokens: number;
   estimatedCostUSD: number;
   budgetBlocked?: boolean;
+  /**
+   * Set when the reply is not a complete answer. JSON callers then get empty content, so parsing fails as it does for any
+   * bad reply. Text callers get the partial text ("truncated") or the unavailable message, and must check this first.
+   */
+  stopIssue?: StopIssue;
   generationCorrelationId?: string;
 }
 
@@ -83,27 +89,33 @@ function completionTimeoutMs(aiUsage?: AiUsageContext) {
 const AI_UNAVAILABLE_MESSAGE =
   "I'm having trouble connecting right now. Please try again in a minute, or ask your teacher for help.";
 
-// Sentinel model name used when the Groq circuit breaker is open — causes the
-// caller to fall through to OpenAI rather than treating this as a real result.
-const GROQ_CB_SKIP_MODEL = "__groq_cb_skip__";
-
-const GROQ_MODEL = "llama-3.1-8b-instant";
-const GROQ_SMART_MODEL = "llama-3.3-70b-versatile";
-const GROK_MODEL = "grok-3";
-const OPENAI_MODEL = "gpt-4o-mini";
 const EMBEDDING_MODEL = "text-embedding-3-small";
 const GROK_COMPLETIONS_ENDPOINT = "https://api.x.ai/v1/chat/completions";
 
-const COSTS = {
-  groq_input: 0.1 / 1_000_000,
-  groq_output: 0.1 / 1_000_000,
-  groq_smart_input: 0.59 / 1_000_000,
-  groq_smart_output: 0.79 / 1_000_000,
-  grok_input: 3 / 1_000_000,
-  grok_output: 15 / 1_000_000,
-  openai_input: 0.15 / 1_000_000,
-  openai_output: 0.6 / 1_000_000,
+type ProviderReply = { content: string; stopIssue: StopIssue | null; servedModel: unknown; inputTokens: unknown; outputTokens: unknown };
+type ChatReply = { model?: string; choices?: Array<Parameters<typeof chatStopIssue>[0]>; usage?: { prompt_tokens?: number; completion_tokens?: number } | null };
+function readReply(reply: ChatReply): ProviderReply {
+  const choice = reply.choices?.[0];
+  return {
+    content: choice?.message?.content ?? "",
+    stopIssue: chatStopIssue(choice),
+    servedModel: reply.model,
+    inputTokens: reply.usage?.prompt_tokens,
+    outputTokens: reply.usage?.completion_tokens,
+  };
+}
+
+/** One dispatched request that gave no usable answer, or whose cost is a guess. Codes only: provider text can hold prompt content. */
+type Attempt = { model: string; code: string; maxCostUSD?: number };
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+/** The most this request can have cost: every byte a token, and the whole output limit used. */
+const maxCost = (name: string, messages: RouterOptions["messages"], maxTokens: number) => estimateModelCostUsd(name, Buffer.byteLength(JSON.stringify(messages)) + 1024, maxTokens);
+const failureCode = (error: unknown) => {
+  const { status, name } = (error ?? {}) as { status?: unknown; name?: unknown };
+  return isCount(status) ? `http_${status}` : name === "TimeoutError" || name === "AbortError" || name === "APIUserAbortError" ? "timeout" : "no_response";
 };
+/** Refused before any work: key, credit, permission, unknown model or rate limit. Anything else may have been billed. */
+const mayBeBilled = (code: string) => !/^http_(401|402|403|404|429)$/.test(code);
 
 const COMPLEX_KEYWORDS = [
   "essay",
@@ -134,8 +146,10 @@ function buildTelemetryInput(
     estimatedCostUSD: number;
     model: string;
     tier: Tier;
+    stopIssue?: StopIssue;
   },
-  fallbackUsed: boolean
+  fallbackUsed: boolean,
+  attempts: readonly Attempt[] = []
 ): LogAIInteractionInput {
   const registeredPrompt = usage.promptKey
     ? (() => {
@@ -162,7 +176,8 @@ function buildTelemetryInput(
     outputTokens: completion.outputTokens,
     estimatedCostUSD: completion.estimatedCostUSD,
     model: completion.model,
-    provider: usage.provider ?? null,
+    // Who answered, or was asked last; not who was requested.
+    provider: findModel(completion.model)?.provider ?? findModel(attempts.at(-1)?.model)?.provider ?? usage.provider ?? null,
     tier: completion.tier,
     fallbackUsed,
     promptKey: usage.promptKey ?? null,
@@ -177,7 +192,9 @@ function buildTelemetryInput(
     syncReceivedAt: usage.syncReceivedAt ?? null,
     dedupeKey: usage.dedupeKey ?? null,
     sourceEventId: usage.sourceEventId ?? null,
-    metadata: usage.metadata ?? null,
+    metadata: completion.stopIssue || attempts.length
+      ? { ...usage.metadata, ...(completion.stopIssue ? { stopIssue: completion.stopIssue } : {}), ...(attempts.length ? { attempts } : {}) }
+      : usage.metadata ?? null,
     durable: usage.feature === "curriculum" && provenanceWritersEnabled(),
   };
 }
@@ -211,88 +228,46 @@ export function classifyMessage(message: string): {
   return { tier: "smart", reason: "default_medium" };
 }
 
-async function callOpenAI(
-  messages: RouterOptions["messages"],
-  maxTokens: number,
-  timeoutMs: number,
-  responseFormat?: "json" | "text",
-  modelOverride?: string
-): Promise<{ content: string; inputTokens: number; outputTokens: number }> {
-  const client = getOpenAIClientOrThrow();
-  const model = modelOverride ?? OPENAI_MODEL;
-  try {
-    const completion = await client.chat.completions.create(
-      {
-        model,
-        messages,
-        max_tokens: maxTokens,
-        ...(responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
-      },
-      { signal: AbortSignal.timeout(timeoutMs) }
-    );
-
-    return {
-      content: completion.choices[0]?.message?.content ?? "I'm not sure how to answer that.",
-      inputTokens: completion.usage?.prompt_tokens ?? 0,
-      outputTokens: completion.usage?.completion_tokens ?? 0,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`AI provider timeout after ${Math.round(timeoutMs / 1000)}s`);
-    }
-    throw err;
-  }
+/** One request to one model. Never substitutes another model: the caller does that, so it can record it. */
+async function callModel(name: string, messages: RouterOptions["messages"], maxTokens: number, timeoutMs: number, responseFormat?: "json" | "text"): Promise<ProviderReply> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const provider = findModel(name)?.provider ?? "openai";
+  const body = {
+    model: name,
+    messages,
+    ...outputLimitFields(name, maxTokens),
+    ...(responseFormat === "json" ? { response_format: { type: "json_object" as const } } : {}),
+  };
+  // For both SDKs these are request options; Groq rejects unknown fields in the body. No hidden SDK retry: every dispatch is recorded.
+  if (provider === "groq") return readReply(await getGroq().chat.completions.create(body, { signal, maxRetries: 0 }));
+  if (provider === "openai") return readReply(await getOpenAIClientOrThrow().chat.completions.create(body, { signal, maxRetries: 0 }));
+  const response = await fetch(GROK_COMPLETIONS_ENDPOINT, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.XAI_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw Object.assign(new Error("grok_request_failed"), { status: response.status });
+  return readReply((await response.json()) as ChatReply);
 }
 
-async function callGrok(
-  messages: RouterOptions["messages"],
-  maxTokens: number,
-  timeoutMs: number
-): Promise<{ content: string; inputTokens: number; outputTokens: number }> {
-  const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) {
-    throw new Error("XAI_API_KEY is required to use the Grok provider");
-  }
-
-  try {
-    const response = await fetch(GROK_COMPLETIONS_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: GROK_MODEL,
-        messages,
-        max_tokens: maxTokens,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      throw new Error(
-        `Grok provider request failed with ${response.status}${errorText ? `: ${errorText}` : ""}`
-      );
-    }
-
-    const completion = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
-
-    return {
-      content: completion.choices?.[0]?.message?.content ?? "I'm not sure how to answer that.",
-      inputTokens: completion.usage?.prompt_tokens ?? 0,
-      outputTokens: completion.usage?.completion_tokens ?? 0,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`AI provider timeout after ${Math.round(timeoutMs / 1000)}s`);
-    }
-    throw err;
-  }
+const PROVIDER_KEYS = { openai: "OPENAI_API_KEY", groq: "GROQ_API_KEY", grok: "XAI_API_KEY" } as const;
+const providerOf = (name: string) => findModel(name)?.provider ?? "openai";
+/** An override goes first, then validated models of a requested provider, then the shared route. All must be callable. */
+function modelsToTry(today: string, requestedProvider: string | undefined, modelOverride: string | undefined): string[] {
+  const requested = Object.entries(MODEL_REGISTRY)
+    .filter(([name, m]) => m.provider === requestedProvider && m.provider !== "openai" && isCallable(name, today))
+    .map(([name]) => name);
+  const override = modelOverride && isCallable(modelOverride, today) ? [modelOverride] : [];
+  if (modelOverride && !override.length) console.warn("[routedCompletion] model override ignored: not a validated open model");
+  return [...new Set([...override, ...requested, ...openChatRoute(today)])].filter(name => {
+    const provider = providerOf(name);
+    // The OpenAI client reports its own missing key.
+    return provider === "openai" || Boolean(process.env[PROVIDER_KEYS[provider]]);
+  });
 }
+/** Too little time left for another model to give a useful answer. */
+const MIN_ATTEMPT_MS = 3_000;
 
 function normalizeEmbeddingText(input: string): string {
   const normalized = input.toWellFormed().replace(/\u0000/g, "").replace(/\s+/g, " ").trim();
@@ -408,107 +383,73 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
     }
   }
 
-  let providerFallbackUsed = false;
-  let response: RouterResult | null = null;
   const requestedProvider = opts.aiUsage?.provider?.trim().toLowerCase();
-
-  if (requestedProvider === "grok") {
-    const result = await callGrok(opts.messages, maxTokens, timeoutMs);
+  const candidates = modelsToTry(new Date().toISOString().slice(0, 10), requestedProvider, opts.modelOverride);
+  // All attempts share one deadline, so trying another model never makes a student wait longer than one slow call did.
+  const deadline = Date.now() + timeoutMs;
+  let response: RouterResult | null = null;
+  const attempts: Attempt[] = [];
+  for (const name of candidates) {
+    const remaining = deadline - Date.now();
+    if (remaining < Math.min(MIN_ATTEMPT_MS, timeoutMs)) break;
+    // Each model has its own breaker: a retired model must not block a working one from the same provider.
+    const cap = maxCost(name, opts.messages, maxTokens);
+    let received: ProviderReply | null = null;
+    const verified = await breakerFor(name).call(async () => {
+      try {
+        received = await callModel(name, opts.messages, maxTokens, remaining, opts.responseFormat);
+      } catch (error) {
+        const code = failureCode(error);
+        attempts.push({ model: name, code, ...(mayBeBilled(code) ? { maxCostUSD: cap } : {}) });
+        console.warn(`[routedCompletion] ${name} failed: ${code}`);
+        throw error;
+      }
+      // Thrown so that the breaker counts it: if a model keeps drifting, later requests go to the next one.
+      if (!isServedModel(name, received.servedModel) || !isCount(received.inputTokens) || !isCount(received.outputTokens)) throw new Error("reply_unverified");
+      return true;
+    }, false);
+    const reply = received as ProviderReply | null;
+    if (!reply) continue;
+    // Any reply was billed, so this request is never sent again, whatever the reply is worth.
+    const { inputTokens, outputTokens } = reply, priced = isServedModel(name, reply.servedModel) ? name : "unregistered"; // unknown models get the highest rate
+    const counted = isCount(inputTokens) && isCount(outputTokens);
+    if (!verified) { attempts.push({ model: name, code: isServedModel(name, reply.servedModel) ? "usage_missing" : "served_model_mismatch", maxCostUSD: maxCost(priced, opts.messages, maxTokens) }); console.warn(`[routedCompletion] ${name} reply not verified`); }
+    const stopIssue = verified ? reply.stopIssue : "unverified";
     response = {
-      content: result.content,
+      content: reply.content,
+      ...(stopIssue ? { stopIssue } : {}),
       tier: classification.tier,
-      model: GROK_MODEL,
-      inputTokens: result.inputTokens,
-      outputTokens: result.outputTokens,
-      estimatedCostUSD:
-        result.inputTokens * COSTS.grok_input + result.outputTokens * COSTS.grok_output,
+      model: name,
+      inputTokens: counted ? inputTokens : 0,
+      outputTokens: counted ? outputTokens : 0,
+      estimatedCostUSD: verified && counted ? estimateModelCostUsd(name, inputTokens, outputTokens) : 0,
     };
+    break;
   }
+  response ??= {
+    content: AI_UNAVAILABLE_MESSAGE,
+    stopIssue: "unavailable",
+    tier: classification.tier,
+    model: "__openai_cb_fallback__",
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedCostUSD: 0,
+  };
+  // The daily and monthly caps sum this figure, so attempts that may have been billed count in it, once, at their maximum.
+  response.estimatedCostUSD += attempts.reduce((sum, attempt) => sum + (attempt.maxCostUSD ?? 0), 0);
+  const providerFallbackUsed = response.model !== (opts.modelOverride ?? candidates[0]);
 
-  // Skip Groq when caller explicitly requests openai or specifies a model override
-  // (model overrides only apply to the OpenAI path).
-  const skipGroq = requestedProvider === "openai" || !!opts.modelOverride;
-
-  if (!response && !skipGroq && process.env.GROQ_API_KEY) {
-    const useSmartGroq = classification.tier === "smart" || opts.forceSmartTier;
-    const groqModel = useSmartGroq ? GROQ_SMART_MODEL : GROQ_MODEL;
-    const groqSkipFallback: RouterResult = {
-      content: "",
-      tier: useSmartGroq ? "smart" : "fast",
-      model: GROQ_CB_SKIP_MODEL,
-      inputTokens: 0,
-      outputTokens: 0,
-      estimatedCostUSD: 0,
-    };
-    const groqResult = await groqBreaker.call(async () => {
-      const groq = getGroq();
-      // `signal` must be a second (request-options) argument, not a body field -
-      // the groq-sdk (unlike the OpenAI SDK's tolerant body parsing) rejects an
-      // unrecognized `signal` property in the request body with a 400
-      // "property 'signal' is unsupported" error. Passing it inside the first
-      // object silently 400'd every single Groq call ever made through this
-      // path (moderation, translation, every "fast"/"smart" tier completion),
-      // which the circuit breaker then swallowed and fell through to OpenAI -
-      // Groq has never actually been reached in production until this fix.
-      const completion = await groq.chat.completions.create(
-        {
-          model: groqModel,
-          messages: opts.messages,
-          max_tokens: maxTokens,
-          ...(opts.responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
-        },
-        { signal: AbortSignal.timeout(timeoutMs) }
-      );
-      const inputTokens = completion.usage?.prompt_tokens ?? 0;
-      const outputTokens = completion.usage?.completion_tokens ?? 0;
-      const costIn = useSmartGroq ? COSTS.groq_smart_input : COSTS.groq_input;
-      const costOut = useSmartGroq ? COSTS.groq_smart_output : COSTS.groq_output;
-      return {
-        content: completion.choices[0]?.message?.content ?? "I'm not sure how to answer that.",
-        tier: (useSmartGroq ? "smart" : "fast") as Tier,
-        model: groqModel,
-        inputTokens,
-        outputTokens,
-        estimatedCostUSD: inputTokens * costIn + outputTokens * costOut,
-      } satisfies RouterResult;
-    }, groqSkipFallback);
-
-    if (groqResult.model !== GROQ_CB_SKIP_MODEL) {
-      response = groqResult;
-    } else {
-      providerFallbackUsed = true;
-    }
-  }
-
-  if (!response) {
-    const openAiFallback: RouterResult = {
-      content: AI_UNAVAILABLE_MESSAGE,
-      tier: classification.tier,
-      model: "__openai_cb_fallback__",
-      inputTokens: 0,
-      outputTokens: 0,
-      estimatedCostUSD: 0,
-    };
-    response = await openAiBreaker.call(async () => {
-      const result = await callOpenAI(opts.messages, maxTokens, timeoutMs, opts.responseFormat, opts.modelOverride);
-      const usedModel = opts.modelOverride ?? OPENAI_MODEL;
-      return {
-        content: result.content,
-        tier: classification.tier,
-        model: usedModel,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
-        estimatedCostUSD:
-          result.inputTokens * COSTS.openai_input + result.outputTokens * COSTS.openai_output,
-      } satisfies RouterResult;
-    }, openAiFallback);
+  if (response.stopIssue) {
+    if (opts.responseFormat === "json") response = { ...response, content: "" };
+    else if (response.stopIssue !== "truncated") response = { ...response, content: AI_UNAVAILABLE_MESSAGE };
   }
 
   if (opts.aiUsage) {
     const interactionLog = logAIInteraction(
-      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed)
+      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, attempts)
     );
-    if (opts.aiUsage.feature === "curriculum" && provenanceWritersEnabled()) {
+    // An uncertain cost is written down before the caller continues, so the next budget check sees it.
+    if (attempts.length || (opts.aiUsage.feature === "curriculum" && provenanceWritersEnabled())) {
       await interactionLog;
     } else {
       interactionLog.catch((e) =>

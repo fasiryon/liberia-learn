@@ -4,9 +4,8 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { selectLessonBody } from "@/lib/lessons";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
-import { generateSpeech, estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
-import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
+import { estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
+import { ELEVENLABS_LESSON_VOICE, generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +67,7 @@ export async function POST(
 
     const narrationText = bodyText;
 
-    const voice = "elevenlabs-rachel";
+    const voice = ELEVENLABS_LESSON_VOICE;
 
     await prisma.lessonAudio.upsert({
       where: {
@@ -88,16 +87,8 @@ export async function POST(
       },
     });
 
-    const mp3 = await generateSpeech(narrationText);
-
-    const safeSubject = lesson.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const storagePath = `grade-${lesson.grade}/${safeSubject}/${lesson.contentId}/elevenlabs-part-1.mp3`;
-
-    const storageUrl = await uploadBinaryToSupabase({
-      bucket: process.env.SUPABASE_LESSON_AUDIO_BUCKET ?? "lesson-audio",
-      path: storagePath,
-      contentType: "audio/mpeg",
-      body: mp3,
+    const { storageUrl, audioParts } = await generateElevenLabsLessonAudio({
+      lessonId: lesson.contentId, contentVersion: String(lesson.version), grade: lesson.grade, subject: lesson.subject, text: narrationText,
     });
 
     const audio = await prisma.lessonAudio.update({
@@ -112,15 +103,7 @@ export async function POST(
         status: "GENERATED",
         storageUrl,
         generatedAt: new Date(),
-        audioParts: [
-          {
-            partNumber: 1,
-            storageUrl,
-            status: "GENERATED",
-            charLength: narrationText.length,
-            ...buildLessonAudioIntegrity({ sourceText: narrationText, audio: mp3 }),
-          },
-        ],
+        audioParts,
       },
     });
 

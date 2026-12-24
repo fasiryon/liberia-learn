@@ -458,6 +458,8 @@ async function expandThinSections(
           },
         });
 
+        // Keep the shorter original: a cut-off expansion would replace complete text with an unfinished section.
+        if (expansionResult.stopIssue) throw new Error(`reply incomplete (${expansionResult.stopIssue})`);
         const expandedText = expansionResult.content.trim();
         const expandedWords = countWords(expandedText);
         console.log(`    Result: ${expandedWords} words via ${expansionResult.model}`);
@@ -536,6 +538,10 @@ export async function generateLessonV2(
       metadata: { grade, topic, pass: 1 },
     },
   });
+
+  if (pass1Result.stopIssue) {
+    throw new GenerateLessonV2Error(`Pass 1 incomplete (${pass1Result.stopIssue}) via ${pass1Result.model}`);
+  }
 
   // Strip accidental markdown fences
   let rawBody = pass1Result.content.trim();

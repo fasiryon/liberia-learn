@@ -94,7 +94,9 @@ describe("processLessonAudioBatch", () => {
       grade: 5,
       subject: "ENGLISH",
       contentId: "english-g5-u1-l1",
+      contentVersion: "v1",
       voice: "alloy",
+      sourceText: expect.any(String),
       body: Buffer.from("mp3"),
     });
     expect(result.rows[0]).toMatchObject({

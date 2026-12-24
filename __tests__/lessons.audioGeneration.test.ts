@@ -168,7 +168,8 @@ describe("lesson audio generation", () => {
     expect(inputs.every((input: string) => input.length <= 3500)).toBe(true);
     expect(mockUploadBinaryToSupabase).toHaveBeenCalledWith(expect.objectContaining({
       bucket: "lesson-audio",
-      path: expect.stringContaining("grade-5/literacy/long-literacy-lesson/part-1.mp3"),
+      path: expect.stringMatching(/^grade-5\/literacy\/long-literacy-lesson\/v1\/alloy\/[0-9a-f]{12}\/part-1-[0-9a-f]{16}\.mp3$/),
+      immutable: true,
     }));
     expect(mockUpsert).toHaveBeenLastCalledWith(expect.objectContaining({
       update: expect.objectContaining({

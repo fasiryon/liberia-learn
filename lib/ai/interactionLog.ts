@@ -1,3 +1,4 @@
+import { findModel } from "@/lib/ai/modelRegistry";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
@@ -114,10 +115,10 @@ function inferProvider(model: string | null | undefined, explicitProvider?: stri
   if (model === "budget_guard") {
     return "budget_guard";
   }
-  if (model?.startsWith("groq:") || model === "llama-3.1-8b-instant") {
+  if (model?.startsWith("groq:")) {
     return "groq";
   }
-  return "openai";
+  return findModel(model)?.provider ?? "openai";
 }
 
 export function getAiUsageMetrics(input: AiUsageInput) {

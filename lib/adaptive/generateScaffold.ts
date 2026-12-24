@@ -138,6 +138,7 @@ export async function generateScaffold(input: {
         },
       });
 
+      if (result.stopIssue) throw new Error(`reply incomplete (${result.stopIssue})`);
       const body = result.content.trim();
       const wordCount = countWords(body);
       const ratioOfParent = parentWordCount > 0 ? wordCount / parentWordCount : 1;

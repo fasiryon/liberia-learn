@@ -8,15 +8,17 @@
  *  - migration drift:  same _prisma_migrations query as app/api/health/route.ts
  *  - error spikes:     lib/ops/errorRates.ts (existing, MetricEvent-based)
  *  - cost cap breaches: AgentInvocation.status = "COST_CAPPED" (Sprint 6.0b)
+ *  - model lifecycle:  lib/ai/modelRegistry.ts dates and the providers' own model lists
  */
 import { prisma } from "@/lib/db";
+import { checkModelAvailability } from "@/lib/ai/modelAvailability";
 import { getErrorRates24h } from "@/lib/ops/errorRates";
 import { getCronHeartbeatStatus, type MonitoredCron } from "@/lib/ops/cronHeartbeat";
 
 export type DetectionSeverity = "LOW" | "MEDIUM" | "HIGH";
 
 export interface Detection {
-  category: "cron_miss" | "migration_drift" | "error_spike" | "cost_cap_breach";
+  category: "cron_miss" | "migration_drift" | "error_spike" | "cost_cap_breach" | "model_lifecycle";
   detected: boolean;
   severity: DetectionSeverity;
   message: string;
@@ -113,6 +115,21 @@ export async function detectCostCapBreaches(now: Date = new Date()): Promise<Det
   };
 }
 
+/** Asked once a day, in the first sweep after 05:00 UTC: a retirement warning stays true for weeks. */
+export async function detectModelLifecycle(now: Date = new Date()): Promise<Detection> {
+  if (now.getUTCHours() !== 5 || now.getUTCMinutes() >= 15) {
+    return { category: "model_lifecycle", detected: false, severity: "LOW", message: "AI model check is not due (daily at 05:00 UTC).", details: {} };
+  }
+  const { missing, unchecked, warnings } = await checkModelAvailability(now);
+  return {
+    category: "model_lifecycle",
+    detected: warnings.length > 0,
+    severity: warnings.some((w) => w.severity === "HIGH") ? "HIGH" : "MEDIUM",
+    message: warnings.length ? warnings.map((w) => w.message).join(" ") : "Every AI model in use is available and is not close to retirement.",
+    details: { missing, unchecked, warnings },
+  };
+}
+
 export async function runAllDetectors(now: Date = new Date()): Promise<Detection[]> {
-  return Promise.all([detectCronMisses(now), detectMigrationDrift(), detectErrorSpike(), detectCostCapBreaches(now)]);
+  return Promise.all([detectCronMisses(now), detectMigrationDrift(), detectErrorSpike(), detectCostCapBreaches(now), detectModelLifecycle(now)]);
 }

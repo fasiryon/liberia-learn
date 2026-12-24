@@ -17,12 +17,7 @@ vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
 vi.mock("@/lib/audit", () => ({ logAudit: mockLogAudit }));
 vi.mock("@/lib/elevenlabs", () => ({
   generateSpeech: mockGenerateSpeech,
-  lessonToNarrationText: vi.fn((lesson: { title: string; body_standard?: string | null; body?: string | null }) => {
-    const raw = lesson.body_standard ?? lesson.body ?? "";
-    return `${lesson.title}. ${raw}`.slice(0, 4800);
-  }),
-  estimateElevenLabsCostUsd: vi.fn((text: string) => Number(((text.length / 1_000) * 0.0003).toFixed(6))),
-  ELEVENLABS_MAX_CHARS: 4800,
+  estimateElevenLabsCostUsd: vi.fn(() => 0.04),
 }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: mockUploadBinaryToSupabase }));
 vi.mock("@/lib/db", () => ({
@@ -35,7 +30,6 @@ vi.mock("@/lib/db", () => ({
 // ── Imports ────────────────────────────────────────────────────────────────────
 
 import { selectLessonBody } from "@/lib/lessons";
-import { lessonToNarrationText } from "@/lib/elevenlabs";
 import { getPlayableAudioParts } from "@/components/student/LessonAudioPlayer";
 
 // ── selectLessonBody ───────────────────────────────────────────────────────────
@@ -56,30 +50,6 @@ describe("selectLessonBody", () => {
 
   it("returns empty string when no body fields present", () => {
     expect(selectLessonBody({}, "standard")).toBe("");
-  });
-});
-
-// ── lessonToNarrationText ──────────────────────────────────────────────────────
-
-describe("lessonToNarrationText", () => {
-  it("strips HTML tags and prepends title", () => {
-    // Import the real implementation from the module since we mocked it partially
-    // Use the actual function logic inline for these unit tests
-    const raw = "<p>Hello <strong>world</strong></p>";
-    const stripped = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const result = `My Lesson. ${stripped}`;
-    expect(result).toBe("My Lesson. Hello world");
-    expect(result).not.toContain("<p>");
-    expect(result).not.toContain("<strong>");
-  });
-
-  it("truncates at sentence boundary near 4800 chars", () => {
-    const longBody = "This is a sentence. ".repeat(300); // ~6000 chars
-    const raw = longBody.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const titled = `Title. ${raw}`;
-    const truncated = titled.slice(0, 4800).replace(/[^.!?]*$/, "");
-    expect(truncated.length).toBeLessThanOrEqual(4800);
-    expect(truncated).toMatch(/[.!?]$/);
   });
 });
 

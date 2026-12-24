@@ -3,6 +3,7 @@ import { logAIInteraction } from "@/lib/ai/interactionLog";
 import { enqueueJob, isQueueConfigured, JobType } from "@/lib/queue";
 import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
 import { chunkTextForTTS } from "@/lib/audio/chunkText";
+import { lessonAudioObjectPath } from "@/lib/audio/lessonAudioPath";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import {
   buildLessonAudioIntegrity,
@@ -21,21 +22,6 @@ type AudioStatus = "NOT_GENERATED" | "PENDING" | "GENERATED" | "STALE" | "FAILED
 export function estimateTtsCostUsd(text: string) {
   const chars = Math.max(0, text.length);
   return Number(((chars / 1_000_000) * 15).toFixed(6));
-}
-
-export function lessonAudioStoragePath(input: {
-  lessonId: string;
-  contentVersion: string;
-  grade?: number;
-  subject?: string;
-  partNumber?: number;
-}) {
-  if (input.grade && input.subject && input.partNumber) {
-    const safeSubject = input.subject.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    const safeLessonId = input.lessonId.trim().replace(/[^a-zA-Z0-9._-]+/g, "-");
-    return `grade-${input.grade}/${safeSubject}/${safeLessonId}/part-${input.partNumber}.mp3`;
-  }
-  return `lessons/audio/${input.lessonId}/${input.contentVersion}.mp3`;
 }
 
 type AudioPart = {
@@ -235,9 +221,12 @@ export async function generateLessonAudioNow(input: {
     try {
       const audioBuffer = await provider.generateMp3({ text: chunks[index], voice });
       totalBytes += audioBuffer.byteLength;
-      const path = lessonAudioStoragePath({
+      const path = lessonAudioObjectPath({
         lessonId: input.lessonId,
         contentVersion: input.contentVersion,
+        voice,
+        sourceText,
+        audio: audioBuffer,
         grade: input.grade,
         subject: input.subject,
         partNumber,
@@ -247,6 +236,7 @@ export async function generateLessonAudioNow(input: {
         path,
         contentType: "audio/mpeg",
         body: audioBuffer,
+        immutable: true,
       });
       audioParts.push({
         partNumber,

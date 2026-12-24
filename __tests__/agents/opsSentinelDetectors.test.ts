@@ -119,7 +119,7 @@ describe("ops sentinel detectors", () => {
   });
 
   describe("runAllDetectors", () => {
-    it("runs all four detectors", async () => {
+    it("runs every detector", async () => {
       getCronHeartbeatStatus.mockResolvedValue([]);
       prismaMock.$queryRaw.mockResolvedValue([{ pending: 0n }]);
       getErrorRates24h.mockResolvedValue({ totalErrors24h: 0, topKinds: [] });
@@ -131,6 +131,7 @@ describe("ops sentinel detectors", () => {
         "migration_drift",
         "error_spike",
         "cost_cap_breach",
+        "model_lifecycle",
       ]);
     });
   });

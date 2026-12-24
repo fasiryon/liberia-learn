@@ -84,7 +84,7 @@ async function openAiTtsBuffer(input: { text: string; voice: string }) {
   return createOpenAiLessonAudioProvider().generateMp3(input);
 }
 
-async function uploadAudio(input: { grade: number; subject: string; lessonId: string; voice: string; body: Buffer }) {
+async function uploadAudio(input: { grade: number; subject: string; lessonId: string; contentVersion: string; voice: string; sourceText: string; body: Buffer }) {
   try {
     return {
       storage: "supabase",
@@ -92,7 +92,9 @@ async function uploadAudio(input: { grade: number; subject: string; lessonId: st
         grade: input.grade,
         subject: input.subject,
         contentId: input.lessonId,
+        contentVersion: input.contentVersion,
         voice: input.voice,
+        sourceText: input.sourceText,
         body: input.body,
       }),
     };
@@ -195,7 +197,7 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
       const mp3 = await (options.ttsClient?.generateMp3({ text, voice }) ?? openAiTtsBuffer({ text, voice }));
       const uploaded = options.storageClient
         ? { storage: "injected test storage", url: await options.storageClient.upload({ lessonId: lesson.contentId, contentVersion: lesson.version, body: mp3 }) }
-        : await uploadAudio({ grade: options.grade, subject, lessonId: lesson.contentId, voice, body: mp3 });
+        : await uploadAudio({ grade: options.grade, subject, lessonId: lesson.contentId, contentVersion: lesson.version, voice, sourceText: text, body: mp3 });
       storage = uploaded.storage;
       await prisma.lessonAudio.update({
         where: { id: audio.id },

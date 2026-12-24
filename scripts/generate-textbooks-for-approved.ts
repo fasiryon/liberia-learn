@@ -33,6 +33,7 @@ if (process.env.DIRECT_URL) {
   process.env.DATABASE_URL = process.env.DIRECT_URL
 }
 
+import { CHAT_ROUTE, chatStopIssue, outputLimitFields } from "@/lib/ai/modelRegistry";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { config as loadEnv } from "dotenv";
@@ -217,16 +218,17 @@ Write the full textbook chapter for this lesson.`;
 
   try {
     const response = await client.chat.completions.create({
-      model: "gpt-4o",
+      model: CHAT_ROUTE[0],
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
       temperature: 0.6,
-      max_tokens: 4000,
+      ...outputLimitFields(CHAT_ROUTE[0], 4000),
       response_format: { type: "json_object" },
     });
 
+    if (chatStopIssue(response.choices[0])) return null;
     const content = response.choices[0]?.message?.content;
     if (!content) return null;
 

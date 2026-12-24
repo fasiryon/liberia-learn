@@ -145,6 +145,7 @@ Return ONLY valid JSON — no preamble, no code fences:
     },
   });
 
+  if (result.stopIssue) return neutralBlockedResult(input.rubric);
   const parsed = safeParseJSON(result.content);
   const rawCriteria = (parsed.criteria ?? {}) as Record<
     string,
