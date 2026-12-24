@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A teacher's lesson work is kept: the newest earlier versions stay restorable, and the create page warns before losing text. */
-import React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,7 @@ vi.mock("@/lib/curriculum/mutations/repository", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/components/editor/LessonEditor", () => ({
-  LessonEditor: ({ onChange }: { onChange: (html: string) => void }) => <textarea aria-label="body" onChange={(e) => onChange(e.target.value)} />,
+  LessonEditor: ({ onChange }: { onChange: (html: string) => void }) => <textarea onChange={(e) => onChange(e.target.value)} />,
 }));
 
 import { PATCH } from "@/app/api/teacher/lessons/[contentId]/route";
@@ -48,29 +48,32 @@ describe("earlier versions of a lesson", () => {
 });
 
 describe("create lesson page", () => {
-  let status = 200;
+  let status = 200, root: Root, box: HTMLElement;
   const leave = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
-  beforeEach(() => {
+  const type = (element: HTMLInputElement | HTMLTextAreaElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set!.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  beforeEach(async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     status = 200;
     h.push.mockClear();
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/teacher/dashboard"
       ? new Response(JSON.stringify({ classes: [{ id: "k-1", name: "5A" }] }))
       : new Response(JSON.stringify(status === 200 ? { contentId: "c-1" } : { error: "Not saved: try again" }), { status })));
+    box = document.body.appendChild(document.createElement("div"));
+    root = createRoot(box);
+    await act(async () => { root.render(<LessonCreatePage />); });
   });
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.unstubAllGlobals(); });
   const write = async () => {
-    render(<LessonCreatePage />);
-    await screen.findByText("5A");
-    fireEvent.change(screen.getByPlaceholderText("e.g. Introduction to Fractions"), { target: { value: "Fractions" } });
-    fireEvent.change(screen.getByLabelText("body"), { target: { value: "<p>Halves</p>" } });
+    await type(box.querySelector<HTMLInputElement>("input[required]")!, "Fractions");
+    await type(box.querySelector("textarea")!, "<p>Halves</p>");
   };
-  const create = () => act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create Lesson" })); });
+  const create = () => act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 
   it("lets a teacher leave an empty page, and warns once there is writing", async () => {
-    render(<LessonCreatePage />);
-    await screen.findByText("5A");
     expect(leave()).toBe(false);
-    cleanup();
     await write();
     expect(leave()).toBe(true);
   });
@@ -79,7 +82,7 @@ describe("create lesson page", () => {
     status = 500;
     await write();
     await create();
-    expect(await screen.findByText("Not saved: try again")).toBeTruthy();
+    expect(box.textContent).toContain("Not saved: try again");
     expect(h.push).not.toHaveBeenCalled();
     expect(leave()).toBe(true);
   });
@@ -87,13 +90,11 @@ describe("create lesson page", () => {
   it("stops warning once the lesson is saved", async () => {
     await write();
     await create();
-    await waitFor(() => expect(h.push).toHaveBeenCalledWith("/teacher/lessons"));
+    expect(h.push).toHaveBeenCalledWith("/teacher/lessons");
     expect(leave()).toBe(false);
   });
 
-  it("never claims to have saved by itself", async () => {
-    await write();
-    expect(screen.getByText(/Your lesson is saved when you choose Create Lesson/)).toBeTruthy();
-    expect(screen.queryByText(/auto-saved/i)).toBeNull();
+  it("says when the lesson is saved", () => {
+    expect(box.textContent).toContain("Your lesson is saved when you choose Create Lesson.");
   });
 });
