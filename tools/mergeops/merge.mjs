@@ -6,6 +6,7 @@ import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFil
 import { dirname, join, relative, resolve } from 'node:path';
 import { digest, isSha, redact } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
+import { readReview } from './reviews.mjs';
 
 // Attributes come from an empty tree, so a .gitattributes in the change cannot hide a file's text. Stand-in objects are ignored.
 const git = (cwd, args) => execFileSync('git', ['--no-replace-objects', '-C', cwd, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', '-c', 'core.quotepath=off', ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -42,7 +43,8 @@ async function note(ledger, type, details, decide) {
 // ---- What always goes to the owner ----
 const NOREPLY = /^(?:[\w.+-]+@users\.noreply\.github\.com|noreply@(?:github|anthropic|openai)\.com)$/i;
 /** Nothing that names a private address or a secret is published without the owner. */
-const privateText = text => redact(text) !== text || (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).some(address => !NOREPLY.test(address));
+const privateText = text => redact(text) !== text || /\+\d[\d\s().-]{7,}\d/.test(text)
+  || (text.match(/[\p{L}\p{N}_.+-]+\s?@\s?[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+/gu) ?? []).some(address => !NOREPLY.test(address));
 // Only what is named here is ordinary. Everything else goes to the owner, so a new or forgotten place is safe by default.
 // The owner decides whether this list grows.
 const ORDINARY = {
@@ -143,7 +145,7 @@ export const rulesDigest = rules => digest(rules.map(({ id, name, target, enforc
 const AGENT = /^(ATLAS|T1|T2|COS)-/i;
 const reviewFiles = (cwd, head) => {
   const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination'), found = [];
-  for (const file of readdirSync(dir).filter(f => /\.(?:md|txt)$/i.test(f)).sort()) {
+  for (const file of readdirSync(dir).filter(f => /\.(?:md|txt|json)$/i.test(f)).sort()) {
     const bytes = readFileSync(join(dir, file));
     // Without the empty bytes, so that a file in another encoding is found too.
     if (!bytes.toString('latin1').replaceAll('\0', '').toLowerCase().includes(head.slice(0, 7))) continue;
@@ -155,20 +157,22 @@ const reviewFiles = (cwd, head) => {
 /**
  * Every author must have a PASS from somebody else, for exactly this commit. In a file that names this commit, every line
  * with the word "verdict" must be the exact PASS or REVISE form with a full commit. Any other wording stops the merge.
- * A file from an agent who is not an author, naming this commit without its exact PASS line, counts as a no.
+ * Any file naming this commit without its exact PASS line counts as a no, unless an author wrote it. That holds for the
+ * owner's files and for names nobody planned for.
  */
 function reviewGate(cwd, head, reviewers) {
   const passes = [], without = [];
   for (const { file, text } of reviewFiles(cwd, head)) {
     if (text === null) return 'unreadable-review';
-    const lines = text.split(/\r?\n/).map(l => l.trim());
+    const { lines, said, authors, known } = readReview(text);
     if (lines.some(l => /\b(?:revised?|reject(?:ed)?|blocked)\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
     if (lines.some(l => /\bverdicts?\b/i.test(l.replace(/\S+\.(?:md|json)\b/gi, '')) && !/^VERDICT: (?:PASS|REVISE) [0-9a-f]{40}$/.test(l))) return 'review-says-revise';
-    const by = file.split('-TO-')[0].toUpperCase(), authors = lines.filter(l => l.startsWith('AUTHOR: ')).flatMap(l => l.slice(8).split(',')).map(a => a.trim().toUpperCase()).filter(Boolean);
-    if (lines.includes(`VERDICT: PASS ${head}`) && reviewers.includes(by) && authors.length) passes.push({ by, authors });
+    const by = file.split('-TO-')[0].toUpperCase(), pass = said.includes(`VERDICT: PASS ${head}`);
+    if (pass && !known) return 'unknown-author';
+    if (pass && reviewers.includes(by)) passes.push({ by, authors });
     // The two running lists name every commit and are nobody's review.
-    const agent = file.match(AGENT)?.[1].toUpperCase();
-    if (agent && !lines.includes(`VERDICT: PASS ${head}`) && !/^COS-(?:COMPLETION-LEDGER|MASTER-WORKSTREAM-REGISTER)\.md$/.test(file)) without.push(agent);
+    const agent = file.match(AGENT)?.[1].toUpperCase() ?? 'SOMEBODY ELSE';
+    if (!pass && !/^COS-(?:COMPLETION-LEDGER|MASTER-WORKSTREAM-REGISTER)\.md$/.test(file)) without.push(agent);
   }
   const authors = new Set(passes.flatMap(p => p.authors));
   if (authors.size && without.some(agent => !authors.has(agent))) return 'a-reviewer-has-not-passed-it';
