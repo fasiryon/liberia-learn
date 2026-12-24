@@ -40,6 +40,9 @@ async function note(ledger, type, details, decide) {
 }
 
 // ---- What always goes to the owner ----
+const NOREPLY = /^(?:[\w.+-]+@users\.noreply\.github\.com|noreply@(?:github|anthropic|openai)\.com)$/i;
+/** Nothing that names a private address or a secret is published without the owner. */
+const privateText = text => redact(text) !== text || (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).some(address => !NOREPLY.test(address));
 // Only what is named here is ordinary. Everything else goes to the owner, so a new or forgotten place is safe by default.
 // The owner decides whether this list grows.
 const ORDINARY = {
@@ -47,7 +50,7 @@ const ORDINARY = {
   'new review document': /^docs\/(?:reviews|qa|research)\/(?:[\w-]+\/)*[\w-]+\.md$/,
 };
 // Agents obey files with these names wherever they lie.
-const OBEYED = /claude|agent|skill|gemini|cursor|copilot/i;
+const OBEYED = /claude|codex|agent|skill|gemini|cursor|copilot/i;
 
 /** Why this change needs the owner. An empty list means ordinary work. It compares the base with what the base would become. */
 export function ownerReasons(cwd, base, head) {
@@ -64,7 +67,7 @@ export function ownerReasons(cwd, base, head) {
     if (status !== 'A' || oldMode !== '000000' || newMode !== '100644') { add(path, 'not-a-new-ordinary-file'); continue; }
     if (git(cwd, ['diff', '--numstat', '--no-renames', base, tree, '--', `:(literal)${path}`]).startsWith('-')) { add(path, 'unreadable'); continue; }
     const text = git(cwd, ['show', `${tree}:${path}`]);
-    if (redact(text) !== text) add(path, 'possible-secret');
+    if (path.endsWith('.md') ? privateText(text) : redact(text) !== text) add(path, 'possible-secret');
     // On Windows two such files are one file.
     if (names.get(path.toLowerCase()) > 1) add(path, 'differs-only-in-letter-case');
   }
@@ -72,10 +75,13 @@ export function ownerReasons(cwd, base, head) {
   for (const line of git(cwd, ['rev-list', '--parents', `${base}..${head}`]).split('\n').filter(Boolean)) {
     const [commit, ...parents] = line.split(' ');
     if (parents.length !== 1) { add(commit, 'not-a-plain-commit'); continue; }
+    const [author, committer, names, message] = git(cwd, ['show', '-s', '--format=%ae%x00%ce%x00%an %cn%x00%B', commit]).split('\0');
+    if (![author, committer].every(address => NOREPLY.test(address))) add(commit, 'commit-address');
+    if (privateText(`${names}\n${message}`)) add(commit, 'commit-message');
     for (const path of git(cwd, ['diff', '--name-only', '--no-renames', '-z', parents[0], commit]).split('\0').filter(Boolean)) {
       if (!paths.has(path)) { add(path, 'only-inside-the-branch'); continue; }
       const text = git(cwd, ['ls-tree', commit, '--', `:(literal)${path}`]) ? git(cwd, ['show', `${commit}:${path}`]) : '';
-      if (redact(text) !== text) add(path, 'possible-secret');
+      if (path.endsWith('.md') ? privateText(text) : redact(text) !== text) add(path, 'possible-secret');
     }
   }
   return out;
@@ -134,24 +140,38 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
 // ---- The gates ----
 export const rulesDigest = rules => digest(rules.map(({ id, name, target, enforcement, bypass_actors, conditions, rules: list }) => ({ id, name, target, enforcement, bypass_actors, conditions, rules: list })).sort((a, b) => a.id - b.id));
 
+const AGENT = /^(ATLAS|T1|T2|COS)-/i;
 const reviewFiles = (cwd, head) => {
-  const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination');
-  return readdirSync(dir).filter(f => f.endsWith('.md')).sort().map(file => ({ file, text: readFileSync(join(dir, file), 'utf8') })).filter(f => f.text.toLowerCase().includes(head.slice(0, 7)));
+  const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination'), found = [];
+  for (const file of readdirSync(dir).filter(f => /\.(?:md|txt)$/i.test(f)).sort()) {
+    const bytes = readFileSync(join(dir, file));
+    // Without the empty bytes, so that a file in another encoding is found too.
+    if (!bytes.toString('latin1').replaceAll('\0', '').toLowerCase().includes(head.slice(0, 7))) continue;
+    let text = null; try { if (!bytes.includes(0)) text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* not plain text */ }
+    found.push({ file, text });
+  }
+  return found;
 };
 /**
  * Every author must have a PASS from somebody else, for exactly this commit. In a file that names this commit, every line
  * with the word "verdict" must be the exact PASS or REVISE form with a full commit. Any other wording stops the merge.
+ * A file from an agent who is not an author, naming this commit without its exact PASS line, counts as a no.
  */
 function reviewGate(cwd, head, reviewers) {
-  const passes = [];
+  const passes = [], without = [];
   for (const { file, text } of reviewFiles(cwd, head)) {
+    if (text === null) return 'unreadable-review';
     const lines = text.split(/\r?\n/).map(l => l.trim());
     if (lines.some(l => /\b(?:revised?|reject(?:ed)?|blocked)\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
     if (lines.some(l => /\bverdicts?\b/i.test(l.replace(/\S+\.(?:md|json)\b/gi, '')) && !/^VERDICT: (?:PASS|REVISE) [0-9a-f]{40}$/.test(l))) return 'review-says-revise';
     const by = file.split('-TO-')[0].toUpperCase(), authors = lines.filter(l => l.startsWith('AUTHOR: ')).flatMap(l => l.slice(8).split(',')).map(a => a.trim().toUpperCase()).filter(Boolean);
     if (lines.includes(`VERDICT: PASS ${head}`) && reviewers.includes(by) && authors.length) passes.push({ by, authors });
+    // The two running lists name every commit and are nobody's review.
+    const agent = file.match(AGENT)?.[1].toUpperCase();
+    if (agent && !lines.includes(`VERDICT: PASS ${head}`) && !/^COS-(?:COMPLETION-LEDGER|MASTER-WORKSTREAM-REGISTER)\.md$/.test(file)) without.push(agent);
   }
   const authors = new Set(passes.flatMap(p => p.authors));
+  if (authors.size && without.some(agent => !authors.has(agent))) return 'a-reviewer-has-not-passed-it';
   return authors.size && [...authors].every(author => passes.some(p => p.by !== author)) ? null : 'no-independent-review';
 }
 const OPEN = records => {
@@ -180,6 +200,7 @@ function look({ cwd, number, head, policy, github, toolDir, ledger, own = false 
     const pr = github.pull(number);
     if (pr.head.sha !== head) add('head-changed');
     if (pr.state !== 'open' || pr.draft || pr.merged || pr.mergeable !== true) add('not-an-open-pull-request');
+    if (privateText([pr.title, pr.body, pr.head.ref].map(text => text ?? '').join('\n'))) add('pull-request-text');
     if (pr.base.ref !== policy.base || pr.head.repo?.full_name !== policy.repository || pr.base.repo?.full_name !== policy.repository) add('other-repository-or-base');
   });
   ask('base', () => { const known = git(cwd, ['rev-parse', `refs/remotes/origin/${policy.base}`]).trim(); if (github.mainSha() === known) base = known; else add('fetch-first'); });

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mergePullRequest, rulesDigest, verifyCombination } from './merge.mjs';
 
-export const run = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
+export const run = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=1+t@users.noreply.github.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
 export const put = (dir, path, text) => { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); };
 const save = (dir, message) => { run(dir, 'add', '-A'); run(dir, 'commit', '-q', '-m', message); return run(dir, 'rev-parse', 'HEAD'); };
 const RULES = [{ id: 1, name: 'r', enforcement: 'active', bypass_actors: [], conditions: {}, rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build', integration_id: 7 }] } }] }];

@@ -7,7 +7,12 @@ export function redact(value) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) =>
     [key, /authorization|password|secret|private.?key|api.?key|access.?key|(?:^|[_-])token(?:$|[_-])/i.test(key) ? '[REDACTED]' : redact(item)]));
   if (typeof value !== 'string') return value;
-  return value.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '[REDACTED KEY]')
+  return value
+    // Every row under a table heading such as "password".
+    .replace(/^([ \t]*\|[^\r\n]*(?:password|passcode|secret|token|\bpin\b)[^\r\n]*\r?\n[ \t]*\|[ \t:|-]+\r?\n)(?:[ \t]*\|[^\r\n]*(?:\r?\n|$))+/gim, '$1| [REDACTED] |\n')
+    .replace(/\beyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g, '[REDACTED]')
+    .replace(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_KEY["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"',;}]+)/g, '$1[REDACTED]')
+    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '[REDACTED KEY]')
     .replace(/\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|sk-[\w-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b/g, '[REDACTED]')
     .replace(/(\b[A-Za-z_]*(?:authorization|password|secret|api[_-]?key|access[_-]?key|token)[A-Za-z_]*["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|(?:Bearer\s+)?[^\s"',;}]+)/gi, '$1[REDACTED]')
     .replace(/([a-z]+:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[REDACTED]@');

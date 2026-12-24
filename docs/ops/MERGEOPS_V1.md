@@ -395,7 +395,8 @@ GitHub rules are the ones pinned in `policy.json`; the merged settings do not de
 - The checks run the change's own code as this user. They start only after an independent PASS for that exact commit, so
   the review must also ask what the tests do. Code that keeps running after the checks is not caught here.
 - In a review file, write the word "verdict" only in `VERDICT: PASS <full commit>` or `VERDICT: REVISE <full commit>`.
-  Any other wording in a file that names the commit stops the merge.
+  Any other wording in a file that names the commit stops the merge. A message from another agent that names the commit
+  counts as a no until that same file holds the exact PASS line, so do not name it in passing.
 - Only two things merge without the owner for now: new test files, and new documents in `docs/reviews`, `docs/qa` and
   `docs/research`. Everything else goes to the owner, including any change to an existing file. The owner decides
   whether that list grows.
