@@ -51,6 +51,8 @@ export type GovernanceInput = {
   correctsEventId?: string | null;
   schoolId?: string | null;
   traceId?: string | null;
+  /** Only where a school's own setting lets its teachers publish what they wrote for their school. */
+  schoolSettingPublishesOwn?: true;
   compatibility?: {
     where?: Prisma.CurriculumContentWhereUniqueInput;
     projection?: Prisma.CurriculumContentUncheckedUpdateInput;
@@ -176,6 +178,22 @@ function validateGovernance(input: GovernanceInput, writersEnabled: boolean): vo
   }
 }
 
+const MAKER_FIELDS = ["createdByUserId", "copiedByUserId", "upgradedByUserId", "importedByUserId"];
+
+function madeBy(value: unknown, userId: string, depth = 0): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value) || depth > 3) return false;
+  return Object.entries(value).some(([key, held]) => (MAKER_FIELDS.includes(key) && held === userId) || madeBy(held, userId, depth + 1));
+}
+
+/** A person never approves a lesson they made, in any later step. Checked on the locked row. */
+function assertApproverIsNotMaker(input: GovernanceInput, payload: unknown, authorUserId?: string | null): void {
+  if (input.actorType !== "USER" || !input.actorUserId || !(NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) return;
+  if (input.schoolSettingPublishesOwn && input.approvalBasis === "SCHOOL_POLICY") return;
+  if (authorUserId === input.actorUserId || madeBy(payload, input.actorUserId)) {
+    throw Object.assign(new Error("Someone else has to approve a lesson that you made."), { status: 403 });
+  }
+}
+
 function nativeApprovalInput(input: GovernanceInput) {
   return {
     eventType: input.eventType,
@@ -211,6 +229,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
     // The row that is locked, inspected and written is the same row.
     const target = await lockAndReadCurriculumContent(tx, compatibilityWhere);
     const native = isNativeCurriculumV2Payload(target.payload);
+    assertApproverIsNotMaker(input, target.payload);
     if ((NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) {
       // Native Curriculum V2 approval needs an exact revision, which compatibility mode cannot provide.
       assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native, writersEnabled: false, revisionSnapshotSchemaVersion: null });
@@ -297,6 +316,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
       where: { id: revisionId, provenanceId: root.id },
     });
     if (!revision) throw new Error("Governance revision does not belong to the content root");
+    assertApproverIsNotMaker(input, content.payload, revision.authorUserId);
     assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native: isNativeCurriculumV2Payload(content.payload), writersEnabled: true, revisionSnapshotSchemaVersion: revision.snapshotSchemaVersion });
     const lifecycleResult = LIFECYCLE_BY_EVENT[input.eventType] ?? null;
     if (lifecycleResult && revisionId !== root.currentRevisionId) {
