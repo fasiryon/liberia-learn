@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=last-editor-or-scheduled-class-teacher; rationale=saves a lesson for its last editor or a teacher of a class that has it scheduled
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
