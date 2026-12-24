@@ -53,6 +53,25 @@ describe("answerGroundedQuestion", () => {
     mockModerateText.mockResolvedValue({ verdict: "SAFE" });
   });
 
+  const lesson = { id: "chunk-1", sourceType: "curriculum_content", sourceId: "lesson-1", title: "Fractions", content: "Teacher note: the answer is one half.".repeat(3), chunkIndex: 0,
+    subject: "MATH", grade: 7, schoolId: "school-1", scope: "SCHOOL", sourceLabel: "Lesson", similarity: 0.95, rankingScore: 0.95 };
+  it.each(["GUARDIAN", "DISTRICT_ADMIN", "MOE_OFFICIAL", "MOE_SUPER_ADMIN", "MOE_DISTRICT_ADMIN"] as const)("%s gets no answer from the lesson index, from given passages or from the cache", async (role) => {
+    mockHybridRetrieve.mockResolvedValue([lesson]);
+    mockGetCachedValue.mockReturnValue({ answer: "Teacher note" });
+    for (const chunks of [undefined, [lesson]]) {
+      const result = await answerGroundedQuestion({ question: "How do I help with fractions?", schoolId: "school-1", role, ...(chunks ? { chunks: chunks as any } : {}) });
+      expect(result).toMatchObject({ hadFallback: true, retrievalWeak: true, sources: [], citations: [], fallbackReason: "no_sources_for_role" });
+      expect(JSON.stringify(result)).not.toContain("Teacher note");
+    }
+    expect(mockHybridRetrieve).not.toHaveBeenCalled();
+    expect(mockRoutedCompletion).not.toHaveBeenCalled();
+  });
+  it.each(["TEACHER", "ADMIN"] as const)("%s still searches the lesson index", async (role) => {
+    mockHybridRetrieve.mockResolvedValue([]);
+    await answerGroundedQuestion({ question: "How do I teach fractions?", schoolId: "school-1", role });
+    expect(mockHybridRetrieve).toHaveBeenCalledOnce();
+  });
+
   it("falls back safely when retrieved chunks are unusable", async () => {
     mockHybridRetrieve.mockResolvedValue([
       {

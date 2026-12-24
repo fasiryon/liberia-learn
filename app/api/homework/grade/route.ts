@@ -1,4 +1,5 @@
 ﻿import { requireTenant } from "@/lib/tenant"
+// route-policy: auth=session; scope=record; authority=class-teacher-or-school-admin; rationale=only the class teacher or an ADMIN of the class's school may mark a submission
 // app/api/homework/grade/route.ts
 // FIXED: was no auth check -- any caller could write grades.
 // Now: TEACHER or ADMIN only.
@@ -38,16 +39,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Submission not found" }, { status: 404 });
     }
 
-    // Teachers can only grade their own classes (basic check by teacherId on Class)
-    // If your Class model doesn't have teacherId yet, remove this block.
-    if (user.role === "TEACHER") {
-      const cls = await prisma.class.findUnique({
-        where: { id: submission.Homework.classId },
-        select: { teacherId: true },
-      });
-      if (cls?.teacherId && cls.teacherId !== user.id) {
-        return NextResponse.json({ error: "Not your class" }, { status: 403 });
-      }
+    const cls = await prisma.class.findUnique({
+      where: { id: submission.Homework.classId },
+      select: { schoolId: true, teacherId: true },
+    });
+    if (!schoolId || cls?.schoolId !== schoolId || (user.role === "TEACHER" && cls.teacherId !== user.id)) {
+      return NextResponse.json({ error: "Not your class" }, { status: 403 });
     }
 
     const updated = await prisma.homeworkSubmission.update({

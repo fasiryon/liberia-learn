@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=class-teacher-or-school-admin; rationale=only the class teacher or an ADMIN of the class's school may have a submission reviewed and get it back
 // app/api/homework/review/route.ts
 // Teacher triggers AI grading + marks submission as reviewed.
 import { NextResponse } from "next/server";
@@ -29,9 +30,7 @@ export async function POST(req: Request) {
     const submission = await prisma.homeworkSubmission.findUnique({
       where: { id: submissionId },
       include: {
-        Student: {
-          include: { user: { select: { schoolId: true } } },
-        },
+        Homework: { select: { Class: { select: { schoolId: true, teacherId: true } } } },
       },
     });
 
@@ -42,12 +41,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // School isolation check
-    if (submission.Student.user.schoolId !== teacher.schoolId) {
-      return NextResponse.json(
-        { error: "Forbidden — submission belongs to another school" },
-        { status: 403 }
-      );
+    const { schoolId, teacherId } = submission.Homework.Class;
+    if (!teacher.schoolId || schoolId !== teacher.schoolId || (teacher.role === "TEACHER" && teacherId !== teacher.id)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const wasAlreadyGraded = submission.aiScore !== null && submission.aiFeedback !== null;
