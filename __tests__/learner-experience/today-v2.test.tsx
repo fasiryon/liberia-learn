@@ -57,5 +57,23 @@ describe("Today V2 authority and navigation", () => {
   it("exercises API failure without a cheerful empty state", async () => { await render(responses(), 4, 503); expect(host.textContent).toContain("unavailable"); expect(host.textContent).not.toContain("No open assignments were returned"); });
   it("survives malformed partial work while retaining governed action", async () => { await render({ ...responses(), "/api/student/today": { availability: "current", items: [null] } }); expect(host.textContent).toContain("School plan could not load"); expect(host.textContent).toContain("Fractions"); });
   it("rejects malformed timetable text without crashing on disclosure", async () => { await render({ ...responses(), "/api/student/today": { ...today, schoolDay: { note: null, items: [{ id: "p", subject: 42, status: "upcoming", primaryAction: { href: "/student/lessons", label: "Open" } }] } } }); expect(host.textContent).toContain("School plan could not load"); });
+  it("shows today's periods in the open, each lesson once, in its period", async () => {
+    const lesson = (id: string, contentId: string, title: string) => ({ id, contentId, title, subject: "MATH", status: "not_started", lessonHref: `/student/lessons/${contentId}` });
+    const slot = (id: string, periodLabel: string, subject: string | null, work: any = null) => ({ id: `period:${id}`, periodLabel, subject, scheduledWorkId: work?.id ?? null, title: work?.title ?? null, timeRange: "08:00-08:45", status: "upcoming",
+      primaryAction: { href: work?.lessonHref ?? "/student/lessons", label: "Open lesson" } });
+    const fractions = lesson("w1", "fractions", "Comparing fractions"), extra = lesson("w3", "extra", "Extra practice");
+    await render({ ...responses(), "/api/student/today": { ...today, items: [fractions, extra], catchUpItems: [lesson("w0", "fractions", "Comparing fractions"), lesson("w00", "extra", "Extra practice")],
+      schoolDay: { mode: "timetable", note: null, items: [slot("1", "Period 1 - MATH", "MATH", fractions), slot("2", "Lunch Break", null), slot("4", "Period 4 - SOCIAL_STUDIES", "CIVICS")] } } });
+    const list = host.querySelector("[aria-label=\"Today's classes\"]")!;
+    expect(list).not.toBeNull(); expect(list.closest("details")).toBeNull();
+    const rows = [...list.children].map((row) => row.textContent ?? "");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain("Comparing fractions"); expect(rows[0]).toContain("8:00 AM"); expect(rows[0]).toContain("Period 1");
+    expect(rows[1]).toContain("Lunch Break"); expect(list.children[1].querySelector("a")).toBeNull();
+    expect(rows[2]).toContain("Social Studies"); expect(host.textContent).not.toMatch(/SOCIAL_STUDIES|SOCIAL STUDIES/);
+    expect(host.textContent!.split("Comparing fractions").length - 1).toBe(1);
+    expect(host.textContent!.split("Extra practice").length - 1).toBe(1);
+    expect([...host.querySelectorAll("summary")].map((s) => s.textContent)).not.toContain("School timetable");
+  });
   it("rejects malformed teacher titles while preserving the learning action", async () => { await render({ ...responses(), "/api/student/teacher-lessons": { lessons: [{ id: "l", subject: "MATH", title: {}, lessonHref: "/student/lesson/l" }] } }); expect(host.textContent).toContain("Teacher lessons could not load"); expect(host.textContent).toContain("Fractions"); });
 });

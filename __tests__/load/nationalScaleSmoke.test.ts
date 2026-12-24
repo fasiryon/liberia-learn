@@ -241,7 +241,7 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
     const results = await Promise.all(
       schools.map(async (ctx) => {
         mockRequireRole.mockResolvedValueOnce({ id: ctx.teacherId, schoolId: ctx.schoolId, role: "TEACHER" });
-        mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId });
+        mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId, teacherId: ctx.teacherId });
         mockContentFindUnique.mockResolvedValueOnce({
           id: `content-db-${ctx.contentId}`,
           grade: 7,
@@ -552,7 +552,7 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
       // --- Step A: Schedule lesson
       mockIsVirtualLabsEnabled.mockReturnValue(false);
       mockRequireRole.mockResolvedValueOnce({ id: ctx.teacherId, schoolId: ctx.schoolId, role: "TEACHER" });
-      mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId });
+      mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId, teacherId: ctx.teacherId });
       mockContentFindUnique.mockResolvedValueOnce({
         id: `content-db-${ctx.contentId}`,
         grade: 7,

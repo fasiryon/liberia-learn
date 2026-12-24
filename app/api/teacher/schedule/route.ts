@@ -1,5 +1,8 @@
+// route-policy: auth=session; scope=record; authority=class-teacher-subject-coteacher-or-school-admin; rationale=the week list shows a teacher's own and co-taught classes; adding or removing a lesson is lesson support, decided by lib/authz/classAuthority for the lesson's class and subject
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { normalizeClassSubject } from "@/lib/authz/classAuthority";
+import { maySupportLesson, NOT_ASSIGNED, subjectsToAdd } from "@/lib/teacher/scheduleAccess";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import {
@@ -105,6 +108,13 @@ async function _scheduleGET(req: NextRequest) {
       };
     });
 
+    // The list also shows lessons this person may only look at, so it says which ones they may change.
+    const addSubjects = new Map(await Promise.all(classes.map(async (c) => [c.id, await subjectsToAdd(user, c.id)] as const)));
+    const mayChange = (classId: string, subject: string) => {
+      const subjects = addSubjects.get(classId);
+      return subjects === null || Boolean(subjects?.includes(normalizeClassSubject(subject)));
+    };
+
     const items = schedule.map((sw) => ({
       id: sw.id,
       classId: sw.classId,
@@ -117,6 +127,7 @@ async function _scheduleGET(req: NextRequest) {
       totalStudents: enrollMap[sw.classId] || 0,
       // Part 2 fields
       classFormat: sw.classFormat,
+      canChange: mayChange(sw.classId, sw.content.subject),
       isDelivered: sw.isDelivered,
       deliveredAt: sw.deliveredAt,
       completionRate: sw.completionRate,
@@ -138,7 +149,7 @@ async function _scheduleGET(req: NextRequest) {
 
     const response: Record<string, unknown> = {
       items,
-      classes,
+      classes: classes.map((c) => ({ ...c, addSubjects: addSubjects.get(c.id) ?? null })),
       timetable: (teacherScope.timetable ?? []).map((slot: any) => {
         const plan = planByTimetable.get(slot.id);
         if (!plan) return slot;
@@ -255,17 +266,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "contentId, classId, scheduledDate required" }, { status: 400 });
     }
 
-    // Verify class belongs to teacher's school
-    const cls = await prisma.class.findUnique({ where: { id: classId }, select: { schoolId: true } });
-    if (!cls || cls.schoolId !== user.schoolId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
     // Load content for delivery profile and moe alignments
     const content = await prisma.curriculumContent.findUnique({
       where: { contentId },
       select: { id: true, grade: true, subject: true, moeAlignments: true, payload: true, deliveryProfile: true },
     });
+
+    if (!(await maySupportLesson(user, classId, content?.subject))) {
+      return NextResponse.json(NOT_ASSIGNED, { status: 403 });
+    }
 
     // Part 3: A/B block pairing
     const deliveryProfile = content?.deliveryProfile as any;
@@ -399,11 +408,11 @@ export async function DELETE(req: NextRequest) {
 
     const sw = await prisma.scheduledWork.findUnique({
       where: { id },
-      include: { class: { select: { schoolId: true } } },
+      include: { content: { select: { subject: true } } },
     });
 
-    if (!sw || sw.class.schoolId !== user.schoolId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!sw || !(await maySupportLesson(user, sw.classId, sw.content?.subject))) {
+      return NextResponse.json(NOT_ASSIGNED, { status: 403 });
     }
 
     await prisma.scheduledWork.delete({ where: { id } });

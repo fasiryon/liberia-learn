@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import type { ClassDetailReadModel } from "@/lib/student/classes.server";
-import { classMeta, classTarget, dayLabel, nextClassLabel } from "./classesPresentation";
+import { classMeta, classTarget, dayLabel, nextClassLabel, subjectLabel } from "./classesPresentation";
 
 const STATUS: Record<string, string> = { open: "Open", overdue: "Overdue", submitted: "Turned in" };
 
@@ -68,7 +68,7 @@ export function ClassDetailView({ model }: { model: ClassDetailReadModel }) {
           {!model.schedule.configured ? <p className="pdv2-learn-empty">Your school has not set up a timetable for this class yet.</p>
             : <ul className="pdv2-period-list">{model.schedule.slots.map((slot) => <li key={slot.id}>
               <span className="pdv2-period-time">{slot.dayName}</span>
-              <div><p className="pdv2-row-title">{slot.periodLabel}</p><p className="pdv2-meta">{slot.timeRange ?? "Time not set"}{slot.room ? ` · Room ${slot.room}` : ""}</p></div>
+              <div><p className="pdv2-row-title">{slot.periodLabel}{slot.subject && slot.subject !== model.class.subject ? ` · ${subjectLabel(slot.subject)}` : ""}</p><p className="pdv2-meta">{slot.timeRange ?? "Time not set"}{slot.room ? ` · Room ${slot.room}` : ""}</p></div>
             </li>)}</ul>}
           <InteractiveButton href="/student/schedule">Full schedule →</InteractiveButton>
         </section>

@@ -231,6 +231,39 @@ describe("student today layered school day", () => {
     expect(body.catchUpItems[0].id).toBe("old-sw");
   });
 
+  const day = (...labels: Array<[string, string, string, string]>) => ({ configured: true, date: "2026-05-04", dayName: "Monday",
+    periods: labels.map(([periodLabel, subject, startTime, endTime], i) => ({ id: `tt-${i + 1}`, classId: "class-1", periodLabel, subject, startTime, endTime, teacherId: null, teacherName: null, assignment: null })) });
+
+  it("sends the same lesson of one period once, keeping the copy the pupil finished", async () => {
+    mockScheduledWorkFindMany
+      .mockResolvedValueOnce([scheduledWork({ id: "copy-1" }), scheduledWork({ id: "copy-2", progress: [{ startedAt: new Date(), completedAt: new Date() }] }), scheduledWork({ id: "copy-3" })])
+      .mockResolvedValueOnce([]);
+    const { GET } = await import("@/app/api/student/today/route");
+    const body = await (await GET()).json();
+    expect(body.items.map((item: any) => [item.id, item.status])).toEqual([["copy-2", "completed"]]);
+  });
+
+  it("catch up names each lesson once and leaves out what is on today or already finished", async () => {
+    const other = { contentId: "content-2", grade: 7, subject: "MATH", contentType: "LESSON", payload: { title: "Decimals" } };
+    const done = { ...other, contentId: "content-3" };
+    mockScheduledWorkFindMany
+      .mockResolvedValueOnce([scheduledWork()])
+      .mockResolvedValueOnce([scheduledWork({ id: "again" }), scheduledWork({ id: "d1", content: other }), scheduledWork({ id: "d2", content: other }),
+        scheduledWork({ id: "f1", content: done }), scheduledWork({ id: "f2", content: done, progress: [{ startedAt: new Date(), completedAt: new Date() }] })]);
+    const { GET } = await import("@/app/api/student/today/route");
+    const body = await (await GET()).json();
+    expect(body.catchUpItems.map((item: any) => item.id)).toEqual(["d1"]);
+  });
+
+  it("a lesson with its own period never fills a break or another period of the same subject", async () => {
+    const at = (id: string, contentId: string, periodNumber: number | null) => scheduledWork({ id, periodNumber, startTime: null, endTime: null, content: { contentId, grade: 7, subject: "MATH", contentType: "LESSON", payload: { title: contentId } } });
+    mockScheduledWorkFindMany.mockResolvedValueOnce([at("a", "one", 1), at("b", "two", 1), at("c", "loose", null)]).mockResolvedValueOnce([]);
+    mockGetTimetableForStudent.mockResolvedValue(day(["Period 1 - MATH", "MATH", "08:00", "08:45"], ["Break 1", "MATH", "08:45", "09:00"], ["Period 2 - MATH", "MATH", "09:00", "09:45"], ["Period 3 - MATH", "MATH", "09:45", "10:30"]));
+    const { GET } = await import("@/app/api/student/today/route");
+    const body = await (await GET()).json();
+    expect(body.schoolDay.items.map((item: any) => item.scheduledWorkId)).toEqual(["a", null, "c", null]);
+  });
+
   it("uses learning plan fallback when no timetable exists but scheduledWork does", async () => {
     mockScheduledWorkFindMany
       .mockResolvedValueOnce([scheduledWork()])

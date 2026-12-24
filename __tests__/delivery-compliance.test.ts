@@ -36,6 +36,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     class: {
       findMany: mockClassFindMany,
+      findUnique: async () => ({ schoolId: TEACHER_USER.schoolId, teacherId: TEACHER_USER.id }),
     },
     scheduledWork: {
       findMany: mockScheduledWorkFindMany,

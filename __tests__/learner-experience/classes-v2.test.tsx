@@ -25,8 +25,8 @@ const classes = { schemaVersion: "student-classes/1" as const, availability: "cu
 const detail: ClassDetailReadModel = {
   schemaVersion: "student-class/1", availability: "current", generatedAt: "2026-10-09T08:30:00Z", timeZone: "Africa/Monrovia", today: "2026-10-09",
   class: { classId: "class-a1", name: "Grade 4A Mathematics", subject: "MATH", grade: 4, teacherName: "Mr. Kollie", schoolName: "Monrovia Central" },
-  currentUnit: summary.currentUnit, nextClass: { ...summary.nextClass, id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", startTime: "09:00", endTime: "09:45", room: null }, nextWork: { ...summary.nextWork, scheduledWorkId: "sw-2" },
-  schedule: { configured: true, slots: [{ id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel: "Period 2", startTime: "09:00", endTime: "09:45", timeRange: "9:00 AM – 9:45 AM", room: "4A" }] },
+  currentUnit: summary.currentUnit, nextClass: { ...summary.nextClass, id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", startTime: "09:00", endTime: "09:45", subject: "MATH", isBreak: false, room: null }, nextWork: { ...summary.nextWork, scheduledWorkId: "sw-2" },
+  schedule: { configured: true, slots: [{ id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel: "Period 2", startTime: "09:00", endTime: "09:45", timeRange: "9:00 AM – 9:45 AM", subject: "MATH", isBreak: false, room: "4A" }] },
   assignedWork: [
     { id: "as-1", title: "Fraction practice", dueAt: null, status: "open", state: "open", locked: false, href: "/student/assignments/as-1" },
     { id: "as-2", title: "Locked work", dueAt: null, status: "overdue", state: "unavailable", locked: true, href: null, reason: "This activity is not available" },
@@ -138,6 +138,23 @@ describe("Class schedule page", () => {
     expect(host.querySelector("a[href='/student/work/sw-2']")?.textContent).toBe("Lesson: Tenths →");
     expect(host.querySelector("a[href='https://evil.test']")).toBeNull();
     expect(host.querySelector("a[href='/student/schedule?view=week']")).not.toBeNull();
+  });
+  it("names the subject in words, not the class on every row, and keeps breaks plain", async () => {
+    const p = { ...period("Period 4", "upcoming", [{ kind: "lesson", title: "Our counties", href: "/student/work/sw-4" }]), subject: "SOCIAL_STUDIES", isBreak: false };
+    const lunch = { ...period("Lunch Break", "upcoming"), subject: null, isBreak: true };
+    const model = schedule({ days: [{ date: "2026-10-09", dayName: "Friday", isToday: true, periods: [p, lunch], otherWork: [] }] } as any);
+    for (const view of ["today", "week"] as const) {
+      await render(<ScheduleView model={model} view={view} />);
+      const rows = [...host.querySelectorAll(".pdv2-period-list > li")];
+      expect(rows[0].textContent).toContain("Social Studies");
+      expect(rows[0].textContent).not.toMatch(/SOCIAL_STUDIES|Grade 4A Mathematics/);
+      expect(rows[0].querySelector("a[href='/student/work/sw-4']")).not.toBeNull();
+      expect(rows[1].textContent).toContain("Lunch Break");
+      expect(rows[1].textContent).not.toMatch(/Room|Kollie|Math/);
+      expect(rows[1].querySelector("a")).toBeNull();
+      expect(host.textContent).not.toContain("Other scheduled work");
+      act(() => root.unmount()); host.remove();
+    }
   });
   it("week view renders only the days the server returned", async () => {
     await render(<ScheduleView model={schedule()} view="week" />);

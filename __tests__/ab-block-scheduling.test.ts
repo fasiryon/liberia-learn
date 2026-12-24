@@ -50,7 +50,7 @@ import { POST } from "@/app/api/teacher/schedule/route";
 
 const TEACHER_USER = { id: "u1", schoolId: "school-1", role: "TEACHER" };
 
-const CLASS_RECORD = { schoolId: "school-1" };
+const CLASS_RECORD = { schoolId: "school-1", teacherId: "u1" };
 
 // Content with a splitPoint — required for A/B pairing to fire
 const CONTENT_WITH_SPLIT = {

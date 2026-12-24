@@ -1,5 +1,7 @@
+// route-policy: auth=session; scope=record; authority=class-teacher-subject-coteacher-or-school-admin; rationale=marking a lesson taught is lesson support, decided by lib/authz/classAuthority for the lesson's class and subject
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { maySupportLesson, NOT_ASSIGNED } from "@/lib/teacher/scheduleAccess";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { isLessonDeliveryTrackingEnabled } from "@/lib/serverFlags";
@@ -26,11 +28,11 @@ export async function PATCH(
 
     const sw = await prisma.scheduledWork.findUnique({
       where: { id },
-      include: { class: { select: { schoolId: true } } },
+      include: { content: { select: { subject: true } } },
     });
 
-    if (!sw || sw.class.schoolId !== user.schoolId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!sw || !(await maySupportLesson(user, sw.classId, sw.content?.subject))) {
+      return NextResponse.json(NOT_ASSIGNED, { status: 403 });
     }
 
     const body = await req.json();

@@ -13,12 +13,15 @@ type ScheduleItem = {
   scheduledDate: string;
   completedCount: number;
   totalStudents: number;
+  /** False when the server would refuse a change by this person. */
+  canChange?: boolean;
   isDelivered?: boolean;
   deliveredAt?: string | null;
   lessonPlan?: LessonPlanSummary | null;
 };
 
-type ClassInfo = { id: string; name: string; subject?: string | null };
+/** addSubjects: the subjects this person may add to the class, or null for all. */
+type ClassInfo = { id: string; name: string; subject?: string | null; addSubjects?: string[] | null };
 type TimetableItem = {
   id: string;
   classId: string;
@@ -163,9 +166,9 @@ export default function TeacherSchedulePage() {
   );
 
   useEffect(() => {
-    if (selectedClass?.subject) {
-      setForm((f) => ({ ...f, subject: selectedClass.subject as string }));
-    }
+    const allowed = selectedClass?.addSubjects;
+    const subject = allowed && !allowed.includes(selectedClass?.subject ?? "") ? allowed[0] : selectedClass?.subject;
+    if (subject) setForm((f) => ({ ...f, subject }));
   }, [selectedClass]);
 
   function getWeekDates(): Date[] {
@@ -191,7 +194,13 @@ export default function TeacherSchedulePage() {
   }
 
   async function handleDelete(id: string) {
-    await fetch(`/api/teacher/schedule?id=${id}`, { method: "DELETE" });
+    setError(null);
+    const res = await fetch(`/api/teacher/schedule?id=${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Unable to remove the lesson. Please try again.");
+      return;
+    }
     setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
@@ -204,7 +213,8 @@ export default function TeacherSchedulePage() {
       body: JSON.stringify({}),
     });
     if (!res.ok) {
-      setError("Unable to mark delivered. Please try again.");
+      const data = await res.json().catch(() => ({}));
+      setError(res.status === 403 && data.error ? data.error : "Unable to mark delivered. Please try again.");
       return;
     }
     setItems((prev) =>
@@ -459,6 +469,10 @@ export default function TeacherSchedulePage() {
           </div>
         </div>
 
+        {error && !showForm && (
+          <p role="alert" className="rounded-xl border border-[var(--ll-yellow)]/30 px-4 py-3 text-sm text-[var(--ll-yellow)]">{error}</p>
+        )}
+
         {publishSuccess && publishedClassName && (
           <div className="rounded-xl border border-emerald-500/30 bg-[var(--ll-yellow)]/10 px-4 py-3 text-sm text-[var(--ll-yellow)]">
             Lesson published to {publishedClassName}.
@@ -484,7 +498,7 @@ export default function TeacherSchedulePage() {
                   required
                 >
                   <option value="">Select class...</option>
-                  {classes.map((c) => (
+                  {classes.filter((c) => c.addSubjects?.length !== 0).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -500,7 +514,7 @@ export default function TeacherSchedulePage() {
                   required
                 >
                   <option value="">Select subject...</option>
-                  {SUBJECTS.map((s) => (
+                  {(selectedClass?.addSubjects ?? SUBJECTS).map((s) => (
                     <option key={s} value={s}>
                       {s.replace(/_/g, " ")}
                     </option>
@@ -764,6 +778,9 @@ export default function TeacherSchedulePage() {
                                     {statusLabel}
                                   </span>
                                 </div>
+                                {item.canChange === false ? (
+                                  <p className="mt-2 text-[10px] text-[var(--ll-text-muted)]">You can look at this lesson. Your school&apos;s administrator can assign you to the class so you can change it.</p>
+                                ) : (
                                 <div className="mt-2 flex items-center gap-2">
                                   {!delivered && (
                                     <button
@@ -780,6 +797,7 @@ export default function TeacherSchedulePage() {
                                     Remove
                                   </button>
                                 </div>
+                                )}
                                 {item.lessonPlan ? (
                                   <p className="mt-2 rounded-full bg-[var(--ll-yellow)]/15 px-2 py-0.5 text-[9px] text-[var(--ll-yellow)]">
                                     Plan attached

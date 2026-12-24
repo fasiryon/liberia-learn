@@ -5,6 +5,7 @@ import { displayLesson, DISCOVERY_LIMIT, listAuthorizedLearnerContent } from "@/
 import { loadStudentClasses, type StudentReaderUser } from "@/lib/student/enrollmentReadModel";
 import { loadStudentSchedule } from "@/lib/student/scheduleReadModel";
 import { deriveUnitName } from "@/lib/student/unitSequence";
+import { describePeriod } from "@/lib/timetable/periodDisplay";
 
 /**
  * Bounded presentation composition for the student My Classes, class detail and
@@ -78,9 +79,9 @@ export function periodState(date: string, today: string, nowMinutes: number, sta
   return nowMinutes < to ? "current" : "completed";
 }
 
-/** "Period 3", "P3" or "3" → 3. Anything else has no reliable period number. */
+/** "Period 3", "P3", "3" or "Period 3 - MATH" → 3. Anything else has no reliable period number. */
 export function periodNumberOf(label: string) {
-  const match = /^\s*(?:period|p)?\s*(\d{1,2})\s*$/i.exec(label);
+  const match = /^\s*(?:period|p)?\s*(\d{1,2})(?:\s+-\s+[a-z].*)?\s*$/i.exec(label);
   return match ? Number(match[1]) : null;
 }
 
@@ -135,7 +136,7 @@ async function loadClassWork(user: StudentReaderUser, ctx: Context, classIds: st
   const [slots, scheduled, assignments] = await Promise.all([
     prisma.timetable.findMany({
       where: { schoolId: school, classId: { in: classIds }, class: { schoolId: school } },
-      select: { id: true, classId: true, dayOfWeek: true, periodLabel: true, startTime: true, endTime: true, room: true },
+      select: { id: true, classId: true, dayOfWeek: true, periodLabel: true, subject: true, startTime: true, endTime: true, room: true },
       take: DISCOVERY_LIMIT * 2,
     }),
     prisma.scheduledWork.findMany({
@@ -183,12 +184,15 @@ async function loadClassWork(user: StudentReaderUser, ctx: Context, classIds: st
   };
 }
 type ClassWork = Awaited<ReturnType<typeof loadClassWork>>;
-type Slot = { id: string; classId: string; dayOfWeek: Weekday; periodLabel: string; startTime: string | null; endTime: string | null; room: string | null };
+type Slot = { id: string; classId: string; dayOfWeek: Weekday; periodLabel: string; subject?: string | null; startTime: string | null; endTime: string | null; room: string | null };
 
 function slotView(slot: Slot) {
+  const period = describePeriod(slot.periodLabel, slot.subject);
+  // Some timetables keep the row's order in the room field; that is not a room.
+  const room = period.isBreak || /^order \d+$/i.test(slot.room?.trim() ?? "") ? null : slot.room ?? null;
   return { id: slot.id, classId: slot.classId, dayOfWeek: slot.dayOfWeek, dayName: DAY_NAMES[WEEKDAYS.indexOf(slot.dayOfWeek)],
-    periodLabel: slot.periodLabel, startTime: slot.startTime ?? null, endTime: slot.endTime ?? null,
-    timeRange: timeRange(slot.startTime ?? null, slot.endTime ?? null), room: slot.room ?? null };
+    periodLabel: period.name, subject: period.subject, isBreak: period.isBreak, startTime: slot.startTime ?? null, endTime: slot.endTime ?? null,
+    timeRange: timeRange(slot.startTime ?? null, slot.endTime ?? null), room };
 }
 
 const byStart = <T extends { startTime: string | null; periodLabel?: string }>(a: T, b: T) =>
@@ -281,7 +285,7 @@ export async function loadClassDetail(user: StudentReaderUser, classId: string, 
 }
 
 export type ScheduleLink = { kind: "lesson"; title: string; href: string };
-export type SchedulePeriod = ReturnType<typeof slotView> & { className: string; subject: string; teacherName: string | null; state: PeriodState; links: ScheduleLink[] };
+export type SchedulePeriod = ReturnType<typeof slotView> & { className: string; teacherName: string | null; state: PeriodState; links: ScheduleLink[] };
 export type ScheduleWork = { scheduledWorkId: string; classId: string; className: string; subject: string; periodNumber: number | null; timeRange: string | null; state: PeriodState; links: ScheduleLink[] };
 export type ScheduleDay = { date: string; dayName: string; isToday: boolean; periods: SchedulePeriod[]; otherWork: ScheduleWork[] };
 
@@ -306,18 +310,29 @@ export async function loadClassSchedule(user: StudentReaderUser, now = new Date(
     const weekday = WEEKDAYS[dayIndex(date)];
     const dayPeriods = periods.filter((period) => period.dayOfWeek === weekday);
     const attached = new Map<string, ScheduleLink[]>();
+    // The same lesson is shown once in a period, and once in the day when it fits no period.
+    const shown = new Set<string>();
+    const first = (place: string, row: (typeof work)[number]) => {
+      const key = JSON.stringify([place, row.classId, row.contentId ?? row.scheduledWorkId]);
+      return !shown.has(key) && Boolean(shown.add(key));
+    };
+    const loose: Array<(typeof work)[number]> = [];
     const otherWork: ScheduleWork[] = [];
     for (const row of work.filter((w) => dateOf(w.scheduledDate) === date)) {
       const periodId = matchPeriod(row, dayPeriods);
-      if (periodId) { attached.set(periodId, [...(attached.get(periodId) ?? []), link(row)]); continue; }
+      if (!periodId) { loose.push(row); continue; }
+      first("day", row);
+      if (first(periodId, row)) attached.set(periodId, [...(attached.get(periodId) ?? []), link(row)]);
+    }
+    for (const row of loose.filter((item) => first("day", item))) {
       const cls = classes.get(row.classId)!;
-      otherWork.push({ scheduledWorkId: row.scheduledWorkId, classId: row.classId, className: cls.name, subject: cls.subject, periodNumber: row.periodNumber ?? null,
+      otherWork.push({ scheduledWorkId: row.scheduledWorkId, classId: row.classId, className: cls.name, subject: row.subject ?? cls.subject, periodNumber: row.periodNumber ?? null,
         timeRange: timeRange(row.startTime ?? null, row.endTime ?? null), state: periodState(date, clock.date, clock.minutes, row.startTime ?? null, row.endTime ?? null), links: [link(row)] });
     }
     return { date, dayName: DAY_NAMES[dayIndex(date)], isToday: date === clock.date, otherWork,
       periods: dayPeriods.map(slotView).sort(byStart).map((slot) => {
         const cls = classes.get(slot.classId)!;
-        return { ...slot, className: cls.name, subject: cls.subject, teacherName: cls.teacherName,
+        return { ...slot, className: cls.name, teacherName: slot.isBreak ? null : cls.teacherName,
           state: periodState(date, clock.date, clock.minutes, slot.startTime, slot.endTime), links: attached.get(slot.id) ?? [] };
       }) };
   });

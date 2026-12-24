@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
+import { isBreakPeriod } from "@/lib/timetable/periodDisplay";
 import { getTimetableForStudent } from "@/lib/timetable/timetableService";
 import { enrollmentScopeFingerprint, loadStudentEnrollmentScope } from "@/lib/student/enrollmentReadModel";
 import { withCurrentTeacherIdentity, withoutTeacherNames } from "@/lib/student/teacherIdentity";
@@ -103,11 +104,21 @@ function safePayload(value: unknown): Record<string, any> {
     : {};
 }
 
-const BREAK_LABEL_RE = /break|lunch|recess|assembly/i;
-
-function isBreakPeriod(label: string | null | undefined): boolean {
-  return BREAK_LABEL_RE.test(label ?? "");
+/** One row per key, in the given order: the copy the pupil finished, else started, else the first. */
+function oneCopyOf(rows: any[], keyOf: (row: any) => unknown[]): any[] {
+  const rank = (row: any) => {
+    const progress = asArray<any>(row?.progress)[0];
+    return progress?.completedAt ? 2 : progress?.startedAt ? 1 : 0;
+  };
+  const kept = new Map<string, any>();
+  for (const row of asArray<any>(rows)) {
+    const key = JSON.stringify(keyOf(row));
+    const held = kept.get(key);
+    if (!held || rank(row) > rank(held)) kept.set(key, row);
+  }
+  return [...kept.values()];
 }
+const lessonKey = (row: any) => [row?.classId, row?.content?.contentId ?? row?.contentId ?? row?.id];
 
 function parsePeriodNumber(label: string | null | undefined): number | null {
   if (!label) return null;
@@ -276,7 +287,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
             select: { completedAt: true, startedAt: true },
           },
         },
-        orderBy: [{ periodNumber: "asc" }, { startTime: "asc" }],
+        orderBy: [{ periodNumber: "asc" }, { startTime: "asc" }, { createdAt: "desc" }],
       }),
       prisma.scheduledWork.findMany({
         where: {
@@ -300,7 +311,8 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
           },
         },
         orderBy: [{ scheduledDate: "desc" }, { periodNumber: "asc" }],
-        take: 8,
+        // Read past copies of the same lesson; eight different lessons are sent.
+        take: 60,
       }),
       prisma.assignment.findMany({
         where: {
@@ -418,10 +430,14 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
       };
     };
 
-    const items = asArray(scheduledWork).map(mapWorkItem);
-    const catchUpItems = asArray(catchUpWork)
+    const todayWork = oneCopyOf(scheduledWork, (row) => [...lessonKey(row), row?.periodNumber ?? row?.startTime ?? null]);
+    const items = todayWork.map(mapWorkItem);
+    const onToday = new Set(todayWork.map((row) => JSON.stringify(lessonKey(row))));
+    const catchUpItems = oneCopyOf(catchUpWork, lessonKey)
+      .filter((row) => !onToday.has(JSON.stringify(lessonKey(row))))
       .map(mapWorkItem)
-      .filter((item) => item.status !== "completed");
+      .filter((item) => item.status !== "completed")
+      .slice(0, 8);
 
     const current = items.find((item) => item.status !== "completed") ?? items[0] ?? null;
     const next = current
@@ -467,6 +483,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
     );
 
     function findWorkForPeriod(period: (typeof timetablePeriods)[number]) {
+      if (isBreakPeriod(period.periodLabel)) return null;
       const periodNumber = parsePeriodNumber(period.periodLabel);
       const byPeriod = items.find(
         (item) =>
@@ -485,14 +502,18 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
           item.classId &&
           period.classId &&
           item.classId === period.classId &&
+          item.startTime != null &&
           item.startTime === period.startTime &&
           item.endTime === period.endTime
       );
       if (byTime) return byTime;
 
+      // By subject only for a lesson that names no period or time of its own.
       return items.find(
         (item) =>
           !workUsedInSchoolDay.has(item.id) &&
+          item.periodNumber == null &&
+          item.startTime == null &&
           item.classId &&
           period.classId &&
           item.classId === period.classId &&
