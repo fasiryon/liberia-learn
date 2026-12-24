@@ -362,6 +362,20 @@ node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bund
 - Commits held only by a reflog (for example, before an amend) must be in the backup, or the item is refused.
   The `--reflog` option above puts them there.
 
+**Review** starts the specialists in `.claude/agents` on one change and lists their findings.
+
+```
+node tools/mergeops/cli.mjs review --base origin/main --head HEAD         # which specialists, and the most it could cost
+node tools/mergeops/cli.mjs review --base origin/main --head HEAD --run   # asks them
+```
+
+- It advises only. It cannot approve, merge or write to GitHub, and no merge decision reads its result.
+- Each specialist gets a temporary copy of the committed files and may only read them. It gets none of our
+  keys, settings, hooks or plugins. Its instructions come from the base branch, not from the change.
+- It uses the operator's own Claude sign-in. `policy.json` caps the spend and time of each specialist.
+- An error, a cap or an unreadable answer is `not-reviewed`, never "no findings". The same change is asked once.
+- Findings stay in local files. They may describe an unfixed weakness, so do not paste them into a public PR.
+
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is
 retried, and other PRs continue. 401/403/404 on branch protection is recorded as

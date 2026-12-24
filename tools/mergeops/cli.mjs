@@ -10,6 +10,7 @@ import { mergePlan } from './plan.mjs';
 import { readiness, recordProposals, markdown } from './report.mjs';
 import { hygieneReport } from './hygiene.mjs';
 import { cleanup, cleanupList } from './cleanup.mjs';
+import { review } from './review.mjs';
 import { historicalSnapshots, freshness } from './history.mjs';
 import { collectLocal, relations, git } from './localgit.mjs';
 
@@ -119,7 +120,21 @@ export async function main(args = process.argv.slice(2)) {
     for (const r of report.results) console.log(`${r.done ? 'DONE' : r.reason === 'would-do' ? 'WOULD DO' : 'KEPT'}\t${r.kind}\t${r.target}\t${r.reason}`);
     return report;
   }
-  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | budget <export.json> <YYYY-MM>');
+  if (args[0] === 'review') {
+    // Advisory. Without --run it only says which specialists it would start and the most that could cost.
+    const dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/review'), exact = ref => git(process.cwd(), ['rev-list', '-n', '1', ref]).trim();
+    const report = await review({ cwd: process.cwd(), base: exact(option(args, 'base') ?? `origin/${policy.base}`), head: exact(option(args, 'head') ?? 'HEAD'), limits: policy.reviewer, out: dir,
+      run: args.includes('--run'), program: option(args, 'claude') ?? 'claude' });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, `${report.head.slice(0, 12)}.json`), JSON.stringify(report, null, 2) + '\n');
+    console.log(`Advisory review of ${report.head.slice(0, 12)} (${report.files} files)${report.refused ? `: NOT REVIEWED, ${report.refused}` : args.includes('--run') ? report.complete ? '' : ': INCOMPLETE' : `: plan only, at most $${report.maxUsd}`}`);
+    for (const s of report.specialists) {
+      console.log(`${s.name}: ${s.status}${s.reason ? ` (${s.reason})` : ''}${s.findings ? `, ${s.findings.length} finding(s), ${s.unlocated} without a real place` : ''}`);
+      for (const f of s.findings ?? []) console.log(`  [${f.severity}] ${f.file}:${f.line} ${f.problem}`);
+    }
+    return report;
+  }
+  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | review [--base <ref>] [--head <ref>] [--run] | budget <export.json> <YYYY-MM>');
   // This entry point is permanently read-only, even if a PR changes an env var.
   const github = new GitHub(policy.repository, process.env.GH_TOKEN);
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
