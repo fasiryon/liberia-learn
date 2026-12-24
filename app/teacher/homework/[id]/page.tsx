@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { GradeSubmissionForm } from "@/components/GradeSubmissionForm";
 import { AiReviewButton } from "@/components/AiReviewButton";
+import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,8 @@ export default async function TeacherHomeworkDetail({
 
   const totalStudents = homework.Class.enrollments.length;
   const submissions = homework.submissions;
+  // Each form states the official revision it was rendered with; the grade route refuses a stale one (409).
+  const revisions = await loadOfficialRevisions(prisma as any, homework.Class.schoolId, submissions.map((s) => s.id));
   const submittedCount = submissions.length;
   const gradedCount = submissions.filter((s) => s.teacherScore !== null).length;
 
@@ -240,6 +243,7 @@ export default async function TeacherHomeworkDetail({
                                   : null
                               }
                               initialNotes={submission.teacherNotes || null}
+                              initialRevision={revisions.get(submission.id) ?? null}
                             />
                           </div>
                           <AiReviewButton

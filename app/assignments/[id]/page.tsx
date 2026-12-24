@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { homeworkScoreDisplay } from "@/lib/gam/homeworkScoreDisplay";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,8 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
   }
 
   const submission = homework.submissions[0] ?? null;
+  // REC-11: an unreviewed AI score is withheld; a reviewed one is labelled provisional.
+  const scoreDisplay = submission ? homeworkScoreDisplay(submission, "student") : null;
   const questions = Array.isArray(homework.questions)
     ? (homework.questions as any[])
     : [];
@@ -116,13 +119,16 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
                 Submitted on{" "}
                 {new Date(submission.submittedAt).toLocaleString("en-US")}
               </p>
-              {(submission.teacherScore ?? submission.aiScore) != null && (
+              {scoreDisplay?.score != null && (
                 <p className="text-xs text-[var(--ll-text-muted)]">
                   · Score:{" "}
                   <span className="font-semibold text-[var(--ll-yellow)]">
-                    {submission.teacherScore ?? submission.aiScore}%
+                    {scoreDisplay.score}%
                   </span>
                 </p>
+              )}
+              {(scoreDisplay?.status === "PROVISIONAL" || scoreDisplay?.status === "AWAITING_REVIEW") && (
+                <p className="text-xs text-[var(--ll-text-muted)]">· {scoreDisplay.label}</p>
               )}
             </div>
           ) : (
