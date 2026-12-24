@@ -70,8 +70,8 @@ describe("Labs tab", () => {
 });
 
 describe("Student IA", () => {
-  it("defines exactly five primary destinations and maps legacy routes into them", () => {
-    expect(STUDENT_PRIMARY_NAV.map((item) => item.label)).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]);
+  it("defines exactly the seven approved tabs and maps legacy routes into them", () => {
+    expect(STUDENT_PRIMARY_NAV.map((item) => item.label)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]);
     expect(activeDestination("/student/interactive-labs/g4-solid-figures")).toBe("LABS");
     expect(activeDestination("/student/lessons/abc")).toBe("LEARN");
     expect(activeDestination("/student/work/123")).toBe("TODAY");

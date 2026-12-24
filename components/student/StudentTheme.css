@@ -1,0 +1,110 @@
+/* The approved student look (24 December 2026): light first, dark by choice, the school's own colour.
+   Values come from lib/student/schoolTheme.ts on the shell element. Focused lesson and lab players
+   carry no data-mode and keep their present dark look. */
+.pdv2-shell[data-mode=light] {
+  --st-school: var(--st-l-school);
+  --st-on: var(--st-l-on);
+  --st-mark: var(--st-l-mark);
+  --st-text: var(--st-l-text);
+  --st-soft: var(--st-l-soft);
+  --st-rail: var(--st-l-rail);
+  --st-rail-on: var(--st-l-rail-on);
+  --st-page-bg: var(--st-l-page-bg);
+  --st-page-card: var(--st-l-page-card);
+  --st-page-muted: var(--st-l-page-muted);
+  --st-page-rail: var(--st-l-page-rail);
+  --st-page-ink: var(--st-l-page-ink);
+  --st-page-quiet: var(--st-l-page-quiet);
+  --st-page-good: var(--st-l-page-good);
+  --st-page-danger: var(--st-l-page-danger);
+  --st-page-warning: var(--st-l-page-warning);
+  --st-line: #e2dacd; --st-control: #8a8175; --st-info: #2b62a8; --st-info-ink: #1d4577; --st-info-soft: #e3ecf7;
+  --ll-pink: #a33a4c; --ll-pink-soft: #f7e4e6; --ll-silver: #5a5a6c; --ll-silver-soft: #e8e8ee; --ll-wood: #87542b; --ll-graphite: #d8d0c3;
+  /* Pages written for dark use pale Tailwind words; the same names mean readable shades here. */
+  --color-red-200: #a8242f; --color-red-300: #a8242f; --color-red-400: #a8242f; --color-red-500: #a8242f;
+  --color-emerald-300: #1d6b43; --color-emerald-400: #1d6b43; --color-amber-200: #7a4d00; --color-amber-300: #7a4d00; --color-amber-400: #7a4d00;
+  --color-sky-300: #1d4577; --color-sky-400: #1d4577; --color-blue-300: #1d4577; --color-cyan-400: #1d4577; --color-purple-300: #5b3a92; --color-gray-300: #5f5850;
+  color-scheme: light;
+}
+.pdv2-shell[data-mode=dark] {
+  --st-school: var(--st-d-school);
+  --st-on: var(--st-d-on);
+  --st-mark: var(--st-d-mark);
+  --st-text: var(--st-d-text);
+  --st-soft: var(--st-d-soft);
+  --st-rail: var(--st-d-rail);
+  --st-rail-on: var(--st-d-rail-on);
+  --st-page-bg: var(--st-d-page-bg);
+  --st-page-card: var(--st-d-page-card);
+  --st-page-muted: var(--st-d-page-muted);
+  --st-page-rail: var(--st-d-page-rail);
+  --st-page-ink: var(--st-d-page-ink);
+  --st-page-quiet: var(--st-d-page-quiet);
+  --st-page-good: var(--st-d-page-good);
+  --st-page-danger: var(--st-d-page-danger);
+  --st-page-warning: var(--st-d-page-warning);
+  --st-line: #3a3a36; --st-control: #85807a; --st-info: #8fb8ff; --st-info-ink: #c7dbff; --st-info-soft: #17233a;
+  color-scheme: dark;
+}
+.pdv2-shell[data-mode], .pdv2-shell[data-mode] .ll3-scope {
+  --ll-bg: var(--st-page-bg); --ll-surface: var(--st-page-card); --ll-surface-muted: var(--st-page-muted); --ll-raised: var(--st-page-muted);
+  --ll-text: var(--st-page-ink); --ll-text-muted: var(--st-page-quiet); --ll-text-faint: var(--st-page-quiet);
+  --ll-accent: var(--st-text); --ll-accent-soft: var(--st-soft); --ll-yellow: var(--st-text); --ll-yellow-soft: var(--st-soft);
+  --ll-success: var(--st-page-good); --ll-danger: var(--st-page-danger); --ll-warning: var(--st-page-warning);
+  --ll-border: var(--st-line); --ll-border-strong: var(--st-control); --pdv2-control-border: var(--st-control);
+  --ll-focus: 0 0 0 3px var(--st-mark); --st-raised: var(--st-page-card); --st-edge: transparent;
+}
+html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) body { background: #f5f0e8; }
+
+/* Areas filled with the school's colour carry the word colour worked out for it. The outline keeps
+   the shape visible when the colour is close to the page. */
+.pdv2-shell[data-mode] :is(.bg-\[var\(--ll-yellow\)\],.bg-\[var\(--ll-accent\)\]) { background-color: var(--st-school); color: var(--st-on); }
+.pdv2-shell[data-mode] .pdv2-action-primary { border-color: var(--st-mark); }
+.pdv2-shell[data-mode] .text-amber-100 { color: var(--st-page-warning); }
+.pdv2-shell[data-mode] .text-red-100 { color: var(--st-page-danger); }
+.pdv2-shell[data-mode] .pdv2-action { border-radius: 14px; }
+.pdv2-shell[data-mode] :is(.pdv2-plan,.pdv2-hero,.pdv2-context-column > section) { border-radius: 22px; }
+
+/* Tab bar: dark in both modes. */
+.pdv2-shell[data-mode] .pdv2-rail { background: var(--st-page-rail); color: #f5f0e8; }
+.pdv2-shell[data-mode] .pdv2-brand > span { background: var(--st-rail); }
+.pdv2-shell[data-mode] .pdv2-nav { background: var(--st-page-rail); border-color: transparent; }
+.pdv2-shell[data-mode] .pdv2-nav :is(a,summary) {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; padding: 8px 2px; margin: 0;
+  border: 0; border-radius: 14px; background: none; box-shadow: none; color: #d8d2c8; font-size: 13px; font-weight: 500; line-height: 1.25; text-align: center; list-style: none; cursor: pointer;
+}
+.pdv2-shell[data-mode] .pdv2-nav summary::-webkit-details-marker { display: none; }
+.pdv2-shell[data-mode] .pdv2-nav :is(a[aria-current=page],summary[data-active]) { background: var(--st-rail); color: var(--st-rail-on); font-weight: 700; }
+.pdv2-shell[data-mode] :is(.pdv2-rail,.pdv2-nav) :is(a,button,summary):focus-visible { outline-color: var(--st-rail); box-shadow: none; outline-offset: 2px; }
+.pdv2-mode { display: grid; place-items: center; width: 52px; min-height: 48px; border: 1px solid #77716a; border-radius: 14px; color: #d8d2c8; }
+.pdv2-shell[data-mode] .pdv2-rail :is(.pdv2-action-quiet,.pdv2-account-menu summary) { color: #f5f0e8; background: none; border-color: #77716a; }
+
+@media (max-width:767px) {
+  .pdv2-shell[data-mode] .pdv2-nav ul { gap: 2px; }
+  .pdv2-shell[data-mode] .pdv2-nav-wide { display: none; }
+  .pdv2-shell[data-mode] .pdv2-nav-more details[open] > ul {
+    position: absolute; right: 8px; bottom: calc(100% + 8px); width: 220px; padding: 8px; display: grid; grid-template-columns: 1fr; gap: 4px;
+    background: var(--st-page-rail); border: 1px solid #77716a; border-radius: 18px;
+  }
+  .pdv2-shell[data-mode] .pdv2-nav-more details ul a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 8px 14px; font-size: 16px; }
+  .pdv2-shell[data-mode] .pdv2-mode { margin-left: auto; margin-right: 10px; }
+  .pdv2-account-menu > div { color: var(--st-page-ink); }
+}
+@media (min-width:768px) {
+  .pdv2-shell[data-mode] { grid-template-columns: 96px minmax(0,1fr); }
+  .pdv2-shell[data-mode] .pdv2-rail { padding: 14px 8px; gap: 10px; align-items: stretch; }
+  .pdv2-shell[data-mode] .pdv2-brand { flex-direction: column; justify-content: center; gap: 4px; font-size: 11px; }
+  .pdv2-shell[data-mode] .pdv2-nav ul { grid-template-columns: 1fr; gap: 6px; }
+  .pdv2-shell[data-mode] .pdv2-nav-more { display: none; }
+  .pdv2-shell[data-mode] .pdv2-mode { margin: auto auto 0; flex-shrink: 0; }
+  .pdv2-shell[data-mode] .pdv2-rail-support { margin: 0; padding: 0; }
+  .pdv2-shell[data-mode] .pdv2-rail-support .pdv2-action { width: 100%; padding: 8px 2px; font-size: 13px; }
+}
+@media (forced-colors:active) { .pdv2-nav a[aria-current=page], .pdv2-nav summary[data-active] { border: 2px solid Highlight; } }
+
+.pdv2-shell[data-mode] .pdv2-period-list > li[data-state=current] { border-radius: 14px; padding-right: 10px; }
+.pdv2-shell[data-mode] [data-assistant-header] { background: var(--st-page-muted); }
+/* Words and background must change together when the mode is switched, and a brighter fill on hover
+   could make a school's colour too pale for its words. */
+.pdv2-shell[data-mode] :is(.pdv2-action,.pdv2-nav a) { transition-property: transform; }
+@media (hover:hover) { .pdv2-shell[data-mode] :is(.pdv2-action,.pdv2-nav a):hover { filter: none; } .pdv2-shell[data-mode] .pdv2-action:hover { border-color: var(--st-mark); box-shadow: inset 0 0 0 1px var(--st-mark); } }

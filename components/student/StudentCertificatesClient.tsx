@@ -93,7 +93,7 @@ export default function StudentCertificatesClient() {
           {certificates.map((certificate) => (
             <article
               key={certificate.id}
-              className="relative overflow-hidden break-inside-avoid rounded-2xl border-2 border-[var(--ll-yellow)] bg-gradient-to-br from-[#1a1500] to-[#0d0d0d] p-8 shadow-xl print:border print:border-[var(--ll-yellow)] print:bg-white"
+              className="relative overflow-hidden break-inside-avoid rounded-2xl border-2 border-[var(--ll-yellow)] bg-gradient-to-br from-[var(--st-soft,#1a1500)] to-[var(--st-page-card,#0d0d0d)] p-8 shadow-xl print:border print:border-[var(--ll-yellow)] print:bg-white"
             >
               {/* Decorative corner accents */}
               <div className="absolute top-0 left-0 w-16 h-16 border-t-4 border-l-4 border-[var(--ll-yellow)] rounded-tl-xl" />

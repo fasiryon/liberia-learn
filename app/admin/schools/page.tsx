@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { excludeSyntheticSchoolWhere } from "@/lib/loadTest/syntheticIdentity";
+import { schoolColour } from "@/lib/student/schoolTheme";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export default async function AdminSchoolsPage() {
                 <label className="text-[11px] text-[var(--ll-text)]">Primary color (hex)</label>
                 <input
                   name="primaryHex"
-                  defaultValue="#22c55e"
+                  placeholder="Leave empty for LiberiaLearn gold"
                   className="w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)] outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/60"
                 />
               </div>
@@ -85,7 +86,7 @@ export default async function AdminSchoolsPage() {
                 <label className="text-[11px] text-[var(--ll-text)]">Secondary color (hex)</label>
                 <input
                   name="secondaryHex"
-                  defaultValue="#0ea5e9"
+                  placeholder="Leave empty if not chosen"
                   className="w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)] outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/60"
                 />
               </div>
@@ -121,7 +122,7 @@ export default async function AdminSchoolsPage() {
                   <div className="flex items-center gap-2 text-[10px] text-[var(--ll-text-muted)]">
                     <span
                       className="h-4 w-4 rounded-full border border-[var(--ll-border)]"
-                      style={{ backgroundColor: school.primaryHex ?? "#22c55e" }}
+                      style={{ backgroundColor: schoolColour(school.primaryHex) }}
                     />
                     <span
                       className="h-4 w-4 rounded-full border border-[var(--ll-border)]"
