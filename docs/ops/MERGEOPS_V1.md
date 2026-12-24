@@ -354,7 +354,8 @@ node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bund
 - It checks each item again just before acting and refuses, with a reason: a commit that is not in main,
   not in the backup, or changed since approval; `main`; a checked-out branch; the branch of an open PR;
   a worktree with unsaved, untracked, hidden or private files, a lock, an unfinished merge or rebase,
-  commits no branch holds, or a link to a folder outside it.
+  commits no branch holds, or a link to a folder outside it. A `node_modules` that is only a link is
+  taken off first, so the shared folder stays.
 - Each branch is kept under `refs/archive/<date>/` first. Restore: `git branch <name> refs/archive/<date>/<name>`.
 - It uses no forcing command. Every intent and result is added to the hash-chained `cleanup.jsonl`.
 - Limit: commits held only by a worktree's own reflog (for example, before an amend) are not looked for.

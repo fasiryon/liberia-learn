@@ -3,7 +3,7 @@
 // refused with a reason and the rest go on. A branch is kept under refs/archive before its name is removed.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, existsSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, existsSync, openSync, readdirSync, readSync, realpathSync, statSync, unlinkSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { digest, isSha } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
@@ -44,18 +44,19 @@ function worktrees(cwd) {
     return { path: row.worktree, head: row.HEAD, branch: row.branch, locked: 'locked' in row, prunable: 'prunable' in row, primary: i === 0 };
   });
 }
-/** First link that leads out of the folder. Deleting through it could empty a folder that others use. */
-function linkOut(root, dir = root) {
+/** Links that lead out of the folder, not followed. Deleting through one could empty a folder that others use. */
+function linksOut(root, dir = root, found = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isSymbolicLink()) {
       let target = null;
       try { target = realpathSync(path); } catch { /* a dead link: its target is unknown */ }
-      if (!target || !inside(realpathSync(root), target)) return relative(root, path).replace(/\\/g, '/');
-    } else if (entry.isDirectory()) { const found = linkOut(root, path); if (found) return found; }
+      if (!target || !inside(realpathSync(root), target)) found.push(relative(root, path).replace(/\\/g, '/'));
+    } else if (entry.isDirectory()) linksOut(root, path, found);
   }
-  return null;
+  return found;
 }
+const isModulesLink = path => basename(path) === 'node_modules';
 function worktreeProblem(cwd, item) {
   const w = worktrees(cwd).find(x => same(x.path, item.target));
   if (!w) return 'missing';
@@ -70,7 +71,8 @@ function worktreeProblem(cwd, item) {
   if (lines(git(w.path, ['ls-files', '-v'])).some(l => /^[a-zS]/.test(l))) return 'hidden-files';
   const status = git(w.path, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored=matching']).split('\0').filter(Boolean);
   if (status.some(l => !l.startsWith('!! '))) return 'unsaved-files';
-  const link = linkOut(w.path);
+  // A node_modules that is itself a link holds nothing of its own; `act` takes the link off first.
+  const link = linksOut(w.path).find(path => !isModulesLink(path));
   if (link) return `linked-folder:${link}`;
   const kept = status.map(l => l.slice(3)).find(p => !REBUILDABLE.test(p));
   if (kept) return `ignored-files:${kept}`;
@@ -94,6 +96,8 @@ function branchProblem(cwd, item, openPrs) {
 }
 function act(cwd, item, day) {
   if (item.kind === 'remove-worktree') {
+    for (const path of linksOut(item.target).filter(isModulesLink)) unlinkSync(join(item.target, path));
+    if (linksOut(item.target).length) return 'linked-folder';
     git(cwd, ['worktree', 'remove', resolve(item.target)]);
     return existsSync(item.target) ? 'folder-still-there' : null;
   }
