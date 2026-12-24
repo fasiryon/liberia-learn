@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { GradeSubmissionForm } from "@/components/GradeSubmissionForm";
 import { AiReviewButton } from "@/components/AiReviewButton";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
+import { answerTexts, questionTexts } from "@/lib/homework/questions";
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +102,7 @@ export default async function TeacherHomeworkDetail({
         )
       : null;
 
-  const questions = (homework.questions as any[]) || [];
+  const questions = questionTexts(homework.questions);
 
   return (
     <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
@@ -115,6 +116,12 @@ export default async function TeacherHomeworkDetail({
               className="inline-block text-sm text-[var(--ll-silver)] hover:underline mb-3"
             >
               ← Back to homework list
+            </Link>
+            <Link
+              href={`/teacher/class/${encodeURIComponent(homework.classId)}/review`}
+              className="mb-3 ml-4 inline-block text-sm text-[var(--ll-silver)] hover:underline"
+            >
+              Review this class&apos;s work
             </Link>
             <h1 className="text-2xl font-bold mb-1">{homework.title}</h1>
             <p className="text-sm text-[var(--ll-text-muted)]">
@@ -172,13 +179,13 @@ export default async function TeacherHomeworkDetail({
               {questions.length === 0 ? (
                 <p>No questions stored for this homework.</p>
               ) : (
-                questions.map((q: any, i: number) => (
+                questions.map((question, i) => (
                   <div
                     key={i}
                     className="rounded-xl bg-[var(--ll-bg)]/80 px-4 py-3 border border-[var(--ll-border)]"
                   >
                     <p className="font-medium mb-1">
-                      {i + 1}. {typeof q === "string" ? q : q.text}
+                      {i + 1}. {question}
                     </p>
                   </div>
                 ))
@@ -234,6 +241,14 @@ export default async function TeacherHomeworkDetail({
 
                       {submission ? (
                         <div className="flex-1 max-w-xl space-y-3">
+                          <dl className="space-y-2 text-sm">
+                            {answerTexts(submission.answers, questions.length).map((answer, i) => (
+                              <div key={i}>
+                                <dt className="text-[var(--ll-text-muted)]">{i + 1}. {questions[i]}</dt>
+                                <dd className="whitespace-pre-wrap">{answer || "No answer"}</dd>
+                              </div>
+                            ))}
+                          </dl>
                           <div className="flex items-center gap-3">
                             <GradeSubmissionForm
                               submissionId={submission.id}

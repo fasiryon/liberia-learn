@@ -8,6 +8,7 @@ import {
   type GradeRequest,
   type HomeworkReviewRow,
 } from "@/lib/gam/teacherReview";
+import { markRefusalMessage } from "@/lib/gam/markMessages";
 
 export type FormativeResponseRow = {
   id: string;
@@ -107,7 +108,7 @@ function SubmissionCard({ row, canGradeOfficial, onSaved }: { row: HomeworkRevie
         const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
         // Someone else recorded the mark first: show theirs instead of offering a second official write.
         if (res.status === 409 && data.code === "MARK_CHANGED") await onSaved?.();
-        throw new Error(data.error || "Could not save the mark.");
+        throw new Error(markRefusalMessage(data, "Could not save the mark."));
       }
       // Actions stay disabled until the authoritative list has reloaded with the recorded mark.
       await onSaved?.();

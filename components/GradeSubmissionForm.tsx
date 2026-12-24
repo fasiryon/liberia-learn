@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { markRefusalMessage } from "@/lib/gam/markMessages";
 
 type Props = {
   submissionId: string;
@@ -54,12 +55,13 @@ export function GradeSubmissionForm({
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to save grade");
+        throw new Error(markRefusalMessage(data, "Failed to save grade"));
       }
 
       router.refresh();
     } catch (err: any) {
       setError(err.message || "Failed to save grade");
+    } finally {
       setSaving(false);
     }
   }
@@ -105,7 +107,7 @@ export function GradeSubmissionForm({
       </div>
 
       {error && (
-        <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+        <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
           {error}
         </p>
       )}
