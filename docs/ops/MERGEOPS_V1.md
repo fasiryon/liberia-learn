@@ -392,11 +392,14 @@ GitHub rules are the ones pinned in `policy.json`; the merged settings do not de
 - A review file in `artifacts/v4-coordination` counts when it has the lines `AUTHOR: <names>` and
   `VERDICT: PASS <commit>`. One `VERDICT: REVISE <commit>` stops the merge. All agents share one machine and one
   GitHub account, so this is a record of who reviewed, not proof of identity.
-- The owner still decides on: the database; sign-in, permissions, privacy and safety; grades and records; lesson
-  release; AI spending; MergeOps and GitHub settings; and any file or line the tool does not know as ordinary.
+- Only ordinary work merges without the owner: documents, new tests, pictures (not SVG), and the display-only
+  components in `components/ui` and `components/toolkit/tools`. Everything else goes to the owner, including any
+  change to an existing test. The owner decides whether that list grows.
 - The tool must be identical to the one on main. It looks at everything twice, merges one change at a time, then
   compares the result with what was tested. If anything is unclear, it refuses all later merges until a person has
   looked and recorded why: `merge --resolved "<what was found>"`.
+- The tests of a change run as the operator's user, without our keys in their environment. They could still reach
+  files and sign-ins on this machine. A changed record is noticed, put back and stops all merges.
 - It never pushes, deletes a branch or deploys. Records are in `.git/mergeops/merge.jsonl`.
 
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's

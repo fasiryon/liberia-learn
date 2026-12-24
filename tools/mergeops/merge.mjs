@@ -1,8 +1,9 @@
 // Merges a pull request into the base branch when every gate passes (owner's approval of 23 December 2026).
 // A change on the owner's list is never merged here, whatever the gates say. Anything unknown, unanswered or unreadable is a refusal.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { digest, isSha, redact } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
 
@@ -11,43 +12,44 @@ const git = (cwd, args) => execFileSync('git', ['-C', cwd, '--attr-source=4b825d
 const commonDir = cwd => resolve(cwd, git(cwd, ['rev-parse', '--git-common-dir']).trim());
 // One record for every worktree. A second file would let a halted merge be forgotten.
 const ledgerFor = cwd => { const dir = join(commonDir(cwd), 'mergeops'); mkdirSync(dir, { recursive: true }); return new FileLedger(join(dir, 'merge.jsonl')); };
+// "Halted" is a file of its own, so losing the end of the record cannot forget it.
+const haltFile = cwd => join(commonDir(cwd), 'mergeops', 'HALTED');
+const halt = (cwd, why) => { mkdirSync(dirname(haltFile(cwd)), { recursive: true }); writeFileSync(haltFile(cwd), `${why}\n`); };
+const readRecord = ledger => existsSync(ledger.path) ? readFileSync(ledger.path, 'utf8') : '';
 let counter = 0;
 const note = (ledger, type, details, decide) => ledger.transact({ id: `${type}:${Date.now()}:${process.pid}:${++counter}`, type, at: new Date().toISOString(), details }, decide);
 
 // ---- What always goes to the owner ----
-const ASSET = /^public\/.*\.(?:png|jpe?g|webp|gif|avif|ico|svg|woff2?)$/i;
-const TEST = /^__tests__\/.*\.test\.[jt]sx?$/;
-const DOC = /^docs\/.*\.md$/;
-const ORDINARY = /^(?:components|hooks|lib)\/.*\.(?:tsx?|css)$|^app\/(?!api\/).*\.(?:tsx|css)$/;
-const TOPICS = [
-  ['access', /auth|login|sign-?(?:in|up|out)|session|mfa|password|credential|permission|rbac|role|tenant|middleware|security|csrf|token|verify|register|enroll|impersonat/],
-  ['privacy-or-safety', /privacy|consent|guardian|parent|safeguard|moderation|counsel|welfare|incident|sms|messag|notif|push|policy|legal|terms|export|share/],
-  ['grades-or-records', /grad(?:e|ing)|report|transcript|promotion|assess|exam|quiz|score|scoring|mastery|academic|record|placement|homework|assignment|submission|certificat|attendance|waec|passport|progress|portfolio|learning-(?:authority|evidence|state|calibration)/],
-  ['lesson-release', /curriculum|release|publish|content-(?:bundle|factory)|admission|governance|approval|visibility|preview/],
-  ['ai-spending', /(?:^|[/.-])(?:ai|agents?|llm|openai|anthropic|claude|gpt|elevenlabs|higgsfield|canva|tts|narration|audio|media|video|prompts?|providers?|models?|evals?|finetune|rag|autonomous|tutor)(?=[/.-]|$)/],
-  ['mergeops-or-rules', /mergeops|(?:^|\/)(?:agents|ops)\//],
-  ['database', /prisma|migration|supabase|database|(?:^|[/.-])(?:db|sql)(?=[/.-]|$)/],
-];
+// Only what is named here is ordinary. Everything else goes to the owner, so a new or forgotten place is safe by default.
+// The owner decides whether this list grows.
+const ORDINARY = {
+  document: /^docs\/(?!(?:agents|ops|security|governance|legal|privacy)\/)[\w/-]+\.md$/,
+  'new-test': /^__tests__\/[\w./-]+\.test\.tsx?$/,
+  picture: /^public\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif)$/i,
+  // Display only: these take no pupil, class or school data.
+  display: /^components\/(?:ui|toolkit\/tools)\/\w+\.tsx$/,
+};
+// A second look inside display components, in case one starts to do more than display.
 const LINES = /schoolId|tenantId|userId|studentId|require(?:Role|Permission|User|Auth)|assertPermission|getServerSession|authOptions|\brole\b|permission|prisma|\$(?:query|execute)Raw|process\.env|ENABLE_|NEXT_PUBLIC_|score|percent|grade|mastery|visibility|PUBLISHED|publish|release|approv|consent|safeguard|openai|anthropic|elevenlabs|gpt-|claude-|generate(?:Text|Object|Speech|Image)|completions?\b|dangerouslySetInnerHTML|\beval\b|new Function|child_process|https?:\/\/|localStorage|document\.cookie|["']use server["']|@ts-(?:ignore|nocheck)|eslint-disable/i;
-const plainPath = path => path.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 
-/** Why this change needs the owner. An empty list means it is ordinary work: a screen, a small fix, a test or a document. */
+/** Why this change needs the owner. An empty list means ordinary work. It compares the base with what the base would become. */
 export function ownerReasons(cwd, base, head) {
-  const from = git(cwd, ['merge-base', base, head]).trim(), out = [], add = (path, reason) => out.push({ path, reason });
-  const raw = git(cwd, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', from, head]).split('\0').filter(Boolean);
+  const tree = combined(cwd, base, head), out = [], add = (path, reason) => out.push({ path, reason });
+  const raw = git(cwd, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', base, tree]).split('\0').filter(Boolean);
   if (!raw.length) add('(none)', 'empty-change');
   for (let i = 0; i + 1 < raw.length; i += 2) {
-    const [oldMode, newMode, , , status] = raw[i].slice(1).split(' '), path = raw[i + 1], name = plainPath(path);
-    const topic = TOPICS.find(([, words]) => words.test(name));
-    if (![oldMode, newMode].every(mode => ['000000', '100644'].includes(mode))) { add(path, 'not-an-ordinary-file'); continue; }
-    if (TEST.test(path)) { if (status !== 'A' && status !== 'M') { add(path, 'test-removed'); continue; } }
-    else if (topic) { add(path, topic[0]); continue; }
-    else if (ASSET.test(path)) continue;
-    else if (!DOC.test(path) && !ORDINARY.test(path)) { add(path, 'not-a-known-kind-of-file'); continue; }
-    if (git(cwd, ['diff', '--numstat', '--no-renames', from, head, '--', `:(literal)${path}`]).startsWith('-')) { add(path, 'unreadable'); continue; }
-    const changed = git(cwd, ['diff', '--unified=0', '--no-renames', '--no-ext-diff', '--no-textconv', from, head, '--', `:(literal)${path}`]).split('\n').filter(l => /^[+-]/.test(l) && !/^(?:\+\+\+|---) /.test(l));
+    const [oldMode, newMode, , , status] = raw[i].slice(1).split(' '), path = raw[i + 1];
+    const kind = Object.keys(ORDINARY).find(name => ORDINARY[name].test(path));
+    if (!kind) { add(path, 'not-on-the-ordinary-list'); continue; }
+    if (!['A', 'M'].includes(status) || newMode !== '100644' || !['000000', '100644'].includes(oldMode)) { add(path, kind === 'new-test' ? 'existing-test-changed' : 'removed-or-not-an-ordinary-file'); continue; }
+    if (kind === 'new-test' && status !== 'A') { add(path, 'existing-test-changed'); continue; }
+    if (kind === 'picture') continue;
+    if (git(cwd, ['diff', '--numstat', '--no-renames', base, tree, '--', `:(literal)${path}`]).startsWith('-')) { add(path, 'unreadable'); continue; }
+    const patch = git(cwd, ['diff', '--unified=0', '--no-renames', '--no-ext-diff', '--no-textconv', base, tree, '--', `:(literal)${path}`]).split('\n');
+    // Headers end at the first "@@". A changed line may itself begin with "++" or "--".
+    const changed = patch.slice(patch.findIndex(l => l.startsWith('@@'))).filter(l => /^[+-]/.test(l));
     if (changed.some(l => l[0] === '+' && redact(l) !== l)) add(path, 'possible-secret');
-    else if (TEST.test(path) ? changed.some(l => l[0] === '+' && /\.(?:skip|only|todo)\b|\bx(?:it|describe)\b/.test(l)) : !DOC.test(path) && changed.some(l => LINES.test(l))) add(path, TEST.test(path) ? 'test-switched-off' : 'sensitive-line');
+    else if (kind === 'display' && changed.some(l => LINES.test(l))) add(path, 'sensitive-line');
   }
   return out;
 }
@@ -66,6 +68,10 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
     same();
     // A linked package folder belongs to another worktree; generating the database client would change it there.
     if (lstatSync(join(worktree, 'node_modules'), { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('linked-node-modules');
+    // Ignored files, such as private settings, could change what the tests see.
+    const extra = git(worktree, ['status', '--porcelain', '--ignored=matching', '--untracked-files=all', '-z']).split('\0').filter(l => l.startsWith('!! ')).map(l => l.slice(3)).find(p => !/^(?:.*\/)?node_modules\/$|^(?:\.next|coverage)\/$|\.tsbuildinfo$|^next-env\.d\.ts$/.test(p));
+    if (extra) throw Error(`ignored-file:${extra}`);
+    const ledger = ledgerFor(cwd), before = readRecord(ledger);
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => KEEP_ENV.test(key))), DATABASE_URL: 'postgresql://x:x@127.0.0.1:1/x', DIRECT_URL: 'postgresql://x:x@127.0.0.1:1/x' };
     const results = [];
     for (const [program, ...args] of policy.merge.checks) {
@@ -73,9 +79,11 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
       results.push({ check: [program, ...args].join(' ').slice(0, 200), exit: run.status });
       print(`exit ${run.status}\t${args.join(' ').slice(0, 120)}${run.status === 0 ? '' : `\n${redact(`${run.stdout ?? ''}${run.stderr ?? ''}`.slice(-3000))}`}`);
     }
+    // The tests run code from the change as this user. If they touched the record, put it back and stop everything.
+    if (readRecord(ledger) !== before) { writeFileSync(ledger.path, before); halt(cwd, 'the record changed while tests of a change ran'); throw Error('record-changed'); }
     same();
     const details = { head, base, tree, checks: digest(policy.merge.checks), results, passed: results.length > 0 && results.every(r => r.exit === 0) };
-    await note(ledgerFor(cwd), 'combination-tested', details);
+    await note(ledger, 'combination-tested', details);
     return details;
   })();
 }
@@ -88,9 +96,10 @@ function reviewGate(cwd, head, reviewers) {
   const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination'), passes = [];
   for (const file of readdirSync(dir).filter(f => f.endsWith('.md'))) {
     const text = readFileSync(join(dir, file), 'utf8');
-    if (!text.includes(head)) continue;
+    if (!text.toLowerCase().includes(head.slice(0, 7))) continue;
     const lines = text.split(/\r?\n/).map(l => l.trim());
-    if (lines.includes(`VERDICT: REVISE ${head}`)) return 'review-says-revise';
+    // PASS must be exact. Any line that says REVISE next to this commit, however it is written, stops the merge.
+    if (lines.some(l => /\brevise\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
     const by = file.split('-TO-')[0].toUpperCase(), authors = lines.filter(l => l.startsWith('AUTHOR: ')).flatMap(l => l.slice(8).split(',')).map(a => a.trim().toUpperCase()).filter(Boolean);
     if (lines.includes(`VERDICT: PASS ${head}`) && reviewers.includes(by) && authors.length) passes.push({ by, authors });
   }
@@ -103,12 +112,21 @@ const OPEN = records => {
   return open;
 };
 
+/** Compares the bytes on disk with the base branch. Git's own status can be told to overlook a file. */
+function sameAsBase(toolDir, base) {
+  const wanted = new Map(git(toolDir, ['ls-tree', '-r', '-z', base, '--', '.']).split('\0').filter(Boolean).map(l => { const [info, file] = l.split('\t'); return [file, info.split(' ')[2]]; }));
+  const found = readdirSync(toolDir, { recursive: true, withFileTypes: true }).filter(e => !e.isDirectory()).map(e => relative(toolDir, join(e.parentPath, e.name)).replaceAll('\\', '/'));
+  // The same number Git gives a file, worked out here from the bytes, with Windows line ends read as plain ones.
+  const blob = text => { const data = Buffer.from(text.replaceAll('\r\n', '\n')); return createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex'); };
+  return wanted.size > 0 && found.length === wanted.size && found.every(file => wanted.get(file) === blob(readFileSync(join(toolDir, file), 'utf8')));
+}
+
 function look({ cwd, number, head, policy, github, toolDir, ledger, own = false }) {
   const blocks = [], add = reason => { if (reason) blocks.push(reason); };
   const ask = (name, question) => { try { return question(); } catch { blocks.push(`gate-error:${name}`); return undefined; } };
   let base, tree, owner = [];
   if (policy.merge?.enabled !== true) add('switched-off');
-  ask('records', () => { if (!own && OPEN(ledger.read())) add('earlier-merge-needs-a-person'); });
+  ask('records', () => { if (!own && (existsSync(haltFile(cwd)) || OPEN(ledger.read()))) add('earlier-merge-needs-a-person'); });
   ask('pull', () => {
     const pr = github.pull(number);
     if (pr.head.sha !== head) add('head-changed');
@@ -141,7 +159,7 @@ function look({ cwd, number, head, policy, github, toolDir, ledger, own = false 
     });
     ask('owner-list', () => { owner = ownerReasons(cwd, base, head); if (owner.length) add('owner-decides'); });
     // The gates that run must be the ones the owner approved into the base branch, not a local edit.
-    ask('tool', () => { if (git(toolDir, ['diff', '--name-only', base, '--', '.']).trim() || git(toolDir, ['status', '--porcelain', '--untracked-files=all', '--', '.']).trim()) add('tool-differs-from-main'); });
+    ask('tool', () => { if (!sameAsBase(toolDir, base)) add('tool-differs-from-main'); });
   }
   return { blocks, owner, base, tree };
 }
@@ -156,10 +174,11 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
     return { ...report, status: first.blocks.length ? 'refused' : 'would-merge' };
   }
   const before = github.latestDeployment();
-  await note(ledger, 'merge-started', { number, head, base: first.base, tree: first.tree }, records => !OPEN(records));
+  await note(ledger, 'merge-started', { number, head, base: first.base, tree: first.tree }, records => !OPEN(records) && !existsSync(haltFile(cwd)));
+  halt(cwd, `merge of #${number} started`);
   const second = look({ ...question, own: true });
   if (second.blocks.length || second.tree !== first.tree || second.base !== first.base) {
-    await note(ledger, 'merge-abandoned', { number, head, blocks: second.blocks });
+    await note(ledger, 'merge-abandoned', { number, head, blocks: second.blocks }); rmSync(haltFile(cwd));
     return { ...report, ...second, blocks: second.blocks.length ? second.blocks : ['base-moved'], status: 'refused' };
   }
   let problem = null, commit = null;
@@ -173,10 +192,14 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
   } catch (error) { problem = `the outcome is unclear: ${redact(String(error?.message ?? error)).slice(0, 300)}`; }
   // Without "merge-finished" every later merge is refused until a person has looked.
   await note(ledger, problem ? 'merge-problem' : 'merge-finished', { number, head, commit, problem });
+  if (problem) halt(cwd, `merge of #${number}: ${problem}`); else rmSync(haltFile(cwd));
   return { ...report, commit, problem, status: problem ? 'problem' : 'merged' };
 }
 /** A person looked at an unclear merge and says how it was settled. */
-export const resolveMerge = ({ cwd, reason }) => { if (!reason?.trim()) throw Error('reason-required'); return note(ledgerFor(cwd), 'merge-resolved', { reason }, OPEN); };
+export async function resolveMerge({ cwd, reason }) {
+  if (!reason?.trim()) throw Error('reason-required');
+  await note(ledgerFor(cwd), 'merge-resolved', { reason }); rmSync(haltFile(cwd), { force: true });
+}
 
 /** GitHub through the operator's own gh sign-in; the token is never read here. */
 export function ghClient({ cwd, repository, base, program = 'gh', email }) {

@@ -14,11 +14,11 @@ process.on('exit', () => rmSync(template, { recursive: true, force: true }));
 {
   run(template, 'init', '-q', '-b', 'main');
   put(template, 'vercel.json', JSON.stringify({ git: { deploymentEnabled: { main: false } } }));
-  put(template, '.gitignore', 'node_modules\n/artifacts/\n'); put(template, 'components/Card.tsx', 'export const Card = 1;\n');
+  put(template, '.gitignore', 'node_modules\n/artifacts/\n'); put(template, 'components/ui/Card.tsx', 'export const Card = 1;\n');
   put(template, 'tools/mergeops/policy.json', '{"merge":{"enabled":true}}'); put(template, 'package.json', '{}\n');
   save(template, 'base');
 }
-export function world(t, change = dir => put(dir, 'components/Card.tsx', 'export const Card = 2;\n')) {
+export function world(t, change = dir => put(dir, 'components/ui/Card.tsx', 'export const Card = 2;\n')) {
   const root = mkdtempSync(join(tmpdir(), 'mergeops-merge-')), cwd = join(root, 'repo');
   t.after(() => rmSync(root, { recursive: true, force: true })); cpSync(template, cwd, { recursive: true });
   run(cwd, 'checkout', '-q', '-b', 'work'); change(cwd); const head = save(cwd, 'change');
@@ -37,4 +37,3 @@ export function world(t, change = dir => put(dir, 'components/Card.tsx', 'export
   const verified = async () => verifyCombination({ cwd, worktree: combine(), head, policy });
   return { root, mailbox, cwd, head, main, s, policy, verdict, combine, verified, go: (options = {}) => mergePullRequest({ cwd, number: 5, head, policy, github, toolDir: join(cwd, 'tools/mergeops'), execute: true, ...options }) };
 }
-
