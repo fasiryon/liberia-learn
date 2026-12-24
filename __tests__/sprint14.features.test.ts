@@ -26,7 +26,7 @@ vi.mock("@/lib/db", () => ({
     curriculumContent: {
       findUnique: vi.fn(),
       // The example lesson is a released platform lesson.
-      findMany: vi.fn(async () => [{ id: "l1", contentId: "c1", schoolId: null, teacherCreated: false, versionId: null, payload: {}, curriculumVersion: null, provenance: null }]),
+      findMany: vi.fn(async () => [{ id: "l1", contentId: "c1", schoolId: null, teacherCreated: false, visibility: "public", versionId: null, payload: {}, curriculumVersion: null, provenance: null }]),
     },
     lessonVideo: { create: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
     schoolStorageQuota: {
