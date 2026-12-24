@@ -149,7 +149,9 @@ export function TodayV2() {
 
   return <main className="home" aria-labelledby="home-heading">
     <header className="home-top"><div><h1 id="home-heading">Hi, {identity.name.split(" ")[0]}!</h1><p>{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: SCHOOL_TIME })}</p></div>
-      <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "No connection · this may be old" : ""}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages</InteractiveButton></div></header>
+      <div className="pdv2-top-actions"><span className="pdv2-status" role="status">{offline ? "No connection · this may be old" : ""}</span><NotificationBell tactile /><InteractiveButton href="/student/messages">Messages</InteractiveButton></div>
+      {/* On a phone the list below the next lesson is off the screen, so work that is late or due soon is named here too. */}
+      {dueWork[0] && <Link className="home-due" href={`/student/assignments/${encodeURIComponent(dueWork[0].id)}`} aria-label={`Open due work: ${dueWork[0].title}`}><b>{dueWork[0].title}</b><small className={dueWork[0].isOverdue ? "home-late" : undefined}>{dueText(dueWork[0])}{dueWork.length > 1 ? ` · ${dueWork.length - 1} more below` : ""}</small></Link>}</header>
     <div role="status">{unsent && <div className="home-unsent" data-problem={unsent.problem || undefined}><p>{unsent.text}</p><InteractiveButton href="/student/offline-status">{unsent.problem ? "See what to do" : "See my work"}</InteractiveButton></div>}</div>
     <div className="home-grid">
       <section className="pdv2-hero home-next" aria-labelledby="next-heading" aria-busy={action.state === "loading"}>
