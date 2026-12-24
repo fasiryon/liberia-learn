@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TeacherNav } from "@/components/teacher/TeacherNav";
 import Link from "next/link";
 
 type SubjectRow = {
@@ -40,7 +39,6 @@ export default function TutorAnalyticsPage() {
   return (
     <main className="ll-dashboard-shell px-4 py-5 ll-page-enter">
       <div className="mx-auto max-w-5xl space-y-6">
-        <TeacherNav />
         <Link
           href="/teacher/dashboard"
           className="inline-flex items-center gap-1 text-sm text-[var(--ll-yellow)] hover:opacity-80"

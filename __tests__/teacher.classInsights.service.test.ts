@@ -14,6 +14,7 @@ const SAMPLE_CLASS = {
   subject: "MATH",
   studentCount: 32,
   lessonCount: 6,
+  lessonsTaught: 0,
   lessonCompletionRate: 78,
   averageQuizScore: 64,
   lessonQuizPerformance: [

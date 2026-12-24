@@ -92,6 +92,18 @@ describe("the teacher dashboard", () => {
     expect(body.scheduledToday).toBe(6); expect(body.todayLessons).toHaveLength(6);
     expect(body.teacherName).toBe("Mary Pewee"); expect(body.schoolName).toBe("Demo School");
   });
+  it("says which classes have a register today, and that it does not know when that fails", async () => {
+    db.rows.attendance = [{ classId: "c1" }];
+    expect((await load()).attendanceTakenToday).toEqual(["c1"]);
+    expect(db.calls.find(([name]) => name === "attendance.findMany")![1].where).toEqual({ schoolId: "s1", classId: { in: ["c1"] }, date: day(0) });
+    db.rows.attendance = { map: () => { throw new Error("down"); } } as any;
+    expect((await load()).attendanceTakenToday).toBeNull();
+  });
+  it("counts a lesson as taught only when the teacher marked it, once per period", async () => {
+    db.rows.scheduledWork = [lesson("w1", "L1", -1, { isDelivered: true }), lesson("w2", "L1", -1, { isDelivered: true }), lesson("w3", "L2"), lesson("w4", "L3", 1, { isDelivered: true })];
+    const row = await report();
+    expect([row.lessonsTaught, row.lessonCount]).toEqual([1, 2]);
+  });
   it("has no completion number when no lesson is due", async () => { expect((await load()).completionRateToday).toBeNull(); });
   it("never invents a drop in the class average", async () => {
     db.rows.assessmentAttempt = [quiz("a", 0.4)];

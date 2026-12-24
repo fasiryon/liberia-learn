@@ -1,15 +1,15 @@
 "use client";
 
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
-import { Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ModeSwitch } from "@/components/frame/ModeSwitch";
 import { StudentPrimaryNav } from "@/components/learner-experience/StudentPrimaryNav";
 import { activeDestination, type PrimaryDestination } from "@/lib/learner-experience/studentNavigation";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { WAEC_MIN_GRADE } from "@/lib/waec/eligibility";
-import { STUDENT_MODE_COOKIE, themeStyle, type StudentMode } from "@/lib/student/schoolTheme";
+import { themeStyle, type StudentMode } from "@/lib/student/schoolTheme";
 import "./StudentDashboard.css";
 import "./StudentTheme.css";
 
@@ -36,15 +36,6 @@ export const SIGN_OUT_HREF = "/signout";
 
 export function isFocusedStudentRoute(path: string) {
   return /^\/student\/(?:lesson|lessons|labs|interactive-labs)\/[^/]+/.test(path);
-}
-
-function ModeSwitch({ mode, onChange }: { mode: StudentMode; onChange: (mode: StudentMode) => void }) {
-  const next = mode === "light" ? "dark" : "light";
-  return <button type="button" className="pdv2-mode" data-mode-switch aria-label={`Switch to ${next}`} onClick={() => {
-    // Kept on this device so the next page is drawn in the pupil's choice from the start.
-    document.cookie = `${STUDENT_MODE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
-    onChange(next);
-  }}>{mode === "light" ? <Moon size={22} aria-hidden="true" /> : <Sun size={22} aria-hidden="true" />}</button>;
 }
 
 /** `colour` is the signed-in pupil's own school's saved colour, or null. It is checked in themeStyle. */

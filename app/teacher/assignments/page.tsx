@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AITrustBadge } from "@/components/ai/AITrustBadge";
-import { TeacherNav } from "@/components/teacher/TeacherNav";
 
 type AssignmentRow = {
   id: string;
@@ -281,8 +280,6 @@ export default function TeacherAssignmentsPage() {
             Review assignment responses, save grades, and notify guardians when grading is complete.
           </p>
         </div>
-
-        <TeacherNav />
 
         {created ? (
           <div className="rounded-xl border border-emerald-500/20 bg-[var(--ll-yellow)]/10 p-4 text-sm text-[var(--ll-yellow)]">

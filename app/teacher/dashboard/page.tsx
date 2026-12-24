@@ -1,890 +1,165 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Users, ClipboardCheck, CalendarDays, BarChart3 } from "lucide-react";
-import { EventCalendar } from "@/components/EventCalendar";
 import { teacherWelcomeStorageKey } from "@/app/teacher/TeacherWelcomeGate";
-import { DashboardTopBar } from "@/components/DashboardTopBar";
-import { GlobalSearch } from "@/components/GlobalSearch";
-import { SkeletonCard } from "@/components/ui/Skeleton";
-import { getTeacherGreeting } from "@/lib/student/greetings";
-import { AlertBell } from "@/components/teacher/AlertBell";
-import { WeeklySentiment } from "@/components/teacher/WeeklySentiment";
 import { AnnouncementBanner } from "@/components/AnnouncementBanner";
+import { EventCalendar } from "@/components/EventCalendar";
+import { GlobalSearch } from "@/components/GlobalSearch";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DistrictRankWidget } from "@/components/league/DistrictRankWidget";
 import { DownloadPackButton } from "@/components/packs/DownloadPackButton";
+import { SubjectScene } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { WeeklyPlan } from "@/components/teacher/WeeklyPlan";
+import { WeeklySentiment } from "@/components/teacher/WeeklySentiment";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { WaecTeacherPanel } from "@/components/waec/WaecPanels";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { homeDay, SCHOOL_TIME, schoolClock, type HomeLesson, type HomePeriod, type HomeRow } from "@/lib/teacher/homeDay";
+import { clockRange } from "@/lib/timetable/periodDisplay";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/TeacherHome.css";
 
-type DashboardData = {
-  scheduledToday: number;
-  completionRateToday: number | null;
-  assignmentsPendingGrading: number;
-  labsPendingReview: number;
-  classPerformance: Array<{
-    classId: string;
-    className: string;
-    subject: string;
-    studentCount: number;
-    lessonCount: number;
-    lessonCompletionRate: number | null;
-    averageQuizScore: number | null;
-    lessonQuizPerformance: Array<{
-      lessonKey: string;
-      lessonTitle: string;
-      averageQuizScore: number;
-      attemptCount: number;
-    }>;
-    strugglingLesson: {
-      lessonKey: string;
-      lessonTitle: string;
-      averageQuizScore: number;
-      attemptCount: number;
-    } | null;
-    topStudents: Array<{
-      studentId: string;
-      userId: string;
-      name: string;
-      averageQuizScore: number;
-      attemptCount: number;
-      profileHref: string;
-    }>;
-    bottomStudents: Array<{
-      studentId: string;
-      userId: string;
-      name: string;
-      averageQuizScore: number;
-      attemptCount: number;
-      profileHref: string;
-    }>;
-    findingItHard: Array<{ studentId: string; name: string }>;
-    notStartedOrAway: Array<{
-      studentId: string;
-      userId: string;
-      name: string;
-      classId: string;
-      className: string;
-      lastActivityAt: string | null;
-      daysSinceActivity: number | null;
-      profileHref: string;
-    }>;
-  }>;
-  classes?: Array<{ id: string; name: string; subject: string; gradeLevel: number | null }>;
-  adaptiveStats: {
-    studentsWithGaps: number;
-    totalGapsDetected: number;
-    avgMasteryScore: number;
-    topWeakStrands: string[];
-  };
-  todayLessons: Array<{
-    id: string;
-    title: string;
-    className: string;
-    teacherName: string;
-    durationMinutes: number;
-    status: string;
-    startedCount: number;
-    completedCount: number;
-    averageExitTicketScore: number | null;
-  }>;
-  recentLessons: Array<{ contentId: string; title: string; status: string; createdAt: string }>;
-  classesWithoutLesson: string[];
-  teacherName?: string | null;
-  schoolCode: string | null;
-  schoolName: string | null;
-  schoolId: string | null;
-  teacherAlerts?: Array<{
-    id: string;
-    alertType: string;
-    severity: string;
-    reason: string;
-    studentId: string | null;
-    weakConcept: string | null;
-    weakLesson: string | null;
-    recommendedAction: string | null;
-    studentHref: string | null;
-    createdAt: string;
-  }>;
+type Pupil = { studentId: string; name: string; profileHref: string };
+type ClassReport = {
+  classId: string; className: string; subject: string; studentCount: number; lessonCount: number; lessonsTaught: number; averageQuizScore: number | null;
+  findingItHard: Array<Pupil & { averageQuizScore: number; attemptCount: number }>;
+  notStartedOrAway: Array<Pupil & { daysSinceActivity: number | null }>;
 };
-
-type WeeklyPlan = {
-  weekTitle: string;
-  days: Array<{
-    day: string;
-    lessonTitle: string;
-    contentId: string | null;
-    objectives: string[];
-    suggestedActivities: string[];
-    estimatedMinutes: number;
-  }>;
-  teacherNotes: string;
+type Dashboard = {
+  assignmentsPendingGrading: number; labsPendingReview: number; classPerformance: ClassReport[]; classesWithoutLesson: string[]; attendanceTakenToday: string[] | null; todayLessons: HomeLesson[];
+  classes: Array<{ id: string; name: string; gradeLevel: number | null }>; teacherAlerts: unknown[]; teacherName: string | null; schoolCode: string | null; schoolName: string | null; schoolId: string | null;
 };
+/** `null` is "not known": still loading, or it could not be read. It is never shown as 0. */
+type Read<T> = { data: T | null; failed: boolean };
+const SHOWN = 4;
+const PERIOD_STATE: Partial<Record<HomeRow["state"], string>> = { now: "Now", ended: "Ended" };
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
-export default function TeacherDashboardPage() {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [dashboardError, setDashboardError] = useState<string | null>(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
-  const [newSubmissionCount, setNewSubmissionCount] = useState(0);
-  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlan | null>(null);
-  const [planning, setPlanning] = useState(false);
-  const [planningMessage, setPlanningMessage] = useState<string | null>(null);
-  const pendingGradingRef = useRef<number | null>(null);
-  const adaptiveEnabled = process.env.NEXT_PUBLIC_ENABLE_ADAPTIVE_ENGINE !== "false";
-  const [codeCopied, setCodeCopied] = useState(false);
-  const [reportCardNudge, setReportCardNudge] = useState(0);
-
-  useEffect(() => {
-    fetch("/api/teacher/report-cards", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => setReportCardNudge(d.draftWithoutComment ?? 0))
-      .catch(() => null);
-  }, []);
-
-  function copySchoolCode() {
-    const code = data?.schoolCode;
-    if (!code) return;
-    navigator.clipboard.writeText(code).then(() => {
-      setCodeCopied(true);
-      setTimeout(() => setCodeCopied(false), 2000);
-    });
-  }
-
-  const loadDashboard = useCallback(async (source: "page" | "poll" = "page") => {
-    if (source === "page") setDashboardError(null);
-    const response = await fetch("/api/teacher/dashboard", { cache: "no-store" });
-    const nextData = (await response.json()) as DashboardData;
-    if (!response.ok) throw new Error("Failed to load dashboard");
-    const previousPending = pendingGradingRef.current;
-    const nextPending = nextData.assignmentsPendingGrading ?? 0;
-    if (source === "poll" && previousPending !== null && nextPending > previousPending) {
-      setNewSubmissionCount((current) => current + nextPending - previousPending);
-    }
-    pendingGradingRef.current = nextPending;
-    setData(nextData);
-    setDashboardError(null);
-    setLastUpdatedAt(new Date().toISOString());
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(teacherWelcomeStorageKey, "true");
-    }
-    loadDashboard("page").catch((error: Error) => setDashboardError(error.message)).finally(() => setLoading(false));
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      loadDashboard("poll").catch((error: Error) => setDashboardError(error.message));
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [loadDashboard]);
-
-  const findingItHardCount =
-    data?.classPerformance.reduce((total, cls) => total + cls.findingItHard.length, 0) ?? 0;
-  const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
-
-  async function dismissOnboardingBanner() {
-    setOnboardingDismissed(true);
-    await fetch("/api/teacher/onboarding/complete", { method: "POST" }).catch(() => null);
-  }
-
-  async function handleDismissAlert(alertId: string) {
-    setDismissedAlerts((prev) => new Set([...prev, alertId]));
-    await fetch("/api/teacher/alerts", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ alertId, action: "dismissed" }),
-    }).catch(() => null);
-  }
-
-  async function handleMarkReviewed(alertId: string) {
-    setDismissedAlerts((prev) => new Set([...prev, alertId]));
-    await fetch("/api/teacher/alerts", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ alertId, action: "reviewed" }),
-    }).catch(() => null);
-  }
-
-  async function generateWeeklyPlan() {
-    const cls = data?.classes?.find((entry) => entry.gradeLevel);
-    if (!cls) {
-      setPlanningMessage("No class with a grade level is available for planning.");
-      return;
-    }
-    setPlanning(true);
-    setPlanningMessage(null);
-    const today = new Date();
-    const monday = new Date(today);
-    const day = today.getDay() || 7;
-    monday.setDate(today.getDate() - day + 1);
-    const weekStartDate = monday.toISOString().slice(0, 10);
+function useRead<T>(url: string, pick: (body: any) => T) {
+  const [read, setRead] = useState<Read<T>>({ data: null, failed: false });
+  const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/teacher/lesson-plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ classId: cls.id, weekStartDate }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Failed to generate weekly plan");
-      setWeeklyPlan(result.plan as WeeklyPlan);
-      setPlanningMessage(`Draft plan generated for ${cls.name}. Edit before using in class.`);
-    } catch (error: any) {
-      setPlanningMessage(error?.message ?? "Failed to generate weekly plan");
-    } finally {
-      setPlanning(false);
-    }
-  }
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error("unavailable");
+      const data = pick(await response.json());
+      setRead({ data, failed: false });
+    } catch { setRead((held) => ({ data: held.data, failed: true })); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each reader's address and shape never change
+  }, [url]);
+  return [read, load] as const;
+}
+function list<T>(value: unknown): T[] { if (!Array.isArray(value)) throw new Error("unexpected answer"); return value; }
 
-  const visibleAlerts = (data?.teacherAlerts ?? []).filter((a) => !dismissedAlerts.has(a.id));
+function Fact({ value, one, many, href, tour, testId }: { value: number | null; one: string; many: string; href: string; tour?: string; testId?: string }) {
+  return <li><Link href={href} data-tour={tour} data-testid={testId}><b data-unknown={value === null || undefined}>{value ?? "Not known"}</b>{value === 1 ? one : many}</Link></li>;
+}
+function Pupils({ rows }: { rows: Array<{ key: string; name: string; href: string; says: string }> }) {
+  return <><ul className="home-list">{rows.slice(0, SHOWN).map((row) => <li key={row.key}><Link className="home-row" href={row.href}><span className="staff-face" aria-hidden="true">{initials(row.name)}</span><span><b>{row.name}</b><small>{row.says}</small></span></Link></li>)}</ul>
+    {rows.length > SHOWN && <p>Showing {SHOWN} of {rows.length}.</p>}</>;
+}
 
-  return (
-    <div className="ll-dashboard-shell px-4 py-5">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <DashboardTopBar
-          roleLabel="Teacher"
-          roleBadgeBg="bg-[var(--ll-silver-soft)] border-[var(--ll-silver)]/20"
-          roleAccent="text-[var(--ll-text-muted)]"
-          userName={data?.teacherName ?? undefined}
-          subtitle={[data?.schoolName, data?.schoolCode && `Code: ${data.schoolCode}`].filter(Boolean).join(" · ") || undefined}
-          rightSlot={
-            <div className="flex items-center gap-2">
-              <GlobalSearch audience="teacher" />
-              <NotificationBell />
-              <AlertBell
-                alerts={visibleAlerts}
-                onMarkReviewed={handleMarkReviewed}
-                onDismiss={handleDismissAlert}
-              />
-            </div>
-          }
-        />
+export default function TeacherHomePage() {
+  const [home, loadHome] = useRead<Dashboard>("/api/teacher/dashboard", (body) => { list(body.classPerformance); list(body.todayLessons); return body; });
+  const [timetable, loadTimetable] = useRead<HomePeriod[]>("/api/teacher/timetable/today", (body) => list(body.periods));
+  const [messages, loadMessages] = useRead<number>("/api/guardian/messages", (body) => list<{ read: boolean; fromRole: string }>(body).filter((row) => !row.read && row.fromRole === "guardian").length);
+  const [comments, loadComments] = useRead<number>("/api/teacher/report-cards", (body) => Number(body.draftWithoutComment ?? 0));
+  const [copied, setCopied] = useState(false);
+  const refresh = useCallback(() => { void loadHome(); void loadTimetable(); void loadMessages(); }, [loadHome, loadTimetable, loadMessages]);
+  useVisibleInterval(refresh, 60000);
+  useEffect(() => { if (!navigator.onLine) refresh(); void loadComments(); window.localStorage.setItem(teacherWelcomeStorageKey, "true"); }, [refresh, loadComments]);
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="truncate text-xs text-[var(--ll-text-muted)]">
-            Last updated{" "}
-            {lastUpdatedAt
-              ? new Date(lastUpdatedAt).toLocaleTimeString("en-LR", {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })
-              : "not checked yet"}
-          </p>
-          {newSubmissionCount > 0 ? (
-            <Link
-              href="/teacher/students?recentSubmissions=1"
-              onClick={() => setNewSubmissionCount(0)}
-              className="w-fit rounded-full bg-[var(--ll-yellow-soft)] px-3 py-1 text-xs font-semibold text-[var(--ll-yellow)]"
-            >
-              {newSubmissionCount} new submission{newSubmissionCount === 1 ? "" : "s"} since last
-              update
-            </Link>
-          ) : null}
+  const data = home.data, now = new Date(), clock = schoolClock(now);
+  const day = homeDay(timetable.data ?? [], data?.todayLessons ?? [], clock);
+  const dayKnown = timetable.data !== null && data !== null;
+  const report = (classId: string) => data?.classPerformance.find((row) => row.classId === classId);
+  const main = day.main, mainClass = main && report(main.classId);
+  // The register belongs to the class teacher, so another teacher's class says nothing about it here.
+  const register = !main || !mainClass || data?.attendanceTakenToday === undefined ? null : data!.attendanceTakenToday === null ? "It is not known if attendance was taken." : data!.attendanceTakenToday.includes(main.classId) ? "Attendance is taken." : "Attendance is not taken yet.";
+  const reports = data?.classPerformance ?? [];
+  const hard = reports.flatMap((row) => row.findingItHard.map((pupil) => ({ key: `${row.classId}-${pupil.studentId}`, name: pupil.name, href: pupil.profileHref, average: pupil.averageQuizScore, says: `${pupil.averageQuizScore}% on average in ${plural(pupil.attemptCount, "quiz", "quizzes")} · ${row.className}` }))).sort((a, b) => a.average - b.average);
+  const away = reports.flatMap((row) => row.notStartedOrAway.map((pupil) => ({ key: `${row.classId}-${pupil.studentId}`, name: pupil.name, href: pupil.profileHref, says: `${pupil.daysSinceActivity === null ? "Has not started any lesson yet" : `No work for ${plural(pupil.daysSinceActivity, "day")}`} · ${row.className}` })));
+  const marked = reports.some((row) => row.averageQuizScore !== null);
+  const hours = Math.floor(clock / 60);
+  const waiting = (read: Read<unknown>, words: string) => <p role="status" className={read.failed ? "pdv2-error" : undefined}>{read.failed ? words : "Loading…"}</p>;
+  const lessonLink = (lesson: HomeRow["lesson"]) => lesson?.contentId ? `/teacher/lesson/${encodeURIComponent(lesson.contentId)}` : null;
+  const copyCode = () => navigator.clipboard.writeText(data!.schoolCode!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => undefined);
+
+  return <div className="home" aria-busy={!data && !home.failed} data-testid={data ? "teacher-classes-loaded" : undefined}>
+    <header className="home-top">
+      <div><h1>{hours < 12 ? "Good morning" : hours < 17 ? "Good afternoon" : "Good evening"}{data?.teacherName ? `, ${data.teacherName}` : ""}</h1>
+        <p>{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: SCHOOL_TIME })}{data?.schoolName ? ` · ${data.schoolName}` : ""}</p></div>
+      <div className="staff-home-tools"><GlobalSearch audience="teacher" /><NotificationBell tactile /></div>
+    </header>
+    <AnnouncementBanner />
+    <div role="status">{home.failed && <div className="home-unsent" data-problem><p>{data ? "This page could not be refreshed. It may be old." : "Your classes could not load. Nothing here is shown as zero."}</p><InteractiveButton onClick={refresh}>Try again</InteractiveButton></div>}</div>
+    <div className="home-grid">
+      <section className="pdv2-hero home-next" aria-labelledby="now-heading">
+        <div className="home-next-words">
+          <p>{main ? [main.state === "now" ? "Now" : "Next", clockRange([main.startTime, main.endTime].filter(Boolean).join("-")), main.className].filter(Boolean).join(" · ") : "Today"}</p>
+          <h2 id="now-heading">{main ? main.lesson?.title ?? (main.subject ? subjectLabel(main.subject) : main.name) : timetable.data === null ? timetable.failed ? "Your timetable could not load" : "Loading your day…" : !day.rows.length ? "No classes on your timetable today" : day.rows.some((row) => row.state === "unknown") ? "Some of your periods have no time set" : "No more classes today"}</h2>
+          {main && <p>{[mainClass && `${plural(mainClass.studentCount, "pupil")}.`, dayKnown && !main.lesson && "No lesson is set.", register].filter(Boolean).join(" ")}</p>}
+          <div className="pdv2-hero-actions">
+            {main && mainClass && <InteractiveButton primary href={`/teacher/attendance?classId=${encodeURIComponent(main.classId)}`}>{register === "Attendance is taken." ? "See attendance" : "Take attendance"}</InteractiveButton>}
+            {main && lessonLink(main.lesson) ? <InteractiveButton href={lessonLink(main.lesson)!}>Open lesson</InteractiveButton> : <InteractiveButton href="/teacher/schedule">{main && dayKnown && !main.lesson ? "Set a lesson" : "Open my schedule"}</InteractiveButton>}
+          </div>
         </div>
+        <SubjectScene subject={main?.subject} />
+      </section>
 
-        <AnnouncementBanner />
+      <section className="home-panel staff-waiting" aria-labelledby="waiting-heading" data-tour="teacher-overview"><h2 id="waiting-heading">Waiting for you</h2>
+        {!data && !home.failed ? waiting(home, "") : <ul className="staff-facts">
+          <Fact value={data?.assignmentsPendingGrading ?? null} one="piece of work to mark" many="pieces of work to mark" href="/teacher/assignments/grading" tour="teacher-grading" />
+          <Fact value={messages.data} one="new message from parents" many="new messages from parents" href="/teacher/messages" />
+          {day.rows.length > 0 || !data ? <Fact value={dayKnown ? day.withoutLesson : null} one="class still to come today with no lesson" many="classes still to come today with no lesson" href="/teacher/schedule" />
+            : <Fact value={data.classesWithoutLesson.length} one="class with no lesson today" many="classes with no lesson today" href="/teacher/schedule" />}
+          {!!data?.labsPendingReview && <Fact value={data.labsPendingReview} one="piece of today's lab work to check" many="pieces of today's lab work to check" href="/teacher/labs" />}
+          {!!data?.teacherAlerts?.length && <Fact value={data.teacherAlerts.length} one="alert to look at" many="alerts to look at" href="/teacher/alerts" testId="immediate-attention-panel" />}
+          {!!comments.data && <Fact value={comments.data} one="report card waiting for your comment" many="report cards waiting for your comment" href="/teacher/report-cards" />}
+        </ul>}
+      </section>
 
-        {dashboardError ? (
-          <div className="ll-notice ll-notice-error" role="alert">
-            <p className="font-semibold">Teacher dashboard unavailable</p>
-            <p className="mt-1 text-sm">Live class data could not be loaded. Counts below are not presented as zero.</p>
-          </div>
-        ) : null}
+      <div className="home-side">
+        <section className="home-panel" aria-labelledby="today-heading" data-tour="teacher-planner"><h2 id="today-heading">Today</h2>
+          {timetable.data === null ? waiting(timetable, "Your timetable could not load.") : !day.rows.length && !day.otherLessons.length ? <p>Nothing is on your timetable today.</p> : null}
+          {day.rows.length > 0 && <ol className="home-list" aria-label="My periods today">{day.rows.map((row) => {
+            const [from, until] = (clockRange([row.startTime, row.endTime].filter(Boolean).join("-") || null) ?? "").split(" – "), href = lessonLink(row.lesson);
+            const body = <><span className="home-time">{from ? <><b>{from}</b>{until && <small>to {until}</small>}</> : <small>No time set</small>}</span>
+              <span><b>{row.isBreak ? row.name : [row.subject && subjectLabel(row.subject), row.className].filter(Boolean).join(" · ") || row.name}</b>{!row.isBreak && <small>{row.lesson?.title ?? (dayKnown ? "No lesson set" : "Lesson not known")}</small>}</span>
+              {!row.isBreak && PERIOD_STATE[row.state] && <small className="home-state">{PERIOD_STATE[row.state]}</small>}</>;
+            return <li key={row.id} data-state={row.state === "now" ? "current" : undefined} data-break={row.isBreak || undefined}>{href ? <Link className="home-row" href={href}>{body}</Link> : <div className="home-row">{body}</div>}</li>;
+          })}</ol>}
+          {day.otherLessons.length > 0 && <><h3>{day.rows.length ? "Also planned for today" : "Lessons planned for today"}</h3><ul className="home-list">{day.otherLessons.map((lesson) => { const href = lessonLink(lesson), body = <span><b>{lesson.title}</b><small>{lesson.className}</small></span>; return <li key={lesson.id}>{href ? <Link className="home-row" href={href}>{body}</Link> : <div className="home-row">{body}</div>}</li>; })}</ul></>}
+          <InteractiveButton href="/teacher/schedule">My schedule</InteractiveButton>
+        </section>
+        <section className="home-panel" aria-labelledby="classes-heading" data-tour="teacher-classes"><h2 id="classes-heading">My classes</h2>
+          {!data ? waiting(home, "Your classes could not load.") : !reports.length ? <p>You have no classes yet. Your school gives them to you.</p> :
+            <ul className="home-list">{reports.map((row) => <li key={row.classId}><Link className="home-row" href={`/teacher/students?class=${encodeURIComponent(row.classId)}`}><span><b>{row.className}</b><small>{plural(row.studentCount, "pupil")} · {row.lessonCount ? `${row.lessonsTaught} of ${plural(row.lessonCount, "lesson")} so far marked as taught` : "no lesson due yet"}</small>{row.lessonCount > 0 && <progress className="staff-bar" value={row.lessonsTaught} max={row.lessonCount} aria-hidden="true" />}</span></Link></li>)}</ul>}
+          <div data-tour="teacher-report"><InteractiveButton href="/teacher/weekly-report">Weekly report</InteractiveButton></div>
+        </section>
+      </div>
 
-        {(() => {
-          const greeting = getTeacherGreeting({
-            teacherName: data?.teacherName ?? undefined,
-            atRiskCount: findingItHardCount,
-            lessonsScheduledToday: data?.scheduledToday,
-          });
-          return (
-            <div>
-              <h1 className="text-2xl font-semibold text-[var(--ll-text)]">{greeting.headline}</h1>
-              <p className="mt-1 text-sm leading-6 text-[var(--ll-text-muted)]">
-                {greeting.subtext}
-              </p>
-            </div>
-          );
-        })()}
-
-        {data?.schoolId && <DistrictRankWidget schoolId={data.schoolId} />}
-
-        {!onboardingDismissed && !loading && (
-          <div className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-4 py-3">
-            <p className="text-sm text-[var(--ll-text-muted)]">
-              New to LiberiaLearn?{" "}
-              <Link
-                href="/teacher/onboarding"
-                className="font-medium text-[var(--ll-yellow)] hover:underline"
-              >
-                View setup guide →
-              </Link>
-            </p>
-            <button
-              type="button"
-              onClick={dismissOnboardingBanner}
-              className="text-xs text-[var(--ll-text-faint)] hover:text-[var(--ll-text-muted)]"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {!loading && <WeeklySentiment />}
-
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <SkeletonCard key={i} />
-            ))}
-          </div>
-        ) : dashboardError ? null : (
-          <div data-testid="teacher-classes-loaded" className="contents">
-            {/* Warning banner */}
-            {data?.classesWithoutLesson && data.classesWithoutLesson.length > 0 && (
-              <div className="ll-notice ll-notice-warning">
-                {data.classesWithoutLesson.length} class(es) have no lesson scheduled for today:{" "}
-                {data.classesWithoutLesson.join(", ")}
-              </div>
-            )}
-
-            {/* Alert row */}
-            {visibleAlerts.length > 0 && (
-              <div
-                data-testid="immediate-attention-panel"
-                className="flex items-center justify-between rounded-xl border border-orange-500/20 bg-orange-500/5 px-4 py-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-orange-500" />
-                  </span>
-                  <p className="text-sm font-medium text-[var(--ll-text)]">
-                    {visibleAlerts.length} alert{visibleAlerts.length !== 1 ? "s" : ""} need
-                    attention
-                  </p>
-                </div>
-                <Link
-                  href="/teacher/alerts"
-                  className="text-xs font-medium text-[var(--ll-text-faint)] hover:text-[var(--ll-text-muted)]"
-                >
-                  Review →
-                </Link>
-              </div>
-            )}
-
-            {/* Report card comment nudge */}
-            {reportCardNudge > 0 && (
-              <div className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-4 py-3">
-                <p className="text-sm text-[var(--ll-text-muted)]">
-                  <span className="font-semibold text-[var(--ll-text)]">{reportCardNudge}</span>{" "}
-                  student{reportCardNudge !== 1 ? "s" : ""} awaiting your comment on their report card.
-                </p>
-                <Link
-                  href="/teacher/report-cards"
-                  className="shrink-0 text-xs font-medium text-[var(--ll-yellow)] hover:underline"
-                >
-                  Add comments →
-                </Link>
-              </div>
-            )}
-
-            {/* Today's scheduled lessons — above KPI so teachers see today's work first */}
-            <details className="ll-section p-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-[var(--ll-text-muted)]">
-                Today&apos;s scheduled lessons
-                <ChevronRight size={14} className="text-[var(--ll-text-faint)]" />
-              </summary>
-              <div className="mt-3 flex items-center justify-end">
-                <Link
-                  href="/teacher/schedule"
-                  className="text-xs text-[var(--ll-text-faint)] hover:text-[var(--ll-text-muted)]"
-                >
-                  Open Schedule
-                </Link>
-              </div>
-              {!data?.todayLessons || data.todayLessons.length === 0 ? (
-                <p className="text-sm text-[var(--ll-text-faint)]">
-                  No lessons scheduled for today.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {data.todayLessons.map((lesson) => (
-                    <div
-                      key={lesson.id}
-                      className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--ll-text)]">
-                            {lesson.title}
-                          </p>
-                          <p className="mt-1 text-xs text-[var(--ll-text-faint)]">
-                            {lesson.className} · {lesson.teacherName} · {lesson.durationMinutes}
-                            -minute {lesson.durationMinutes >= 90 ? "block" : "period"}
-                          </p>
-                        </div>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            lesson.status === "delivered"
-                              ? "bg-[var(--ll-accent-soft)] text-[var(--ll-accent)]"
-                              : "bg-[rgba(250,204,21,0.08)] text-[var(--ll-warning)]"
-                          }`}
-                        >
-                          {lesson.status}
-                        </span>
-                      </div>
-                      <div className="mt-3 grid grid-cols-3 gap-3 text-center">
-                        <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                          <p className="text-lg font-semibold text-[var(--ll-text)]">
-                            {lesson.startedCount}
-                          </p>
-                          <p className="text-[11px] text-[var(--ll-text-faint)]">Started</p>
-                        </div>
-                        <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                          <p className="text-lg font-semibold text-[var(--ll-text)]">
-                            {lesson.completedCount}
-                          </p>
-                          <p className="text-[11px] text-[var(--ll-text-faint)]">Completed</p>
-                        </div>
-                        <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                          <p className="text-lg font-semibold text-[var(--ll-text)]">
-                            {lesson.averageExitTicketScore ?? "—"}
-                          </p>
-                          <p className="text-[11px] text-[var(--ll-text-faint)]">Avg exit ticket</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </details>
-
-            {/* Recent published lessons — above KPI */}
-            <details className="ll-section p-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-[var(--ll-text-muted)]">
-                Recent published lessons
-                <ChevronRight size={14} className="text-[var(--ll-text-faint)]" />
-              </summary>
-              {!data?.recentLessons || data.recentLessons.length === 0 ? (
-                <div className="ll-section mt-3 p-6 text-center">
-                  <p className="text-sm leading-6 text-[var(--ll-text-muted)]">
-                    You have not created any lessons yet.
-                  </p>
-                  <Link
-                    href="/teacher/create-lesson"
-                    className="ll-command ll-focus mt-3 inline-flex text-sm font-semibold text-[var(--ll-text)]"
-                  >
-                    Create a lesson
-                  </Link>
-                </div>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {data.recentLessons.slice(0, 5).map((l) => (
-                    <div
-                      key={l.contentId}
-                      className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-4 py-2"
-                    >
-                      <div>
-                        <p className="text-sm text-[var(--ll-text)]">{l.title}</p>
-                        <p className="text-xs text-[var(--ll-text-faint)]">
-                          {new Date(l.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          l.status === "APPROVED"
-                            ? "bg-[var(--ll-accent-soft)] text-[var(--ll-accent)]"
-                            : "bg-[rgba(250,204,21,0.08)] text-[var(--ll-warning)]"
-                        }`}
-                      >
-                        {l.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </details>
-
-            {/* KPI cards */}
-            <div data-tour="teacher-overview" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="ll-kpi border-t-2 border-t-[var(--ll-yellow)]/30">
-                <p className="text-xl font-semibold text-[var(--ll-text)]">
-                  {data?.scheduledToday ?? "Not known"}
-                </p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Lessons today</p>
-              </div>
-              <div className="ll-kpi border-t-2 border-t-[var(--ll-accent)]/30">
-                <p
-                  className={`text-xl font-semibold ${
-                    (data?.completionRateToday || 0) === 0
-                      ? "text-[var(--ll-text-faint)]"
-                      : "text-[var(--ll-accent)]"
-                  }`}
-                >
-                  {data?.completionRateToday == null ? "No data yet" : `${data.completionRateToday}%`}
-                </p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Completion rate</p>
-              </div>
-              <div className="ll-kpi border-t-2 border-t-[var(--ll-warning)]/30">
-                <p
-                  className={`text-xl font-semibold ${
-                    (data?.assignmentsPendingGrading || 0) === 0
-                      ? "text-[var(--ll-text-faint)]"
-                      : "text-[var(--ll-warning)]"
-                  }`}
-                >
-                  {data?.assignmentsPendingGrading ?? "Not known"}
-                </p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Pending grading</p>
-              </div>
-              <div className="ll-kpi border-t-2 border-t-[var(--ll-warning)]/20">
-                <p
-                  className={`text-xl font-semibold ${
-                    (data?.labsPendingReview || 0) === 0
-                      ? "text-[var(--ll-text-faint)]"
-                      : "text-[var(--ll-warning)]"
-                  }`}
-                >
-                  {data?.labsPendingReview ?? "Not known"}
-                </p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Labs to review</p>
-              </div>
-            </div>
-
-            {/* WAEC readiness (only renders if the teacher has Grade 9+ students) */}
-            <WaecTeacherPanel />
-
-            {/* Events widget */}
-            <div className="ll-section p-4">
-              <EventCalendar role="TEACHER" compact />
-            </div>
-
-            {/* Primary Actions */}
-            <div className="grid grid-cols-2 gap-2">
-              <Link href="/teacher/students" data-tour="teacher-classes" className="ll-command ll-focus justify-between">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ll-text)]">
-                  <Users className="h-4 w-4 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-                  View my classes
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-              </Link>
-              <Link href="/teacher/assignments" data-tour="teacher-grading" className="ll-command ll-focus justify-between">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ll-text)]">
-                  <ClipboardCheck
-                    className="h-4 w-4 text-[var(--ll-text-faint)]"
-                    strokeWidth={1.5}
-                  />
-                  Grade assignments
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-              </Link>
-              <Link href="/teacher/schedule" data-tour="teacher-planner" className="ll-command ll-focus justify-between">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ll-text)]">
-                  <CalendarDays
-                    className="h-4 w-4 text-[var(--ll-text-faint)]"
-                    strokeWidth={1.5}
-                  />
-                  Lesson planner
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-              </Link>
-              <button
-                type="button"
-                onClick={generateWeeklyPlan}
-                disabled={planning}
-                className="ll-command ll-focus justify-between disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ll-text)]">
-                  <CalendarDays
-                    className="h-4 w-4 text-[var(--ll-text-faint)]"
-                    strokeWidth={1.5}
-                  />
-                  {planning ? "Generating plan..." : "Generate this week's plan"}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-              </button>
-              <Link href="/teacher/weekly-report" data-tour="teacher-report" className="ll-command ll-focus justify-between">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ll-text)]">
-                  <BarChart3 className="h-4 w-4 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-                  Weekly report
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ll-text-faint)]" strokeWidth={1.5} />
-              </Link>
-              <DownloadPackButton
-                classId={data?.classes?.[0]?.id}
-                audience="teacher"
-              />
-            </div>
-
-            {(weeklyPlan || planningMessage) && (
-              <section className="ll-section p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-[var(--ll-text)]">
-                      {weeklyPlan?.weekTitle ?? "Weekly lesson plan"}
-                    </h2>
-                    {planningMessage ? (
-                      <p className="mt-1 text-sm text-[var(--ll-text-muted)]">{planningMessage}</p>
-                    ) : null}
-                  </div>
-                  {weeklyPlan ? (
-                    <button
-                      type="button"
-                      className="rounded-full border border-[var(--ll-border)] px-4 py-2 text-xs font-semibold text-[var(--ll-text)]"
-                      onClick={() => setPlanningMessage("Plan kept as an editable teacher draft.")}
-                    >
-                      Save draft
-                    </button>
-                  ) : null}
-                </div>
-                {weeklyPlan ? (
-                  <div className="mt-4 space-y-3">
-                    {weeklyPlan.days.map((day) => (
-                      <div
-                        key={day.day}
-                        className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] p-4"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ll-text-faint)]">
-                              {day.day} · {day.estimatedMinutes} min
-                            </p>
-                            {day.contentId ? (
-                              <Link
-                                href={`/student/lesson/${day.contentId}`}
-                                className="mt-1 block text-sm font-semibold text-[var(--ll-yellow)] hover:underline"
-                              >
-                                {day.lessonTitle}
-                              </Link>
-                            ) : (
-                              <p className="mt-1 text-sm font-semibold text-[var(--ll-text)]">
-                                {day.lessonTitle}
-                              </p>
-                            )}
-                          </div>
-                          <span className="rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text-muted)]">
-                            {day.contentId ? "Linked lesson" : "No lesson link"}
-                          </span>
-                        </div>
-                        <textarea
-                          className="mt-3 min-h-[88px] w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                          defaultValue={[
-                            ...day.objectives.map((item) => `Objective: ${item}`),
-                            ...day.suggestedActivities.map((item) => `Activity: ${item}`),
-                          ].join("\n")}
-                        />
-                      </div>
-                    ))}
-                    <textarea
-                      className="min-h-[88px] w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                      defaultValue={weeklyPlan.teacherNotes}
-                    />
-                  </div>
-                ) : null}
-              </section>
-            )}
-
-            {/* Class Performance Intelligence — compact summary rows */}
-            <section className="ll-section p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-[var(--ll-text)]">
-                    Class Performance Intelligence
-                  </h2>
-                  <p className="mt-1 text-sm leading-6 text-[var(--ll-text-muted)]">
-                    Lesson completion, quiz scores, and students needing support.
-                  </p>
-                </div>
-                <Link
-                  href="/teacher/weekly-report"
-                  className="text-xs text-[var(--ll-text-faint)] hover:text-[var(--ll-text-muted)]"
-                >
-                  Open weekly report
-                </Link>
-              </div>
-
-              {!data?.classPerformance || data.classPerformance.length === 0 ? (
-                <div className="mt-4 ll-section p-6 text-center">
-                  <p className="text-sm leading-6 text-[var(--ll-text-muted)]">
-                    No class data yet. Add students to your classes to see performance here.
-                  </p>
-                  <Link
-                    href="/teacher/students"
-                    className="ll-command ll-focus mt-3 inline-flex text-sm font-semibold text-[var(--ll-text)]"
-                  >
-                    View classes
-                  </Link>
-                </div>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {data.classPerformance.map((cls) => (
-                    <div
-                      key={cls.classId}
-                      className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--ll-text)]">
-                            {cls.className}
-                          </p>
-                          <p className="text-xs text-[var(--ll-text-faint)] mt-0.5">
-                            {cls.subject.replace(/_/g, " ")} · {cls.studentCount} students ·{" "}
-                            {cls.lessonCount} lessons
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-6">
-                          <div className="text-right">
-                            <p className="text-xs text-[var(--ll-text-faint)]">Completion</p>
-                            <p
-                              className={`text-sm font-semibold ${
-                                cls.lessonCompletionRate === null
-                                  ? "text-[var(--ll-text-faint)]"
-                                  : cls.lessonCompletionRate > 60
-                                  ? "text-[var(--ll-yellow)]"
-                                  : "text-[var(--ll-danger)]"
-                              }`}
-                            >
-                              {cls.lessonCompletionRate === null ? "None due yet" : `${cls.lessonCompletionRate}%`}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-[var(--ll-text-faint)]">Avg score</p>
-                            <p className="text-sm font-semibold text-[var(--ll-text)]">
-                              {cls.averageQuizScore === null ? "—" : `${cls.averageQuizScore}%`}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-[var(--ll-text-faint)]">Finding it hard</p>
-                            <p
-                              className={`text-sm font-semibold ${
-                                cls.findingItHard.length > 0
-                                  ? "text-[var(--ll-danger)]"
-                                  : "text-[var(--ll-text-faint)]"
-                              }`}
-                            >
-                              {cls.averageQuizScore === null ? "Not enough work yet" : cls.findingItHard.length}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-[var(--ll-text-faint)]">Not started or away</p>
-                            <p className="text-sm font-semibold text-[var(--ll-text)]">
-                              {cls.notStartedOrAway.length}
-                            </p>
-                          </div>
-                          <Link
-                            href={`/teacher/students?class=${cls.classId}`}
-                            className="text-xs text-[var(--ll-yellow)] hover:opacity-80 transition-opacity flex-shrink-0"
-                          >
-                            View →
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* Students Needing Extra Support — only shown when data exists */}
-            {adaptiveEnabled &&
-              ((data?.adaptiveStats?.studentsWithGaps ?? 0) > 0 ||
-                (data?.adaptiveStats?.totalGapsDetected ?? 0) > 0) && (
-                <section className="ll-section p-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-semibold text-[var(--ll-text)]">
-                        Students Needing Extra Support
-                      </h2>
-                      <p className="mt-1 text-sm leading-6 text-[var(--ll-text-muted)]">
-                        Use this section first when deciding who needs intervention today.
-                      </p>
-                    </div>
-                    <span className="text-xs text-[var(--ll-text-faint)]">Closed-loop mastery</span>
-                  </div>
-                  <div className="grid gap-3 md:grid-cols-4">
-                    <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                      <p className="text-xl font-semibold text-[var(--ll-text)]">
-                        {data?.adaptiveStats?.studentsWithGaps ?? 0}
-                      </p>
-                      <p className="text-xs text-[var(--ll-text-faint)]">Students with gaps</p>
-                    </div>
-                    <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                      <p
-                        className={`text-xl font-semibold ${
-                          (data?.adaptiveStats?.totalGapsDetected ?? 0) > 0
-                            ? "text-[var(--ll-warning)]"
-                            : "text-[var(--ll-text)]"
-                        }`}
-                      >
-                        {data?.adaptiveStats?.totalGapsDetected ?? 0}
-                      </p>
-                      <p className="text-xs text-[var(--ll-text-faint)]">Total gaps detected</p>
-                    </div>
-                    <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                      <p className="text-xl font-semibold text-[var(--ll-accent)]">
-                        {data?.adaptiveStats?.avgMasteryScore ?? 0}
-                      </p>
-                      <p className="text-xs text-[var(--ll-text-faint)]">Average mastery score</p>
-                    </div>
-                    <div className="rounded-xl bg-[var(--ll-surface-muted)] p-3">
-                      <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--ll-text-faint)]">
-                        Top weak strands
-                      </p>
-                      <ul className="mt-2 space-y-1 text-sm text-[var(--ll-text-muted)]">
-                        {(data?.adaptiveStats?.topWeakStrands?.length ?? 0) === 0 ? (
-                          <li className="text-[var(--ll-text-faint)]">No adaptive attempts yet.</li>
-                        ) : (
-                          data?.adaptiveStats?.topWeakStrands?.map((strand) => (
-                            <li key={strand}>{strand}</li>
-                          ))
-                        )}
-                      </ul>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-            {/* School registration code — moved to bottom */}
-            {data?.schoolCode && (
-              <section className="ll-section p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--ll-text-faint)]">
-                      School registration code
-                    </p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tracking-wider text-[var(--ll-text)]">
-                      {data.schoolCode}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--ll-text-faint)]">
-                      Share this code so students and guardians can self-register.
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={copySchoolCode}
-                      className="ll-interactive rounded-lg border border-[var(--ll-border-strong)] bg-[var(--ll-surface-muted)] px-4 py-2 text-xs font-semibold text-[var(--ll-text)]"
-                    >
-                      {codeCopied ? "Copied!" : "Copy code"}
-                    </button>
-                    <a
-                      href={`/register/student?code=${encodeURIComponent(data.schoolCode)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-4 py-2 text-xs font-semibold text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-                    >
-                      Shareable link
-                    </a>
-                  </div>
-                </div>
-              </section>
-            )}
-          </div>
-        )}
+      <div className="home-main">
+        <div className="staff-two">
+          <section className="home-panel" aria-labelledby="hard-heading"><h2 id="hard-heading">Finding it hard</h2>
+            {!data ? waiting(home, "This could not load.") : !marked ? <p>Not enough work yet.</p> : !hard.length ? <p>No pupil has a quiz average under 65%.</p> : <Pupils rows={hard} />}
+            <InteractiveButton href="/teacher/students">See all pupils</InteractiveButton></section>
+          <section className="home-panel" aria-labelledby="away-heading"><h2 id="away-heading">Not started or away</h2>
+            {!data ? waiting(home, "This could not load.") : !reports.length ? <p>You have no classes yet.</p> : !away.length ? <p>Every pupil has done some work in the last week.</p> : <Pupils rows={away} />}</section>
+        </div>
+        <WaecTeacherPanel />
+        <section className="home-more" aria-label="More for you">
+          <DownloadPackButton classId={data?.classes?.[0]?.id} audience="teacher" />
+          <details><summary>Plan my week</summary><div>{data ? <WeeklyPlan classes={data.classes} /> : waiting(home, "Your classes could not load.")}</div></details>
+          <details><summary>School calendar</summary><div><EventCalendar role="TEACHER" compact /></div></details>
+          {data?.schoolId && <details><summary>My school in the district</summary><div><DistrictRankWidget schoolId={data.schoolId} /></div></details>}
+          {data?.schoolCode && <details><summary>School sign-up code</summary><div><p className="staff-code">{data.schoolCode}</p><p>Pupils and parents use this code to join your school.</p>
+            <div className="staff-home-tools"><InteractiveButton onClick={() => void copyCode()}>{copied ? "Copied" : "Copy code"}</InteractiveButton><InteractiveButton href={`/register/student?code=${encodeURIComponent(data.schoolCode)}`}>Open the sign-up page</InteractiveButton></div></div></details>}
+          <WeeklySentiment />
+        </section>
       </div>
     </div>
-  );
+  </div>;
 }

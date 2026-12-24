@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { TeacherNav } from "@/components/teacher/TeacherNav";
 import { TeacherDashboardBackLink } from "@/app/teacher/TeacherDashboardBackLink";
 
 type ClassInfo = {
@@ -27,7 +26,7 @@ type StatusType = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
 const STATUS_OPTIONS: StatusType[] = ["PRESENT", "LATE", "EXCUSED", "ABSENT"];
 
 const STATUS_STYLES: Record<StatusType, string> = {
-  PRESENT: "bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)] border-emerald-500/30",
+  PRESENT: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
   LATE: "bg-[var(--ll-yellow-soft)] text-[var(--ll-yellow)] border-amber-500/30",
   EXCUSED: "bg-sky-500/20 text-sky-200 border-sky-500/30",
   ABSENT: "bg-red-500/20 text-red-200 border-red-500/30",
@@ -64,7 +63,9 @@ export default function TeacherAttendancePage() {
       const nextClasses = data.classes ?? [];
       setClasses(nextClasses);
       if (!selectedClassId && nextClasses.length > 0) {
-        setClassId(nextClasses[0].id);
+        // Home opens this page for the class being taught.
+        const wanted = new URLSearchParams(window.location.search).get("classId");
+        setClassId(nextClasses.find((item: ClassInfo) => item.id === wanted)?.id ?? nextClasses[0].id);
         setDate(selectedDate ?? formatDate(new Date()));
         return;
       }
@@ -156,8 +157,6 @@ export default function TeacherAttendancePage() {
             Mark the live class roster for the current day without leaving the teacher console.
           </p>
         </header>
-
-        <TeacherNav />
 
         <section className="grid gap-4 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 md:grid-cols-[1fr,220px,auto]">
           <div>

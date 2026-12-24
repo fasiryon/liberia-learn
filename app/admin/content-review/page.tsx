@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type Tab = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -105,7 +104,6 @@ export default function ContentReviewPage() {
     <main className="ll-page-enter min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
       <div className="ll-dashboard-shell mx-auto max-w-6xl space-y-5">
         <Link href="/admin" className="text-sm text-[var(--ll-yellow)]">&larr; Dashboard</Link>
-        <AdminNav />
 
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold">Lesson Moderation</h1>
