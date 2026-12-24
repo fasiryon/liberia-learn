@@ -219,9 +219,38 @@ describe("POST /api/teacher/schedule — assignment suggestion auto-creation", (
 
 // ─── Tests: accept suggestion ─────────────────────────────────────────────────
 
+describe("a suggestion for a class of another teacher", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
+    mockAssignmentSuggestionFindUnique.mockResolvedValue(SUGGESTION_PENDING);
+    mockAssignmentCreate.mockResolvedValue({ id: "assignment-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u-other" });
+  });
+
+  it.each([["accept", () => acceptPost], ["dismiss", () => dismissPost]])("cannot be handled with %s by a teacher, but can by the administrator", async (_name, route) => {
+    mockRequireRole.mockResolvedValue(TEACHER_USER);
+    expect((await route()(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(403);
+    expect(mockAssignmentCreate).not.toHaveBeenCalled();
+    expect(mockAssignmentSuggestionUpdate).not.toHaveBeenCalled();
+    mockRequireRole.mockResolvedValue({ ...TEACHER_USER, role: "ADMIN" });
+    expect((await route()(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(200);
+  });
+
+  it("is refused to everyone when its class is in another school", async () => {
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-2", teacherId: "u1" });
+    for (const role of ["TEACHER", "ADMIN"]) {
+      mockRequireRole.mockResolvedValue({ ...TEACHER_USER, role });
+      expect((await acceptPost(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(403);
+    }
+    expect(mockAssignmentCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/teacher/assignment-suggestions/[id]/accept", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockLogAudit.mockResolvedValue(undefined);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
@@ -306,6 +335,7 @@ describe("POST /api/teacher/assignment-suggestions/[id]/accept", () => {
 describe("POST /api/teacher/assignment-suggestions/[id]/dismiss", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
     mockAssignmentSuggestionFindUnique.mockResolvedValue(SUGGESTION_PENDING);
