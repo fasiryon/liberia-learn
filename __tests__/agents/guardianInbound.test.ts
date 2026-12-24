@@ -16,7 +16,7 @@ const {
   mockPrisma: {
     guardianConversation: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     user: { findUnique: vi.fn() },
-    student: { findUnique: vi.fn() },
+    student: { findUnique: vi.fn(), findMany: vi.fn() },
     studentGuardian: { findMany: vi.fn() },
   },
   mockRunAgent: vi.fn(),
@@ -111,6 +111,7 @@ describe("handleGuardianInbound", () => {
     mockNotifySchoolSafeguarding.mockResolvedValue({ notifiedUserIds: [] });
     mockEnqueueEscalation.mockResolvedValue({ id: "esc-1" });
     mockPrisma.studentGuardian.findMany.mockResolvedValue([]);
+    mockPrisma.student.findMany.mockResolvedValue([]);
   });
 
   it("creates a new conversation for a first-time phone number", async () => {
