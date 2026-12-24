@@ -23,9 +23,8 @@ export default async function StudentHomeworkList() {
     return <div className="p-6 text-red-500">Student not found.</div>;
   }
 
-  // For now we just show ALL homework in the system.
-  // Later, you can filter by the student's classes.
   const allHomework = await prisma.homework.findMany({
+    where: { Class: { schoolId: (session.user as any).schoolId, enrollments: { some: { studentId: student.id } } } },
     orderBy: { createdAt: "desc" },
   });
 

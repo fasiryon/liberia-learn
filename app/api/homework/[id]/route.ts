@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=enrolled-student; rationale=a student opens or answers homework only for a class they are enrolled in
 // app/api/homework/[id]/route.ts
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
@@ -22,7 +23,7 @@ export async function GET(
     }
 
     const homework = await prisma.homework.findFirst({
-      where: { id: params.id, Class: { schoolId: user.schoolId } },
+      where: { id: params.id, Class: { schoolId: user.schoolId, enrollments: { some: { studentId: student.id } } } },
       include: {
         Class: {
           include: { School: true },

@@ -64,8 +64,8 @@ export default async function TeacherHomeworkList({
     );
   }
 
-  // Use selected class or first class
-  const selectedClassId = classId || classes[0].id;
+  // Only the teacher's own classes; anything else in the address shows the first one.
+  const selectedClassId = (classes.find((cls) => cls.id === classId) ?? classes[0]).id;
 
   const homework = await prisma.homework.findMany({
     where: {
@@ -73,7 +73,7 @@ export default async function TeacherHomeworkList({
     },
     include: {
       Class: true,
-      submissions: true,
+      submissions: { select: { teacherScore: true } },
     },
     orderBy: {
       createdAt: "desc",
