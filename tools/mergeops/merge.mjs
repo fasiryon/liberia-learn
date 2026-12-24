@@ -7,8 +7,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { digest, isSha, redact } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
 
-// Attributes come from an empty tree, so a .gitattributes in the change cannot hide a file's text.
-const git = (cwd, args) => execFileSync('git', ['-C', cwd, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', '-c', 'core.quotepath=off', ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+// Attributes come from an empty tree, so a .gitattributes in the change cannot hide a file's text. Stand-in objects are ignored.
+const git = (cwd, args) => execFileSync('git', ['--no-replace-objects', '-C', cwd, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', '-c', 'core.quotepath=off', ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 const commonDir = cwd => resolve(cwd, git(cwd, ['rev-parse', '--git-common-dir']).trim());
 // One record for every worktree. A second file would let a halted merge be forgotten.
 const ledgerFor = cwd => { const dir = join(commonDir(cwd), 'mergeops'); mkdirSync(dir, { recursive: true }); return new FileLedger(join(dir, 'merge.jsonl')); };
@@ -19,33 +19,64 @@ const halt = (cwd, why) => { mkdirSync(dirname(haltFile(cwd)), { recursive: true
 const haltText = cwd => existsSync(haltFile(cwd)) ? readFileSync(haltFile(cwd), 'utf8') : '';
 const unhalt = (cwd, own) => { if (haltText(cwd) === `${own}\n`) rmSync(haltFile(cwd)); };
 // A long test run and a merge never overlap. A mark left by a program that has ended does not count.
-const busyFile = cwd => join(commonDir(cwd), 'mergeops', 'BUSY');
-const busy = cwd => { try { process.kill(Number(readFileSync(busyFile(cwd), 'utf8')), 0); return true; } catch { return false; } };
+const markFile = (cwd, name) => join(commonDir(cwd), 'mergeops', name);
+const marked = (cwd, name) => { try { process.kill(Number(readFileSync(markFile(cwd, name), 'utf8')), 0); return true; } catch { return false; } };
+/** Holds BUSY (checks running) or MERGING while the work runs. False when somebody else holds it. */
+async function holding(cwd, name, work) {
+  if (marked(cwd, name)) return false;
+  const file = markFile(cwd, name); rmSync(file, { force: true });
+  try { writeFileSync(file, String(process.pid), { flag: 'wx' }); } catch { return false; }
+  try { await work(); return true; } finally { rmSync(file, { force: true }); }
+}
 const readRecord = ledger => existsSync(ledger.path) ? readFileSync(ledger.path, 'utf8') : '';
 let counter = 0;
-const note = (ledger, type, details, decide) => ledger.transact({ id: `${type}:${Date.now()}:${process.pid}:${++counter}`, type, at: new Date().toISOString(), details }, decide);
+/** Another window may be writing to the record: wait for it briefly. */
+async function note(ledger, type, details, decide) {
+  const event = { id: `${type}:${Date.now()}:${process.pid}:${++counter}`, type, at: new Date().toISOString(), details };
+  for (let tries = 0; ; tries++) {
+    try { return await ledger.transact(event, decide); } catch (error) { if (error.code !== 'EEXIST' || tries >= 100) throw error; }
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
 
 // ---- What always goes to the owner ----
 // Only what is named here is ordinary. Everything else goes to the owner, so a new or forgotten place is safe by default.
 // The owner decides whether this list grows.
 const ORDINARY = {
   'new test': /^__tests__\/[\w./-]+\.test\.tsx?$/,
-  'new review document': /^docs\/(?:reviews|qa|research)\/[\w./-]+\.md$/,
+  'new review document': /^docs\/(?:reviews|qa|research)\/(?:[\w-]+\/)*[\w-]+\.md$/,
 };
+// Agents obey files with these names wherever they lie.
+const OBEYED = /claude|agent|skill|gemini|cursor|copilot/i;
 
 /** Why this change needs the owner. An empty list means ordinary work. It compares the base with what the base would become. */
 export function ownerReasons(cwd, base, head) {
-  const tree = combined(cwd, base, head), out = [], add = (path, reason) => out.push({ path, reason });
+  const tree = combined(cwd, base, head), out = [], add = (path, reason) => { if (!out.some(o => o.path === path && o.reason === reason)) out.push({ path, reason }); };
   const raw = git(cwd, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', base, tree]).split('\0').filter(Boolean);
   if (!raw.length) add('(none)', 'empty-change');
+  const paths = new Set(), names = new Map();
+  for (const path of git(cwd, ['ls-tree', '-r', '--name-only', '-z', tree]).split('\0').filter(Boolean)) names.set(path.toLowerCase(), (names.get(path.toLowerCase()) ?? 0) + 1);
   for (let i = 0; i + 1 < raw.length; i += 2) {
     const [oldMode, newMode, , , status] = raw[i].slice(1).split(' '), path = raw[i + 1];
-    if (!Object.values(ORDINARY).some(kind => kind.test(path))) { add(path, 'not-on-the-ordinary-list'); continue; }
+    paths.add(path);
+    if (!Object.values(ORDINARY).some(kind => kind.test(path)) || (path.endsWith('.md') && OBEYED.test(path))) { add(path, 'not-on-the-ordinary-list'); continue; }
     // Only something new: changing a test can weaken it, and changing a document can change a rule.
     if (status !== 'A' || oldMode !== '000000' || newMode !== '100644') { add(path, 'not-a-new-ordinary-file'); continue; }
     if (git(cwd, ['diff', '--numstat', '--no-renames', base, tree, '--', `:(literal)${path}`]).startsWith('-')) { add(path, 'unreadable'); continue; }
     const text = git(cwd, ['show', `${tree}:${path}`]);
     if (redact(text) !== text) add(path, 'possible-secret');
+    // On Windows two such files are one file.
+    if (names.get(path.toLowerCase()) > 1) add(path, 'differs-only-in-letter-case');
+  }
+  // The merge keeps every commit, so what a branch added and took out again would stay in the public history.
+  for (const line of git(cwd, ['rev-list', '--parents', `${base}..${head}`]).split('\n').filter(Boolean)) {
+    const [commit, ...parents] = line.split(' ');
+    if (parents.length !== 1) { add(commit, 'not-a-plain-commit'); continue; }
+    for (const path of git(cwd, ['diff', '--name-only', '--no-renames', '-z', parents[0], commit]).split('\0').filter(Boolean)) {
+      if (!paths.has(path)) { add(path, 'only-inside-the-branch'); continue; }
+      const text = git(cwd, ['ls-tree', commit, '--', `:(literal)${path}`]) ? git(cwd, ['show', `${commit}:${path}`]) : '';
+      if (redact(text) !== text) add(path, 'possible-secret');
+    }
   }
   return out;
 }
@@ -68,9 +99,12 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
     const extra = git(worktree, ['status', '--porcelain', '--ignored=matching', '--untracked-files=all', '-z']).split('\0').filter(l => l.startsWith('!! ')).map(l => l.slice(3)).find(p => !/^(?:.*\/)?node_modules\/$|^(?:\.next|coverage)\/$|\.tsbuildinfo$|^next-env\.d\.ts$/.test(p));
     if (extra) throw Error(`ignored-file:${extra}`);
     const ledger = ledgerFor(cwd), before = readRecord(ledger), halted = haltText(cwd);
-    if (busy(cwd)) throw Error('checks-already-running');
-    writeFileSync(busyFile(cwd), String(process.pid));
-    try {
+    if (marked(cwd, 'MERGING')) throw Error('merge-running');
+    // The checks run the change's code as this user, so somebody else must have read this exact commit first.
+    if (reviewGate(cwd, head, policy.merge.reviewers)) throw Error('review-first');
+    const reviews = reviewFiles(cwd, head);
+    let details;
+    if (!await holding(cwd, 'BUSY', async () => {
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => KEEP_ENV.test(key))), DATABASE_URL: 'postgresql://x:x@127.0.0.1:1/x', DIRECT_URL: 'postgresql://x:x@127.0.0.1:1/x' };
     const results = [];
     for (const [program, ...args] of policy.merge.checks) {
@@ -88,28 +122,32 @@ export function verifyCombination({ cwd, worktree, head, policy, print = () => {
       if (existsSync(ledger.path)) copyFileSync(ledger.path, `${ledger.path}.touched-${Date.now()}`);
       halt(cwd, 'the record changed while tests of a change ran'); throw Error('record-changed');
     }
+    if (digest(reviewFiles(cwd, head)) !== digest(reviews)) { halt(cwd, 'a review of this commit changed while tests of a change ran'); throw Error('reviews-changed'); }
     same();
-    const details = { head, base, tree, checks: digest(policy.merge.checks), results, passed: results.length > 0 && results.every(r => r.exit === 0) };
+    details = { head, base, tree, checks: digest(policy.merge.checks), results, passed: results.length > 0 && results.every(r => r.exit === 0) };
     await note(ledger, 'combination-tested', details);
+    })) throw Error('checks-already-running');
     return details;
-    } finally { rmSync(busyFile(cwd), { force: true }); }
   })();
 }
 
 // ---- The gates ----
 export const rulesDigest = rules => digest(rules.map(({ id, name, target, enforcement, bypass_actors, conditions, rules: list }) => ({ id, name, target, enforcement, bypass_actors, conditions, rules: list })).sort((a, b) => a.id - b.id));
 
-/** Every author must have a PASS from somebody else, for exactly this commit. One REVISE for it stops the merge. */
+const reviewFiles = (cwd, head) => {
+  const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination');
+  return readdirSync(dir).filter(f => f.endsWith('.md')).sort().map(file => ({ file, text: readFileSync(join(dir, file), 'utf8') })).filter(f => f.text.toLowerCase().includes(head.slice(0, 7)));
+};
+/**
+ * Every author must have a PASS from somebody else, for exactly this commit. In a file that names this commit, every line
+ * with the word "verdict" must be the exact PASS or REVISE form with a full commit. Any other wording stops the merge.
+ */
 function reviewGate(cwd, head, reviewers) {
-  const dir = join(dirname(commonDir(cwd)), 'artifacts', 'v4-coordination'), passes = [];
-  for (const file of readdirSync(dir).filter(f => f.endsWith('.md'))) {
-    const text = readFileSync(join(dir, file), 'utf8');
-    if (!text.toLowerCase().includes(head.slice(0, 7))) continue;
+  const passes = [];
+  for (const { file, text } of reviewFiles(cwd, head)) {
     const lines = text.split(/\r?\n/).map(l => l.trim());
-    // PASS must be exact. Any line that says REVISE next to this commit, however it is written, stops the merge.
-    if (lines.some(l => /\brevise\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
-    // A verdict line that names no commit belongs to the commit the file is about.
-    if (lines.some(l => /\bverdict\b/i.test(l) && /\brevise\b/i.test(l) && !/\b[0-9a-f]{7,40}\b/i.test(l))) return 'review-says-revise';
+    if (lines.some(l => /\b(?:revised?|reject(?:ed)?|blocked)\b/i.test(l) && (l.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(sha => head.startsWith(sha.toLowerCase())))) return 'review-says-revise';
+    if (lines.some(l => /\bverdicts?\b/i.test(l.replace(/\S+\.(?:md|json)\b/gi, '')) && !/^VERDICT: (?:PASS|REVISE) [0-9a-f]{40}$/.test(l))) return 'review-says-revise';
     const by = file.split('-TO-')[0].toUpperCase(), authors = lines.filter(l => l.startsWith('AUTHOR: ')).flatMap(l => l.slice(8).split(',')).map(a => a.trim().toUpperCase()).filter(Boolean);
     if (lines.includes(`VERDICT: PASS ${head}`) && reviewers.includes(by) && authors.length) passes.push({ by, authors });
   }
@@ -135,7 +173,7 @@ function look({ cwd, number, head, policy, github, toolDir, ledger, own = false 
   const blocks = [], add = reason => { if (reason) blocks.push(reason); };
   const ask = (name, question) => { try { return question(); } catch { blocks.push(`gate-error:${name}`); return undefined; } };
   let base, tree, owner = [];
-  if (busy(cwd)) add('checks-running');
+  if (marked(cwd, 'BUSY')) add('checks-running');
   if (policy.merge?.enabled !== true) add('switched-off');
   ask('records', () => { if (!own && (existsSync(haltFile(cwd)) || OPEN(ledger.read()))) add('earlier-merge-needs-a-person'); });
   ask('pull', () => {
@@ -185,7 +223,12 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
     await note(ledger, 'merge-decision', { number, head, base: first.base, blocks: first.blocks, owner: first.owner.slice(0, 50), trial: !execute });
     return { ...report, status: first.blocks.length ? 'refused' : 'would-merge' };
   }
-  const before = github.latestDeployment();
+  let outcome;
+  const held = await holding(cwd, 'MERGING', async () => { outcome = await mergeOnce({ question, first, report }); });
+  return held ? outcome : { ...report, blocks: ['merge-running'], status: 'refused' };
+}
+async function mergeOnce({ question, first, report }) {
+  const { cwd, number, head, policy, github, ledger } = question, before = github.latestDeployment();
   await note(ledger, 'merge-started', { number, head, base: first.base, tree: first.tree }, records => !OPEN(records) && !existsSync(haltFile(cwd)));
   const own = `merge of #${number} started ${Date.now()} ${process.pid}`;
   halt(cwd, own);
@@ -211,6 +254,7 @@ export async function mergePullRequest({ cwd, number, head, policy, github, tool
 /** A person looked at an unclear merge and says how it was settled. */
 export async function resolveMerge({ cwd, reason }) {
   if (!reason?.trim()) throw Error('reason-required');
+  if (marked(cwd, 'MERGING')) throw Error('merge-running');
   await note(ledgerFor(cwd), 'merge-resolved', { reason }); rmSync(haltFile(cwd), { force: true });
 }
 

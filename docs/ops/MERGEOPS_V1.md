@@ -392,6 +392,10 @@ GitHub rules are the ones pinned in `policy.json`; the merged settings do not de
 - A review file in `artifacts/v4-coordination` counts when it has the lines `AUTHOR: <names>` and
   `VERDICT: PASS <commit>`. One `VERDICT: REVISE <commit>` stops the merge. All agents share one machine and one
   GitHub account, so this is a record of who reviewed, not proof of identity.
+- The checks run the change's own code as this user. They start only after an independent PASS for that exact commit, so
+  the review must also ask what the tests do. Code that keeps running after the checks is not caught here.
+- In a review file, write the word "verdict" only in `VERDICT: PASS <full commit>` or `VERDICT: REVISE <full commit>`.
+  Any other wording in a file that names the commit stops the merge.
 - Only two things merge without the owner for now: new test files, and new documents in `docs/reviews`, `docs/qa` and
   `docs/research`. Everything else goes to the owner, including any change to an existing file. The owner decides
   whether that list grows.
