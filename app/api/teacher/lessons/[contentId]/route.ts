@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=last-editor-or-scheduled-class-teacher; rationale=saves a lesson for its last editor or a teacher of a class that has it scheduled
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -71,10 +72,10 @@ export async function PATCH(
         },
       });
 
-      // Prune versions beyond 20
+      // Keep the newest 20, the ones the version list shows.
       const oldest = await prisma.lessonVersion.findMany({
         where: { lessonId: lesson.id },
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
         skip: 20,
         select: { id: true },
       });
