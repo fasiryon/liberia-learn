@@ -56,7 +56,7 @@ test('a failed, capped or unreadable answer is "not reviewed", never "no finding
 });
 test('a finding about a file or line that does not exist is kept apart', async t => {
   const w = world(t), report = await w.go({ call: async () => w.answer([finding, { ...finding, file: 'nowhere.ts' }, { ...finding, line: 99 }, { ...finding, file: '../../secret' }]) });
-  assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unlocated, 3);
+  assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unconfirmed.length, 3);
 });
 test('the same change is not paid for twice; a failed part is tried again', async t => {
   const w = world(t), asked = []; let fail = true;
@@ -88,7 +88,7 @@ test('a file no specialist claims goes to the security auditor, and "nobody look
 test('a finding in a deleted file is kept, and files left out of the diff are named', async t => {
   const w = world(t); rmSync(join(w.repo, 'app/api/a/route.ts')); w.put('lib/b.ts', 'b\n'); w.put('package-lock.json', '{}\n'); const head = w.commit('delete');
   const report = await w.go({ head, call: async () => w.answer([{ ...finding, line: 2 }, { ...finding, line: 99 }]) });
-  assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unlocated, 1); assert.deepEqual(report.notShown, ['package-lock.json']);
+  assert.equal(report.specialists[0].findings.length, 1); assert.equal(report.specialists[0].unconfirmed.length, 1); assert.deepEqual(report.notShown, ['package-lock.json']);
 });
 test('the call can only read, is capped, and carries no key or setting of ours', () => {
   const { args, env } = claudeCall({ system: 'S' }, limits, { PATH: 'p', USERPROFILE: 'u', ANTHROPIC_API_KEY: 'k', DATABASE_URL: 'd', GH_TOKEN: 'g' });

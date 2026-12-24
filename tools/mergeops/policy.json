@@ -19,7 +19,7 @@
     { "name": "safety", "appId": 15368 },
     { "name": "GitGuardian Security Checks", "appId": 46505 }
   ],
-  "reviewer": { "model": "sonnet", "maxUsdPerSpecialist": 1, "maxDiffBytes": 400000, "timeoutMinutes": 10 },
+  "advisoryReview": { "model": "sonnet", "maxUsdPerSpecialist": 1, "maxDiffBytes": 400000, "timeoutMinutes": 10 },
   "adapters": { "pstack": false, "ponytail": false, "thermos": false },
   "budget": { "monthlyCpuMinutes": 0, "monthlyBuilds": 0, "alertFractions": [0.5, 0.8, 1] }
 }

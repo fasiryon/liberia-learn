@@ -123,14 +123,16 @@ export async function main(args = process.argv.slice(2)) {
   if (args[0] === 'review') {
     // Advisory. Without --run it only says which specialists it would start and the most that could cost.
     const dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/review'), exact = ref => git(process.cwd(), ['rev-list', '-n', '1', ref]).trim();
-    const report = await review({ cwd: process.cwd(), base: exact(option(args, 'base') ?? `origin/${policy.base}`), head: exact(option(args, 'head') ?? 'HEAD'), limits: policy.reviewer, out: dir,
+    const report = await review({ cwd: process.cwd(), base: exact(option(args, 'base') ?? `origin/${policy.base}`), head: exact(option(args, 'head') ?? 'HEAD'), limits: policy.advisoryReview, out: dir,
       run: args.includes('--run'), program: option(args, 'claude') ?? 'claude' });
     mkdirSync(dir, { recursive: true });
     writeFileSync(resolve(dir, `${report.head.slice(0, 12)}.json`), JSON.stringify(report, null, 2) + '\n');
     console.log(`Advisory review of ${report.head.slice(0, 12)} (${report.files} files)${report.refused ? `: NOT REVIEWED, ${report.refused}` : args.includes('--run') ? report.complete ? '' : ': INCOMPLETE' : `: plan only, at most $${report.maxUsd}`}`);
+    if (report.notShown.length) console.log(`Not shown to anyone: ${report.notShown.length} file(s), such as ${report.notShown[0]}`);
     for (const s of report.specialists) {
-      console.log(`${s.name}: ${s.status}${s.reason ? ` (${s.reason})` : ''}${s.findings ? `, ${s.findings.length} finding(s), ${s.unlocated} without a real place` : ''}`);
+      console.log(`${s.name}: ${s.status}${s.reason ? ` (${s.reason})` : ''}${s.findings ? `, ${s.findings.length} finding(s), ${s.unconfirmed.length} without a confirmed place${s.mayHaveMore ? ', and there may be more' : ''}` : ''}`);
       for (const f of s.findings ?? []) console.log(`  [${f.severity}] ${f.file}:${f.line} ${f.problem}`);
+      for (const f of s.unconfirmed ?? []) console.log(`  [${f.severity}, place not confirmed] ${f.file}:${f.line} ${f.problem}`);
     }
     return report;
   }
