@@ -16,6 +16,7 @@ import path from "node:path";
 
 type Judged = Parameters<typeof judgeCase>[0];
 const observed = (over: { shouldFallback?: boolean; recall?: number; ids?: string[]; answer?: Partial<Judged["answer"]>; result?: Partial<Judged["result"]> } = {}): Judged => ({
+  role: "TEACHER",
   shouldFallback: over.shouldFallback ?? false,
   expectedChunkIds: over.ids ?? ["lesson"],
   retrieval: { recallAt5: over.recall ?? 1, precisionAt5: 1, mrr: 1, relevantRetrievedCount: 1, retrievedCount: 1 },

@@ -16,6 +16,8 @@ export type EvalCase = {
   grade?: number;
   schoolId: string;
   expectedChunkIds?: string[];
+  /** STUDENT cases: the lesson the learner has open. Without it the tutor must decline. */
+  openLessonId?: string;
   /** Accepted forms of one term are separated by "|", for example "summary|summarize". */
   expectedKeywords: string[];
   shouldFallback: boolean;
@@ -54,6 +56,7 @@ export type EvalCaseResult = {
   grade: number | null;
   question: string;
   expectedChunkIds: string[];
+  openLessonId?: string;
   expectedKeywords: string[];
   shouldFallback: boolean;
   passed: boolean;
@@ -86,6 +89,8 @@ export type EvalAggregateMetrics = {
   avgLengthScore: number;
   fallbackRate: number;
   refusalRate: number;
+  /** Cases whose sources came from search. A learner's sources come from the open lesson, so recall does not apply. */
+  searchedCount: number;
   /** Averages above cover measured, answerable cases only. */
   answerableCount: number;
   passedCount: number;

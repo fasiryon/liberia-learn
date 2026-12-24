@@ -72,7 +72,8 @@ function normalizeSourceType(value: string | null | undefined): string {
   return sourceType;
 }
 
-function expandExpectedIdentifier(identifier: string): string[] {
+/** The same lesson under its older and newer ids. */
+export function lessonIdVariants(identifier: string): string[] {
   const normalized = normalizeText(identifier);
   if (!normalized) {
     return [];
@@ -95,7 +96,7 @@ function buildExpectedIdentifierGroups(expectedIds: string[]): string[][] {
   const uniqueGroups = new Map<string, string[]>();
 
   for (const expectedId of expectedIds) {
-    const group = expandExpectedIdentifier(expectedId);
+    const group = lessonIdVariants(expectedId);
     if (group.length === 0) {
       continue;
     }

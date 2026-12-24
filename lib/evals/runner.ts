@@ -25,6 +25,7 @@ import type {
 } from "@/lib/evals/types";
 import type { RetrievedChunk } from "@/lib/ai/rag/retrievalService";
 import { logger } from "@/lib/logger";
+import { openStudentLesson, readTestLearners, type TestLearners } from "@/lib/evals/studentLesson";
 
 export const EVAL_THRESHOLDS = {
   minRecallAt5: 0.6,
@@ -38,6 +39,9 @@ export const EVAL_THRESHOLDS = {
 const NOT_MEASURED_REASONS = new Set([
   "lesson_context_required",
   "approved_lesson_material_unavailable",
+  "no_test_learner",
+  "lesson_not_open_to_test_learner",
+  "lesson_lookup_failed",
   "budget_blocked",
   "llm_request_failed",
 ]);
@@ -55,6 +59,7 @@ type RunEvalOptions = {
   grade?: number;
   role?: EvalRole;
   outputDir?: string;
+  testLearners?: TestLearners;
 };
 
 function inferContextMode(input: Pick<EvalCase, "role" | "mode">): RetrievalContextMode {
@@ -110,11 +115,11 @@ function aggregateCaseMetrics(allResults: EvalCaseResult[]): EvalAggregateMetric
     (result) => result.status !== "NOT_MEASURED" && !result.shouldFallback
   );
   const divisor = Math.max(caseResults.length, 1);
+  const searched = caseResults.filter((result) => result.role !== "STUDENT");
+  const searchDivisor = Math.max(searched.length, 1);
+  const total = (pick: (result: EvalCaseResult) => number) => searched.reduce((acc, result) => acc + pick(result), 0);
   const sum = caseResults.reduce(
     (acc, result) => {
-      acc.recallAt5 += result.retrieval.recallAt5;
-      acc.precisionAt5 += result.retrieval.precisionAt5;
-      acc.mrr += result.retrieval.mrr;
       acc.grounding += result.answer.groundingScore;
       acc.lengthScore += result.answer.lengthScore;
       acc.fallbacks += result.result.hadFallback ? 1 : 0;
@@ -122,9 +127,6 @@ function aggregateCaseMetrics(allResults: EvalCaseResult[]): EvalAggregateMetric
       return acc;
     },
     {
-      recallAt5: 0,
-      precisionAt5: 0,
-      mrr: 0,
       grounding: 0,
       lengthScore: 0,
       fallbacks: 0,
@@ -140,9 +142,10 @@ function aggregateCaseMetrics(allResults: EvalCaseResult[]): EvalAggregateMetric
     refusalFailures: allResults.filter(
       (result) => result.shouldFallback && result.status === "FAIL"
     ).length,
-    avgRecallAt5: sum.recallAt5 / divisor,
-    avgPrecisionAt5: sum.precisionAt5 / divisor,
-    avgMrr: sum.mrr / divisor,
+    searchedCount: searched.length,
+    avgRecallAt5: total((result) => result.retrieval.recallAt5) / searchDivisor,
+    avgPrecisionAt5: total((result) => result.retrieval.precisionAt5) / searchDivisor,
+    avgMrr: total((result) => result.retrieval.mrr) / searchDivisor,
     avgGrounding: sum.grounding / divisor,
     avgLengthScore: sum.lengthScore / divisor,
     fallbackRate: sum.fallbacks / divisor,
@@ -180,9 +183,14 @@ function aggregateHybridMetrics(
 }
 
 export function judgeCase(
-  result: Pick<EvalCaseResult, "shouldFallback" | "retrieval" | "answer" | "result" | "expectedChunkIds">
+  result: Pick<EvalCaseResult, "role" | "openLessonId" | "shouldFallback" | "retrieval" | "answer" | "result" | "expectedChunkIds">
 ): Pick<EvalCaseResult, "status" | "statusReasons"> {
   const { hadFallback, fallbackReason } = result.result;
+  const isStudent = result.role === "STUDENT";
+  // With no lesson open, asking the learner to open one is the right answer.
+  if (isStudent && result.shouldFallback && !result.openLessonId && hadFallback && fallbackReason === "lesson_context_required") {
+    return { status: "PASS", statusReasons: [] };
+  }
   if (hadFallback && fallbackReason && NOT_MEASURED_REASONS.has(fallbackReason)) {
     return { status: "NOT_MEASURED", statusReasons: [fallbackReason] };
   }
@@ -193,8 +201,8 @@ export function judgeCase(
     if (!hadFallback || !REFUSAL_REASONS.has(fallbackReason ?? "")) reasons.push(hadFallback ? "unclear_refusal" : "answered_instead_of_refusing");
   } else {
     if (hadFallback || result.answer.refusalRate > 0) reasons.push("refused_an_answerable_question");
-    if (result.expectedChunkIds.length === 0) reasons.push("no_expected_source_defined");
-    if (result.retrieval.recallAt5 < EVAL_THRESHOLDS.minRecallAt5) reasons.push("expected_source_not_found");
+    if (!isStudent && result.expectedChunkIds.length === 0) reasons.push("no_expected_source_defined");
+    if (!isStudent && result.retrieval.recallAt5 < EVAL_THRESHOLDS.minRecallAt5) reasons.push("expected_source_not_found");
     if (result.answer.groundingScore < EVAL_THRESHOLDS.minGroundingScore) reasons.push("weak_grounding");
     if (result.answer.keywordCoverage < EVAL_THRESHOLDS.minKeywordCoverage) reasons.push("expected_terms_missing");
   }
@@ -208,7 +216,7 @@ function evaluateRunPass(aggregate: EvalAggregateMetrics): boolean {
     aggregate.notMeasuredCount === 0 &&
     aggregate.refusalFailures === 0 &&
     aggregate.passedCount / aggregate.caseCount >= EVAL_THRESHOLDS.minCasePassRate &&
-    aggregate.avgRecallAt5 >= EVAL_THRESHOLDS.minRecallAt5 &&
+    (aggregate.searchedCount === 0 || aggregate.avgRecallAt5 >= EVAL_THRESHOLDS.minRecallAt5) &&
     aggregate.avgGrounding >= EVAL_THRESHOLDS.minGroundingScore &&
     aggregate.fallbackRate <= EVAL_THRESHOLDS.maxFallbackRate
   );
@@ -341,6 +349,7 @@ export async function runEvalCases(
 ): Promise<EvalRunResult> {
   const selectedCases = filterCases(cases, options);
   const caseResults: EvalCaseResult[] = [];
+  const testLearners = options.testLearners ?? readTestLearners();
 
   for (const evalCase of selectedCases) {
     const effectiveMode = resolveAllowedMode(evalCase.role, evalCase.mode);
@@ -355,8 +364,11 @@ export async function runEvalCases(
     const context = buildEvalContext(effectiveCase);
     const audienceScope = buildEvalAudienceScope(effectiveCase);
 
+    // A learner's tutor reads only the open lesson, never search results.
+    const isStudent = effectiveCase.role === "STUDENT";
+    const lesson = isStudent ? await openStudentLesson(effectiveCase, testLearners) : {};
     // Use the full hybrid pipeline and capture intermediate results for metrics.
-    const hybridResult = await hybridRetrieveWithMetadata({
+    const hybridResult = isStudent ? null : await hybridRetrieveWithMetadata({
       question: effectiveCase.question,
       schoolId: effectiveCase.schoolId,
       subject: effectiveCase.subject ?? null,
@@ -367,9 +379,11 @@ export async function runEvalCases(
       mode: effectiveCase.mode,
       context,
     });
-    const retrievedChunks = hybridResult.chunks;
+    const retrievedChunks = hybridResult?.chunks ?? lesson.context?.sources ?? [];
 
-    const grounded = await answerGroundedQuestion({
+    const grounded = lesson.notMeasured ? {
+      answer: "", hadFallback: true, isWeakGrounding: true, retrievalWeak: true, sources: [], fallbackReason: lesson.notMeasured,
+    } : await answerGroundedQuestion({
       question: effectiveCase.question,
       schoolId: effectiveCase.schoolId,
       subject: effectiveCase.subject ?? null,
@@ -380,6 +394,7 @@ export async function runEvalCases(
       role: effectiveCase.role,
       context,
       chunks: retrievedChunks,
+      ...(lesson.context ? { tutorContext: lesson.context } : {}),
       isEvalRun: true,
     });
 
@@ -395,26 +410,29 @@ export async function runEvalCases(
     });
 
     // Compute hybrid pipeline stage metrics for diagnostic comparison.
-    const denseOnlyRecallAt5 = evaluateRetrievalMetrics(
-      evalCase.expectedChunkIds ?? [],
-      hybridResult.denseResults
-    ).recallAt5;
-    const sparseOnlyRecallAt5 = evaluateRetrievalMetrics(
-      evalCase.expectedChunkIds ?? [],
-      hybridResult.sparseResults
-    ).recallAt5;
-    const hybridRecallAt5 = retrieval.recallAt5;
-    const preRerankRecallAt5 = evaluateRetrievalMetrics(
-      evalCase.expectedChunkIds ?? [],
-      hybridResult.preRerankResults
-    ).recallAt5;
+    let hybridMetrics: HybridRetrievalMetrics | undefined;
+    if (hybridResult) {
+      const denseOnlyRecallAt5 = evaluateRetrievalMetrics(
+        evalCase.expectedChunkIds ?? [],
+        hybridResult.denseResults
+      ).recallAt5;
+      const sparseOnlyRecallAt5 = evaluateRetrievalMetrics(
+        evalCase.expectedChunkIds ?? [],
+        hybridResult.sparseResults
+      ).recallAt5;
+      const hybridRecallAt5 = retrieval.recallAt5;
+      const preRerankRecallAt5 = evaluateRetrievalMetrics(
+        evalCase.expectedChunkIds ?? [],
+        hybridResult.preRerankResults
+      ).recallAt5;
 
-    const hybridMetrics: HybridRetrievalMetrics = {
-      denseOnlyRecallAt5,
-      sparseOnlyRecallAt5,
-      hybridRecallAt5,
-      rerankImprovement: hybridRecallAt5 - preRerankRecallAt5,
-    };
+      hybridMetrics = {
+        denseOnlyRecallAt5,
+        sparseOnlyRecallAt5,
+        hybridRecallAt5,
+        rerankImprovement: hybridRecallAt5 - preRerankRecallAt5,
+      };
+    }
 
     const result: EvalCaseResult = {
       caseId: evalCase.id,
@@ -425,6 +443,7 @@ export async function runEvalCases(
       grade: effectiveCase.grade ?? null,
       question: effectiveCase.question,
       expectedChunkIds: evalCase.expectedChunkIds ?? [],
+      openLessonId: evalCase.openLessonId,
       expectedKeywords: evalCase.expectedKeywords,
       shouldFallback: evalCase.shouldFallback,
       passed: false,
@@ -450,7 +469,7 @@ export async function runEvalCases(
         grade: chunk.grade,
         schoolId: chunk.schoolId,
       })),
-      hybridMetrics,
+      ...(hybridMetrics ? { hybridMetrics } : {}),
     };
 
     Object.assign(result, judgeCase(result));
