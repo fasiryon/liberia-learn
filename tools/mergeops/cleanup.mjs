@@ -2,9 +2,10 @@
 // Every item names an exact commit and is checked again just before it runs. Nothing is forced: an unsafe item is
 // refused with a reason and the rest go on. A branch is kept under refs/archive before its name is removed.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, existsSync, openSync, readFileSync, readdirSync, readSync, statSync, unlinkSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { digest, isSha } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
 
@@ -22,22 +23,30 @@ const lines = text => text.split(/\r?\n/).filter(Boolean);
 const same = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
 const inside = (root, path) => { const r = relative(root, path); return r !== '' && r !== '..' && !/^\.\.[\\/]/.test(r) && !isAbsolute(r); };
 
-/** The commits a complete, undamaged backup bundle holds. `git bundle verify` does not check the packed data, so its checksum is checked here. */
+/** Every object in a complete, undamaged backup bundle. The bundle's own data is read, so nothing is assumed about how it was made. */
 async function backedUp(cwd, bundle) {
   const fail = () => { throw Error('backup-unverified'); };
   if (!bundle || !existsSync(bundle)) fail();
   const verified = spawnSync('git', ['-C', cwd, 'bundle', 'verify', resolve(bundle)], options);
   if (verified.status !== 0 || !/complete history/.test(verified.stdout + verified.stderr)) fail();
-  const size = statSync(bundle).size, head = Buffer.alloc(Math.min(size, 8 * 1024 * 1024)), fd = openSync(bundle, 'r');
-  let tail = Buffer.alloc(20);
-  try { readSync(fd, head, 0, head.length, 0); readSync(fd, tail, 0, 20, size - 20); } finally { closeSync(fd); }
+  const head = Buffer.alloc(Math.min(statSync(bundle).size, 8 * 1024 * 1024)), fd = openSync(bundle, 'r');
+  try { readSync(fd, head, 0, head.length, 0); } finally { closeSync(fd); }
   const start = head.indexOf('\n\n') + 2;
   if (start < 2 || head.toString('latin1', start, start + 4) !== 'PACK') fail();
-  const hash = createHash('sha1');
-  for await (const chunk of createReadStream(bundle, { start, end: size - 21 })) hash.update(chunk);
-  if (!hash.digest().equals(tail)) fail();
-  const heads = lines(git(cwd, ['bundle', 'list-heads', resolve(bundle)])).map(l => l.split(' ')[0]);
-  return new Set(lines(git(cwd, ['rev-list', '--ignore-missing', '--stdin'], heads.join('\n') + '\n')));
+  const dir = mkdtempSync(join(tmpdir(), 'mergeops-backup-')), pack = join(dir, 'backup.pack'), index = join(dir, 'backup.idx');
+  try {
+    await pipeline(createReadStream(bundle, { start }), createWriteStream(pack));
+    // index-pack reads every object and checks the pack's checksum.
+    if (spawnSync('git', ['-C', cwd, 'index-pack', '--threads=2', '-o', index, pack], options).status !== 0) fail();
+    return new Set(lines(git(cwd, ['show-index'], readFileSync(index))).map(l => l.split(' ')[1]));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+/** Commits in a reflog that still exist but are not in the backup. Removing the branch or worktree also removes its reflog. */
+function droppedCommits(cwd, ref, saved) {
+  const log = resolve(cwd, git(cwd, ['rev-parse', '--git-path', `logs/${ref}`]).trim());
+  if (!existsSync(log)) return [];
+  const named = new Set(lines(readFileSync(log, 'utf8')).flatMap(l => l.split(' ', 2)).filter(sha => isSha(sha) && !/^0+$/.test(sha) && !saved.has(sha)));
+  return named.size ? lines(git(cwd, ['cat-file', '--batch-check'], [...named].join('\n') + '\n')).filter(l => !l.endsWith(' missing')) : [];
 }
 function worktrees(cwd) {
   return git(cwd, ['worktree', 'list', '--porcelain']).split(/\r?\n\r?\n/).filter(b => b.trim()).map((block, i) => {
@@ -80,12 +89,13 @@ function worktreeProblem(cwd, item) {
   if (!git(cwd, ['for-each-ref', '--count=1', `--contains=${item.sha}`, '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags', 'refs/archive']).trim()) return 'commits-only-here';
   return null;
 }
-/** Branches in use, in lower case: checked out in a worktree, or waiting for its rebase to finish. */
+/** Branches in use, in lower case: checked out in a worktree, or waiting for its rebase or bisect to finish. */
 function branchesInUse(cwd) {
   const common = resolve(cwd, git(cwd, ['rev-parse', '--git-common-dir']).trim()), linked = join(common, 'worktrees');
   const states = [common, ...(existsSync(linked) ? readdirSync(linked).map(name => join(linked, name)) : [])];
   const rebasing = states.flatMap(dir => ['rebase-merge', 'rebase-apply'].map(kind => join(dir, kind, 'head-name'))).filter(existsSync).map(file => readFileSync(file, 'utf8').trim());
-  return new Set([...worktrees(cwd).map(w => w.branch), ...rebasing].filter(Boolean).map(ref => ref.toLowerCase()));
+  const bisecting = states.map(dir => join(dir, 'BISECT_START')).filter(existsSync).map(file => `refs/heads/${readFileSync(file, 'utf8').trim()}`);
+  return new Set([...worktrees(cwd).map(w => w.branch), ...rebasing, ...bisecting].filter(Boolean).map(ref => ref.toLowerCase()));
 }
 /** One address for reading and deleting, and it is the repository whose pull requests were read. */
 function remoteIs(cwd, repository) {
@@ -146,6 +156,7 @@ export async function cleanup({ cwd, approval, backup, ledgerPath, openPrs, repo
     try {
       reason = item.kind === 'remove-worktree' ? worktreeProblem(cwd, item) : branchProblem(cwd, item, prs, repository);
       reason ??= saved.has(item.sha) ? null : 'not-in-backup';
+      reason ??= droppedCommits(...(item.kind === 'remove-worktree' ? [item.target, 'HEAD'] : [cwd, `refs/${item.kind === 'delete-remote-branch' ? 'remotes' : 'heads'}/${item.target}`]), saved).length ? 'dropped-commits-not-in-backup' : null;
       if (!reason && execute !== true) reason = 'would-do';
       if (!reason) { await note('intent'); reason = act(cwd, item, day); done = !reason; }
     } catch (error) { reason = `failed:${String(error.stderr || error.message).trim().split('\n').at(-1).slice(0, 200)}`; }

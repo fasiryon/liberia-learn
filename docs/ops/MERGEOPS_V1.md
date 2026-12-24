@@ -359,8 +359,8 @@ node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bund
   taken off first, so the shared folder stays.
 - Each branch is kept under `refs/archive/<date>/` first. Restore: `git branch <name> refs/archive/<date>/<name>`.
 - It uses no forcing command. Every intent and result is added to the hash-chained `cleanup.jsonl`.
-- Commits held only by a reflog (for example, before an amend) are not looked for. The `--reflog` backup above
-  keeps them, so always make it that way.
+- Commits held only by a reflog (for example, before an amend) must be in the backup, or the item is refused.
+  The `--reflog` option above puts them there.
 
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is
