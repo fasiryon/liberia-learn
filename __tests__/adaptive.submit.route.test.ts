@@ -16,6 +16,15 @@ const mockAssessmentAttemptCreate = vi.hoisted(() => vi.fn());
 const mockAdaptiveAttemptFindFirst = vi.hoisted(() => vi.fn());
 const mockMasteryProfileFindFirst = vi.hoisted(() => vi.fn());
 const mockStrandCatalogFindFirst = vi.hoisted(() => vi.fn());
+const mockRecordPracticeReceipt = vi.hoisted(() => vi.fn());
+
+// Persistence, tenant conflicts and rollback are exercised against PostgreSQL
+// in rec-10-practice-history. These route tests isolate sealed-key scoring.
+vi.mock("@/lib/adaptive/practiceHistory", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/adaptive/practiceHistory")>(),
+  findPracticeReceipt: vi.fn().mockResolvedValue(null),
+  recordPracticeReceipt: mockRecordPracticeReceipt,
+}));
 
 vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
 vi.mock("@/lib/serverFlags", () => ({ isAdaptiveEngineEnabled: mockIsAdaptiveEngineEnabled }));
@@ -51,6 +60,7 @@ import {
 function makeRequest(body: typeof baseBody, authoritativeAnswers = [0, 1, 2, 3, 0]) {
   const sealed = sealAdaptivePracticeSession({
     userId: "user-1",
+    context: { schoolId: "school-1", subject: "MATH", grade: 6, difficultyTier: "standard" },
     strandCode: body.strandCode,
     questions: authoritativeAnswers.map((correctIndex, index) => ({
       id: `question-${index}`,
@@ -80,6 +90,9 @@ const baseBody = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRecordPracticeReceipt.mockImplementation(async ({ score }) => ({
+    receipt: { provisionalScore: score, nextTier: "standard" }, replayed: false,
+  }));
   mockIsAdaptiveEngineEnabled.mockReturnValue(true);
   mockRequireRole.mockResolvedValue({ id: "user-1", role: "STUDENT", schoolId: "school-1" });
   mockStudentFindFirst.mockResolvedValue({ id: "student-1", currentGrade: 6 });
@@ -135,6 +148,7 @@ describe("POST /api/student/adaptive/submit", () => {
     const verboseText = "x".repeat(20_000);
     const sealed = sealAdaptivePracticeSession({
       userId: "user-1",
+      context: { schoolId: "school-1", subject: "MATH", grade: 6, difficultyTier: "standard" },
       strandCode: "fractions",
       questions: Array.from({ length: 5 }, (_, index) => ({
         id: `question-${index}`,

@@ -29,9 +29,13 @@ export async function buildWeeklyLeaderboard(
   schoolId: string
 ): Promise<LeaderboardResult> {
   const weekStart = getWeekStart();
+  const classroom = await prisma.class.findFirst({
+    where: { id: classId, schoolId }, select: { id: true },
+  });
+  if (!classroom) throw Object.assign(new Error("Leaderboard class is unavailable in this school"), { status: 403 });
 
   const enrollments = await prisma.enrollment.findMany({
-    where: { classId },
+    where: { classId, Class: { schoolId }, Student: { deletedAt: null, user: { schoolId, role: "STUDENT" } } },
     select: {
       Student: {
         select: {
@@ -53,32 +57,38 @@ export async function buildWeeklyLeaderboard(
     if (streak?.optOut) continue;
 
     const [lessonsCompleted, attempts] = await Promise.all([
-      prisma.learningEvent
-        ? (prisma as any).learningEvent.count({
-            where: {
-              userId: e.Student.userId,
-              eventType: "lesson.completed",
-              createdAt: { gte: weekStart },
-            },
-          }).catch(() => 0)
-        : Promise.resolve(0),
+      prisma.learningEvent.count({
+        where: {
+          userId: e.Student.userId, schoolId, classId,
+          eventType: "lesson.completed",
+          createdAt: { gte: weekStart },
+        },
+      }),
       prisma.assessmentAttempt.findMany({
         where: {
           userId: e.Student.userId,
+          schoolId, classId,
           createdAt: { gte: weekStart },
         },
         select: { score: true, maxScore: true },
       }),
     ]);
 
+    // Missing grades and invalid scales are not zero evidence. Keep the
+    // established unit scale for legacy null maxima; refuse nonfinite reads
+    // from the database rather than persisting a fabricated ranking.
+    const validAttempts = attempts.filter(attempt => {
+      const maximum = attempt.maxScore ?? 1;
+      return attempt.score !== null && Number.isFinite(attempt.score) &&
+        Number.isFinite(maximum) && maximum > 0 && attempt.score >= 0 && attempt.score <= maximum;
+    });
     const quizAvg =
-      attempts.length > 0
-        ? (attempts.reduce(
-            (sum: number, a: { score: number | null; maxScore: number | null }) =>
-              sum + (a.score ?? 0) / (a.maxScore ?? 1),
+      validAttempts.length > 0
+        ? (validAttempts.reduce(
+            (sum, attempt) => sum + attempt.score! / (attempt.maxScore ?? 1),
             0
           ) /
-            attempts.length) *
+            validAttempts.length) *
           100
         : 0;
 

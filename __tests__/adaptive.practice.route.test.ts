@@ -27,6 +27,8 @@ vi.mock("@/lib/audit", () => ({ logAudit: mockLogAudit }));
 vi.mock("@/lib/metrics/events", () => ({ recordMetricEvent: mockRecordMetricEvent }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    auditLog: { findMany: vi.fn().mockResolvedValue([]) },
+    strandCatalog: { findMany: vi.fn().mockResolvedValue([{ subject: "MATH", gradeBand: "G4_6" }]) },
     student: { findFirst: mockStudentFindFirst },
     studentAdaptiveAttempt: { findMany: mockAdaptiveAttemptFindMany },
     aiInteractionLog: {

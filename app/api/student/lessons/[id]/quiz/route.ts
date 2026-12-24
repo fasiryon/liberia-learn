@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=student-membership; rationale=issues a quiz only for the authenticated learner's resolved lesson and seals its content identity
 import { NextRequest, NextResponse } from "next/server";
 
 import { generateLessonQuiz } from "@/lib/ai/lessonQuiz";
@@ -93,6 +94,7 @@ export async function POST(
     });
     response.cookies.set("lesson_quiz_session", sealLessonQuizSession({
       lessonId: params.id,
+      contentId: lesson.contentId,
       quizId: quiz.quizId,
       questions: quiz.questions,
       userId: user.id,

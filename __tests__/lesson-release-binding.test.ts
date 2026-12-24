@@ -6,6 +6,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+const canonicalCompletion = vi.hoisted(() => vi.fn().mockResolvedValue({ completedAt: new Date("2026-09-01T00:00:00Z"), exitTicketScore: 50, replayed: false }));
+vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
 
 vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn().mockResolvedValue({ id: "student-1", role: "STUDENT", schoolId: "school-1" }),
@@ -79,25 +81,25 @@ describe("lesson completion release binding", () => {
   it("rejects a completion that carries no release identity", async () => {
     const result = await syncOnce(completion({ contentId: null, contentVersion: null, contentHash: null }));
     expect(result).toMatchObject({ status: "rejected", resolutionHint: "lesson_release_identity_required" });
-    expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+    expect(canonicalCompletion).not.toHaveBeenCalled();
   });
 
   it("rejects a completion without a version or without the published hash", async () => {
     expect(await syncOnce(completion({ contentVersion: null }))).toMatchObject({ resolutionHint: "lesson_release_identity_required" });
     expect(await syncOnce(completion({ contentHash: null }))).toMatchObject({ resolutionHint: "lesson_release_identity_required" });
-    expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+    expect(canonicalCompletion).not.toHaveBeenCalled();
   });
 
   it("holds a completion made offline against an older release as a conflict", async () => {
     const result = await syncOnce(completion({ contentVersion: "1", contentHash: HASH_V1 }));
     expect(result).toMatchObject({ status: "conflict", resolutionHint: "content_version_changed" });
-    expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+    expect(canonicalCompletion).not.toHaveBeenCalled();
   });
 
   it("holds a completion whose bytes differ from the published release", async () => {
     const result = await syncOnce(completion({ contentHash: HASH_V1 }));
     expect(result).toMatchObject({ status: "conflict", resolutionHint: "content_hash_mismatch" });
-    expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+    expect(canonicalCompletion).not.toHaveBeenCalled();
   });
 
   it("rejects a completion replayed against a different lesson's content", async () => {
@@ -119,5 +121,6 @@ describe("lesson completion release binding", () => {
     const result = await syncOnce(completion());
     expect(result.status).not.toBe("rejected");
     expect(result.status).not.toBe("conflict");
+    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", exitTicketAnswers: expect.any(Array) });
   });
 });

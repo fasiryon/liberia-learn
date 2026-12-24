@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=platform; authority=curriculum-coverage-permission; rationale=shared curriculum coverage requires the existing server-side coverage permission before cache or database access
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
@@ -26,7 +27,7 @@ export async function buildCoverageMatrix(): Promise<CoverageResult> {
   const [rows, audioRows] = await Promise.all([
     prisma.curriculumContent.findMany({
       where: { contentType: "lesson" },
-      select: { id: true, grade: true, subject: true, status: true },
+      select: { contentId: true, grade: true, subject: true, status: true },
     }),
     prisma.lessonAudio.findMany({
       where: { status: "GENERATED" },
@@ -58,7 +59,7 @@ export async function buildCoverageMatrix(): Promise<CoverageResult> {
 
     if (APPROVED_STATUSES.has(row.status)) {
       cell.approved += 1;
-      if (audioLessonIds.has(row.id)) cell.withAudio += 1;
+      if (audioLessonIds.has(row.contentId)) cell.withAudio += 1;
     } else if (PENDING_STATUSES.has(row.status)) {
       cell.pending += 1;
     } else if (row.status === "NEEDS_REVIEW") {
@@ -104,7 +105,11 @@ export async function GET() {
 
     if (redis) {
       const cached = await redis.get<CoverageResult>(COVERAGE_CACHE_KEY).catch(() => null);
-      if (cached) return NextResponse.json(cached);
+      // Existing approval invalidators keep the same key. Reject old matrices
+      // with retired columns so they cannot hide the repaired canonical cells.
+      if (cached && GRADES.every(grade => SUBJECTS.every(subject => cached.matrix?.[grade]?.[subject]))) {
+        return NextResponse.json(cached);
+      }
     }
 
     const result = await buildCoverageMatrix();

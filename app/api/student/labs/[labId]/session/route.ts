@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 // route-policy: auth=session; scope=record; authority=student-session-enrollment; rationale=practical lab mutations require published runtime and own-school enrolled assignment
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { logAudit } from "@/lib/audit";
+import { logAudit, logAuditRequired } from "@/lib/audit";
 import { isVirtualLabsEnabled } from "@/lib/serverFlags";
 import { analyzeLabSession } from "@/lib/ai/lab/labAnalyzer";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
+import { isLockedForStudent } from "@/lib/labs/labReview";
+import { checkAiRateLimit } from "@/lib/ai/rateLimitGuard";
+import { rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +50,16 @@ export async function POST(
       (payload.observations !== undefined || payload.conclusions !== undefined);
 
     if (hasSubmission) {
+      const current = await prisma.labSession.findUnique({ where: { id: session.id } });
+      if (!current || current.studentId !== user.id || current.schoolId !== user.schoolId) {
+        return NextResponse.json({ error: "No session found for this lab" }, { status: 404 });
+      }
+      if (isLockedForStudent(current) || current.score != null) {
+        return NextResponse.json({ error: "Completed or reviewed lab work cannot be resubmitted" }, { status: 409 });
+      }
+      const rateLimit = await checkAiRateLimit({ userId: user.id, role: user.role,
+        schoolId: user.schoolId, endpoint: "/api/student/labs/session/analysis" });
+      if (!rateLimit.allowed) return rateLimitExceededResponse(rateLimit);
       const lab = await prisma.virtualLab.findUnique({ where: { labId } });
       if (!lab) {
         return NextResponse.json({ error: "Lab not found" }, { status: 404 });
@@ -85,34 +98,41 @@ export async function POST(
       // suggestion is kept only as a PROVISIONAL, AI-scored note inside aiAnalysis. labSession.score stays empty until
       // a teacher reviews (PATCH /api/teacher/labs/sessions/[sessionId]), and no lab performance event is recorded
       // from an AI analysis.
-      let completedSession: Awaited<ReturnType<typeof prisma.labSession.update>>;
-      try {
-        completedSession = await prisma.$transaction(async (tx) => {
-          const updated = await tx.labSession.update({
-            where: { id: session.id },
+      // Reuse the current runtime/enrollment authority after the external work.
+      if (!(await loadAuthorizedPracticalSessions(user, { labId, sessionId: session.id })).length) {
+        return NextResponse.json({ error: "No session found for this lab" }, { status: 404 });
+      }
+      const assignedWork = await prisma.scheduledWork.findUnique({
+        where: { id: current.scheduledWorkId ?? "" }, select: { classId: true },
+      });
+      if (!assignedWork) return NextResponse.json({ error: "No assigned work found" }, { status: 404 });
+      const completedSession = await prisma.$transaction(async (tx) => {
+          const changed = await tx.labSession.updateMany({
+            where: { id: session.id, studentId: user.id, schoolId: user.schoolId,
+              scheduledWorkId: current.scheduledWorkId, completedAt: null, score: null,
+              student: { role: "STUDENT", schoolId: user.schoolId, student: { is: { deletedAt: null,
+                enrollments: { some: { classId: assignedWork.classId, Class: { schoolId: user.schoolId } } },
+              } } },
+            },
             data: {
-              startedAt: session.startedAt ?? new Date(),
+              startedAt: current.startedAt ?? new Date(),
               completedAt: new Date(),
               observations,
               conclusions,
-              score: null,
               aiAnalysis: analysis,
             },
           });
-          return updated;
-        });
-      } catch (txErr) {
-        console.error("[lab.session] transaction failed:", txErr);
-        throw txErr;
-      }
-
-      void logAudit({
+          if (changed.count !== 1) throw Object.assign(new Error("Lab work is completed, reviewed, or no longer available"), { status: 409 });
+          const updated = await tx.labSession.findUniqueOrThrow({ where: { id: session.id } });
+          await logAuditRequired({
         userId: user.id,
         action: "lab.session.complete",
         resourceType: "labSession",
         resourceId: session.id,
         schoolId: user.schoolId,
         details: { labId, analysisStatus: analysis.status, provisionalSuggestedScore: analysis.suggestedScore, scorer: analysis.scoreProvenance?.scorer ?? null },
+          }, tx);
+          return updated;
       });
 
       return NextResponse.json({ session: studentSessionSummary(completedSession) });

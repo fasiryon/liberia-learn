@@ -3,15 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { generateLessonGapAnalysis } from "@/lib/ai/lessonQuiz";
 import { requireRole } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import type { Prisma } from "@prisma/client";
+import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { awardLessonQuizCertificates } from "@/lib/certificates/certificateService";
 import { prisma } from "@/lib/db";
-import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { resolveActionsOnQuizPass } from "@/lib/intelligence/actionEngine";
 import { tagMisconception } from "@/lib/intelligence/misconceptions";
 import { recordPerformanceEvent } from "@/lib/intelligence/recordPerformanceEvent";
 import { resolveScheduledLessonContext } from "@/lib/student/resolveScheduledLessonContext";
-import { recordAnswer, buildSkillKey } from "@/lib/adaptive/updateMastery";
+import { assertLessonQuizReplayMatches, findRecordedLessonQuizAttempt as findRecordedAttempt, lessonQuizConsumptionId, lessonQuizMasteryPersisted, recordLessonQuizAttempt } from "@/lib/grading/recordLessonQuizAttempt";
 import { openLessonQuizSession } from "@/lib/grading/lessonQuizSession";
 import { CLIENT_ATTEMPT_ID_PATTERN } from "@/lib/offline/attemptId";
 
@@ -52,6 +52,7 @@ function replayRecordedAttempt(attempt: { id: string; score: number | null; stat
       gapAnalysis: null,
       gapAnalysisError: null,
       congratulatoryMessage: null,
+      adaptive: { masteryUpdated: false },
     });
   }
   const evaluation = (attempt.evaluation ?? {}) as StoredEvaluation;
@@ -75,18 +76,13 @@ function replayRecordedAttempt(attempt: { id: string; score: number | null; stat
     gapAnalysis: evaluation.gapAnalysis ?? null,
     gapAnalysisError: evaluation.gapAnalysisError ?? null,
     congratulatoryMessage: null,
-  });
-}
-
-async function findRecordedAttempt(clientAttemptId: string) {
-  return prisma.assessmentAttempt.findUnique({
-    where: { id: clientAttemptId },
-    select: { id: true, userId: true, score: true, status: true, evaluation: true, rawResponse: true },
+    adaptive: { masteryUpdated: lessonQuizMasteryPersisted(attempt.evaluation) },
   });
 }
 
 function normalizeSubmission(body: QuizSubmissionBody) {
   if (
+    !body || typeof body !== "object" || Array.isArray(body) ||
     typeof body.quizId !== "string" ||
     !Array.isArray(body.answers) ||
     body.answers.length !== 5
@@ -130,15 +126,17 @@ export async function POST(
     if (submission.clientAttemptId) {
       const recorded = await findRecordedAttempt(submission.clientAttemptId);
       if (recorded) {
-        if (recorded.userId !== user.id) {
-          throw Object.assign(new Error("client_attempt_id_conflict"), { status: 409 });
-        }
+        assertLessonQuizReplayMatches(recorded, { userId: user.id, lesson, quizId: submission.quizId, answers: submission.answers });
         return replayRecordedAttempt(recorded);
       }
     }
-    const session = openLessonQuizSession(req.cookies.get("lesson_quiz_session")?.value ?? "", user.id, params.id);
+    const rawSessionToken = req.cookies.get("lesson_quiz_session")?.value ?? "";
+    const session = openLessonQuizSession(rawSessionToken, user.id, params.id);
     if (!session || session.quizId !== submission.quizId) {
       throw Object.assign(new Error("quiz_session_invalid_or_expired"), { status: 400 });
+    }
+    if (session.contentId !== lesson.contentId) {
+      throw Object.assign(new Error("quiz_context_changed"), { status: 409 });
     }
     const submittedQuestionIds = new Set(submission.answers.map((answer) => answer.questionId));
     if (
@@ -153,7 +151,7 @@ export async function POST(
     );
     const evaluatedAnswers = submission.answers.map((answer) => {
       const question = questionMap.get(answer.questionId);
-      if (!question) {
+      if (!question || answer.selectedIndex < 0 || answer.selectedIndex >= question.options.length) {
         throw Object.assign(new Error("question_not_found"), { status: 400 });
       }
 
@@ -179,6 +177,26 @@ export async function POST(
         explanation: answer.question.explanation,
       }));
 
+    let recorded: Awaited<ReturnType<typeof recordLessonQuizAttempt>>;
+    try {
+      recorded = await recordLessonQuizAttempt({ user, lesson, quizId: submission.quizId,
+        clientAttemptId: submission.clientAttemptId, consumptionId: lessonQuizConsumptionId(rawSessionToken),
+        answers: submission.answers, questions: session.questions, score, correctCount, incorrectAnswers });
+    } catch (error) {
+      if ((error as { code?: string })?.code === "P2002" && submission.clientAttemptId) {
+        const prior = await findRecordedAttempt(submission.clientAttemptId);
+        if (prior) {
+          assertLessonQuizReplayMatches(prior, { userId: user.id, lesson, quizId: submission.quizId, answers: submission.answers });
+          return replayRecordedAttempt(prior);
+        }
+      }
+      throw error;
+    }
+    if (recorded.replayed) return replayRecordedAttempt(recorded.attempt);
+    const assessmentAttempt = recorded.attempt;
+
+    // Optional AI review is requested only by the transaction's new issuer,
+    // after its durable score/mastery commit. A retry cannot spend again.
     let gapAnalysis = null;
     let gapAnalysisError: string | null = null;
     if (incorrectAnswers.length > 0) {
@@ -218,6 +236,17 @@ export async function POST(
       }
     }
 
+    if (gapAnalysis !== null || gapAnalysisError !== null) {
+      try {
+        await prisma.assessmentAttempt.update({ where: { id: assessmentAttempt.id }, data: {
+          evaluation: { ...(assessmentAttempt.evaluation as Prisma.InputJsonObject), gapAnalysis, gapAnalysisError },
+        } });
+      } catch {
+        gapAnalysis = null;
+        gapAnalysisError = "Review notes could not be saved. Your quiz result is recorded.";
+      }
+    }
+
     const durationSeconds = submission.startedAt
       ? Math.max(
           0,
@@ -226,79 +255,6 @@ export async function POST(
           )
         )
       : 0;
-
-    let assessmentAttempt: { id: string };
-    try {
-      assessmentAttempt = await prisma.assessmentAttempt.create({
-      data: {
-        ...(submission.clientAttemptId ? { id: submission.clientAttemptId } : {}),
-        assessmentId: submission.quizId,
-        studentId: lesson.studentId,
-        userId: user.id,
-        schoolId: lesson.schoolId,
-        classId: lesson.classId,
-        subject: lesson.subject,
-        grade: lesson.grade,
-        attemptNumber: 1,
-        status: "completed",
-        score,
-        maxScore: 1,
-        aiAssisted: true,
-        rawResponse: {
-          answers: submission.answers,
-        },
-        evaluation: {
-          questions: session.questions.map((question) => ({
-            id: question.id,
-            question: question.question,
-            correctIndex: question.correctIndex,
-            explanation: question.explanation,
-          })),
-          incorrectAnswers,
-          score,
-          correctCount,
-          totalQuestions: session.questions.length,
-          gapAnalysis,
-          gapAnalysisError,
-        },
-        metadata: {
-          scheduledWorkId: lesson.scheduledWorkId,
-          contentId: lesson.contentId,
-          assessmentVersion: "sprint11.lesson_quiz.v1",
-        },
-        source: "student.lesson.quiz.submit",
-        submittedAt: new Date(),
-      },
-      select: { id: true },
-      });
-    } catch (createError: any) {
-      // A concurrent duplicate (double tap, two tabs, lost-response retry)
-      // lost the race on the primary key: replay the stored attempt.
-      if (createError?.code === "P2002" && submission.clientAttemptId) {
-        const recorded = await findRecordedAttempt(submission.clientAttemptId);
-        if (recorded && recorded.userId === user.id) return replayRecordedAttempt(recorded);
-      }
-      throw createError;
-    }
-
-    // Create per-question detail records (fire-and-forget)
-    if (submission.answers.length > 0) {
-      void prisma.assessmentAttemptDetail.createMany({
-        data: submission.answers.map((answer, idx) => {
-          const question = questionMap.get(answer.questionId);
-          const selectedAnswer = question?.options[answer.selectedIndex] ?? String(answer.selectedIndex);
-          const correctAnswer = question ? (question.options[question.correctIndex] ?? String(question.correctIndex)) : "";
-          return {
-            attemptId: assessmentAttempt.id,
-            questionIdx: idx,
-            questionText: question?.question ?? `Question ${idx + 1}`,
-            selectedAnswer,
-            correctAnswer,
-            isCorrect: answer.selectedIndex === (question?.correctIndex ?? -1),
-          };
-        }),
-      }).catch(() => null);
-    }
 
     if (incorrectAnswers.length > 0) {
       await tagMisconception({
@@ -321,45 +277,6 @@ export async function POST(
       });
     }
 
-    await logAudit({
-      userId: user.id,
-      schoolId: lesson.schoolId,
-      action: "student.lesson.quiz.submitted",
-      resourceType: "lesson_quiz_attempt",
-      resourceId: assessmentAttempt.id,
-      details: {
-        scheduledWorkId: lesson.scheduledWorkId,
-        contentId: lesson.contentId,
-        score,
-        incorrectCount: incorrectAnswers.length,
-      },
-    });
-
-    await logLearningEvent({
-      schoolId: lesson.schoolId,
-      classId: lesson.classId,
-      userId: user.id,
-      studentId: lesson.studentId,
-      actor: { type: "user", id: user.id, role: "STUDENT" },
-      target: { type: "assessment_attempt", id: assessmentAttempt.id },
-      eventType: "lesson.quiz.submitted",
-      source: "/api/student/lessons/[id]/quiz/submit",
-      contentId: lesson.contentId,
-      lessonId: lesson.scheduledWorkId,
-      subject: lesson.subject,
-      grade: lesson.grade,
-      versionRefs: {
-        assessmentVersion: "sprint11.lesson_quiz.v1",
-      },
-      metadata: {
-        score,
-        incorrectCount: incorrectAnswers.length,
-      },
-      qualityMarkers: {
-        aiAssisted: true,
-      },
-    });
-
     void recordPerformanceEvent({
       studentId: lesson.studentId,
       schoolId: lesson.schoolId,
@@ -374,37 +291,6 @@ export async function POST(
     }).catch(() => null);
 
     resolveActionsOnQuizPass(lesson.studentId, lesson.scheduledWorkId, score).catch(() => null);
-
-    // NR-14B: Update adaptive mastery record for this lesson's skill (fire-and-forget)
-    // Per-answer mastery not available here (quiz is whole-quiz); use score > 0.5 as proxy for correct.
-    // Individual per-question mastery is handled via the /api/adaptive/stuck client tracking.
-    void (async () => {
-      try {
-        // Resolve the content's unitId for skillKey
-        const content = await prisma.curriculumContent.findUnique({
-          where: { contentId: lesson.contentId },
-          select: { id: true, subject: true, grade: true, unitId: true, contentId: true },
-        });
-        if (content) {
-          const skillKey = buildSkillKey({
-            subject: content.subject,
-            grade: content.grade,
-            unitId: content.unitId,
-            contentId: content.contentId,
-          });
-          // Record each evaluated answer individually for accurate EMA
-          for (const ans of evaluatedAnswers) {
-            await recordAnswer({
-              studentId: lesson.studentId,
-              skillKey,
-              correct: ans.isCorrect,
-            });
-          }
-        }
-      } catch {
-        // Non-critical: mastery update failing must not break quiz submission
-      }
-    })();
 
     const certificateAwards = await awardLessonQuizCertificates({
       studentId: lesson.studentId,
@@ -442,15 +328,12 @@ export async function POST(
           ? "Excellent work. You answered every question correctly."
           : null,
       certificates: certificateAwards,
-      // NR-14B: mastery hint for client (non-blocking; may be null if update was async)
-      adaptive: { masteryUpdated: true },
+      // This flag reflects the committed formative adaptive estimate.
+      adaptive: { masteryUpdated: lessonQuizMasteryPersisted(assessmentAttempt.evaluation) },
     });
     response.cookies.set("lesson_quiz_session", "", { path: `/api/student/lessons/${params.id}/quiz/submit`, maxAge: 0 });
     return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message ?? "Failed to submit quiz" },
-      { status: error?.status ?? 500 }
-    );
+  } catch (error) {
+    return handleApiError(error);
   }
 }

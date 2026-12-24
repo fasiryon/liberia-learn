@@ -1,9 +1,11 @@
+// route-policy: auth=session; scope=record; authority=student-own-enrollment; rationale=an enrolled student of the assignment's own-school class submits their own work; graded or approved work is never replaced
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { notifyAssignmentSubmitted } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
+import { PENDING_SUBMISSION, recordStudentSubmission } from "@/lib/assignments/recordSubmission";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 import { recordSloEvent } from "@/lib/slo/tracker";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
@@ -60,30 +62,11 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const submission = await prisma.assignmentSubmission.upsert({
-      where: { assignmentId_studentId: { assignmentId: assignment.id, studentId: student.id } },
-      create: {
-        assignmentId: assignment.id,
-        studentId: student.id,
-        turnedInAt: new Date(),
-        content,
-      },
-      update: {
-        turnedInAt: new Date(),
-        content,
-      },
-    });
-
-    await logAudit({
-      userId: user.id,
-      schoolId: user.schoolId ?? null,
-      action: "assignment.submitted",
-      resourceType: "assignment_submission",
-      resourceId: submission.id,
-      details: {
-        assignmentId: assignment.id,
-      },
-    });
+    const recorded = await recordStudentSubmission({ user, assignmentId: assignment.id, studentId: student.id, content });
+    if (!recorded.ok) {
+      throw Object.assign(new Error("Submission is graded, approved, or no longer available for revision."), { status: 409 });
+    }
+    const { submission } = recorded;
 
     await logProductSignal({
       schoolId: assignment.Class.schoolId,
@@ -119,8 +102,9 @@ export async function POST(
           { content },
           { title: assignment.title, description: assignment.description ?? null },
         );
-        await prisma.assignmentSubmission.update({
-          where: { id: submission.id },
+        await prisma.assignmentSubmission.updateMany({
+          // A delayed proposal belongs only to this still-pending revision.
+          where: { id: submission.id, content, turnedInAt: submission.turnedInAt, ...PENDING_SUBMISSION },
           data: {
             aiGrade: gradeResult.grade,
             aiFeedback: gradeResult.feedback,
@@ -141,13 +125,13 @@ export async function POST(
     });
 
     return NextResponse.json({ ok: true, submissionId: submission.id, submittedAt: submission.turnedInAt });
-  } catch (err: any) {
+  } catch (err) {
     recordSloEvent({
       service: "submit",
       success: false,
       latencyMs: Date.now() - startedAt,
       schoolId: null,
     });
-    return NextResponse.json({ error: err?.message ?? "Failed to submit assignment." }, { status: err?.status ?? 500 });
+    return handleApiError(err);
   }
 }

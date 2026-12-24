@@ -3,12 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
+import { completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
 import { isLockedForStudent, labelStudentScore } from "@/lib/labs/labReview";
 import { logAudit } from "@/lib/audit";
 import { resolveSubmission } from "@/lib/offline-sync/policies";
 import { recordMetricEvent } from "@/lib/metrics/events";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
+import { recordStudentSubmission } from "@/lib/assignments/recordSubmission";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 import {
   OFFLINE_SYNC_PROTOCOL_VERSION,
@@ -497,57 +499,14 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          const existing = await prisma.studentProgress.findUnique({
-            where: { studentId_scheduledWorkId: { studentId: user.id, scheduledWorkId } },
-          });
-
-          if (existing?.completedAt && existing.completedAt.getTime() > new Date(clientTime).getTime()) {
-            await logLearningEvent({
-              schoolId: user.schoolId ?? null,
-              userId: user.id,
-              studentId: user.id,
-              actor: { type: "user", id: user.id, role: "STUDENT" },
-              eventType: "offline.sync.conflict",
-              source: "/api/student/sync",
-              status: "conflict",
-              clientEventId: syncIdentity.clientEventId,
-              dedupeKey: syncIdentity.dedupeKey,
-              originalOccurredAt: syncIdentity.originalTimestamp,
-              syncReceivedAt: syncIdentity.syncReceivedAt,
-              metadata: {
-                entity,
-                scheduledWorkId,
-                resolutionHint: "student_progress_last_write_wins_by_timestamp",
-              },
-            });
-            results.push({
-              status: "conflict",
-              opId: opKey,
-              entity,
-              scheduledWorkId,
-              serverState: {
-                scheduledWorkId,
-                completedAt: existing.completedAt,
-              },
-              clientState: { scheduledWorkId, completedAt: clientTime },
-              resolutionHint: "student_progress_last_write_wins_by_timestamp",
-            });
-            continue;
-          }
-
-          await prisma.studentProgress.upsert({
-            where: { studentId_scheduledWorkId: { studentId: user.id, scheduledWorkId } },
-            create: {
-              studentId: user.id,
-              scheduledWorkId,
-              startedAt: new Date(clientTime),
-              completedAt: new Date(clientTime),
-              exitTicketResponses: payload?.exitTicketAnswers as any,
-            },
-            update: {
-              completedAt: new Date(clientTime),
-              ...(payload?.exitTicketAnswers !== undefined ? { exitTicketResponses: payload.exitTicketAnswers as any } : {}),
-            },
+          // Replay the same authority path as online completion. Client time
+          // remains event provenance and cannot replace canonical completion.
+          const completion = await completeScheduledLesson({
+            user,
+            scheduledWorkId,
+            exitTicketAnswers: Array.isArray(payload?.exitTicketAnswers)
+              ? payload.exitTicketAnswers as Parameters<typeof completeScheduledLesson>[0]["exitTicketAnswers"]
+              : [],
           });
           synced++;
           await logLearningEvent({
@@ -567,9 +526,11 @@ export async function POST(req: NextRequest) {
               entity,
               scheduledWorkId,
               operationFingerprint,
+              canonicalCompletedAt: completion.completedAt,
+              replayed: completion.replayed,
             },
           });
-          results.push({ opId: opKey, entity, scheduledWorkId, status: "synced" });
+          results.push({ opId: opKey, entity, scheduledWorkId, status: "synced", serverState: completion });
           continue;
         }
 
@@ -619,19 +580,29 @@ export async function POST(req: NextRequest) {
             results.push({ opId: opKey, entity, status: "rejected", resolutionHint: "assignment_target_mismatch" });
             continue;
           }
-          const existing = await prisma.assignmentSubmission.findUnique({
-            where: { assignmentId_studentId: { assignmentId, studentId: student.id } },
+          const clientTime = canonical?.clientCreatedAt ?? (typeof payload?.clientUpdatedAt === "string" ? payload.clientUpdatedAt : undefined);
+          const recorded = await recordStudentSubmission({
+            user,
+            assignmentId,
+            studentId: student.id,
+            content,
+            writtenAt: clientTime ? new Date(clientTime) : undefined,
           });
-          if (existing && (existing.score != null || existing.gradedAt != null)) {
-            results.push({ status: "conflict", opId: opKey, entity, serverState: existing, clientState: payload, resolutionHint: "assignment_graded_server_wins" });
+          if (!recorded.ok) {
+            const { current } = recorded;
+            results.push({
+              status: "conflict",
+              opId: opKey,
+              entity,
+              // An AI proposal is for the teacher until it is released, so it never goes back to the device.
+              serverState: current && { id: current.id, content: current.content, turnedInAt: current.turnedInAt, score: current.score, gradedAt: current.gradedAt },
+              clientState: payload,
+              resolutionHint: recorded.refusal === "newer"
+                ? "assignment_newer_server_version"
+                : recorded.refusal === "graded" ? "assignment_graded_server_wins" : "assignment_context_unavailable",
+            });
             continue;
           }
-          const clientTime = canonical?.clientCreatedAt ?? (typeof payload?.clientUpdatedAt === "string" ? payload.clientUpdatedAt : new Date().toISOString());
-          await prisma.assignmentSubmission.upsert({
-            where: { assignmentId_studentId: { assignmentId, studentId: student.id } },
-            create: { assignmentId, studentId: student.id, content, turnedInAt: new Date(clientTime) },
-            update: { content, turnedInAt: new Date(clientTime) },
-          });
           synced++;
           await logLearningEvent({
             eventId: syncIdentity.clientEventId,

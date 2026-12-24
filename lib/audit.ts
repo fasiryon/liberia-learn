@@ -2,6 +2,8 @@
 import { prisma } from "@/lib/db";
 
 export type AuditEntry = {
+  /** Server-derived stable receipt identity; omitted for ordinary audit entries. */
+  id?: string;
   userId?: string | null;
   action: string;
   resourceType?: string;
@@ -21,6 +23,7 @@ type AuditWriteClient = {
 };
 
 async function writeAudit({
+  id,
   userId,
   action,
   resourceType,
@@ -36,6 +39,7 @@ async function writeAudit({
 
   return client.auditLog.create({
     data: {
+      ...(id ? { id } : {}),
       userId: userId ?? null,
       action,
       resourceType: resourceType ?? null,

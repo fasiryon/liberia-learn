@@ -68,13 +68,14 @@ function toJson(value?: JsonObject | null): Prisma.InputJsonValue | undefined {
 
 export async function logLearningEvent(
   input: LogLearningEventInput,
-  options?: { throwOnError?: boolean }
+  options?: { throwOnError?: boolean; client?: Pick<Prisma.TransactionClient, "learningEvent"> }
 ) {
-  const learningEventModel = (prisma as typeof prisma & {
+  const learningEventModel = ((options?.client ?? prisma) as typeof prisma & {
     learningEvent?: { create?: (args: unknown) => Promise<unknown> };
   }).learningEvent;
 
   if (!learningEventModel?.create) {
+    if (options?.throwOnError) throw new Error("learning_event_unavailable");
     return null;
   }
 

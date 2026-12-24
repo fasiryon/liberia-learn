@@ -1,185 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
-// route-policy: auth=session; scope=tenant; authority=student-membership; rationale=server-scored practice is bound to the learner, school, and sealed item session
+// route-policy: auth=session; scope=tenant; authority=student-membership; rationale=server-scored provisional practice receipts require current learner/school and sealed served context; no mastery admission
 import { requireRole } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
-import { detectMasteryGaps } from "@/lib/adaptive/gapDetector";
-import {
-  computeDifficultyTier,
-  type AttemptRecord,
-} from "@/lib/adaptive/difficultyAdapter";
 import { isAdaptiveEngineEnabled } from "@/lib/serverFlags";
-import { logger } from "@/lib/logger";
 import { openAdaptivePracticeSession, scoreAdaptiveAnswers } from "@/lib/adaptive/practiceSession";
+import { findPracticeReceipt, practiceAnswersFingerprint, practiceReceiptResponse, recordPracticeReceipt } from "@/lib/adaptive/practiceHistory";
+import { handleApiError } from "@/lib/errors/apiErrorHandler";
 
 export const dynamic = "force-dynamic";
 
 type SubmitBody = {
-  strandCode?: string;
-  practiceSetId?: string;
-  answers?: number[];
+  strandCode?: string; practiceSetId?: string; answers?: number[];
   correctAnswers?: number[]; // Legacy compatibility only. Never authoritative.
-  durationSeconds?: number;
-  aiAssistUsed?: boolean;
-  attempts?: number;
+  durationSeconds?: number; aiAssistUsed?: boolean; attempts?: number;
 };
-
-async function resolveAttemptContext(studentId: string, strandCode: string, defaultGrade: number) {
-  const gaps = await detectMasteryGaps(studentId);
-  const gap = gaps.find((entry) => entry.strand === strandCode);
-  if (gap) {
-    return gap;
-  }
-
-  const profile = await prisma.studentMasteryProfile.findFirst({
-    where: { studentId, strandKey: strandCode },
-    orderBy: { lastAssessedAt: "desc" },
-    select: {
-      subject: true,
-      strandKey: true,
-      currentScore: true,
-      lastAssessedAt: true,
-    },
-  });
-  if (profile?.lastAssessedAt) {
-    return {
-      strand: profile.strandKey,
-      subject: String(profile.subject),
-      grade: defaultGrade,
-      averageScore: profile.currentScore,
-      attemptCount: 1,
-      lastAttemptAt: profile.lastAssessedAt,
-    };
-  }
-
-  const recentAttempt = await (prisma as any).studentAdaptiveAttempt.findFirst({
-    where: { studentId, strandCode },
-    orderBy: { completedAt: "desc" },
-  });
-  if (recentAttempt) {
-    return {
-      strand: recentAttempt.strandCode,
-      subject: recentAttempt.subject,
-      grade: recentAttempt.grade,
-      averageScore: recentAttempt.score,
-      attemptCount: 1,
-      lastAttemptAt: recentAttempt.completedAt,
-    };
-  }
-
-  const strand = await prisma.strandCatalog.findFirst({
-    where: { strandKey: strandCode },
-    select: { subject: true, strandKey: true },
-  });
-  if (!strand) {
-    throw Object.assign(new Error("gap_not_found"), { status: 404 });
-  }
-
-  return {
-    strand: strand.strandKey,
-    subject: String(strand.subject),
-    grade: defaultGrade,
-    averageScore: 0,
-    attemptCount: 0,
-    lastAttemptAt: new Date(),
-  };
-}
 
 export async function POST(req: NextRequest) {
   try {
-    if (!isAdaptiveEngineEnabled()) {
-      return NextResponse.json({ error: "adaptive_engine_disabled" }, { status: 404 });
-    }
-
+    if (!isAdaptiveEngineEnabled()) return NextResponse.json({ error: "adaptive_engine_disabled" }, { status: 404 });
     const user = await requireRole("STUDENT");
-    const student = await prisma.student.findFirst({
-      where: {
-        userId: user.id,
-        user: { schoolId: user.schoolId ?? null },
-      },
-      select: { id: true, currentGrade: true },
-    });
-
-    if (!student) {
-      return NextResponse.json({ error: "student_not_found" }, { status: 404 });
-    }
-
-    const body = (await req.json()) as SubmitBody;
-    if (
-      typeof body?.strandCode !== "string" ||
-      typeof body?.practiceSetId !== "string" ||
-      !Array.isArray(body?.answers)
-    ) {
+    if (!user.schoolId) return NextResponse.json({ error: "school_context_required" }, { status: 403 });
+    const student = await prisma.student.findFirst({ where: { userId: user.id, deletedAt: null,
+      user: { schoolId: user.schoolId, role: "STUDENT" } }, select: { id: true } });
+    if (!student) return NextResponse.json({ error: "student_not_found" }, { status: 404 });
+    const body = await req.json().catch(() => null) as SubmitBody | null;
+    if (typeof body?.strandCode !== "string" || !body.strandCode.trim() ||
+        typeof body.practiceSetId !== "string" || !body.practiceSetId.trim() || body.practiceSetId.length > 200 ||
+        !Array.isArray(body.answers) || body.answers.length === 0 || body.answers.length > 100 ||
+        body.answers.some(answer => !Number.isSafeInteger(answer) || answer < 0)) {
       return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
     }
-
-    const practiceSession = openAdaptivePracticeSession(
-      req.cookies.get("adaptive_practice_session")?.value ?? "",
-      user.id,
-      body.practiceSetId
-    );
-    if (!practiceSession || practiceSession.strandCode !== body.strandCode) {
-      return NextResponse.json({ error: "adaptive_practice_session_invalid_or_expired" }, { status: 400 });
+    const scope = { userId: user.id, schoolId: user.schoolId, studentId: student.id };
+    const fingerprint = practiceAnswersFingerprint(body.practiceSetId, body.strandCode, body.answers);
+    const previous = await findPracticeReceipt(scope, body.practiceSetId, body.strandCode, fingerprint);
+    if (previous) return NextResponse.json(practiceReceiptResponse(previous, true));
+    const session = openAdaptivePracticeSession(req.cookies.get("adaptive_practice_session")?.value ?? "", user.id, body.practiceSetId);
+    if (!session || session.strandCode !== body.strandCode) return NextResponse.json({ error: "adaptive_practice_session_invalid_or_expired" }, { status: 400 });
+    if (session.context.schoolId !== user.schoolId) return NextResponse.json({ error: "practice_school_context_changed" }, { status: 403 });
+    if (body.answers.length !== session.correctIndices.length || body.answers.some((answer, index) => answer >= session.optionCounts[index])) {
+      return NextResponse.json({ error: "invalid_answer" }, { status: 400 });
     }
-    const { score, incorrectAnswerIndices } = scoreAdaptiveAnswers(body.answers, practiceSession.correctIndices);
-    const context = await resolveAttemptContext(student.id, body.strandCode, student.currentGrade ?? 0);
-
-    const recentAttemptsBeforeWrite = await (prisma as any).studentAdaptiveAttempt.findMany({
-      where: { studentId: student.id, strandCode: body.strandCode },
-      orderBy: { completedAt: "desc" },
-      take: 10,
-      select: { score: true, completedAt: true },
-    });
-
-    const difficultyTier = computeDifficultyTier(context, recentAttemptsBeforeWrite as AttemptRecord[]);
-    const recentAttempts = [
-      { score, completedAt: new Date() },
-      ...recentAttemptsBeforeWrite,
-    ].slice(0, 10);
-
-    const averageScore =
-      recentAttempts.reduce((sum: number, attempt: { score: number }) => sum + attempt.score, 0) /
-      Math.max(recentAttempts.length, 1);
-    const nextTier = computeDifficultyTier(
-      {
-        ...context,
-        averageScore,
-        attemptCount: recentAttempts.length,
-        lastAttemptAt: recentAttempts[0]?.completedAt ?? new Date(),
-      },
-      recentAttempts as AttemptRecord[]
-    );
-
-    await logAudit({
-      userId: user.id,
-      schoolId: user.schoolId,
-      action: "student.adaptive.attempt.submitted",
-      resourceType: "adaptive_attempt",
-      resourceId: body.practiceSetId,
-      details: {
-        strandCode: context.strand,
-        provisionalScore: score,
-        evidenceStatus: "PROVISIONAL_UNBOUND",
-        nextTier,
-      },
-    });
-
-    return NextResponse.json({
-      score,
-      passed: score >= 0.7,
-      nextTier,
-      evidenceStatus: "PROVISIONAL_UNBOUND",
-      masteryUpdated: false,
-    });
-  } catch (error: any) {
-    logger.error("[adaptive.submit.POST]", {
-      route: "/api/student/adaptive/submit",
-      error,
-      status: error?.status ?? 500,
-    });
-    return NextResponse.json(
-      { error: error?.message ?? "Server error" },
-      { status: error?.status ?? 500 }
-    );
+    const { score } = scoreAdaptiveAnswers(body.answers, session.correctIndices);
+    // Preserve e3fc5471: unbound practice never writes StudentAdaptiveAttempt,
+    // mastery, assessment evidence, grades or progression. This is an immutable
+    // provisional receipt used only for subsequent practice difficulty advice.
+    const result = await recordPracticeReceipt({ scope, session, score, fingerprint });
+    return NextResponse.json(practiceReceiptResponse(result.receipt, result.replayed));
+  } catch (error) {
+    return handleApiError(error);
   }
 }

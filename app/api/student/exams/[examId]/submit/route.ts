@@ -105,7 +105,7 @@ export async function POST(req: NextRequest, context: { params: { examId: string
 
     let certCode: string | undefined;
     if (grading.passed) {
-      certCode = `CERT-${submittedAt.getUTCFullYear()}-${student.id.slice(0, 6)}-${attempt.exam.id.slice(0, 6)}`;
+      certCode = `CERT-${submittedAt.getUTCFullYear()}-${attempt.id}`;
     }
 
     await prisma.$transaction(async (tx) => {
@@ -139,14 +139,8 @@ export async function POST(req: NextRequest, context: { params: { examId: string
       }
 
       if (grading.passed && certCode) {
-        await tx.examCertification.upsert({
-          where: { certCode },
-          update: {
-            score: grading.score,
-            subject: attempt.exam.subject,
-            grade: attempt.exam.grade,
-          },
-          create: {
+        await tx.examCertification.create({
+          data: {
             studentId: student.id,
             examId: attempt.exam.id,
             subject: attempt.exam.subject,

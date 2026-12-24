@@ -16,6 +16,7 @@
  */
 
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 
 export const MASTERY_SCORE = 0.80;
 export const MASTERY_STREAK = 3;
@@ -39,10 +40,10 @@ export async function recordAnswer(input: {
   studentId: string;
   skillKey: string;
   correct: boolean;
-}): Promise<MasteryUpdate> {
+}, client: Pick<Prisma.TransactionClient, "adaptiveMasteryRecord"> = prisma): Promise<MasteryUpdate> {
   const { studentId, skillKey, correct } = input;
 
-  const existing = await prisma.adaptiveMasteryRecord.findUnique({
+  const existing = await client.adaptiveMasteryRecord.findUnique({
     where: { studentId_skillKey: { studentId, skillKey } },
     select: {
       score: true,
@@ -67,7 +68,7 @@ export async function recordAnswer(input: {
   const prevMasteredAt = existing?.masteredAt ?? null;
   const newMasteredAt = meetsGate ? (prevMasteredAt ?? new Date()) : prevMasteredAt;
 
-  await prisma.adaptiveMasteryRecord.upsert({
+  await client.adaptiveMasteryRecord.upsert({
     where: { studentId_skillKey: { studentId, skillKey } },
     create: {
       studentId,

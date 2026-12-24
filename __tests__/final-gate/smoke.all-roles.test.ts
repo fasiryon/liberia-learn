@@ -50,6 +50,8 @@ function setUser(role: "STUDENT" | "TEACHER" | "GUARDIAN" | "ADMIN" | "MOE_OFFIC
 }
 
 async function dbReturn(model: string, method: string, args: any) {
+  if (model === "auditLog" && method === "findMany") return [];
+  if (model === "strandCatalog" && method === "findMany") return [{ subject: "MATH", gradeBand: "G7_9" }];
   if (model === "user" && method === "findUnique") {
     if (args?.where?.email === "student@example.com") return { id: "student-user-1", email: "student@example.com", hashedPwd: "hash", name: "Student A", role: "STUDENT" };
     return null;
@@ -146,9 +148,9 @@ vi.mock("@/lib/adaptive/gapDetector", () => ({
   detectMasteryGaps: vi.fn(async () => [{ strand: "MATH.NUM.1", subject: "MATH", grade: 7, averageScore: state.gapScore, attemptCount: 2, lastAttemptAt: new Date() }]),
 }));
 vi.mock("@/lib/adaptive/practiceGenerator", () => ({
-  generateTargetedPracticeWithUsage: vi.fn(async () => ({ practice: { id: "practice-1", questions: Array.from({ length: 5 }, (_, index) => ({ id: `pq-${index + 1}` })) }, estimatedCostUSD: 0.12 })),
+  generateTargetedPracticeWithUsage: vi.fn(async () => ({ practice: { id: "practice-1", questions: Array.from({ length: 5 }, (_, index) => ({ id: `pq-${index + 1}`, prompt: "Synthetic question", options: ["A", "B"], correctIndex: 0, explanation: "Synthetic", hintText: "Synthetic" })) }, estimatedCostUSD: 0.12 })),
 }));
-vi.mock("@/lib/adaptive/difficultyAdapter", () => ({ computeDifficultyTier: vi.fn(() => "core") }));
+vi.mock("@/lib/adaptive/difficultyAdapter", () => ({ computeDifficultyTier: vi.fn(() => "standard") }));
 vi.mock("@/lib/mastery/masteryService", () => ({ updateMasteryProfile: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/exams/examGenerator", () => ({
   generateExam: vi.fn(async () => ({ title: "Midterm Mathematics", subject: "MATH", grade: 7, moeStandards: ["M1"], timeLimit: 45, passingScore: 0.7, questions: QUESTIONS })),

@@ -310,22 +310,24 @@ describe("POST /api/student/video/[videoId]/watch", () => {
         schoolId: "school-1",
       })),
     }));
-    vi.doMock("@/lib/db", () => ({
-      prisma: {
+    vi.doMock("@/lib/db", () => {
+      const client = {
         lessonVideo: {
           findUnique: vi.fn(async () =>
             videoStatus === "APPROVED"
-              ? { id: "vid-1", status: "APPROVED", viewCount: 0 }
+              ? { id: "vid-1", status: "APPROVED", viewCount: 0, durationSeconds: 100, schoolId: "school-1", isActive: true }
               : null
           ),
           update: videoUpdate,
         },
         videoWatchEvent: {
+          updateMany: vi.fn(async () => ({ count: existingWatchEvent?.completedAt ? 0 : 1 })),
           findUnique: vi.fn(async () => existingWatchEvent),
-          upsert,
+          createMany: upsert,
         },
-      },
-    }));
+      };
+      return { prisma: { ...client, $transaction: async (run: (tx: typeof client) => Promise<unknown>) => run(client) } };
+    });
     return { videoUpdate, upsert };
   }
 

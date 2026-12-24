@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 // --- mocks ---
 const mockPrisma = {
+  $transaction: vi.fn(async (run: (client: unknown) => Promise<unknown>) => run(mockPrisma)),
   curriculumContent: { findUnique: vi.fn() },
   lessonVideo: {
     create: vi.fn(),
@@ -19,6 +20,8 @@ const mockPrisma = {
   videoWatchEvent: {
     findUnique: vi.fn(),
     upsert: vi.fn(),
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   },
   user: { findMany: vi.fn(), findUnique: vi.fn() },
 };
@@ -256,25 +259,28 @@ describe("PATCH /api/admin/videos/[id]/reject", () => {
 // Watch event
 // ────────────────────────────────────────────────────────
 describe("POST /api/student/video/[videoId]/watch", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPrisma.videoWatchEvent.updateMany.mockResolvedValue({ count: 1 });
+  });
 
   it("creates watch event when called", async () => {
     const { POST } = await import("@/app/api/student/video/[videoId]/watch/route");
     vi.mocked(requireRole).mockResolvedValue(makeStudent() as any);
-    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 0 });
+    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 0, durationSeconds: 120, schoolId: "school-1", isActive: true });
     mockPrisma.videoWatchEvent.findUnique.mockResolvedValue(null);
     mockPrisma.videoWatchEvent.upsert.mockResolvedValue({ id: "evt-1" });
 
     const req = { json: vi.fn().mockResolvedValue({ watchedSecs: 30, totalSecs: 120 }) } as unknown as Request;
     const res = await POST(req, { params: { videoId: "video-1" } });
     expect(res.status).toBe(200);
-    expect(mockPrisma.videoWatchEvent.upsert).toHaveBeenCalled();
+    expect(mockPrisma.videoWatchEvent.createMany).toHaveBeenCalled();
   });
 
   it("increments viewCount on completion (watched >= 90%)", async () => {
     const { POST } = await import("@/app/api/student/video/[videoId]/watch/route");
     vi.mocked(requireRole).mockResolvedValue(makeStudent() as any);
-    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 5 });
+    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 5, durationSeconds: 120, schoolId: "school-1", isActive: true });
     mockPrisma.videoWatchEvent.findUnique.mockResolvedValue(null);
     mockPrisma.videoWatchEvent.upsert.mockResolvedValue({ id: "evt-1" });
     mockPrisma.lessonVideo.update.mockResolvedValue({ id: "video-1", viewCount: 6 });
@@ -287,9 +293,10 @@ describe("POST /api/student/video/[videoId]/watch", () => {
   });
 
   it("does not increment viewCount if already completed", async () => {
+    mockPrisma.videoWatchEvent.updateMany.mockResolvedValue({ count: 0 });
     const { POST } = await import("@/app/api/student/video/[videoId]/watch/route");
     vi.mocked(requireRole).mockResolvedValue(makeStudent() as any);
-    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 5 });
+    mockPrisma.lessonVideo.findUnique.mockResolvedValue({ id: "video-1", status: "APPROVED", viewCount: 5, durationSeconds: 120, schoolId: "school-1", isActive: true });
     mockPrisma.videoWatchEvent.findUnique.mockResolvedValue({ id: "evt-1", completedAt: new Date() });
     mockPrisma.videoWatchEvent.upsert.mockResolvedValue({ id: "evt-1" });
 

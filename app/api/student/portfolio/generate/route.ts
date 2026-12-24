@@ -51,11 +51,11 @@ export async function POST(req: NextRequest) {
       name: true,
       schoolId: true,
       school: { select: { name: true } },
-      student: { select: { currentGrade: true } },
+      student: { select: { id: true, currentGrade: true } },
     },
   });
 
-  if (!studentUser) {
+  if (!studentUser?.student) {
     return NextResponse.json({ error: "Student not found" }, { status: 404 });
   }
 
@@ -67,7 +67,8 @@ export async function POST(req: NextRequest) {
   const [submissions, attendanceRows, progressRows] = await Promise.all([
     prisma.assignmentSubmission.findMany({
       where: {
-        studentId: targetStudentId,
+        studentId: studentUser.student.id,
+        Assignment: { Class: { schoolId: studentUser.schoolId ?? "" } },
         gradedAt: { gte: start },
         score: { not: null },
       },
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest) {
       },
     }),
     prisma.attendance.findMany({
-      where: { schoolId: studentUser.schoolId ?? "", date: { gte: start } },
+      where: { studentId: studentUser.student.id, schoolId: studentUser.schoolId ?? "", date: { gte: start } },
       select: { status: true },
     }),
     prisma.studentProgress.findMany({

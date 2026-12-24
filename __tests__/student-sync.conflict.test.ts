@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const eligibility = vi.hoisted(() => vi.fn());
+const canonicalCompletion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
 vi.mock("@/lib/student/labEligibility", async () => {
   const actual = await vi.importActual<typeof import("@/lib/student/labEligibility")>("@/lib/student/labEligibility");
   return { ...actual, loadAuthorizedPracticalSessions: eligibility };
@@ -62,6 +64,7 @@ import { logLearningEvent } from "@/lib/events/logLearningEvent";
 describe("student sync conflict detection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    canonicalCompletion.mockResolvedValue({ completedAt: new Date("2026-02-20T12:00:10.000Z"), exitTicketScore: 70, replayed: true });
     eligibility.mockResolvedValue([{ session: { id: "lab-session-1" } }]);
     (prisma.student.findUnique as any).mockResolvedValue({ id: "student-rec-1", userId: "student-1" });
     (prisma.student as any).findFirst = vi.fn().mockResolvedValue({ id: "student-rec-1" });
@@ -105,7 +108,7 @@ describe("student sync conflict detection", () => {
     expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
   });
 
-  it("returns conflict when client version is stale", async () => {
+  it("acknowledges stale completion time through the canonical replay contract", async () => {
     (prisma.learningEvent.findFirst as any).mockResolvedValue(null);
     (prisma.studentProgress.findUnique as any).mockResolvedValue({
       completedAt: new Date("2026-02-20T12:00:10.000Z"),
@@ -130,7 +133,8 @@ describe("student sync conflict detection", () => {
     const res = await POST(req as any);
     const data = await res.json();
     expect(res.status).toBe(200);
-    expect(data.results[0].status).toBe("conflict");
+    expect(data.results[0]).toMatchObject({ status: "synced", serverState: { completedAt: "2026-02-20T12:00:10.000Z", exitTicketScore: 70, replayed: true } });
+    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", exitTicketAnswers: [] });
     expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
   });
 
