@@ -13,7 +13,10 @@ vi.mock("@/lib/curriculum/mutations/repository", () => ({
 import { appendCurriculumGovernanceEventInTransaction as append } from "@/lib/curriculum/mutations/governanceWriter";
 const tx: any = {
   curriculumProvenance: { findUnique: async () => ({ provenanceCompleteness: "VERIFIED" }), findUniqueOrThrow: async () => ({ id: "p1", currentRevisionId: "r1", provenanceCompleteness: "VERIFIED" }), update: async () => ({}) },
-  curriculumContentRevision: { findFirst: async () => ({ id: "r1", authorUserId: m.author, snapshotSchemaVersion: 1 }) },
+  curriculumContentRevision: {
+    findFirst: async () => ({ id: "r1", provenanceId: "p1", sequence: 1, authorUserId: m.author, snapshotSchemaVersion: 1 }),
+    findMany: async () => [{ authorUserId: m.author, contentSnapshot: { title: "Rivers" }, revisionKind: "CONTENT" }],
+  },
 };
 const approve = (extra: any = {}) => append(tx, { contentId: "c1", eventType: "APPROVED", actorType: "USER", actorUserId: "maker", approvalBasis: "HUMAN_REVIEW", reviewAuthority: "PLATFORM", reviewerQualificationRef: "x", reviewerQualificationSnapshot: { a: 1 }, ...extra } as any);
 beforeEach(() => { m.payload = { createdByUserId: "maker" }; m.author = null; m.written = []; vi.stubEnv("P2A_PROVENANCE_WRITERS_DISABLED", "true"); });

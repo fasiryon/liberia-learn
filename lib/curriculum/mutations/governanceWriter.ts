@@ -16,6 +16,7 @@ import { assertAutomatedApprovalAllowed } from "@/lib/curriculum/provenance/vali
 import { CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
+import { assertApproverDidNotWriteIt } from "@/lib/curriculum/mutations/lessonAuthorship";
 import {
   assertExistingNativeRowFrozenWithoutRevisions,
   assertNativeWriteHasRevisionAuthority,
@@ -178,20 +179,10 @@ function validateGovernance(input: GovernanceInput, writersEnabled: boolean): vo
   }
 }
 
-const MAKER_FIELDS = ["createdByUserId", "copiedByUserId", "upgradedByUserId", "importedByUserId"];
-
-function madeBy(value: unknown, userId: string, depth = 0): boolean {
-  if (!value || typeof value !== "object" || Array.isArray(value) || depth > 3) return false;
-  return Object.entries(value).some(([key, held]) => (MAKER_FIELDS.includes(key) && held === userId) || madeBy(held, userId, depth + 1));
-}
-
-/** A person never approves a lesson they made, in any later step. Checked on the locked row. */
-function assertApproverIsNotMaker(input: GovernanceInput, payload: unknown, authorUserId?: string | null): void {
-  if (input.actorType !== "USER" || !input.actorUserId || !(NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) return;
-  if (input.schoolSettingPublishesOwn && input.approvalBasis === "SCHOOL_POLICY") return;
-  if (authorUserId === input.actorUserId || madeBy(payload, input.actorUserId)) {
-    throw Object.assign(new Error("Someone else has to approve a lesson that you made."), { status: 403 });
-  }
+/** Nobody approves a lesson they made or last changed, in any later step. Checked on the locked row. */
+function needsAnotherApprover(input: GovernanceInput): boolean {
+  if (input.actorType !== "USER" || !(NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) return false;
+  return !(input.schoolSettingPublishesOwn && input.approvalBasis === "SCHOOL_POLICY");
 }
 
 function nativeApprovalInput(input: GovernanceInput) {
@@ -229,7 +220,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
     // The row that is locked, inspected and written is the same row.
     const target = await lockAndReadCurriculumContent(tx, compatibilityWhere);
     const native = isNativeCurriculumV2Payload(target.payload);
-    assertApproverIsNotMaker(input, target.payload);
+    if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, target, null);
     if ((NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) {
       // Native Curriculum V2 approval needs an exact revision, which compatibility mode cannot provide.
       assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native, writersEnabled: false, revisionSnapshotSchemaVersion: null });
@@ -316,7 +307,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
       where: { id: revisionId, provenanceId: root.id },
     });
     if (!revision) throw new Error("Governance revision does not belong to the content root");
-    assertApproverIsNotMaker(input, content.payload, revision.authorUserId);
+    if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, content, revision);
     assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native: isNativeCurriculumV2Payload(content.payload), writersEnabled: true, revisionSnapshotSchemaVersion: revision.snapshotSchemaVersion });
     const lifecycleResult = LIFECYCLE_BY_EVENT[input.eventType] ?? null;
     if (lifecycleResult && revisionId !== root.currentRevisionId) {
