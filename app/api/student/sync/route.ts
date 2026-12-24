@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 // route-policy: auth=session; scope=tenant; authority=student-membership; rationale=offline operations are rebound to the authenticated learner and school
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { submissionForPupil } from "@/lib/homework/reviewedScore";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 import { completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
@@ -874,7 +875,7 @@ export async function POST(req: NextRequest) {
               status: "conflict",
               opId: opKey,
               entity,
-              serverState: existing,
+              serverState: existing && submissionForPupil(existing),
               clientState: submission,
               resolutionHint: resolution.hint,
             });

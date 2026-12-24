@@ -12,6 +12,7 @@ type Lesson = {
   title: string | null;
   bodyHtml: string;
   editReviewStatus: string | null;
+  canEdit?: boolean;
   lessonVersion?: number;
   learningObjectives?: string[];
 };
@@ -86,6 +87,18 @@ export default function LessonEditPage() {
     }
   }
 
+  async function makeCopy() {
+    if (!lesson) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/teacher/lessons/${lesson.contentId}/fork`, { method: "POST" });
+      const d = await r.json();
+      if (r.ok) router.push(`/teacher/lessons/${d.id}/edit`);
+      else setError(d.error === "can_only_fork_approved" ? "This lesson has not been approved yet, so it cannot be copied." : "The copy could not be made. Please try again.");
+    } catch { setError("The copy could not be made. Please try again."); } finally { setSaving(false); }
+  }
+
   function handleRestore(html: string) {
     setBodyHtml(html);
     setDirty(true);
@@ -96,6 +109,23 @@ export default function LessonEditPage() {
       <div className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
         <p className="text-sm text-[var(--ll-text-muted)]">Loading lesson...</p>
       </div>
+    );
+  }
+
+  if (lesson && lesson.canEdit === false) {
+    return (
+      <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
+        <div className="mx-auto max-w-5xl space-y-5">
+          <Link href="/teacher/lessons" className="text-sm text-[var(--ll-yellow)]">Back to my lessons</Link>
+          <h1 className="text-2xl font-bold">{lesson.title ?? "Lesson"}</h1>
+          <p className="text-sm">Other classes use this lesson, so you cannot change it here. Make your own copy and edit that instead.</p>
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+          <button type="button" onClick={makeCopy} disabled={saving}
+            className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50">
+            {saving ? "Making a copy…" : "Make my own copy"}
+          </button>
+        </div>
+      </main>
     );
   }
 
@@ -121,16 +151,7 @@ export default function LessonEditPage() {
             {lesson?.editReviewStatus === "APPROVED" ? (
               <button
                 type="button"
-                onClick={async () => {
-                  if (!lesson) return;
-                  setSaving(true);
-                  try {
-                    const r = await fetch(`/api/teacher/lessons/${lesson.contentId}/fork`, { method: "POST" });
-                    const d = await r.json();
-                    if (r.ok) router.push(`/teacher/lessons/${d.id}/edit`);
-                    else setError(d.error ?? "Fork failed");
-                  } catch { setError("Fork failed"); } finally { setSaving(false); }
-                }}
+                onClick={makeCopy}
                 disabled={saving}
                 className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50"
               >

@@ -1,8 +1,9 @@
-// route-policy: auth=session; scope=record; authority=enrolled-student; rationale=a student opens or answers homework only for a class they are enrolled in
+// route-policy: auth=session; scope=record; authority=enrolled-student; rationale=a student opens or answers homework only for a class they are enrolled in; AI marks are left out until a teacher has reviewed them
 // app/api/homework/[id]/route.ts
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { submissionForPupil } from "@/lib/homework/reviewedScore";
 
 export async function GET(
   _req: Request,
@@ -134,7 +135,7 @@ export async function POST(
       },
     });
 
-    return NextResponse.json({ success: true, submission });
+    return NextResponse.json({ success: true, submission: submissionForPupil(submission) });
   } catch (err: any) {
     if (err?.status === 401 || err?.status === 403) {
       return NextResponse.json({ error: err.message }, { status: err.status });

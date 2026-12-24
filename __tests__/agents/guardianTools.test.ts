@@ -150,16 +150,38 @@ describe("guardian.getRecentActivity", () => {
       { completedAt: new Date(), scheduledWork: { content: { title: "L1", subject: "MATH" } } },
     ]);
     mockPrisma.assignmentSubmission.findMany.mockResolvedValue([
-      { turnedInAt: new Date(), score: 90, Assignment: { title: "A1" } },
+      { turnedInAt: new Date(), score: 90, gradedBy: "teacher-1", gradedAt: new Date(), teacherApproved: false, autoReleasedAt: null, aiGrade: null, Assignment: { title: "A1" } },
     ]);
     mockPrisma.homeworkSubmission.findMany.mockResolvedValue([
-      { submittedAt: new Date(), aiScore: 0.7, teacherScore: null, Homework: { title: "H1" } },
+      { submittedAt: new Date(), aiScore: 70, aiReviewed: true, teacherScore: null, Homework: { title: "H1" } },
     ]);
 
     const result = await getRecentActivityTool.handler({ studentId: "student-1", days: 7 }, GUARDIAN_CTX);
     expect(result.lessons[0]).toMatchObject({ title: "L1" });
     expect(result.assignments[0]).toMatchObject({ title: "A1", score: 90 });
-    expect(result.completions[0]).toMatchObject({ title: "H1", score: 0.7 });
+    expect(result.completions[0]).toMatchObject({ title: "H1", score: 70 });
+  });
+
+  it("gives a guardian no score that only the AI has given", async () => {
+    mockPrisma.student.findUnique.mockResolvedValue({ userId: "user-1" });
+    mockPrisma.studentProgress.findMany.mockResolvedValue([]);
+    const auto = { turnedInAt: new Date(), score: 33, aiGrade: 33, gradedBy: null, gradedAt: null, teacherApproved: false, Assignment: { title: "A2" } };
+    mockPrisma.assignmentSubmission.findMany.mockResolvedValue([
+      { ...auto, autoReleasedAt: new Date() },
+      { ...auto, autoReleasedAt: null },
+      { ...auto, autoReleasedAt: new Date(), teacherApproved: true },
+    ]);
+    mockPrisma.homeworkSubmission.findMany.mockResolvedValue([
+      { submittedAt: new Date(), aiScore: 41, aiReviewed: false, teacherScore: null, Homework: { title: "H2" } },
+      { submittedAt: new Date(), aiScore: 41, aiReviewed: false, teacherScore: 75, Homework: { title: "H3" } },
+    ]);
+
+    const result = await getRecentActivityTool.handler({ studentId: "student-1", days: 7 }, GUARDIAN_CTX);
+    expect(result.assignments.map((a) => a.score)).toEqual([null, null, 33]);
+    expect(result.completions.map((c) => c.score)).toEqual([null, 75]);
+    const asked = mockPrisma.homeworkSubmission.findMany.mock.calls[0][0].select;
+    expect(asked.aiReviewed).toBe(true);
+    expect(mockPrisma.assignmentSubmission.findMany.mock.calls[0][0].select).toMatchObject({ gradedBy: true, gradedAt: true, teacherApproved: true, autoReleasedAt: true, aiGrade: true });
   });
 });
 

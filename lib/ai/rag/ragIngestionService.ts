@@ -5,6 +5,7 @@ import { chunkText } from "@/lib/ai/rag/chunking";
 import { getCurriculumBody, getLessonEmbeddingSource, toVectorLiteral } from "@/lib/ai/rag/embeddingService";
 import { routedEmbedding } from "@/lib/ai/routedCompletion";
 import { listPolicySources, loadPolicySourceText } from "@/lib/ai/rag/policyCatalog";
+import { lessonAudiences } from "@/lib/curriculum/lessonAudience";
 import { buildCurriculumChunkSeeds } from "@/lib/ai/rag/curriculumChunkBlueprint";
 
 type Scope = "GLOBAL" | "SCHOOL";
@@ -110,29 +111,6 @@ async function replaceChunksForSource(sourceType: string, sourceId: string, chun
   }
 }
 
-async function resolveContentScope(record: {
-  payload: Prisma.JsonValue;
-}): Promise<{ scope: Scope; schoolId: string | null }> {
-  const payload = (record.payload ?? {}) as Record<string, unknown>;
-  const createdByUserId =
-    typeof payload.createdByUserId === "string" ? payload.createdByUserId : null;
-
-  if (!createdByUserId) {
-    return { scope: "GLOBAL", schoolId: null };
-  }
-
-  const creator = await prisma.user.findUnique({
-    where: { id: createdByUserId },
-    select: { schoolId: true },
-  });
-
-  if (!creator?.schoolId) {
-    return { scope: "GLOBAL", schoolId: null };
-  }
-
-  return { scope: "SCHOOL", schoolId: creator.schoolId };
-}
-
 export async function syncCurriculumContentRagChunks(curriculumContentId: string): Promise<void> {
   const record = await prisma.curriculumContent.findUnique({
     where: { id: curriculumContentId },
@@ -151,7 +129,8 @@ export async function syncCurriculumContentRagChunks(curriculumContentId: string
     throw new Error(`CurriculumContent ${curriculumContentId} not found`);
   }
 
-  if (!isPublishedCurriculumStatus(record.status)) {
+  const scopeInfo = isPublishedCurriculumStatus(record.status) ? (await lessonAudiences([record.id])).get(record.id) : undefined;
+  if (!scopeInfo) {
     await prisma.ragChunk.deleteMany({
       where: {
         sourceType: "curriculum_content",
@@ -174,7 +153,6 @@ export async function syncCurriculumContentRagChunks(curriculumContentId: string
     ? payload.activities.filter((item): item is string => typeof item === "string")
     : [];
 
-  const scopeInfo = await resolveContentScope(record);
   const structuredSeeds = buildCurriculumChunkSeeds({
     sourceId: record.id,
     sourceLabel: record.contentId,
