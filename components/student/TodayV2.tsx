@@ -135,7 +135,7 @@ export function TodayV2() {
                 {period.subject && <p className="pdv2-meta">{period.name}</p>}
                 {!period.isBreak && item.title && <><p>{item.title}</p>{work && <div><ResourceState contentId={work.contentId} href={work.lessonHref} /></div>}
                   {studentTarget(item.primaryAction.href) && <InteractiveButton href={item.primaryAction.href} aria-label={`${item.primaryAction.label}: ${item.title}`}>{item.primaryAction.label} →</InteractiveButton>}</>}</div>
-              {!period.isBreak && <span className="pdv2-period-state">{PERIOD_STATE[item.status] ?? "Upcoming"}</span>}
+              {!period.isBreak && <span className={`pdv2-period-state pdv2-period-${item.status}`}>{PERIOD_STATE[item.status] ?? "Upcoming"}</span>}
             </li>;
           })}</ol>
           {otherLessons.length > 0 && <h3 className="pdv2-subhead">Other lessons</h3>}</>}

@@ -29,3 +29,10 @@ export async function getSchoolBranding(schoolId: string | null) {
     motto: school.motto || null,
   };
 }
+
+/** The colour a school saved for itself, or null. Whoever uses it must check it is a colour. */
+export async function getSchoolColour(schoolId: string | null) {
+  if (!schoolId) return null;
+  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { primaryHex: true } });
+  return school?.primaryHex ?? null;
+}

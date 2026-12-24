@@ -56,13 +56,13 @@ const text = () => host.textContent ?? "";
 const headings = () => [...host.querySelectorAll("main h1, main h2")].map((h) => h.textContent);
 
 describe("Student shell and navigation", () => {
-  it("keeps exactly the five primary destinations", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]));
-  it.each([["/student/classes", "LEARN"], ["/student/classes/class-a1", "LEARN"], ["/student/schedule", "TODAY"], ["/student/lessons", "LEARN"], ["/student/class/c/discussion", "LEARN"]])("places %s under %s", (route, target) => expect(activeDestination(route)).toBe(target));
-  it("renders the five-item primary nav on My classes with Learn active and class utilities in Learn resources", async () => {
+  it("keeps exactly the seven approved tabs", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]));
+  it.each([["/student/classes", "LEARN"], ["/student/classes/class-a1", "LEARN"], ["/student/schedule", "SCHEDULE"], ["/student/lessons", "LEARN"], ["/student/class/c/discussion", "LEARN"]])("places %s under %s", (route, target) => expect(activeDestination(route)).toBe(target));
+  it("renders the seven tabs on My classes with Learn active and class utilities in Learn resources", async () => {
     pathname = "/student/classes";
     await render(<MyClassesView model={classes} today="2026-10-09" />);
     const nav = host.querySelector("nav[aria-label=Student]")!;
-    expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.replace("→", ""))).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]);
+    expect([...nav.querySelectorAll(":scope > ul > li > a")].map((a) => a.textContent)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]);
     expect(nav.querySelector("a[aria-current=page]")?.getAttribute("href")).toBe("/student/learn");
     const resources = host.querySelector("nav[aria-label='learn resources']")!;
     expect(resources.querySelector("a[href='/student/classes']")?.textContent).toBe("My classes →");
@@ -130,7 +130,7 @@ describe("Class schedule page", () => {
   it("shows today's periods with state, class link and only learner-route links", async () => {
     pathname = "/student/schedule";
     await render(<ScheduleView model={schedule()} view="today" />);
-    expect(host.querySelector("nav[aria-label=Student] a[aria-current=page]")?.getAttribute("href")).toBe("/student/today");
+    expect(host.querySelector("nav[aria-label=Student] a[aria-current=page]")?.getAttribute("href")).toBe("/student/schedule");
     const rows = [...host.querySelectorAll(".pdv2-period-list > li")];
     expect(rows.map((row) => row.getAttribute("data-state"))).toEqual(["current", "upcoming"]);
     expect(rows[0].textContent).toContain("Now");

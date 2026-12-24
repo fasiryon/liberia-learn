@@ -29,8 +29,8 @@ async function render(responses: Record<string, unknown>, grade = 4, status = 20
 const responses = () => ({ "/api/student/today": today, "/api/student/learning-authority/next-action": governed, "/api/student/assignments": { assignments: [{ id: "due", title: "Reading", subject: "ENGLISH", dueAt: "2026-10-08T09:00:00Z", isOverdue: true, submission: null }] }, "/api/student/teacher-lessons": { lessons: [] } });
 
 describe("Today V2 authority and navigation", () => {
-  it("has exactly the approved five destinations", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]));
-  it.each([["/student/events", "TODAY"], ["/student/class/c/discussion", "LEARN"], ["/student/discussion", "HELP"], ["/student/packs", "HELP"], ["/student/portfolio", "PROGRESS"], ["/student/lessons/old", "LEARN"], ["/student/labs/l", "LABS"], ["/assignments", "TODAY"]])("preserves membership for %s", (path, target) => expect(activeDestination(path)).toBe(target));
+  it("has exactly the approved seven tabs", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]));
+  it.each([["/student/events", "SCHEDULE"], ["/student/class/c/discussion", "LEARN"], ["/student/discussion", "HELP"], ["/student/packs", "HELP"], ["/student/portfolio", "PROGRESS"], ["/student/lessons/old", "LEARN"], ["/student/labs/l", "LABS"], ["/assignments", "HOMEWORK"]])("preserves membership for %s", (path, target) => expect(activeDestination(path)).toBe(target));
   it("leaves account/setup outside the five primary destinations", () => expect(activeDestination("/student/change-pin")).toBeNull());
   it("opens the existing governed activity directly, ignoring arbitrary lesson/priority alternatives", () => {
     const action = nextActionDisplay(ready(governed), ready({ ...today, todayFocus: { primaryLabel: "Wrong", primaryHref: "/student/lesson/other", currentOrNext: "Other" } }));
@@ -50,7 +50,7 @@ describe("Today V2 authority and navigation", () => {
     expect(host.querySelector(".pdv2-hero a.pdv2-action-primary")?.getAttribute("href")).toBe("/student/learn");
     expect(host.querySelector("a[aria-label='Open assignment: Reading']")?.getAttribute("href")).toBe("/student/assignments/due");
     expect(host.textContent).toContain("Overdue"); expect(host.textContent).toContain("It does not measure mastery");
-    expect(host.querySelector("a[aria-current=page]")?.textContent).toContain("Today");
+    expect(host.querySelector("a[aria-current=page]")?.textContent).toBe("Home");
     expect(host.textContent).toContain("waiting for server confirmation");
   });
   it.each([2, 6])("renders authorized grade %i variant", async (grade) => { await render(responses(), grade); expect(host.querySelector("[data-age-band]")?.getAttribute("data-age-band")).toBe(grade <= 3 ? "young" : "middle"); });

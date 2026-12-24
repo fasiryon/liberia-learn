@@ -25,9 +25,9 @@ export async function POST(request: Request) {
     const name = (formData.get("name") as string | null)?.trim();
     const timezone = (formData.get("timezone") as string | null)?.trim() || "Africa/Monrovia";
     const primaryHex =
-      (formData.get("primaryHex") as string | null)?.trim() || "#22c55e";
+      (formData.get("primaryHex") as string | null)?.trim() || null;
     const secondaryHex =
-      (formData.get("secondaryHex") as string | null)?.trim() || "#0ea5e9";
+      (formData.get("secondaryHex") as string | null)?.trim() || null;
 
     if (!name) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
