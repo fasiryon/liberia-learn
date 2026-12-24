@@ -11,6 +11,7 @@ import { readiness, recordProposals, markdown } from './report.mjs';
 import { hygieneReport } from './hygiene.mjs';
 import { cleanup, cleanupList } from './cleanup.mjs';
 import { review } from './review.mjs';
+import { scanTo, tally } from './scan.mjs';
 import { ghClient, mergePullRequest, resolveMerge, verifyCombination } from './merge.mjs';
 import { historicalSnapshots, freshness } from './history.mjs';
 import { collectLocal, relations, git } from './localgit.mjs';
@@ -54,6 +55,13 @@ export async function main(args = process.argv.slice(2)) {
     for (const alert of usage.alerts) await ledger.transact({ id: `alert:${args[2]}:${alert}`, type: 'budget-alert', at: new Date().toISOString(), details: { month: args[2], alert } });
     console.log(JSON.stringify(usage, null, 2));
     return usage;
+  }
+  if (args[0] === 'scan') {
+    // Every local branch, from local data only. It proposes; nothing is merged or deleted.
+    const mailbox = resolve(option(args, 'mailbox') ?? 'artifacts/v4-coordination'), dir = resolve(option(args, 'out') ?? 'artifacts/v4-coordination/mergeops-scan');
+    const result = await scanTo({ cwd: process.cwd(), dir, mailbox, reviewers: policy.merge.reviewers });
+    console.log(JSON.stringify({ at: result.at, main: result.baseSha.slice(0, 8), branches: tally(result), ready: result.branches.filter(b => b.step === 'merge').map(b => `${b.name} ${b.sha.slice(0, 8)}`), changeCount: result.changes.length, changes: result.changes.slice(0, 40), page: resolve(dir, 'scan.md') }, null, 1));
+    return result;
   }
   if (args[0] === 'history') {
     // Offline replay of captured merged-PR evidence. No network access.
