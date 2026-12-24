@@ -6,9 +6,10 @@ import type { RenderItem, RenderList } from "@/lib/interactive-labs/v2/fidelity/
 import { buildParametricGeometry } from "@/lib/interactive-labs/v2/fidelity/geometry/builders";
 import { flowParticles, animatedMatrix } from "@/lib/interactive-labs/v2/fidelity/presentation";
 import { planLowBatches, type LowBatchPlan } from "@/lib/interactive-labs/v2/fidelity/lowBatch";
-import { castsShadow, runningEmitters, threeTransparent } from "@/lib/interactive-labs/v2/fidelity/framePlan";
+import { castsShadow, needsSectionCap, runningEmitters, threeTransparent } from "@/lib/interactive-labs/v2/fidelity/framePlan";
 import { emitterParticles } from "@/lib/interactive-labs/v2/fidelity/emitters";
 import { HIGHLIGHT_COLOR, MARKER_COLOR, SECTION_CREAM } from "@/lib/interactive-labs/v2/fidelity/palette";
+import { finishMaterial } from "./threeFinish";
 import { disposeSurfaces, syncSurfaces, type SurfaceStore } from "./threeSurfaces";
 import { createFlowTubeStorage, flowTubeSignature, writeFlowTubes, type FlowTubeStorage } from "@/lib/interactive-labs/v2/fidelity/flowTubes";
 
@@ -16,7 +17,7 @@ export type ThreeSceneStores = {
   scene: THREE.Scene;
   objects: Map<string, THREE.Mesh>;
   geometries: Map<string, THREE.BufferGeometry>;
-  materials: Map<string, THREE.MeshStandardMaterial>;
+  materials: Map<string, THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial>;
   /** A10/A18: every flow's core tubes and their dark casing, each merged into one vertex-coloured mesh. */
   flowTubes: { storage: FlowTubeStorage; signature: number; core: THREE.Mesh; casing: THREE.Mesh } | null;
   flowParticles: Map<string, THREE.Points>;
@@ -54,12 +55,13 @@ function geometryFor(item: RenderItem, profile: "HIGH" | "STANDARD"): THREE.Buff
   geometry.setAttribute("position", new THREE.BufferAttribute(data.positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
   geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  if (item.finish) for (const [name, source] of [["fat", data.fat], ["tint", data.tint]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(source ?? new Uint8Array(data.positions.length / 3), 1, name === "fat"));
   geometry.computeBoundingSphere();
   return geometry;
 }
 
 /** Material cache key. Emissive is quantised to 1/100 so continuous model values reuse materials. */
-export const materialKey = (item: RenderItem) => JSON.stringify([item.color, item.alpha, item.highlighted, Math.round(item.emissive * 100) / 100, item.clip, !!item.revealed]);
+export const materialKey = (item: RenderItem) => JSON.stringify([item.color, item.alpha, item.highlighted, Math.round(item.emissive * 100) / 100, item.clip, !!item.revealed, item.finish]);
 /** A15: a part revealed by a cutaway sits inside a shell that shades it, so it gets a fill-light floor of its own colour. */
 export const REVEALED_FILL = 0.22;
 
@@ -84,7 +86,7 @@ export function syncThreeScene(stores: ThreeSceneStores, list: RenderList, optio
     usedMaterials.add(key);
     let material = stores.materials.get(key);
     if (!material) {
-      material = new THREE.MeshStandardMaterial({ color: item.highlighted ? HIGHLIGHT_COLOR : item.color, roughness: 0.64, metalness: 0.18, transparent: threeTransparent(item), depthWrite: !threeTransparent(item), opacity: threeTransparent(item) ? item.alpha : 1, emissive: item.emissive > 0 || item.revealed ? item.color : "#000000", emissiveIntensity: Math.max(Math.round(item.emissive * 100) / 100, item.revealed ? REVEALED_FILL : 0), side: THREE.DoubleSide, clippingPlanes: item.clip ? [new THREE.Plane(new THREE.Vector3(...item.clip.normal), -item.clip.offset)] : [] });
+      material = item.finish ? finishMaterial(item, item.finish) : new THREE.MeshStandardMaterial({ color: item.highlighted ? HIGHLIGHT_COLOR : item.color, roughness: 0.64, metalness: 0.18, transparent: threeTransparent(item), depthWrite: !threeTransparent(item), opacity: threeTransparent(item) ? item.alpha : 1, emissive: item.emissive > 0 || item.revealed ? item.color : "#000000", emissiveIntensity: Math.max(Math.round(item.emissive * 100) / 100, item.revealed ? REVEALED_FILL : 0), side: THREE.DoubleSide, clippingPlanes: item.clip ? [new THREE.Plane(new THREE.Vector3(...item.clip.normal), -item.clip.offset)] : [] });
       stores.materials.set(key, material);
     }
     return material;
@@ -112,7 +114,7 @@ export function syncThreeScene(stores: ThreeSceneStores, list: RenderList, optio
   // than the hollow inside of the shell. One opaque draw per clipped part (planned in framePlan.ts); it never casts.
   const usedCaps = new Set<string>();
   for (const item of plan.singles) {
-    if (!item.clip) continue;
+    if (!item.clip || !needsSectionCap(item)) continue;
     const planeKey = JSON.stringify(item.clip);
     usedCaps.add(planeKey);
     let capMaterial = stores.capMaterials.get(planeKey);
@@ -126,7 +128,7 @@ export function syncThreeScene(stores: ThreeSceneStores, list: RenderList, optio
     cap.matrix.fromArray(animatedMatrix(item, options.time, options.reducedMotion));
     cap.castShadow = false; cap.receiveShadow = false;
   }
-  for (const [id, cap] of stores.caps) if (!seen.has(id) || !plan.singles.some((item) => item.id === id && item.clip)) { cap.removeFromParent(); stores.caps.delete(id); }
+  for (const [id, cap] of stores.caps) if (!seen.has(id) || !plan.singles.some((item) => item.id === id && needsSectionCap(item))) { cap.removeFromParent(); stores.caps.delete(id); }
   for (const [key, material] of stores.capMaterials) if (!usedCaps.has(key)) { material.dispose(); stores.capMaterials.delete(key); }
 
   const liveBatches = new Set<string>();

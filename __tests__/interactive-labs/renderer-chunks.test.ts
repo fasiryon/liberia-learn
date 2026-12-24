@@ -14,6 +14,7 @@ const committed = JSON.parse(readFileSync(path.join(root, "lib/interactive-labs/
 const THREE_MODULES = new Set([
   "components/interactive-labs/v2/ThreeScene.tsx",
   "components/interactive-labs/v2/threeEnvironment.ts",
+  "components/interactive-labs/v2/threeFinish.ts",
   "components/interactive-labs/v2/threeSurfaces.ts",
   "components/interactive-labs/v2/threeSceneSync.ts",
 ]);

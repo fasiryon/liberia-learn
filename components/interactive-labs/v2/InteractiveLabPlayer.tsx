@@ -6,12 +6,13 @@ import { initializeLab, acceptLabAction } from "@/lib/interactive-labs/v2/kernel
 import { recallPerformanceDowngrade, recallProfile, readDeviceHints, rememberPerformanceDowngrade, rememberProfile, resolveInitialProfile, upgradeEligibility, upgradeTarget } from "@/lib/interactive-labs/v2/capabilities";
 import { downgradeProfile } from "@/lib/interactive-labs/v2/fidelity/profiles";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
-import type { CapabilityProfile, LabAction, LabState } from "@/lib/interactive-labs/v2/types";
+import type { CapabilityProfile, InteractiveLabDefinition, LabAction, LabState } from "@/lib/interactive-labs/v2/types";
 import { Fallback2D } from "./Fallback2D";
 import { LabControlPanel } from "./LabControlPanel";
 import { SceneControlBar } from "./SceneControlBar";
 import { SceneHud } from "./SceneHud";
 import { CameraRailBar } from "./CameraRailBar";
+import { ScanGate } from "./ScanGate";
 import { PHONE_LANDSCAPE_QUERY, SCENE_HEIGHT } from "./sceneLayout";
 import { MobileSheet, type SheetSnap } from "./MobileSheet";
 import { advanceRail, DEFAULT_LEG, findRail, railStop, type CameraLeg, type RailPosition } from "@/lib/interactive-labs/v2/fidelity/camera";
@@ -72,6 +73,13 @@ export type LabReviewPreview = {
  * `onStateChange` lets a host observe presentation state (e.g. to return to a lesson); it cannot change it.
  */
 export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: LabState, profile: CapabilityProfile) => void };
+
+/** The job of the picked part, above the object it belongs to. Its height is reserved, so a tap never moves the scene. Questions hide it: it would answer them. */
+function PartJob({ definition, state }: { definition: InteractiveLabDefinition<LabState>; state: LabState }) {
+  const part = definition.fidelity?.components.find((component) => component.id === state.fidelity?.inspectedComponentId);
+  if (state.mode === "ASSESSMENT" || state.mode === "COMPLETE") return null;
+  return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] items-center border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
+}
 
 export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, reviewPreview, internalPreview, onStateChange }: { labId?: string; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks) {
   const definition = getInteractiveLabDefinition(labId);
@@ -269,14 +277,15 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
         <div onKeyDownCapture={onSceneKeyDownCapture}
           onKeyDown={(event) => { if (event.key === "Escape" && pendingControl) { event.preventDefault(); setPendingControl(null); } }}
           onBlur={(event) => { if (pendingControl && !event.currentTarget.contains(event.relatedTarget as Node | null)) setPendingControl(null); }}
-          className={`relative min-w-0 ${definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
+          className={`relative min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
+          {definition.fidelity?.environment === "SPECIMEN" && <PartJob definition={definition} state={state} />}
           {profile === "FALLBACK_2D"
             ? <Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
             : <SceneLoadBoundary key={profile} onError={onRendererLoadError} fallback={<Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}>
-                {profile === "HIGH" || profile === "STANDARD"
+                <ScanGate key={profile} spec={definition.fidelity} detail={profile}>{profile === "HIGH" || profile === "STANDARD"
                   ? <ThreeScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} cameraLeg={cameraLeg} recenter={recenter} initialPose={cameraPose.current} onPoseChange={onPoseChange} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
                   : <WebGLScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} railActive={!!rail} recenter={recenter} initialPose={cameraPose.current} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}
-              </SceneLoadBoundary>}
+              </ScanGate></SceneLoadBoundary>}
           {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="absolute right-2 top-2 z-20 min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
           {profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>}
           {rail && definition.fidelity && <CameraRailBar spec={definition.fidelity} position={rail} onNext={nextRailStop} onSkip={skipRail} />}
@@ -294,6 +303,7 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
           ? <MobileSheet definition={definition} state={state} activeCheck={activeCheck} snap={sheetSnap} onSnap={setSheetSnap} onPeekHeight={setPeekHeight}><div className="p-5">{controlsBody}</div></MobileSheet>
           : <aside id="lab-controls" aria-label="Lab controls" className="min-w-0 border-l border-white/10 bg-white/[.03] p-5 lg:max-h-[clamp(420px,62vh,640px)] lg:overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-4.5rem)] [@media(orientation:landscape)_and_(max-height:500px)]:overflow-y-auto">{controlsBody}</aside>}
       </div>
+      {definition.fidelity?.credit && <p data-lab-credit className="border-t border-white/10 px-5 py-3 text-xs text-slate-300">{definition.fidelity.credit.text} {definition.fidelity.credit.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="mr-3 inline-block py-1 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{link.label}</a>)}</p>}
     </section>
   );
 }

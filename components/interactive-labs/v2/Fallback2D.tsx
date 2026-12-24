@@ -1,4 +1,5 @@
 "use client";
+import { nameLines, outlineAnchors, placeCallouts } from "@/lib/interactive-labs/v2/fidelity/callouts";
 import { presentRenderList } from "@/lib/interactive-labs/v2/fidelity/presentation";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { dragParameter } from "@/lib/interactive-labs/v2/fidelity/controls";
@@ -17,7 +18,7 @@ import { controlTargetElements } from "./controlTargets";
 import { controlGlyph } from "./sceneCues";
 import { SURFACE_SHALLOW } from "@/lib/interactive-labs/v2/fidelity/surfaces";
 import { FLOW_CASING_COLOR } from "@/lib/interactive-labs/v2/fidelity/flowTubes";
-import { ENVIRONMENT_BACKDROP } from "@/lib/interactive-labs/v2/fidelity/palette";
+import { ENVIRONMENT_BACKDROP, isLightRig } from "@/lib/interactive-labs/v2/fidelity/palette";
 
 // Fixed precision keeps server and client SVG output identical (no hydration mismatch from float noise).
 const round = (value: number) => Math.round(value * 1000) / 1000;
@@ -99,6 +100,16 @@ export function Fallback2D({ definition, state, reducedMotion, traceFlowId, disp
     placedLabels.push({ x: labelX, y: labelY, halfWidth: labelHalfWidth });
     labels.push({ id: item.id, text: item.label, x: labelX, y: labelY, halfWidth: labelHalfWidth, mobileHidden: item.mobileLabel === false });
   }
+  // One object made of parts wrapped round each other (the heart): names at the sides, on the part really seen there.
+  const specimen = list.environment === "SPECIMEN", nameSize = frame.width * (narrow ? 0.031 : 0.02), perUnit = 12 / nameSize;
+  const calloutKey = specimen ? `${viewBox}|${narrow}|${ordered.map((item) => `${item.id}${+item.showLabel}${+item.inFocus}${+item.highlighted}${(item.restMatrix ?? item.matrix).slice(12, 14).map((value) => value.toFixed(2))}`)}` : "";
+  const callouts = useMemo(() => {
+    if (!specimen) return [];
+    const viewport = { width: frame.width * perUnit, height: frame.height * perUnit };
+    const outlines = ordered.filter((item) => item.inFocus && item.fallbackSilhouette).map((item) => ({ id: item.id, points: item.fallbackSilhouette!.points.map(([x, y]) => { const at = transformPoint(item.restMatrix ?? item.matrix, [x, y, 0]); return [(at[0] - frame.x) * perUnit, (-at[1] - frame.y) * perUnit] as const; }) }));
+    return placeCallouts(ordered.map((item) => narrow && item.mobileLabel === false && !item.highlighted ? { ...item, showLabel: false } : item), outlineAnchors(outlines, viewport), viewport, { perSide: narrow ? 5 : 8, gap: narrow ? 42 : 30, top: 24 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything that moves a name; the beat does not
+  }, [calloutKey]);
   // A19: the part layer depends only on the render list (and the stage scale), never on the animation clock, so it is
   // built once per list and reused on every particle tick; hulls are cached per part transform. Handlers go through
   // refs so the cached layer never calls stale props.
@@ -213,10 +224,21 @@ export function Fallback2D({ definition, state, reducedMotion, traceFlowId, disp
             </g>
           );
         }))}
-        {labels.map((label) => (
+        {callouts.map((callout) => {
+          const lines = nameLines(callout.text, narrow ? 15 : 28), left = callout.side === "left", inset = nameSize * 0.5, x = left ? frame.x + inset : frame.x + frame.width - inset;
+          const y = frame.y + callout.y / perUnit, to = { x: frame.x + callout.anchor.x / perUnit, y: frame.y + callout.anchor.y / perUnit }, edge = Math.max(...lines.map((line) => line.length)) * nameSize * 0.54 + nameSize * 0.4;
+          return (
+            <g key={`name-${callout.id}`} data-lab-scene-label={callout.id} aria-hidden="true" className="pointer-events-none select-none">
+              <path d={`M${x + (left ? edge : -edge)} ${y}L${to.x} ${to.y}`} stroke={callout.highlighted ? "#86198f" : "#475569"} strokeWidth={nameSize * (callout.highlighted ? 0.17 : 0.09)} fill="none" />
+              <circle cx={to.x} cy={to.y} r={nameSize * 0.24} fill="#fff" stroke="#475569" strokeWidth={nameSize * 0.12} />
+              <text textAnchor={left ? "start" : "end"} fontSize={nameSize} fontWeight={600} fill={callout.highlighted ? "#701a75" : "#1e293b"}>{lines.map((line, index) => <tspan key={line} x={x} y={y + (index - (lines.length - 1) / 2) * nameSize * 1.12 + nameSize * 0.35}>{line}</tspan>)}</text>
+            </g>
+          );
+        })}
+        {!specimen && labels.map((label) => (
           <g key={`label-${label.id}`} data-lab-scene-label={label.id} aria-hidden="true" className={`pointer-events-none select-none${label.mobileHidden ? " max-[500px]:hidden" : ""}`}>
-            <rect x={label.x - label.halfWidth - 0.08 * screenScale} y={label.y - 0.27 * screenScale} width={2 * label.halfWidth + 0.16 * screenScale} height={0.36 * screenScale} rx={0.08 * screenScale} fill={list.environment === "DAYLIGHT" ? "#f8fafc" : "#020617"} fillOpacity={0.88} />
-            <text x={label.x} y={label.y} textAnchor="middle" fontSize={0.3 * screenScale} fill={list.environment === "DAYLIGHT" ? "#111827" : "#f8fafc"}>{label.text}</text>
+            <rect x={label.x - label.halfWidth - 0.08 * screenScale} y={label.y - 0.27 * screenScale} width={2 * label.halfWidth + 0.16 * screenScale} height={0.36 * screenScale} rx={0.08 * screenScale} fill={isLightRig(list.environment) ? "#f8fafc" : "#020617"} fillOpacity={0.88} />
+            <text x={label.x} y={label.y} textAnchor="middle" fontSize={0.3 * screenScale} fill={isLightRig(list.environment) ? "#111827" : "#f8fafc"}>{label.text}</text>
           </g>
         ))}
       </svg>
