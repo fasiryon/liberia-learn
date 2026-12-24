@@ -74,7 +74,7 @@ describe("eval runner", () => {
         {
           id: "case-1",
           question: "Explain fractions",
-          role: "STUDENT",
+          role: "GUARDIAN",
           mode: "classroom",
           subject: "MATH",
           grade: 7,
