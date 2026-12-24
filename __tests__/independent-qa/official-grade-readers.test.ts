@@ -7,7 +7,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ requireRole: db.role }));
 vi.mock("@/lib/db", () => ({ prisma: {
   class: { findMany: db.classes, findFirst: db.classFirst }, enrollment: { findMany: db.enrollment }, assignment: { findMany: db.assignments },
-  assignmentSubmission: { findMany: db.submissions }, student: { findUnique: db.student },
+  assignmentSubmission: { findMany: db.submissions }, student: { findUnique: db.student }, homework: { findMany: async () => [] },
 } }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/events/logLearningEvent", () => ({ logLearningEvent: vi.fn(async () => undefined) }));

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
+import { listStudentHomework } from "@/lib/homework/classWork";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { isAssignmentVisibleToStudent, listAssignmentTargeting } from "@/lib/assignments/targeting";
 
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
     if (classIds.length === 0) {
       return NextResponse.json({
         assignments: [],
+        homework: [],
         count: 0,
         newCount: 0,
         serverTime: new Date().toISOString(),
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
     });
 
+    const homework = await listStudentHomework({ id: student.id, schoolId: user.schoolId });
     const targeting = await listAssignmentTargeting(assignments.map((assignment) => assignment.id), { failClosed: true });
     const visibleAssignments = assignments.filter((assignment) =>
       isAssignmentVisibleToStudent(assignment.id, student.id, targeting)
@@ -103,6 +106,7 @@ export async function GET(req: NextRequest) {
             : null,
         };
       }),
+      homework,
       count: visibleAssignments.length,
       newCount,
       serverTime: new Date().toISOString(),

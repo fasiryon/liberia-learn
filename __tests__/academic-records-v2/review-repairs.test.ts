@@ -17,6 +17,7 @@ const db = vi.hoisted(() => ({
   assignmentSubmission: { findMany: vi.fn(), updateMany: vi.fn() },
   class: { findFirst: vi.fn() },
   grade: { findMany: vi.fn() },
+  homeworkSubmission: { findMany: vi.fn().mockResolvedValue([]) },
   attendance: { findMany: vi.fn() },
 }));
 
@@ -52,6 +53,7 @@ beforeEach(() => {
   db.student.findUniqueOrThrow.mockResolvedValue({ id: "stu-1", user: { schoolId: SCHOOL } });
   db.class.findFirst.mockResolvedValue({ subject: "MATH" });
   db.grade.findMany.mockResolvedValue([]);
+  db.homeworkSubmission.findMany.mockResolvedValue([]);
   db.attendance.findMany.mockResolvedValue([]);
 });
 

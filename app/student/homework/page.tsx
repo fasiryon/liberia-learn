@@ -5,6 +5,8 @@ import Link from "next/link";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { listStudentHomework } from "@/lib/homework/classWork";
+import { dueText } from "@/lib/learner-experience/todayPresentation";
 
 export default async function StudentHomeworkList() {
   const session = await getServerSession(authOptions);
@@ -23,10 +25,7 @@ export default async function StudentHomeworkList() {
     return <div className="p-6 text-red-500">Student not found.</div>;
   }
 
-  const allHomework = await prisma.homework.findMany({
-    where: { Class: { schoolId: (session.user as any).schoolId, enrollments: { some: { studentId: student.id } } } },
-    orderBy: { createdAt: "desc" },
-  });
+  const homework = await listStudentHomework({ id: student.id, schoolId: (session.user as any).schoolId });
 
   return (
     <main className="min-h-screen bg-[var(--ll-bg)] p-6 text-[var(--ll-text)]">
@@ -34,12 +33,12 @@ export default async function StudentHomeworkList() {
         <h1 data-tour="homework-list" className="text-2xl font-bold">Your Homework</h1>
 
         <div className="space-y-3">
-          {allHomework.length === 0 ? (
+          {homework.length === 0 ? (
             <p className="text-sm text-[var(--ll-text-muted)]">
               No homework assigned yet.
             </p>
           ) : (
-            allHomework.map((hw: any) => (
+            homework.map((hw) => (
               <Link
                 key={hw.id}
                 href={`/student/homework/${hw.id}`}
@@ -47,8 +46,11 @@ export default async function StudentHomeworkList() {
               >
                 <p className="text-lg font-medium">{hw.title}</p>
                 <p className="text-sm text-[var(--ll-text-muted)]">
-                  {new Date(hw.createdAt).toLocaleDateString()}
+                  {hw.className} · {dueText(hw)}
                 </p>
+                {hw.submission && hw.submission.score !== null ? (
+                  <p className="text-sm">{`Teacher's mark: ${hw.submission.score}`}</p>
+                ) : null}
               </Link>
             ))
           )}

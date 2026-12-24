@@ -35,6 +35,7 @@ vi.mock("@/lib/db", () => ({
     },
     enrollment: { findMany: mockEnrollmentFindMany },
     assignment: { findMany: mockAssignmentFindMany },
+    homework: { findMany: async () => [] },
   },
 }));
 

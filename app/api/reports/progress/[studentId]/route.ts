@@ -1,9 +1,12 @@
+// route-policy: auth=session; scope=record; authority=student-guardian-or-own-school-staff; rationale=reads one student's report for that student, a linked guardian, own-school staff or a platform administrator
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
+import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
+import { loadHomeworkMarks } from "@/lib/homework/termMarks";
 import { ProgressReportDocument, type ProgressReportData } from "@/lib/reports/progressReportPDF";
 
 export const dynamic = "force-dynamic";
@@ -119,25 +122,18 @@ export async function GET(
 
     const subjectScoreMap = new Map<string, number[]>();
     for (const sub of submissions) {
+      // As on the report card: only a score a teacher verified counts.
+      if (legacyAssignmentScoreAuthority(sub) !== "TEACHER") continue;
       const subject = String(sub.Assignment.Class.subject);
       if (!subjectScoreMap.has(subject)) subjectScoreMap.set(subject, []);
       subjectScoreMap.get(subject)!.push(sub.score!);
     }
 
-    // --- Exam scores from Grade model (by class) ---
-    const gradeRows = await prisma.grade.findMany({
-      where: { studentId },
-      include: { Class: { select: { subject: true } } },
-    });
-    const examMap = new Map<string, number[]>();
-    for (const g of gradeRows) {
-      const subj = String(g.Class.subject);
-      if (!examMap.has(subj)) examMap.set(subj, []);
-      examMap.get(subj)!.push(g.percent);
-    }
+    // --- Marked homework by subject. The Grade table is not read: it holds the homework average, not an exam. ---
+    const homework = await loadHomeworkMarks({ studentId, schoolId: student.user.schoolId!, startDate, endDate });
 
     // --- Build subject rows ---
-    const allSubjects = new Set([...subjectScoreMap.keys(), ...examMap.keys()]);
+    const allSubjects = new Set([...subjectScoreMap.keys(), ...homework.keys()]);
 
     const subjectRows: ProgressReportData["subjects"] = [];
     let totalAvgSum = 0;
@@ -147,25 +143,26 @@ export async function GET(
       const scores = subjectScoreMap.get(subject) ?? [];
       const assignmentsAvg = scores.length > 0
         ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
-        : 0;
-      const examScores = examMap.get(subject);
-      const examScore = examScores && examScores.length > 0
-        ? Math.round(examScores.reduce((a, b) => a + b, 0) / examScores.length)
         : null;
+      const marks = homework.get(subject);
 
       subjectRows.push({
         subject,
         assignmentsAvg,
-        examScore,
+        homeworkAverage: marks?.average ?? null,
+        homeworkCount: marks?.count ?? 0,
+        examScore: null,
         masteryPct: null,
-        gradeLetter: gradeLetter(assignmentsAvg),
+        gradeLetter: assignmentsAvg === null ? "—" : gradeLetter(assignmentsAvg),
       });
 
-      totalAvgSum += assignmentsAvg;
-      subjectCount++;
+      if (assignmentsAvg !== null) {
+        totalAvgSum += assignmentsAvg;
+        subjectCount++;
+      }
     }
 
-    const overallAvg = subjectCount > 0 ? Math.round(totalAvgSum / subjectCount) : 0;
+    const overallAvg = subjectCount > 0 ? Math.round(totalAvgSum / subjectCount) : null;
 
     // --- Lesson completion from StudentProgress (userId = student.user.id) ---
     const progressRows = await prisma.studentProgress.findMany({

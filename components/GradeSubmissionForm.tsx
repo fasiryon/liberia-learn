@@ -3,17 +3,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { markRefusalMessage } from "@/lib/gam/markMessages";
 
 type Props = {
   submissionId: string;
   initialScore: number | null;
   initialNotes: string | null;
+  /** The submission's official revision (latest official-mark audit id; null before the first official mark). */
+  initialRevision: string | null;
 };
 
 export function GradeSubmissionForm({
   submissionId,
   initialScore,
   initialNotes,
+  initialRevision,
 }: Props) {
   const router = useRouter();
   const [score, setScore] = useState(
@@ -43,17 +47,21 @@ export function GradeSubmissionForm({
           submissionId,
           teacherScore: numericScore,
           teacherNotes: notes.trim() || null,
+          // The mark this form was loaded with; the server refuses the write if it has changed since (409).
+          expectedTeacherScore: initialScore,
+          expectedRevision: initialRevision,
         }),
       });
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to save grade");
+        throw new Error(markRefusalMessage(data, "Failed to save grade"));
       }
 
       router.refresh();
     } catch (err: any) {
       setError(err.message || "Failed to save grade");
+    } finally {
       setSaving(false);
     }
   }
@@ -99,7 +107,7 @@ export function GradeSubmissionForm({
       </div>
 
       {error && (
-        <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+        <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
           {error}
         </p>
       )}

@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=platform; authority=moe-platform-admin; rationale=reads cross-school report rows for MOE platform administrators only
 import { NextRequest, NextResponse } from "next/server";
 import { requireMoePlatformAdmin } from "@/lib/moeAccess";
 import { prisma } from "@/lib/db";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
         orderBy: { computedAt: "desc" },
         take: 2000,
       });
-      data.headers = ["School", "County", "Class", "Subject", "Student", "Percent", "Letter", "Date"];
+      data.headers = ["School", "County", "Class", "Subject", "Student", "Homework average %", "Homework letter", "Date"];
       data.rows = grades.map((g) => [
         g.Class.School.name,
         g.Class.School.county ?? "",

@@ -4,6 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
 
+import { loadClassHomework } from "@/lib/homework/classWork";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
@@ -60,10 +62,15 @@ export async function GET(req: NextRequest) {
       submissions.map((s) => [`${s.studentId}:${s.assignmentId}`, s])
     );
 
+    const { homework, homeworkMarks } = await loadClassHomework({ classId, schoolId: user.schoolId, studentIds });
+    const homeworkMark = new Map(homeworkMarks.map((m) => [`${m.studentId}:${m.homeworkId}`, m.mark]));
+
     const headerRow = [
       "Student",
       ...assignments.map((a) => `"${a.title.replace(/"/g, '""')}"`),
-      "Average",
+      "Assignment average",
+      // Homework is shown beside the assignments and never counted in their average.
+      ...(homework.length > 0 ? [...homework.map((hw) => `"Homework: ${hw.title.replace(/"/g, '""')}"`), "Homework average"] : []),
     ];
 
     const rows = enrollments.map((e) => {
@@ -77,7 +84,12 @@ export async function GET(req: NextRequest) {
           ? Math.round(graded.reduce((a, b) => a + b, 0) / graded.length)
           : null;
       const name = `"${(e.Student.user.name ?? "Unknown").replace(/"/g, '""')}"`;
-      return [name, ...scores.map((s) => (s !== null ? String(s) : "")), avg !== null ? String(avg) : ""].join(",");
+      const marks = homework.map((hw) => homeworkMark.get(`${e.Student.id}:${hw.id}`) ?? null);
+      const marked = marks.filter((m): m is number => m !== null);
+      const homeworkCells = homework.length > 0
+        ? [...marks.map((m) => (m !== null ? String(m) : "")), marked.length > 0 ? String(Math.round(marked.reduce((a, b) => a + b, 0) / marked.length)) : ""]
+        : [];
+      return [name, ...scores.map((s) => (s !== null ? String(s) : "")), avg !== null ? String(avg) : "", ...homeworkCells].join(",");
     });
 
     const dateStr = new Date().toISOString().slice(0, 10);

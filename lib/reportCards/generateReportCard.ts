@@ -2,12 +2,17 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import type { ReportCard } from "@prisma/client";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
+import { loadHomeworkMarks } from "@/lib/homework/termMarks";
 
 export type SubjectGrade = {
   subject: string;
   /** Null when no graded work exists for the term. Missing evidence is never reported as 0%. */
   average: number | null;
   assignmentCount: number;
+  /** Marked homework, beside the average and never part of it. Absent when none was marked in the term. */
+  homeworkAverage?: number;
+  homeworkCount?: number;
+  /** Nothing records exam results yet. Cards made before homework had its own column may hold a homework average here. */
   examScore?: number;
   masteryScore?: number;
 };
@@ -89,35 +94,21 @@ export async function generateReportCard(
   }
   const primarySubject = primaryClass ? String(primaryClass.subject) : "UNKNOWN";
 
-  // Exam scores from Grade model for this class
-  const gradeRows = await prisma.grade.findMany({
-    where: { studentId, classId },
-    select: { percent: true },
-  });
-  const examScore =
-    gradeRows.length > 0
-      ? Math.round(gradeRows.reduce((s, g) => s + g.percent, 0) / gradeRows.length)
-      : undefined;
+  // The Grade table is not read here: it holds the all-time homework average, not an exam result.
+  const homework = await loadHomeworkMarks({ studentId, schoolId, startDate, endDate });
 
-  const subjectGrades: SubjectGrade[] = [];
-  if (subjectMap.size === 0) {
-    subjectGrades.push({
-      subject: primarySubject,
-      average: null,
-      assignmentCount: 0,
-      examScore,
-    });
-  } else {
-    for (const [subject, scores] of subjectMap) {
-      const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-      subjectGrades.push({
-        subject,
-        average: avg,
-        assignmentCount: scores.length,
-        examScore: subject === primarySubject ? examScore : undefined,
-      });
-    }
-  }
+  const subjects = new Set([...subjectMap.keys(), ...homework.keys()]);
+  if (subjects.size === 0) subjects.add(primarySubject);
+  const subjectGrades: SubjectGrade[] = [...subjects].map((subject) => {
+    const scores = subjectMap.get(subject) ?? [];
+    const marks = homework.get(subject);
+    return {
+      subject,
+      average: scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+      assignmentCount: scores.length,
+      ...(marks ? { homeworkAverage: marks.average, homeworkCount: marks.count } : {}),
+    };
+  });
 
   // Attendance within the term date range for this class
   const attendanceRows = await prisma.attendance.findMany({

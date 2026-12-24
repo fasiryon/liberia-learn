@@ -6,7 +6,7 @@ import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useStudentIdentity } from "./StudentShellV2";
 import { SubjectPicture, SubjectScene } from "./SubjectPicture";
 import "./StudentHome.css";
-import { nextActionDisplay, studentTarget, dueText, type AssignedWork, type GovernedAction, type ReadState, type TodayData } from "@/lib/learner-experience/todayPresentation";
+import { nextActionDisplay, studentTarget, dueText, workHref, type AssignedWork, type GovernedAction, type ReadState, type TodayData } from "@/lib/learner-experience/todayPresentation";
 import { clockRange, describePeriod } from "@/lib/timetable/periodDisplay";
 import { subjectLabel } from "./classes/classesPresentation";
 import { isLessonCached } from "@/lib/lesson-offline-cache";
@@ -70,7 +70,7 @@ export function TodayV2() {
   const identity = useStudentIdentity();
   const [today, reloadToday] = useRead<TodayData>("/api/student/today", validToday);
   const [governed, reloadGoverned] = useRead<GovernedAction>("/api/student/learning-authority/next-action", (d) => d && typeof d.available === "boolean" && (!d.available || (typeof d.decisionId === "string" && typeof d.action?.reason === "string" && (!d.conceptLabel || typeof d.conceptLabel === "string") && ["DIAGNOSTIC", "PRACTICE"].includes(d.action.kind))));
-  const [assignments, reloadAssignments] = useRead<{ assignments: AssignedWork[] }>("/api/student/assignments", (d) => d && Array.isArray(d.assignments) && d.assignments.every((row: any) => row && typeof row.id === "string" && typeof row.title === "string" && typeof row.subject === "string"));
+  const [assignments, reloadAssignments] = useRead<{ assignments: AssignedWork[]; homework?: AssignedWork[] }>("/api/student/assignments", (d) => d && [d.assignments, d.homework ?? []].every((list) => Array.isArray(list) && list.every((row: any) => row && typeof row.id === "string" && typeof row.title === "string" && typeof row.subject === "string")));
   const [teacherLessons, reloadTeachers] = useRead<{ lessons: Array<{ id: string; title: string | null; subject: string; lessonHref: string }> }>("/api/student/teacher-lessons", (d) => d && Array.isArray(d.lessons) && d.lessons.every((row: any) => row && typeof row.id === "string" && nullableText(row.title) && typeof row.subject === "string" && studentTarget(row.lessonHref)));
   const [offline, setOffline] = useState(false);
   const [queue, setQueue] = useState("Not checked yet.");
@@ -110,7 +110,7 @@ export function TodayV2() {
   const action = nextActionDisplay(governed, today);
   const planCurrent = today.state === "ready" && today.data?.availability === "current";
   const assignedCurrent = assignments.state === "ready";
-  const work = (assignments.data?.assignments ?? []).filter((item) => !item.submission?.turnedInAt);
+  const work = [...(assignments.data?.assignments ?? []), ...(assignments.data?.homework ?? [])].filter((item) => !item.submission?.turnedInAt);
   const lessons = [...(today.data?.items ?? []), ...(today.data?.catchUpItems ?? [])].filter((item, index, all) => item.status !== "completed" && all.findIndex((other) => other.id === item.id || other.contentId === item.contentId) === index);
   // A lesson that sits in one of today's periods is shown there and nowhere else.
   const periods = planCurrent && today.data?.schoolDay?.mode === "timetable" ? today.data.schoolDay.items : [];
@@ -144,7 +144,7 @@ export function TodayV2() {
   })}</ul>{otherLessons.length > limit && <InteractiveButton onClick={() => setMoreLessons(!moreLessons)} aria-expanded={moreLessons}>{moreLessons ? "Show fewer" : `Show all ${otherLessons.length}`}</InteractiveButton>}</>;
   const handIn = <section key="hand-in" className="home-panel" aria-labelledby="hand-in-heading"><h2 id="hand-in-heading">To hand in</h2>
     {assignments.state === "loading" ? <p role="status">Loading…</p> : !assignedCurrent ? <p role="status" className="pdv2-error">Your work could not load. Work shown here may have changed.</p> : rows.length === 0 ? <p>Nothing to hand in.</p> : null}
-    {rows.length > 0 && <ul className="home-list">{(expanded ? rows : rows.slice(0, limit)).map((item) => <li key={item.id}><Link className="home-row" href={`/student/assignments/${encodeURIComponent(item.id)}`} aria-label={`Open assignment: ${item.title}`}><SubjectPicture subject={item.subject} /><span><b>{item.title}</b><small className={item.isOverdue ? "home-late" : undefined}>{dueText(item)}{!assignedCurrent ? " · Last loaded" : ""}</small></span></Link></li>)}</ul>}
+    {rows.length > 0 && <ul className="home-list">{(expanded ? rows : rows.slice(0, limit)).map((item) => <li key={item.id}><Link className="home-row" href={workHref(item)} aria-label={`Open ${item.kind === "HOMEWORK" ? "homework" : "assignment"}: ${item.title}`}><SubjectPicture subject={item.subject} /><span><b>{item.title}</b><small className={item.isOverdue ? "home-late" : undefined}>{dueText(item)}{!assignedCurrent ? " · Last loaded" : ""}</small></span></Link></li>)}</ul>}
     {rows.length > limit && <InteractiveButton onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Show fewer" : `Show all ${rows.length}`}</InteractiveButton>}</section>;
 
   return <main className="home" aria-labelledby="home-heading">

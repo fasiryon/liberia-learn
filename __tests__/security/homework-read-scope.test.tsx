@@ -17,8 +17,12 @@ const inClass = (id: string, where: any): boolean => {
 };
 const wanted = (where: any = {}) => homework.filter((x) => (!where.id || x.id === where.id) && (!where.classId || x.classId === where.classId) && inClass(x.classId, where.Class));
 
-vi.mock("@/lib/db", () => ({
-  prisma: {
+vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(async () => true), logAuditRequired: vi.fn(async () => true) }));
+vi.mock("@/lib/db", async () => {
+  // The write transaction reads the account and the class again, on locked rows. These answer from the same small school.
+  const { lockedAuthorityReads } = await import("@/__tests__/helpers/lockedAuthorityTx");
+  const reads = lockedAuthorityReads({ user: () => h.user, cls: ({ where }) => classes.find((c) => c.id === where.id) ?? null, assignments: () => [] });
+  const prisma: any = {
     student: { findFirst: vi.fn(async () => ({ id: "stu-1" })), findUnique: vi.fn(async () => ({ id: "stu-1" })) },
     class: { findMany: vi.fn(async ({ where }: any) => classes.filter((c) => c.teacherId === where.teacherId)), findUnique: vi.fn(async ({ where }: any) => classes.find((c) => c.id === where.id) ?? null) },
     homework: { findMany: vi.fn(async ({ where }: any = {}) => wanted(where)), findFirst: vi.fn(async ({ where }: any) => wanted(where)[0] ?? null) },
@@ -29,10 +33,15 @@ vi.mock("@/lib/db", () => ({
       }),
       findMany: vi.fn(async () => []),
       update: (args: any) => h.update(args),
+      updateMany: async (args: any) => { h.update(args); return { count: 1 }; },
     },
     grade: { findFirst: vi.fn(async () => null), create: h.grade, update: h.grade },
-  },
-}));
+    auditLog: { findMany: vi.fn(async () => []) },
+    $executeRaw: vi.fn(async () => 0),
+  };
+  prisma.$transaction = async (work: any) => work({ ...prisma, ...reads });
+  return { prisma };
+});
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => ({ user: h.user })) }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/app/teacher/TeacherDashboardBackLink", () => ({ TeacherDashboardBackLink: () => null }));
@@ -51,7 +60,7 @@ import TeacherHomeworkList from "@/app/teacher/homework/page";
 
 const as = (role: string, id: string, schoolId: string | null = "s-1") => { h.user = { id, role, schoolId }; };
 const html = async (page: Promise<any>) => renderToStaticMarkup(await page);
-beforeEach(() => { vi.clearAllMocks(); h.update.mockImplementation(async ({ where }: any) => ({ id: where.id, studentId: "stu-1", answers: ["private"], Homework: { classId: where.id.slice(4) } })); });
+beforeEach(() => { vi.clearAllMocks(); h.update.mockImplementation(async ({ where }: any) => ({ id: where.id, studentId: "stu-1", answers: ["private"], Homework: { classId: where.id.slice(4) } })); h.grade.mockResolvedValue({ id: "g-1" }); });
 
 describe("homework addresses that no screen uses", () => {
   it.each(["app/api/submissions/route.ts", "app/api/submissions/create/route.ts", "app/api/homework/latest/route.ts", "app/api/homework/submissions/route.ts"])("%s is gone", (file) => {
@@ -86,7 +95,7 @@ describe("a student's homework", () => {
 });
 
 const send = (route: (r: Request) => Promise<Response>, body: unknown) => route(new Request("http://localhost/x", { method: "POST", body: JSON.stringify(body) }));
-describe.each([["review", review, {}], ["grade", grade, { teacherScore: 80 }]] as const)("homework %s", (_name, route, extra) => {
+describe.each([["review", review, {}], ["grade", grade, { teacherScore: 80, expectedTeacherScore: null, expectedRevision: null }]] as const)("homework %s", (_name, route, extra) => {
   it.each([
     ["the class teacher", "TEACHER", "ann", "s-1", "sub-c-1", 200],
     ["an administrator of the school", "ADMIN", "adm", "s-1", "sub-c-2", 200],

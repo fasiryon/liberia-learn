@@ -34,6 +34,7 @@ vi.mock("@/lib/offline/offlineQueue", () => ({ enqueue: m.enqueue }));
 vi.mock("@/lib/db", () => ({ prisma: {
   class: { findUnique: async ({ where }: any) => where.id === "class-A" ? CLASS : null },
   enrollment: { groupBy: async () => [] },
+  homework: { findMany: async () => [] },
   teacherAssignment: { findMany: async ({ where }: any) => ASSIGNMENTS.filter((row) => Object.entries(where).every(([key, value]) => (row as any)[key] === value)) },
   timetable: { findMany: async () => [{ classId: "class-A", teacherId: "timetable-only" }] },
   curriculumContent: { findUnique: async () => LESSON },

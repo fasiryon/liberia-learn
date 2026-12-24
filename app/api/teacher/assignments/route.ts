@@ -1,6 +1,7 @@
 // route-policy: auth=session; scope=tenant; authority=assignment-class-teacher-or-school-admin; rationale=own-school assignment listing and creation with teacher-verified official score projection
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { assertNoLessonHomework } from "@/lib/homework/fromLesson";
 import { logAudit } from "@/lib/audit";
 import { notifyAssignmentCreated } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
@@ -276,6 +277,7 @@ export async function POST(req: Request) {
         );
       }
 
+      await assertNoLessonHomework(scheduledWork.id);
       resolvedScheduledWorkId = scheduledWork.id;
       resolvedContentId = resolvedContentId ?? scheduledWork.contentId ?? undefined;
     }
