@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
-  scheduledWork: { findMany: vi.fn() }, enrollment: { groupBy: vi.fn(async () => []) }, teacherAction: { findMany: vi.fn(async () => []) },
+  scheduledWork: { findMany: vi.fn() }, enrollment: { groupBy: vi.fn(async () => []) }, homework: { findMany: vi.fn(async (): Promise<unknown[]> => []) }, teacherAction: { findMany: vi.fn(async () => []) },
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({ requireRole: vi.fn(async () => ({ id: "t-1", role: "TEACHER", schoolId: "s-1" })) }));
@@ -28,7 +28,35 @@ describe("the lessons of a school day", () => {
     }]);
     const { NextRequest } = await import("next/server");
     const body = await (await GET(new NextRequest("http://localhost/api/teacher/schedule"), {} as never)).json();
-    expect(body.items[0]).toMatchObject({ startTime: "09:30", endTime: "10:15", periodNumber: 3 });
+    expect(body.items[0]).toMatchObject({ startTime: "09:30", endTime: "10:15", periodNumber: 3, homework: null });
+  });
+
+  it("the server sends the homework of each lesson, and the week's homework on its due day, for these classes only", async () => {
+    db.scheduledWork.findMany.mockResolvedValue([{ id: "sw-1", classId: "c-1", contentId: "L1", scheduledDate: new Date("2027-01-11T00:00:00Z"), content: { contentId: "L1", subject: "MATH", payload: { title: "Halves" } }, progress: [] }]);
+    const row = (id: string, scheduledWorkId: string | null, due: string | null) => ({ id, title: "Homework: " + id, classId: "c-1", scheduledWorkId, dueAt: due && new Date(due) });
+    db.homework.findMany.mockResolvedValueOnce([row("h1", "sw-1", "2027-01-20T23:59:59Z"), row("h2", null, "2027-01-15T23:59:59Z")]);
+    const { NextRequest } = await import("next/server");
+    const body = await (await GET(new NextRequest("http://localhost/api/teacher/schedule?weekOf=2027-01-11"), {} as never)).json();
+    expect(db.homework.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ classId: { in: ["c-1"] } }), select: { id: true, title: true, classId: true, scheduledWorkId: true, dueAt: true } }));
+    expect(body.items[0].homework).toEqual({ id: "h1", dueAt: "2027-01-20T23:59:59.000Z" });
+    expect(body.homeworkDue).toEqual([{ id: "h2", title: "Homework: h2", className: "Grade 4 A", dueAt: "2027-01-15T23:59:59.000Z" }]);
+  });
+
+  it("a lesson has only a short homework button, and homework stands on its due day", async () => {
+    const lesson = (id: string, isDelivered: boolean, homework: unknown) => ({ id, classId: "c-1", className: "Grade 4 A", contentId: id, title: "Lesson " + id, subject: "MATH", scheduledDate: "2027-01-11T00:00:00.000Z", completedCount: 0, totalStudents: 1, isDelivered, homework });
+    const fetcher = vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("meetings") ? { meetings: [] } : {
+      items: [lesson("a", false, null), lesson("b", true, null), lesson("c", true, { id: "h1", dueAt: "2027-01-20T23:59:59.000Z" })], classes: [], timetable: [], weekStart: "2027-01-11T00:00:00.000Z",
+      homeworkDue: [{ id: "h2", title: "Homework: Halves", className: "Grade 4 A", dueAt: "2027-01-15T23:59:59.000Z" }],
+    } }));
+    vi.stubGlobal("fetch", fetcher);
+    await act(async () => root.render(<SchedulePage />));
+    const links = [...box.querySelectorAll("a")].filter((a) => /homework/.test(a.getAttribute("href")!)).map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Give homework", "/teacher/schedule/b/homework"], ["Homework due 20 Jan", "/teacher/homework/h1"],
+      ["Homework dueHomework: HalvesGrade 4 A", "/teacher/homework/h2"],
+    ]);
+    expect(box.textContent!.indexOf("Fri 15")).toBeLessThan(box.textContent!.indexOf("Homework: Halves"));
+    expect(fetcher.mock.calls.some(([url]) => url.includes("/homework"))).toBe(false);
   });
 
   it("the page shows each lesson's time, in the order of the day, and says when a time is missing", async () => {
