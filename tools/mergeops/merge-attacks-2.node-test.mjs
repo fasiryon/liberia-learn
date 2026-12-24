@@ -44,5 +44,7 @@ test('an extra file beside the tool is noticed', async t => { const w = world(t)
 test('a guard and a document together go to the owner', t => assert.deepEqual(added(t, { 'docs/qa/a.md': 'x\n', 'lib/a.ts': 'x\n' }), ['lib/a.ts']));
 test('a resolved halt lets the next good merge through, once', async t => {
   const { resolveMerge } = await import('./merge.mjs'); const w = world(t); await w.verified(); put(w.cwd, '.git/mergeops/HALTED', 'x\n');
-  assert.equal((await w.go()).status, 'refused'); await resolveMerge({ cwd: w.cwd, reason: 'looked' }); assert.equal((await w.go()).status, 'merged'); assert.equal(w.s.merged, 1);
+  assert.equal((await w.go()).status, 'refused'); await resolveMerge({ cwd: w.cwd, reason: 'looked' });
+  assert.deepEqual((await w.go()).blocks, ['combination-not-tested']); // evidence from before the halt is not used again
+  await verifyCombination({ cwd: w.cwd, worktree: join(w.root, 'both'), head: w.head, policy: w.policy }); assert.equal((await w.go()).status, 'merged'); assert.equal(w.s.merged, 1);
 });
