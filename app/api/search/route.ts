@@ -1,4 +1,4 @@
-// route-policy: auth=session; scope=tenant; authority=signed-in-own-school; rationale=finds platform lessons, and lessons, events and assignments of the signed-in person's own school only
+// route-policy: auth=session; scope=tenant; authority=student-guardian-teacher-or-school-admin; rationale=finds platform lessons, and lessons, events and assignments of the signed-in person's own school only
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 type SearchType = "lessons" | "events" | "assignments";
 
-const ALLOWED_ROLES_FOR_ASSIGNMENTS = new Set(["TEACHER", "ADMIN", "MOE_OFFICIAL"]);
+// A role that is not named here has no rule for what it may find, so it is refused.
+const ROLES = new Set(["STUDENT", "GUARDIAN", "TEACHER", "ADMIN"]);
+const ALLOWED_ROLES_FOR_ASSIGNMENTS = new Set(["TEACHER", "ADMIN"]);
 
 /** Of these lessons, the ones a learner with this scope could open: the same rule as the student's lesson list and the Tutor. */
 async function openToLearner(scope: LearnerVisibilityScope, ids: string[]): Promise<Set<string>> {
@@ -30,6 +32,7 @@ async function openToLearner(scope: LearnerVisibilityScope, ids: string[]): Prom
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser();
+    if (!ROLES.has(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() ?? "";
     const typesParam = searchParams.get("types") ?? "lessons,events";
