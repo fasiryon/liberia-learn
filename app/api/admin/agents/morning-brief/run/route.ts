@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=platform; authority=platform-admin-with-agent-permission; rationale=Starts one paid agent run by hand, so only a platform administrator holding AGENT_PLATFORM_VIEW may call it.
 /**
  * POST /api/admin/agents/morning-brief/run
  *
@@ -14,6 +15,7 @@ import { randomUUID } from "crypto";
 import { requireUser } from "@/lib/auth";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import "@/lib/agents/bootstrap";
+import { morningBriefRequest } from "@/lib/agents/morningBrief/request";
 import { runAgent } from "@/lib/agents/runtime";
 
 export async function POST(req: NextRequest) {
@@ -31,14 +33,10 @@ export async function POST(req: NextRequest) {
     }
 
     const briefDate = new Date().toISOString().slice(0, 10);
-    const instruction = [
-      "Generate today's morning brief for this teacher.",
-      `teacherUserId: ${teacherUserId}`,
-      `briefDate: ${briefDate}`,
-      "Your first tool call must be exactly \"morningbrief.getTeacherSignals\" with this teacherUserId.",
-    ].join("\n");
+    const { instruction, people } = morningBriefRequest(teacherUserId, briefDate);
 
     const result = await runAgent("morning-brief", instruction, {
+      people,
       userId: user.id,
       userRole: "system",
       traceId: randomUUID(),

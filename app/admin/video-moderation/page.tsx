@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type VideoItem = {
   id: string;
@@ -100,7 +99,6 @@ export default function VideoModerationPage() {
         <Link href="/admin" className="text-sm text-[var(--ll-yellow)] hover:opacity-80">
           &larr; Dashboard
         </Link>
-        <AdminNav />
 
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold text-[var(--ll-text)]">Video Moderation</h1>

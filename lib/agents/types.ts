@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { AgentPerson } from "@/lib/agents/people";
 
 /**
  * Sprint 6.0a — Agent Platform Foundation: shared types.
@@ -93,6 +94,8 @@ export interface ToolDefinition<I = any, O = any> {
   inputSchema: z.ZodType<I>;
   outputSchema: z.ZodType<O>;
   handler: (input: I, ctx: ToolContext) => Promise<O>;
+  /** People named in the result, so that the AI provider is sent a label for each. */
+  people?: (output: O) => AgentPerson[];
   /** Audit action tag written when the tool runs. */
   auditTag: string;
   /** Non-LLM cost units attributed to a single call of this tool. */

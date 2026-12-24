@@ -42,7 +42,7 @@ function shade(colour: string, pages: readonly string[], ratio: number, towards:
   }
   return towards;
 }
-const wordsOn = (fill: string) => ["#1a1a18", "#ffffff", "#000000"].find((word) => contrast(word, fill) >= 4.5) ?? "#000000";
+export const wordsOn = (fill: string) => ["#1a1a18", "#ffffff", "#000000"].find((word) => contrast(word, fill) >= 4.5) ?? "#000000";
 
 export function schoolPalette(colour: string, mode: StudentMode) {
   const surface = SURFACES[mode];
