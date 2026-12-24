@@ -19,7 +19,7 @@ import { WaecTeacherPanel } from "@/components/waec/WaecPanels";
 
 type DashboardData = {
   scheduledToday: number;
-  completionRateToday: number;
+  completionRateToday: number | null;
   assignmentsPendingGrading: number;
   labsPendingReview: number;
   classPerformance: Array<{
@@ -28,7 +28,7 @@ type DashboardData = {
     subject: string;
     studentCount: number;
     lessonCount: number;
-    lessonCompletionRate: number;
+    lessonCompletionRate: number | null;
     averageQuizScore: number | null;
     lessonQuizPerformance: Array<{
       lessonKey: string;
@@ -58,14 +58,15 @@ type DashboardData = {
       attemptCount: number;
       profileHref: string;
     }>;
-    atRiskStudents: Array<{
+    findingItHard: Array<{ studentId: string; name: string }>;
+    notStartedOrAway: Array<{
       studentId: string;
       userId: string;
       name: string;
       classId: string;
       className: string;
       lastActivityAt: string | null;
-      daysSinceActivity: number;
+      daysSinceActivity: number | null;
       profileHref: string;
     }>;
   }>;
@@ -89,6 +90,7 @@ type DashboardData = {
   }>;
   recentLessons: Array<{ contentId: string; title: string; status: string; createdAt: string }>;
   classesWithoutLesson: string[];
+  teacherName?: string | null;
   schoolCode: string | null;
   schoolName: string | null;
   schoolId: string | null;
@@ -179,8 +181,8 @@ export default function TeacherDashboardPage() {
     return () => clearInterval(interval);
   }, [loadDashboard]);
 
-  const atRiskCount =
-    data?.classPerformance.reduce((total, cls) => total + cls.atRiskStudents.length, 0) ?? 0;
+  const findingItHardCount =
+    data?.classPerformance.reduce((total, cls) => total + cls.findingItHard.length, 0) ?? 0;
   const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
@@ -246,8 +248,8 @@ export default function TeacherDashboardPage() {
           roleLabel="Teacher"
           roleBadgeBg="bg-[var(--ll-silver-soft)] border-[var(--ll-silver)]/20"
           roleAccent="text-[var(--ll-text-muted)]"
-          userName={data?.schoolName ?? undefined}
-          subtitle={data?.schoolCode ? `Code: ${data.schoolCode}` : undefined}
+          userName={data?.teacherName ?? undefined}
+          subtitle={[data?.schoolName, data?.schoolCode && `Code: ${data.schoolCode}`].filter(Boolean).join(" · ") || undefined}
           rightSlot={
             <div className="flex items-center gap-2">
               <GlobalSearch audience="teacher" />
@@ -294,8 +296,8 @@ export default function TeacherDashboardPage() {
 
         {(() => {
           const greeting = getTeacherGreeting({
-            teacherName: data?.schoolName ?? undefined,
-            atRiskCount,
+            teacherName: data?.teacherName ?? undefined,
+            atRiskCount: findingItHardCount,
             lessonsScheduledToday: data?.scheduledToday,
           });
           return (
@@ -511,7 +513,7 @@ export default function TeacherDashboardPage() {
             <div data-tour="teacher-overview" className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div className="ll-kpi border-t-2 border-t-[var(--ll-yellow)]/30">
                 <p className="text-xl font-semibold text-[var(--ll-text)]">
-                  {data?.scheduledToday || 0}
+                  {data?.scheduledToday ?? "Not known"}
                 </p>
                 <p className="text-xs text-[var(--ll-text-faint)]">Lessons today</p>
               </div>
@@ -523,7 +525,7 @@ export default function TeacherDashboardPage() {
                       : "text-[var(--ll-accent)]"
                   }`}
                 >
-                  {data?.completionRateToday || 0}%
+                  {data?.completionRateToday == null ? "No data yet" : `${data.completionRateToday}%`}
                 </p>
                 <p className="text-xs text-[var(--ll-text-faint)]">Completion rate</p>
               </div>
@@ -535,7 +537,7 @@ export default function TeacherDashboardPage() {
                       : "text-[var(--ll-warning)]"
                   }`}
                 >
-                  {data?.assignmentsPendingGrading || 0}
+                  {data?.assignmentsPendingGrading ?? "Not known"}
                 </p>
                 <p className="text-xs text-[var(--ll-text-faint)]">Pending grading</p>
               </div>
@@ -547,7 +549,7 @@ export default function TeacherDashboardPage() {
                       : "text-[var(--ll-warning)]"
                   }`}
                 >
-                  {data?.labsPendingReview || 0}
+                  {data?.labsPendingReview ?? "Not known"}
                 </p>
                 <p className="text-xs text-[var(--ll-text-faint)]">Labs to review</p>
               </div>
@@ -739,12 +741,14 @@ export default function TeacherDashboardPage() {
                             <p className="text-xs text-[var(--ll-text-faint)]">Completion</p>
                             <p
                               className={`text-sm font-semibold ${
-                                cls.lessonCompletionRate > 60
+                                cls.lessonCompletionRate === null
+                                  ? "text-[var(--ll-text-faint)]"
+                                  : cls.lessonCompletionRate > 60
                                   ? "text-[var(--ll-yellow)]"
                                   : "text-[var(--ll-danger)]"
                               }`}
                             >
-                              {cls.lessonCompletionRate}%
+                              {cls.lessonCompletionRate === null ? "None due yet" : `${cls.lessonCompletionRate}%`}
                             </p>
                           </div>
                           <div className="text-right">
@@ -754,15 +758,21 @@ export default function TeacherDashboardPage() {
                             </p>
                           </div>
                           <div className="text-right">
-                            <p className="text-xs text-[var(--ll-text-faint)]">At risk</p>
+                            <p className="text-xs text-[var(--ll-text-faint)]">Finding it hard</p>
                             <p
                               className={`text-sm font-semibold ${
-                                cls.atRiskStudents.length > 0
+                                cls.findingItHard.length > 0
                                   ? "text-[var(--ll-danger)]"
                                   : "text-[var(--ll-text-faint)]"
                               }`}
                             >
-                              {cls.atRiskStudents.length}
+                              {cls.averageQuizScore === null ? "Not enough work yet" : cls.findingItHard.length}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-[var(--ll-text-faint)]">Not started or away</p>
+                            <p className="text-sm font-semibold text-[var(--ll-text)]">
+                              {cls.notStartedOrAway.length}
                             </p>
                           </div>
                           <Link

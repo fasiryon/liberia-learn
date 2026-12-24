@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=view-school-dashboard; rationale=own school only unless platform administrator; returns counts; unassessed rows are not risk
 /**
  * GET /api/admin/dashboard/school/risk-summary
  *
@@ -152,7 +153,8 @@ export async function GET(req: NextRequest) {
         select: { id: true, classId: true },
       }),
       prisma.studentMasteryProfile.findMany({
-        where: { studentId: { in: studentIds } },
+        // Never assessed is not evidence of risk.
+        where: { studentId: { in: studentIds }, lastAssessedAt: { not: null } },
         select: {
           studentId: true,
           currentScore: true,
