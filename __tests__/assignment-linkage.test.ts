@@ -1,3 +1,4 @@
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
@@ -50,6 +51,8 @@ vi.mock("@/lib/serverFlags", async () => {
 vi.mock("@/lib/db", () => ({
   prisma: {
     class: { findUnique: mockClassFindUnique },
+    teacherAssignment: { findMany: async () => [] },
+    homework: { findFirst: vi.fn(async () => null) },
     curriculumContent: { findUnique: mockCurriculumContentFindUnique },
     scheduledWork: {
       create: mockScheduledWorkCreate,
@@ -78,6 +81,7 @@ const CONTENT_WITH_EXIT_TICKET = {
   id: "content-pk-1",
   grade: 6,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "MATH-G6-ALG-01" }],
   payload: { title: "Algebra Basics" },
   deliveryProfile: {
@@ -95,6 +99,7 @@ const CONTENT_NO_EXIT_TICKET = {
   id: "content-pk-2",
   grade: 6,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [],
   payload: { title: "Simple Lesson" },
   deliveryProfile: null,
@@ -137,7 +142,7 @@ describe("POST /api/teacher/schedule — assignment suggestion auto-creation", (
     mockIsAbBlockSchedulingEnabled.mockReturnValue(false);
     mockIsVirtualLabsEnabled.mockReturnValue(false);
     mockIsDeliveryComplianceReportingEnabled.mockReturnValue(false);
-    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockCurriculumContentFindUnique.mockResolvedValue(CONTENT_WITH_EXIT_TICKET);
     mockScheduledWorkCreate.mockResolvedValue({ id: "sw-1", classId: "class-1", suggestedLabs: null });
     mockAssignmentSuggestionCreate.mockResolvedValue({ id: "as-1" });
@@ -219,9 +224,38 @@ describe("POST /api/teacher/schedule — assignment suggestion auto-creation", (
 
 // ─── Tests: accept suggestion ─────────────────────────────────────────────────
 
+describe("a suggestion for a class of another teacher", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
+    mockAssignmentSuggestionFindUnique.mockResolvedValue(SUGGESTION_PENDING);
+    mockAssignmentCreate.mockResolvedValue({ id: "assignment-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u-other" });
+  });
+
+  it.each([["accept", () => acceptPost], ["dismiss", () => dismissPost]])("cannot be handled with %s by a teacher, but can by the administrator", async (_name, route) => {
+    mockRequireRole.mockResolvedValue(TEACHER_USER);
+    expect((await route()(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(403);
+    expect(mockAssignmentCreate).not.toHaveBeenCalled();
+    expect(mockAssignmentSuggestionUpdate).not.toHaveBeenCalled();
+    mockRequireRole.mockResolvedValue({ ...TEACHER_USER, role: "ADMIN" });
+    expect((await route()(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(200);
+  });
+
+  it("is refused to everyone when its class is in another school", async () => {
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-2", teacherId: "u1" });
+    for (const role of ["TEACHER", "ADMIN"]) {
+      mockRequireRole.mockResolvedValue({ ...TEACHER_USER, role });
+      expect((await acceptPost(makePostRequest("http://localhost", {}), makeAcceptParams())).status).toBe(403);
+    }
+    expect(mockAssignmentCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/teacher/assignment-suggestions/[id]/accept", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockLogAudit.mockResolvedValue(undefined);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
@@ -306,6 +340,7 @@ describe("POST /api/teacher/assignment-suggestions/[id]/accept", () => {
 describe("POST /api/teacher/assignment-suggestions/[id]/dismiss", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockIsAssignmentLessonLinkageEnabled.mockReturnValue(true);
     mockAssignmentSuggestionFindUnique.mockResolvedValue(SUGGESTION_PENDING);
@@ -351,7 +386,7 @@ describe("POST /api/teacher/assignments/generate", () => {
     vi.clearAllMocks();
     mockRequireRole.mockResolvedValue(TEACHER_USER);
     mockIsAiAssignmentGenerationEnabled.mockReturnValue(true);
-    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1" });
+    mockClassFindUnique.mockResolvedValue({ schoolId: "school-1", teacherId: "u1" });
     mockCurriculumContentFindUnique.mockResolvedValue(CONTENT_WITH_EXIT_TICKET);
     mockGenerateAssessmentItems.mockReturnValue([
       { question: "What is x?", type: "short_answer", standardCode: "MATH-G6-ALG-01" },

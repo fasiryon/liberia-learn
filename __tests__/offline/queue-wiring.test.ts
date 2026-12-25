@@ -60,6 +60,8 @@ vi.mock("@/lib/moe/alignment-engine", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    class: { findUnique: async () => ({ schoolId: (await mockSwFindUnique()).class.schoolId, teacherId: TEACHER_USER.id }) },
+    teacherAssignment: { findMany: async () => [] },
     scheduledWork: {
       findUnique: mockSwFindUnique,
       update: vi.fn().mockResolvedValue({

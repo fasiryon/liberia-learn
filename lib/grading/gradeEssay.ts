@@ -168,6 +168,8 @@ Return ONLY valid JSON — no preamble, no code fences:
       },
     });
 
+    // No usable reply: the catch below tells the student that the teacher will review it.
+    if (result.stopIssue) throw new Error(`essay_grade_reply_${result.stopIssue}`);
     const parsed = safeParseGradeJSON(result.content);
     const criteriaResult = parsed.criteria ?? {};
 

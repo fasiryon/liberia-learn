@@ -1,5 +1,7 @@
+// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=turns a pending suggestion into an assignment for the class teacher or that school's administrator, never for a lesson that already has homework
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { assertNoLessonHomework } from "@/lib/homework/fromLesson";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { isAssignmentLessonLinkageEnabled } from "@/lib/serverFlags";
@@ -29,12 +31,19 @@ export async function POST(
     if (!suggestion || suggestion.schoolId !== user.schoolId) {
       return NextResponse.json({ error: "Suggestion not found" }, { status: 404 });
     }
+    // The same people who may create an assignment for this class.
+    const cls = await prisma.class.findUnique({ where: { id: suggestion.classId }, select: { schoolId: true, teacherId: true } });
+    if (cls?.schoolId !== user.schoolId || (user.role !== "ADMIN" && cls.teacherId !== user.id)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     if (suggestion.status !== "pending") {
       return NextResponse.json(
         { error: `Suggestion is already ${suggestion.status}` },
         { status: 400 }
       );
     }
+
+    await assertNoLessonHomework(suggestion.scheduledWorkId);
 
     // Create Assignment
     const assignment = await prisma.assignment.create({

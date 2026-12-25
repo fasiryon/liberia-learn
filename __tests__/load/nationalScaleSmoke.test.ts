@@ -16,6 +16,7 @@
  * Assert: no schoolId appears in another school's response data.
  */
 
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route concurrency tests isolate the shared eligibility guard, covered by student-lab-eligibility tests.
@@ -149,6 +150,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     class:               { findMany: mockClassFindMany, findUnique: mockClassFindUnique },
     teacherAssignment:   { findMany: async () => [] },
+    homework:            { findMany: async () => [] },
     curriculumContent:   { findUnique: mockContentFindUnique },
     scheduledWork:       {
       findMany:   mockScheduledWorkFindMany,
@@ -241,11 +243,12 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
     const results = await Promise.all(
       schools.map(async (ctx) => {
         mockRequireRole.mockResolvedValueOnce({ id: ctx.teacherId, schoolId: ctx.schoolId, role: "TEACHER" });
-        mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId });
+        mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId, teacherId: ctx.teacherId });
         mockContentFindUnique.mockResolvedValueOnce({
           id: `content-db-${ctx.contentId}`,
           grade: 7,
           subject: "MATH",
+          ...PUBLISHED_LESSON,
           moeAlignments: [],
           payload: { title: `Lesson for ${ctx.schoolId}` },
           deliveryProfile: null,
@@ -552,11 +555,12 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
       // --- Step A: Schedule lesson
       mockIsVirtualLabsEnabled.mockReturnValue(false);
       mockRequireRole.mockResolvedValueOnce({ id: ctx.teacherId, schoolId: ctx.schoolId, role: "TEACHER" });
-      mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId });
+      mockClassFindUnique.mockResolvedValueOnce({ schoolId: ctx.schoolId, teacherId: ctx.teacherId });
       mockContentFindUnique.mockResolvedValueOnce({
         id: `content-db-${ctx.contentId}`,
         grade: 7,
         subject: "MATH",
+        ...PUBLISHED_LESSON,
         moeAlignments: [],
         payload: { title: `Lesson ${ctx.schoolId}` },
         deliveryProfile: null,

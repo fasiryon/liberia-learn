@@ -12,7 +12,7 @@ function Links({ links }: { links: ScheduleDay["periods"][number]["links"] }) {
   return <div className="pdv2-period-links">{safe.map((link) => <InteractiveButton key={link.href} href={link.href} aria-label={`Open lesson: ${link.title}`}>Lesson: {link.title} →</InteractiveButton>)}</div>;
 }
 
-function Day({ day, today, compact }: { day: ScheduleDay; today: string; compact: boolean }) {
+function Day({ day }: { day: ScheduleDay }) {
   const empty = !day.periods.length && !day.otherWork.length;
   return <section className="pdv2-schedule-day" aria-labelledby={`day-${day.date}`} data-today={day.isToday || undefined}>
     <h2 id={`day-${day.date}`}>{day.isToday ? "Today" : day.dayName} <span className="pdv2-meta">{shortDate(day.date, day.isToday)}</span></h2>
@@ -20,10 +20,11 @@ function Day({ day, today, compact }: { day: ScheduleDay; today: string; compact
     {day.periods.length > 0 && <ol className="pdv2-period-list">{day.periods.map((period) => <li key={period.id} data-state={period.state}>
       <span className="pdv2-period-time">{period.timeRange ?? "Time not set"}</span>
       <div>
-        <p className="pdv2-meta">{period.periodLabel}{period.room ? ` · Room ${period.room}` : ""}</p>
-        <p className="pdv2-row-title"><Link href={`/student/classes/${encodeURIComponent(period.classId)}`}>{period.className}</Link></p>
-        <p className="pdv2-meta">{subjectLabel(period.subject)}{period.teacherName ? ` · ${period.teacherName}` : ""}</p>
-        {!compact && <Links links={period.links} />}
+        {period.subject ? <>
+          <p className="pdv2-row-title"><Link href={`/student/classes/${encodeURIComponent(period.classId)}`}>{subjectLabel(period.subject)}</Link></p>
+          <p className="pdv2-meta">{[period.periodLabel, period.room && `Room ${period.room}`, period.teacherName].filter(Boolean).join(" · ")}</p>
+        </> : <p className="pdv2-row-title">{period.periodLabel}</p>}
+        <Links links={period.links} />
       </div>
       <span className={`pdv2-period-state pdv2-period-${period.state}`}>{PERIOD_STATE_LABEL[period.state]}</span>
     </li>)}</ol>}
@@ -31,7 +32,7 @@ function Day({ day, today, compact }: { day: ScheduleDay; today: string; compact
       <h3 className="pdv2-subhead">{day.periods.length ? "Other scheduled work" : "Scheduled work"}</h3>
       <ul className="pdv2-period-list">{day.otherWork.map((row) => <li key={row.scheduledWorkId} data-state={row.state}>
         <span className="pdv2-period-time">{row.timeRange ?? (row.periodNumber ? `Period ${row.periodNumber}` : "Time not set")}</span>
-        <div><p className="pdv2-row-title">{row.className}</p><p className="pdv2-meta">{subjectLabel(row.subject)}</p>{!compact && <Links links={row.links} />}</div>
+        <div><p className="pdv2-row-title">{subjectLabel(row.subject)}</p><Links links={row.links} /></div>
         <span className={`pdv2-period-state pdv2-period-${row.state}`}>{PERIOD_STATE_LABEL[row.state]}</span>
       </li>)}</ul>
     </>}
@@ -63,8 +64,8 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
     {ready && ready.enrolled && !ready.timetableConfigured && <p className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Not set up</span> Your school has not set up a class timetable yet. Lessons your teachers scheduled for a date still appear below.</p>}
     {ready?.truncated && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Partial</span> Your timetable has more entries than can be shown here. Ask your teacher for the full timetable.</p>}
     {ready && ready.enrolled && (view === "today"
-      ? todayDay && <div className="pdv2-plan"><Day day={todayDay} today={ready.today} compact={false} />
+      ? todayDay && <div className="pdv2-plan"><Day day={todayDay} />
         {weekHasMore && <InteractiveButton href="/student/schedule?view=week">See this week →</InteractiveButton>}</div>
-      : <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} today={ready.today} compact /></div>)}</div>)}
+      : <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} /></div>)}</div>)}
   </main>;
 }

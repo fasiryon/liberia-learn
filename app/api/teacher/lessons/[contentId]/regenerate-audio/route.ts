@@ -1,12 +1,13 @@
+// route-policy: auth=session; scope=record; authority=maker-in-own-school; rationale=replaces a lesson's paid narration only for the teacher who may change the lesson
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { editRefusal, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 import { logAudit } from "@/lib/audit";
 import { selectLessonBody } from "@/lib/lessons";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
-import { generateSpeech, estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
-import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
+import { estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
+import { ELEVENLABS_LESSON_VOICE, generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 
 export const dynamic = "force-dynamic";
 
@@ -22,34 +23,17 @@ export async function POST(
         OR: [{ id: params.contentId }, { contentId: params.contentId }],
       },
       select: {
-        id: true,
-        contentId: true,
+        ...LESSON_RECORD_SELECT,
         title: true,
         grade: true,
         subject: true,
         version: true,
-        payload: true,
-        editedById: true,
-        scheduledWork: {
-          select: { class: { select: { schoolId: true, teacherId: true } } },
-          take: 1,
-        },
       },
     });
 
-    if (!lesson) {
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    }
-
-    // Auth: teacher must teach a class using this lesson, or be the editor
-    const teacherClass = lesson.scheduledWork[0]?.class;
-    const isEditor = lesson.editedById === user.id;
-    const isClassTeacher = teacherClass?.teacherId === user.id;
-    const isSameSchool = teacherClass?.schoolId === user.schoolId;
-
-    if (!isEditor && (!isClassTeacher || !isSameSchool)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    // The narration belongs to the lesson itself, so whoever may change the lesson may replace it.
+    const refusal = editRefusal(user, lesson);
+    if (!lesson || refusal) return NextResponse.json(refusal!.body, { status: refusal!.status });
 
     const payload = lesson.payload as any;
     const studentPayload = projectStudentLessonPayload(payload);
@@ -68,9 +52,15 @@ export async function POST(
 
     const narrationText = bodyText;
 
-    const voice = "elevenlabs-rachel";
+    const voice = ELEVENLABS_LESSON_VOICE;
 
-    await prisma.lessonAudio.upsert({
+    // Nothing is written until the new audio exists, so a failed attempt leaves the current audio playing.
+    const { storageUrl, audioParts } = await generateElevenLabsLessonAudio({
+      lessonId: lesson.contentId, contentVersion: String(lesson.version), grade: lesson.grade, subject: lesson.subject, text: narrationText,
+    });
+
+    const generated = { status: "GENERATED", storageUrl, generatedAt: new Date(), audioParts, estimatedCostUsd: estimateElevenLabsCostUsd(narrationText) };
+    const audio = await prisma.lessonAudio.upsert({
       where: {
         lessonId_contentVersion_voice: {
           lessonId: lesson.contentId,
@@ -78,50 +68,8 @@ export async function POST(
           voice,
         },
       },
-      update: { status: "PROCESSING", estimatedCostUsd: estimateElevenLabsCostUsd(narrationText) },
-      create: {
-        lessonId: lesson.contentId,
-        contentVersion: lesson.version,
-        voice,
-        status: "PROCESSING",
-        estimatedCostUsd: estimateElevenLabsCostUsd(narrationText),
-      },
-    });
-
-    const mp3 = await generateSpeech(narrationText);
-
-    const safeSubject = lesson.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const storagePath = `grade-${lesson.grade}/${safeSubject}/${lesson.contentId}/elevenlabs-part-1.mp3`;
-
-    const storageUrl = await uploadBinaryToSupabase({
-      bucket: process.env.SUPABASE_LESSON_AUDIO_BUCKET ?? "lesson-audio",
-      path: storagePath,
-      contentType: "audio/mpeg",
-      body: mp3,
-    });
-
-    const audio = await prisma.lessonAudio.update({
-      where: {
-        lessonId_contentVersion_voice: {
-          lessonId: lesson.contentId,
-          contentVersion: lesson.version,
-          voice,
-        },
-      },
-      data: {
-        status: "GENERATED",
-        storageUrl,
-        generatedAt: new Date(),
-        audioParts: [
-          {
-            partNumber: 1,
-            storageUrl,
-            status: "GENERATED",
-            charLength: narrationText.length,
-            ...buildLessonAudioIntegrity({ sourceText: narrationText, audio: mp3 }),
-          },
-        ],
-      },
+      update: generated,
+      create: { lessonId: lesson.contentId, contentVersion: lesson.version, voice, ...generated },
     });
 
     void logAudit({

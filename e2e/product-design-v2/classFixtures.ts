@@ -21,7 +21,7 @@ export const myClassesFixture: MyClasses & { today: string } = { schemaVersion: 
 ] };
 
 const slot = (id: string, dayOfWeek: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY", dayName: string, periodLabel: string, startTime: string, endTime: string, timeRange: string) =>
-  ({ id, classId: "fixture-math", dayOfWeek, dayName, periodLabel, startTime, endTime, timeRange, room: "6A" });
+  ({ id, classId: "fixture-math", dayOfWeek, dayName, periodLabel, startTime, endTime, timeRange, subject: "MATH", isBreak: false, room: "6A" });
 export const classDetailFixture = (timetable = true): ClassDetailReadModel => ({
   schemaVersion: "student-class/1", availability: "current", generatedAt: `${TODAY}T08:30:00Z`, timeZone: "Africa/Monrovia", today: TODAY,
   class: { classId: "fixture-math", name: "Grade 6A Mathematics", subject: "MATH", grade: 6, teacherName: "Mr. Joseph Kollie", schoolName: "Monrovia Central Public School" },
@@ -46,7 +46,7 @@ export const classDetailFixture = (timetable = true): ClassDetailReadModel => ({
 
 type Period = ScheduleDay["periods"][number];
 const period = (id: string, periodLabel: string, startTime: string, timeRange: string, classId: string, className: string, subject: string, teacherName: string | null, state: Period["state"], links: Period["links"] = []): Period =>
-  ({ id, classId, dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel, startTime, endTime: null, timeRange, room: null, className, subject, teacherName, state, links });
+  ({ id, classId, dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel, startTime, endTime: null, timeRange, room: null, isBreak: false, className, subject, teacherName, state, links });
 const friday: Period[] = [
   period("f1", "Period 1", "08:00", "8:00 AM – 8:45 AM", "fixture-english", "Grade 6A English", "ENGLISH", "Mrs. Musu Flomo", "completed"),
   period("f2", "Period 2", "09:00", "9:00 AM – 9:45 AM", "fixture-math", "Grade 6A Mathematics", "MATH", "Mr. Joseph Kollie", "current", [{ kind: "lesson", title: "Tenths and hundredths", href: "/student/work/sw-2" }]),

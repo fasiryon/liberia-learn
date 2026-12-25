@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { demoWeekMoves } from "@/lib/demo/demoWeek";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,6 @@ const DEMO_CLASS_IDS = [
 // ID for the CHA multimedia demo lesson — always pinned to today
 const CHA_DEMO_SW_ID = "cha-demo-student1-multimedia-lesson";
 
-function getThisWeekDates(): Date[] {
-  const now = new Date();
-  const utcDay = now.getUTCDay();
-  const mondayOffset = utcDay === 0 ? -6 : 1 - utcDay;
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + mondayOffset));
-  return Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * 86400000));
-}
-
 // route-policy: auth=cron; scope=none; authority=required-header-secret; rationale=missing configuration and URL credentials never authorize demo schedule reads or writes
 export async function GET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
@@ -33,26 +26,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const weekDates = getThisWeekDates(); // [0]=Mon … [4]=Fri
   const now = new Date();
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
   const scheduledWorks = await prisma.scheduledWork.findMany({
     where: { classId: { in: DEMO_CLASS_IDS } },
-    select: { id: true, scheduledDate: true },
+    select: { id: true, classId: true, contentId: true, scheduledDate: true, createdAt: true, periodNumber: true, startTime: true, status: true },
   });
 
-  let updated = 0;
-  for (const sw of scheduledWorks) {
-    if (sw.id === CHA_DEMO_SW_ID) continue; // handled separately below
-    const utcDay = sw.scheduledDate.getUTCDay(); // 0=Sun, 1=Mon … 6=Sat
-    // Map Mon-Fri → weekDates[0-4]; weekends fall back to Monday
-    const idx = utcDay === 0 || utcDay === 6 ? 0 : utcDay - 1;
-    await prisma.scheduledWork.update({
-      where: { id: sw.id },
-      data: { scheduledDate: weekDates[idx] },
-    });
-    updated++;
+  // One lesson per class, day and period moves; older lessons keep their dates and nothing is deleted.
+  const moves = demoWeekMoves(scheduledWorks, now, CHA_DEMO_SW_ID);
+  for (const move of moves) {
+    await prisma.scheduledWork.update({ where: { id: move.id }, data: { scheduledDate: move.scheduledDate } });
   }
 
   // CHA multimedia demo lesson is always pinned to today so it shows up on any day
@@ -61,5 +46,5 @@ export async function GET(req: NextRequest) {
     data: { scheduledDate: today },
   });
 
-  return NextResponse.json({ updated: updated + 1, message: "Demo schedule refreshed to current week" });
+  return NextResponse.json({ updated: moves.length + 1, message: "Demo schedule refreshed to current week" });
 }

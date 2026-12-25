@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendSMS } from "@/lib/sms";
+import { markFromShare } from "@/lib/assignments/marks";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { authenticateAfricaTalkingWebhook, claimAfricaTalkingMessage, readAfricaTalkingBody } from "@/lib/webhooks/africasTalking";
 
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
     where: { studentPhone: from, status: "ACTIVE" },
     orderBy: { createdAt: "desc" },
     include: {
-      assignment: { select: { title: true, Class: { select: { teacherId: true } } } },
+      assignment: { select: { title: true, points: true, Class: { select: { teacherId: true } } } },
       student: { select: { name: true } },
     },
   });
@@ -97,12 +98,13 @@ export async function POST(req: NextRequest) {
 
     // Write grade to gradebook as AssignmentSubmission
     if (session.studentId) {
+      const score = markFromShare(newScore, total, session.assignment.points);
       await prisma.assignmentSubmission.upsert({
         where: { assignmentId_studentId: { assignmentId: session.assignmentId, studentId: session.studentId } },
         create: {
           assignmentId: session.assignmentId,
           studentId: session.studentId,
-          score: Math.round((newScore / total) * 100),
+          score,
           feedback: `SMS quiz: ${newScore}/${total} correct`,
           gradedAt: new Date(),
           gradedBy: "sms-auto",
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
           content: `SMS answers via ${from}`,
         },
         update: {
-          score: Math.round((newScore / total) * 100),
+          score,
           feedback: `SMS quiz: ${newScore}/${total} correct`,
           gradedAt: new Date(),
           turnedInAt: new Date(),

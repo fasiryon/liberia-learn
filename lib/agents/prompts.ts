@@ -30,7 +30,7 @@ registerPromptDefinition({
 
 registerPromptDefinition({
   key: "agent.liberialearn-family.system",
-  version: "1.0.0",
+  version: "1.1.0",
   template: loadPromptFile("./prompts/liberialearn-family.md"),
 });
 
@@ -66,6 +66,6 @@ registerPromptDefinition({
 
 registerPromptDefinition({
   key: "agent.morning-brief.system",
-  version: "1.0.0",
+  version: "1.1.0",
   template: loadPromptFile("./prompts/morning-brief.md"),
 });

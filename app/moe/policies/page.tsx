@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type PolicyRow = {
   id: string;
@@ -40,6 +41,7 @@ export default function MoePoliciesPage() {
   const [overrides, setOverrides] = useState<OverrideRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState({
     policyKey: "ATTENDANCE_COMPLIANCE",
     scope: "NATIONAL",
@@ -68,6 +70,7 @@ export default function MoePoliciesPage() {
     setPolicies(policyData.policies ?? []);
     setDirectives(policyData.directives ?? []);
     setOverrides(overrideData.overrides ?? []);
+    setLoaded(true);
   }
 
   useEffect(() => {
@@ -146,162 +149,30 @@ export default function MoePoliciesPage() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-        <p className="text-xs uppercase tracking-[0.22em] text-[var(--ll-yellow)]">Policy Layer</p>
-        <h1 className="mt-2 text-3xl font-semibold text-[var(--ll-text)]">National and District Policies</h1>
-        <p className="mt-2 max-w-3xl text-sm text-[var(--ll-text-muted)]">
-          All policy controls are enforced server-side through the shared policy engine. This page manages the active policy set and override history.
-        </p>
-      </section>
-
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-        <h2 className="text-lg font-semibold text-[var(--ll-text)]">Policy Directives</h2>
-        <form onSubmit={handleCreateDirective} className="mt-4 grid gap-3 md:grid-cols-2">
-          <input
-            value={directiveForm.title}
-            onChange={(event) => setDirectiveForm((current) => ({ ...current, title: event.target.value }))}
-            placeholder="Directive title"
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-          <input
-            value={directiveForm.policyType}
-            onChange={(event) => setDirectiveForm((current) => ({ ...current, policyType: event.target.value }))}
-            placeholder="Policy type"
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-          <select
-            value={directiveForm.targetScope}
-            onChange={(event) => setDirectiveForm((current) => ({ ...current, targetScope: event.target.value }))}
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          >
-            <option value="national">National</option>
-            <option value="county">County</option>
-            <option value="district">District</option>
-            <option value="school">School</option>
-            <option value="grade">Grade</option>
-            <option value="subject">Subject</option>
-          </select>
-          <textarea
-            value={directiveForm.targetFilters}
-            onChange={(event) => setDirectiveForm((current) => ({ ...current, targetFilters: event.target.value }))}
-            className="min-h-[72px] rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-          <textarea
-            value={directiveForm.description}
-            onChange={(event) => setDirectiveForm((current) => ({ ...current, description: event.target.value }))}
-            placeholder="Directive description"
-            className="md:col-span-2 min-h-[88px] rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-3 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
-          >
-            Save Draft Directive
-          </button>
-        </form>
-      </section>
-
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-        <div className="grid gap-3">
-          {directives.map((directive) => (
-            <div key={directive.id} className="rounded-xl border border-white/5 bg-[var(--ll-bg)]/70 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-medium text-[var(--ll-text)]">{directive.title}</p>
-                  <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
-                    {directive.policyType} - {directive.targetScope} - {directive.status}
-                  </p>
-                  <p className="mt-2 text-sm text-[var(--ll-text-muted)]">{directive.description}</p>
-                </div>
-                <div className="text-right text-xs text-[var(--ll-text-faint)]">
-                  <p>Approved by {directive.approvedBy?.name ?? "not approved"}</p>
-                  <p>{directive.applicationSummary?.needsReview ?? 0} need review</p>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {directive.status === "draft" ? <button type="button" onClick={() => transitionDirective(directive.id, "pending_review")} className="rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text)]">Submit</button> : null}
-                {directive.status === "pending_review" ? <button type="button" onClick={() => transitionDirective(directive.id, "approved")} className="rounded-full border border-emerald-400/30 px-3 py-1 text-xs text-[var(--ll-yellow)]">Approve</button> : null}
-                {directive.status === "pending_review" ? <button type="button" onClick={() => transitionDirective(directive.id, "rejected")} className="rounded-full border border-red-400/30 px-3 py-1 text-xs text-[var(--ll-danger)]">Reject</button> : null}
-                {directive.status === "approved" ? <button type="button" onClick={() => transitionDirective(directive.id, "published")} className="rounded-full border border-emerald-400/30 px-3 py-1 text-xs text-[var(--ll-yellow)]">Publish</button> : null}
-                {directive.status === "published" ? <button type="button" onClick={() => transitionDirective(directive.id, "applied")} className="rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text)]">Mark Review Needed</button> : null}
-                {directive.status !== "archived" ? <button type="button" onClick={() => transitionDirective(directive.id, "archived")} className="rounded-full border border-amber-400/30 px-3 py-1 text-xs text-[var(--ll-yellow)]">Archive</button> : null}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-        <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-3">
-          <input
-            value={form.policyKey}
-            onChange={(event) => setForm((current) => ({ ...current, policyKey: event.target.value }))}
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-          <select
-            value={form.scope}
-            onChange={(event) => setForm((current) => ({ ...current, scope: event.target.value }))}
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          >
-            <option value="NATIONAL">National</option>
-            <option value="DISTRICT">District</option>
-            <option value="SCHOOL">School</option>
-          </select>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-3 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
-          >
-            {saving ? "Saving..." : "Save Policy"}
-          </button>
-          <textarea
-            value={form.config}
-            onChange={(event) => setForm((current) => ({ ...current, config: event.target.value }))}
-            className="md:col-span-3 min-h-[120px] rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-        </form>
-        {error ? <p className="mt-3 text-sm text-[var(--ll-danger)]">{error}</p> : null}
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Active Policies</h2>
-          <div className="mt-4 space-y-3">
-            {policies.map((policy) => (
-              <div key={policy.id} className="rounded-xl border border-white/5 bg-[var(--ll-bg)]/70 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium text-[var(--ll-text)]">{policy.policyKey}</p>
-                  <span className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">{policy.scope}</span>
-                </div>
-                <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-xs text-[var(--ll-text-muted)]">
-                  {JSON.stringify(policy.config, null, 2)}
-                </pre>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Overrides</h2>
-          <div className="mt-4 space-y-3">
-            {overrides.map((override) => (
-              <div key={override.id} className="rounded-xl border border-white/5 bg-[var(--ll-bg)]/70 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium text-[var(--ll-text)]">{override.policyKey}</p>
-                  <span className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">{override.targetType}</span>
-                </div>
-                <p className="mt-2 text-sm text-[var(--ll-text)]">{override.reason}</p>
-                <p className="mt-1 text-xs text-[var(--ll-text-faint)]">
-                  Target: {override.targetId ?? "global"} {override.expiresAt ? `· Expires ${new Date(override.expiresAt).toLocaleString()}` : ""}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-    </div>
-  );
+  const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
+  const until = (value: string) => new Date(value).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+  const none = (text: string) => <p>{loaded ? text : error ? "This could not load." : "Loading…"}</p>;
+  const move = (row: DirectiveRow, status: string, text: string) => <InteractiveButton disabled={saving} aria-label={`${text}: ${row.title}`} onClick={() => void transitionDirective(row.id, status)}>{text}</InteractiveButton>;
+  return <div className="home"><header className="parent-top"><h1>Policies</h1><p>Rules for the country, a district or a school. The server applies them.</p></header><div className="parent-stack">
+    {error && <p role="alert" className="home-unsent">{error}</p>}
+    <section className="home-panel" aria-labelledby="directives-heading"><h2 id="directives-heading">Directives</h2>
+      {!directives.length ? none("No directive has been written yet.") : <ul className="home-list">{directives.map((row) => <li key={row.id}><div className="home-row"><span><b>{row.title}</b><small>{words(row.policyType)} · {words(row.targetScope)}{row.approvedBy?.name ? ` · approved by ${row.approvedBy.name}` : ""}{row.applicationSummary ? ` · ${row.applicationSummary.needsReview} to check` : ""}</small><span>{row.description}</span></span><span className="staff-tag">{words(row.status)}</span>
+        {row.status === "draft" && move(row, "pending_review", "Send for review")}{row.status === "pending_review" && <>{move(row, "approved", "Approve")}{move(row, "rejected", "Reject")}</>}{row.status === "approved" && move(row, "published", "Publish")}{row.status === "published" && move(row, "applied", "Ask schools to check")}{row.status !== "archived" && move(row, "archived", "Put away")}</div></li>)}</ul>}
+      <details><summary>Write a directive</summary><form className="parent-write" onSubmit={handleCreateDirective}>
+        <label>Title<input required value={directiveForm.title} onChange={(event) => setDirectiveForm((now) => ({ ...now, title: event.target.value }))} /></label>
+        <label>What it says<textarea required rows={3} value={directiveForm.description} onChange={(event) => setDirectiveForm((now) => ({ ...now, description: event.target.value }))} /></label>
+        <label>Kind<input value={directiveForm.policyType} onChange={(event) => setDirectiveForm((now) => ({ ...now, policyType: event.target.value }))} /></label>
+        <label>For<select value={directiveForm.targetScope} onChange={(event) => setDirectiveForm((now) => ({ ...now, targetScope: event.target.value }))}>{[["national", "All of Liberia"], ["county", "County"], ["district", "District"], ["school", "School"], ["grade", "Grade"], ["subject", "Subject"]].map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+        <label>Which ones (settings text)<textarea rows={2} value={directiveForm.targetFilters} onChange={(event) => setDirectiveForm((now) => ({ ...now, targetFilters: event.target.value }))} /></label>
+        <InteractiveButton type="submit" primary disabled={saving}>Save as a draft</InteractiveButton></form></details></section>
+    <section className="home-panel" aria-labelledby="rules-heading"><h2 id="rules-heading">Rules in use</h2>
+      {!policies.length ? none("No rule has been added yet.") : <ul className="home-list">{policies.map((row) => <li key={row.id}><div className="home-row"><span><b>{words(row.policyKey)}</b></span><span className="staff-tag">{words(row.scope)}</span></div><details><summary>Settings</summary><pre>{JSON.stringify(row.config, null, 2)}</pre></details></li>)}</ul>}
+      <details><summary>Add a rule</summary><form className="parent-write" onSubmit={handleCreate}>
+        <label>Rule<input required value={form.policyKey} onChange={(event) => setForm((now) => ({ ...now, policyKey: event.target.value }))} /></label>
+        <label>For<select value={form.scope} onChange={(event) => setForm((now) => ({ ...now, scope: event.target.value }))}><option value="NATIONAL">All of Liberia</option><option value="DISTRICT">District</option><option value="SCHOOL">School</option></select></label>
+        <label>Settings text<textarea rows={3} value={form.config} onChange={(event) => setForm((now) => ({ ...now, config: event.target.value }))} /></label>
+        <InteractiveButton type="submit" primary disabled={saving}>{saving ? "Saving…" : "Save the rule"}</InteractiveButton></form></details></section>
+    <section className="home-panel" aria-labelledby="except-heading"><h2 id="except-heading">Exceptions</h2>
+      {!overrides.length ? none("No exception has been made.") : <ul className="home-list">{overrides.map((row) => <li key={row.id}><div className="home-row"><span><b>{words(row.policyKey)}</b><small>{row.targetId ? `One ${words(row.targetType)}` : "Everyone"}{row.expiresAt ? ` · until ${until(row.expiresAt)}` : ""}</small><span>{row.reason}</span></span></div></li>)}</ul>}</section>
+  </div></div>;
 }

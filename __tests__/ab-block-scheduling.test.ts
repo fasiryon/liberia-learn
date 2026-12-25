@@ -1,3 +1,4 @@
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
@@ -50,13 +51,14 @@ import { POST } from "@/app/api/teacher/schedule/route";
 
 const TEACHER_USER = { id: "u1", schoolId: "school-1", role: "TEACHER" };
 
-const CLASS_RECORD = { schoolId: "school-1" };
+const CLASS_RECORD = { schoolId: "school-1", teacherId: "u1" };
 
 // Content with a splitPoint — required for A/B pairing to fire
 const CONTENT_WITH_SPLIT = {
   id: "content-pk-1",
   grade: 8,
   subject: "SCIENCE",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "SCI-G8-LIF-01" }],
   payload: { title: "Cell Division" },
   deliveryProfile: {
@@ -71,6 +73,7 @@ const CONTENT_WITHOUT_SPLIT = {
   id: "content-pk-2",
   grade: 8,
   subject: "SCIENCE",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "SCI-G8-LIF-01" }],
   payload: { title: "Short Lesson" },
   deliveryProfile: {
@@ -85,6 +88,7 @@ const CONTENT_NO_PROFILE = {
   id: "content-pk-3",
   grade: 5,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [],
   payload: { title: "Addition" },
   deliveryProfile: null,

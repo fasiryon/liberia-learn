@@ -1,8 +1,10 @@
 // lib/ai/homework-grader.ts
+import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { assertLegacyRecordWriteAllowed } from "@/lib/academic-records/demo/legacyGuard";
 const AGENT_ID = "homework-grader";
 
 
@@ -66,7 +68,7 @@ async function getOrCreateGraderAgent() {
         type: "grader",
         status: "idle",
         config: {
-          model: "gpt-4o-mini",
+          model: CHAT_ROUTE[0],
           description:
             "AI agent that grades student homework and gives structured feedback.",
         },
@@ -87,6 +89,13 @@ export class HomeworkGrader {
   static async gradeSubmission(
     submissionId: string
   ): Promise<GradingResult> {
+    // FD-2: refuse a Records V2 governed (demo) school before any AgentTask row or model call (system writer: no user).
+    const owner = await prisma.homeworkSubmission.findUnique({
+      where: { id: submissionId },
+      select: { id: true, Student: { select: { user: { select: { id: true, schoolId: true } } } } },
+    });
+    await assertLegacyRecordWriteAllowed(owner?.Student?.user?.schoolId ?? null);
+
     const agent = await getOrCreateGraderAgent();
 
 // Create an AgentTask row (matches prisma.schema: agentId/taskType/status/input)

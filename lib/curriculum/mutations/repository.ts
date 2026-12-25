@@ -11,6 +11,7 @@ import {
   buildCurriculumContentSnapshot,
   validateCurriculumContentSnapshot,
 } from "@/lib/curriculum/provenance/snapshot";
+import { rememberWhoChangedIt } from "@/lib/curriculum/mutations/lessonAuthorship";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import {
@@ -98,12 +99,13 @@ async function compatibilityUpdate(
   tx: CurriculumTransaction,
   where: Prisma.CurriculumContentWhereUniqueInput,
   data: Prisma.CurriculumContentUncheckedUpdateInput,
+  actorUserId?: string | null,
 ): Promise<CurriculumContent> {
   assertNativeWriteHasRevisionAuthority(data);
   const existing = await lockAndReadContent(tx, where);
   assertExistingNativeRowFrozenWithoutRevisions(existing, data as Record<string, unknown>);
   // Bound to the locked row's id: the write can only reach the row that was inspected.
-  return tx.curriculumContent.update({ where: { id: existing.id }, data });
+  return tx.curriculumContent.update({ where: { id: existing.id }, data: rememberWhoChangedIt(existing, data, actorUserId) });
 }
 
 function lifecycleFromLegacyStatus(status: string): CurriculumLifecycleState {
@@ -325,7 +327,7 @@ export async function createCurriculumContent(
   assertContentWriteIsNonAuthoritative(data);
   if (!provenanceWritersEnabled()) {
     assertNativeWriteHasRevisionAuthority(data);
-    return { content: await prisma.curriculumContent.create({ data }), provenance: null, revision: null };
+    return { content: await prisma.curriculumContent.create({ data: rememberWhoChangedIt(null, data, context.actorUserId) }), provenance: null, revision: null };
   }
   return prisma.$transaction(async (tx) => {
     const prior = await findIdempotentRevision(tx, context.idempotencyKey);
@@ -382,7 +384,7 @@ export async function updateCurriculumContent(
   assertContentWriteIsNonAuthoritative(data);
   if (!provenanceWritersEnabled()) {
     assertNativeWriteHasRevisionAuthority(data);
-    const content = await prisma.$transaction((tx) => compatibilityUpdate(tx, where, data));
+    const content = await prisma.$transaction((tx) => compatibilityUpdate(tx, where, data, context.actorUserId));
     return { content, provenance: null, revision: null };
   }
   return prisma.$transaction((tx) => updateCurriculumContentInTransaction(tx, where, data, context));
@@ -396,7 +398,7 @@ export async function updateCurriculumContentInTransaction(
 ): Promise<GovernedWriteResult> {
   assertContentWriteIsNonAuthoritative(data);
   if (!provenanceWritersEnabled()) {
-    return { content: await compatibilityUpdate(tx, where, data), provenance: null, revision: null };
+    return { content: await compatibilityUpdate(tx, where, data, context.actorUserId), provenance: null, revision: null };
   }
     const prior = await findIdempotentRevision(tx, context.idempotencyKey);
     if (prior) {
@@ -448,8 +450,8 @@ export async function upsertCurriculumContent(
     const content = await prisma.$transaction(async (tx) => {
       const target = await tx.curriculumContent.findUnique({ where, select: { id: true } });
       return target
-        ? compatibilityUpdate(tx, { id: target.id }, update)
-        : tx.curriculumContent.create({ data: create });
+        ? compatibilityUpdate(tx, { id: target.id }, update, context.actorUserId)
+        : tx.curriculumContent.create({ data: rememberWhoChangedIt(null, create, context.actorUserId) });
     });
     return { content, provenance: null, revision: null };
   }

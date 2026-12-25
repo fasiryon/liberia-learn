@@ -185,6 +185,7 @@ export async function getAdminStudentDetail(studentId: string, schoolId: string)
       className: submission.Assignment.Class.name,
       subject: String(submission.Assignment.Class.subject),
       score: submission.score,
+      points: submission.Assignment.points,
       turnedInAt: submission.turnedInAt?.toISOString() ?? null,
       gradedAt: submission.gradedAt?.toISOString() ?? null,
     })),

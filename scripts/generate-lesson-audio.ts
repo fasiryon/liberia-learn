@@ -12,7 +12,7 @@
  *   See docs/ops/NR14_AUDIO_PIPELINE.md for full setup.
  *
  * Rate limiting: Check https://elevenlabs.io/app/subscription for quota.
- *   Max chars/request: 4,800 (eleven_turbo_v2).
+ *   Long lessons are sent in parts of up to 3,500 characters.
  *   Default --limit 50 processes ~50 lessons per run.
  *   Accepts --grade as "G1" or "1" (both work).
  */
@@ -26,9 +26,8 @@ cleanEnv("DATABASE_URL");
 import { prisma } from "@/lib/db";
 import { selectLessonBody } from "@/lib/lessons";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { generateSpeech, estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
-import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
-import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
+import { estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
+import { generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 
 const args = process.argv.slice(2);
 
@@ -120,14 +119,8 @@ async function main() {
         },
       });
 
-      const mp3 = await generateSpeech(narrationText);
-
-      const storagePath = `grade-${l.grade}/${l.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-")}/${l.contentId}/elevenlabs-part-1.mp3`;
-      const storageUrl = await uploadBinaryToSupabase({
-        bucket: process.env.SUPABASE_LESSON_AUDIO_BUCKET ?? "lesson-audio",
-        path: storagePath,
-        contentType: "audio/mpeg",
-        body: mp3,
+      const { storageUrl, audioParts } = await generateElevenLabsLessonAudio({
+        lessonId: l.contentId, contentVersion: String(l.version), grade: l.grade, subject: l.subject, text: narrationText,
       });
 
       await prisma.lessonAudio.update({
@@ -142,15 +135,7 @@ async function main() {
           status: "GENERATED",
           storageUrl,
           generatedAt: new Date(),
-          audioParts: [
-            {
-              partNumber: 1,
-              storageUrl,
-              status: "GENERATED",
-              charLength: narrationText.length,
-              ...buildLessonAudioIntegrity({ sourceText: narrationText, audio: mp3 }),
-            },
-          ],
+          audioParts,
         },
       });
 

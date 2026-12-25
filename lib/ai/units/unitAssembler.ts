@@ -531,13 +531,12 @@ async function createGeneratedArtifact(params: {
     await appendCurriculumGovernanceEvent({
       contentId: write.content.contentId,
       revisionId: write.revision.id,
-      eventType: "APPROVED",
+      // Assembling is not approving: someone else reviews it.
+      eventType: "SUBMITTED",
       actorType: "USER",
       actorUserId: params.createdById,
-      approvalBasis: "ROLE_POLICY",
-      reviewAuthority: "SCHOOL",
       reviewerRoleSnapshot: "ADMIN",
-      idempotencyKey: `unit-artifact-approve:${params.unit.id}:${params.orderInUnit}`,
+      idempotencyKey: `unit-artifact-submit:${params.unit.id}:${params.orderInUnit}`,
       schoolId: params.unit.schoolId,
     });
   }
@@ -642,13 +641,12 @@ async function createAssessmentArtifact(params: {
     await appendCurriculumGovernanceEvent({
       contentId: write.content.contentId,
       revisionId: write.revision.id,
-      eventType: "APPROVED",
+      // Assembling is not approving: someone else reviews it.
+      eventType: "SUBMITTED",
       actorType: "USER",
       actorUserId: params.createdById,
-      approvalBasis: "ROLE_POLICY",
-      reviewAuthority: "SCHOOL",
       reviewerRoleSnapshot: "ADMIN",
-      idempotencyKey: `unit-assessment-approve:${params.unit.id}:${params.orderInUnit}`,
+      idempotencyKey: `unit-assessment-submit:${params.unit.id}:${params.orderInUnit}`,
       schoolId: params.unit.schoolId,
     });
   }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { markOutOf, markPercent, markProblem } from "@/lib/assignments/marks";
 import { notifyAssignmentGraded } from "@/lib/assignment-notifications";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
@@ -11,9 +12,11 @@ import { logProductSignal } from "@/lib/autonomous/signals/productSignalService"
 export const dynamic = "force-dynamic";
 
 const GradeBodySchema = z.object({
-  grade: z.number().int().min(0).max(100),
+  grade: z.number().int().min(0),
   feedback: z.string().trim().max(2000).default(""),
   rubricScore: z.record(z.string(), z.number()).optional(),
+  /** The mark the page showed as stored. When it is sent, a mark changed meanwhile is not replaced. */
+  expectedScore: z.number().nullable().optional(),
 });
 
 export async function POST(
@@ -42,6 +45,7 @@ export async function POST(
           select: {
             id: true,
             title: true,
+            points: true,
             classId: true,
             contentId: true,
             Class: {
@@ -73,8 +77,17 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const { expectedScore } = parsed.data;
+    const changed = () => NextResponse.json({ error: "MARK_CHANGED", code: "MARK_CHANGED" }, { status: 409 });
+    if (expectedScore !== undefined && submission.score !== expectedScore) return changed();
+
+    const { points } = submission.Assignment;
+    const problem = markProblem(parsed.data.grade, points);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    const percent = markPercent(parsed.data.grade, points) ?? 0;
+
     const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.submissionId },
+      where: { id: params.submissionId, ...(expectedScore === undefined ? {} : { score: expectedScore }) },
       data: {
         score: parsed.data.grade,
         feedback: parsed.data.feedback,
@@ -84,7 +97,8 @@ export async function POST(
         teacherApproved: true,
         rubricScore: parsed.data.rubricScore ? JSON.parse(JSON.stringify(parsed.data.rubricScore)) : null,
       },
-    });
+    }).catch((err: { code?: string }) => { if (expectedScore !== undefined && err?.code === "P2025") return null; throw err; });
+    if (!updated) return changed();
 
     logAudit({
       userId: user.id,
@@ -92,7 +106,7 @@ export async function POST(
       action: "gradebook.entry.created",
       resourceType: "assignment_submission",
       resourceId: updated.id,
-      details: { assignmentId: submission.Assignment.id, grade: parsed.data.grade },
+      details: { assignmentId: submission.Assignment.id, grade: parsed.data.grade, ...(submission.aiGrade === null || submission.aiGrade === undefined ? {} : { suggestedPercent: submission.aiGrade }) },
     });
 
     await logProductSignal({
@@ -109,7 +123,7 @@ export async function POST(
       dedupeKey: `assignment.graded:${user.schoolId}:${updated.id}:${updated.gradedAt?.toISOString() ?? "now"}`,
       metadata: {
         assignmentId: submission.Assignment.id,
-        scoreBand: parsed.data.grade >= 80 ? "high" : parsed.data.grade >= 60 ? "passing" : "needs_support",
+        scoreBand: percent >= 80 ? "high" : percent >= 60 ? "passing" : "needs_support",
         hasRubricScore: Boolean(parsed.data.rubricScore),
       },
     });
@@ -143,13 +157,14 @@ export async function POST(
       studentName: submission.Student.user.name?.trim() || "Student",
       assignmentTitle: submission.Assignment.title,
       score: parsed.data.grade,
+      points,
     }).catch(() => null);
 
     const studentUserId = submission.Student.user.id;
     if (studentUserId) {
       sendPushToUser(studentUserId, {
         title: "Assignment graded",
-        body: `${submission.Assignment.title}: ${parsed.data.grade}/100`,
+        body: `${submission.Assignment.title}: ${markOutOf(parsed.data.grade, points)}`,
         url: "/assignments",
       }).catch(() => null);
     }

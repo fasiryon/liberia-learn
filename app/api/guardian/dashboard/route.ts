@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 import { logAudit } from "@/lib/audit";
 import { getPlacementOutcomeText, getPlacementReviewStatus } from "@/lib/placement";
+import { markOutOf } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -246,6 +247,8 @@ export async function GET() {
         const alertRows = await prisma.studentMasteryProfile.findMany({
           where: {
             studentId,
+            // Only a result somebody earned: a row that was never assessed says nothing about a child.
+            lastAssessedAt: { not: null },
             OR: [
               { masteryState: "DECAYING" },
               { proficiencyState: "BELOW_PROFICIENT" },
@@ -333,6 +336,7 @@ export async function GET() {
                 Assignment: {
                   select: {
                     title: true,
+                    points: true,
                   },
                 },
               },
@@ -355,7 +359,7 @@ export async function GET() {
               ? `Science lab reviewed with score ${session.score}`
               : "Science lab pending review"
           ),
-          ...todayGrades.map((submission) => `Received ${submission.score}/100 on ${submission.Assignment.title}`),
+          ...todayGrades.map((submission) => `Received ${markOutOf(submission.score!, submission.Assignment.points)} on ${submission.Assignment.title}`),
           ...todayPlacementUpdates.map((placement) => {
             const finalGrade =
               placement.teacherDecision === "overridden" && placement.teacherGrade != null

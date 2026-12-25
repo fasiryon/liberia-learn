@@ -314,9 +314,10 @@ describe("GET /api/guardian/dashboard", () => {
       ])
       .mockResolvedValueOnce([
         {
-          score: 92,
+          score: 18,
           Assignment: {
             title: "Essay",
+            points: 20,
           },
         },
       ]);
@@ -342,7 +343,7 @@ describe("GET /api/guardian/dashboard", () => {
         "Completed MATH lesson",
         "Submitted ENGLISH assignment",
         "Science lab pending review",
-        "Received 92/100 on Essay",
+        "Received 18/20 on Essay",
         "Placement updated to Grade 6",
       ])
     );

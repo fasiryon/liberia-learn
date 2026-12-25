@@ -94,7 +94,9 @@ describe("processLessonAudioBatch", () => {
       grade: 5,
       subject: "ENGLISH",
       contentId: "english-g5-u1-l1",
+      contentVersion: "v1",
       voice: "alloy",
+      sourceText: expect.any(String),
       body: Buffer.from("mp3"),
     });
     expect(result.rows[0]).toMatchObject({
@@ -235,5 +237,22 @@ describe("processLessonAudioBatch", () => {
     }));
     expect(mockFindMany.mock.calls.at(-1)?.[0].where.unitId).toBeUndefined();
     expect(mockFindMany.mock.calls.at(-1)?.[0].where.orderInUnit).toBeUndefined();
+  });
+
+  it("a forced run that fails leaves good audio playing", async () => {
+    mockFindMany.mockResolvedValueOnce([pendingLesson({ audioAssets: [{ id: "audio-1", status: "GENERATED", contentVersion: "v1", voice: "alloy", storageUrl: "https://a/1.mp3" }] })]);
+    const { processLessonAudioBatch } = await import("@/scripts/process-lesson-audio");
+    const result = await processLessonAudioBatch({ grade: 5, subject: "ENGLISH", approved: true, force: true, ttsClient: { generateMp3: vi.fn(async () => { throw new Error("down"); }) } });
+    expect(result.failed).toBe(1);
+    expect(mockUpdate).toHaveBeenLastCalledWith({ where: { id: "audio-1" }, data: { status: "GENERATED" } });
+  });
+
+  it("refuses from the voice's closing date, before any read or write", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-01-06T00:00:00Z"));
+    try {
+      const { processLessonAudioBatch } = await import("@/scripts/process-lesson-audio");
+      await expect(processLessonAudioBatch({ grade: 5, subject: "ENGLISH", approved: true, force: true })).rejects.toThrow("narration_not_available_yet");
+      expect(mockFindMany).not.toHaveBeenCalled(); expect(mockUpdate).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -76,7 +76,7 @@ export default async function PlatformReportsPage() {
     }))
     .sort((a, b) => b.total - a.total);
 
-  // ---- Performance signals (avg grades per school) ----
+  // ---- Performance signals (homework averages per school: Grade holds one homework average per student and class) ----
   const grades = await prisma.grade.findMany({
     select: {
       percent: true,
@@ -266,9 +266,9 @@ export default async function PlatformReportsPage() {
 
       {/* Performance Signals */}
       <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-        <h2 className="text-lg font-semibold mb-4">Performance by School</h2>
+        <h2 className="text-lg font-semibold mb-4">Homework marks by school</h2>
         {perfStats.length === 0 ? (
-          <p className="text-sm text-[var(--ll-text-muted)]">No grade data.</p>
+          <p className="text-sm text-[var(--ll-text-muted)]">No marked homework yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -276,8 +276,8 @@ export default async function PlatformReportsPage() {
                 <tr className="border-b border-[var(--ll-border)] text-left text-xs text-[var(--ll-text-faint)]">
                   <th className="pb-2 pr-4">School</th>
                   <th className="pb-2 pr-4">County</th>
-                  <th className="pb-2 pr-4">Avg Grade %</th>
-                  <th className="pb-2">Total Grades</th>
+                  <th className="pb-2 pr-4">Homework average %</th>
+                  <th className="pb-2">Class averages counted</th>
                 </tr>
               </thead>
               <tbody>

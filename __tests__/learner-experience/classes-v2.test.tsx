@@ -25,8 +25,8 @@ const classes = { schemaVersion: "student-classes/1" as const, availability: "cu
 const detail: ClassDetailReadModel = {
   schemaVersion: "student-class/1", availability: "current", generatedAt: "2026-10-09T08:30:00Z", timeZone: "Africa/Monrovia", today: "2026-10-09",
   class: { classId: "class-a1", name: "Grade 4A Mathematics", subject: "MATH", grade: 4, teacherName: "Mr. Kollie", schoolName: "Monrovia Central" },
-  currentUnit: summary.currentUnit, nextClass: { ...summary.nextClass, id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", startTime: "09:00", endTime: "09:45", room: null }, nextWork: { ...summary.nextWork, scheduledWorkId: "sw-2" },
-  schedule: { configured: true, slots: [{ id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel: "Period 2", startTime: "09:00", endTime: "09:45", timeRange: "9:00 AM – 9:45 AM", room: "4A" }] },
+  currentUnit: summary.currentUnit, nextClass: { ...summary.nextClass, id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", startTime: "09:00", endTime: "09:45", subject: "MATH", isBreak: false, room: null }, nextWork: { ...summary.nextWork, scheduledWorkId: "sw-2" },
+  schedule: { configured: true, slots: [{ id: "t-2", classId: "class-a1", dayOfWeek: "FRIDAY", dayName: "Friday", periodLabel: "Period 2", startTime: "09:00", endTime: "09:45", timeRange: "9:00 AM – 9:45 AM", subject: "MATH", isBreak: false, room: "4A" }] },
   assignedWork: [
     { id: "as-1", title: "Fraction practice", dueAt: null, status: "open", state: "open", locked: false, href: "/student/assignments/as-1" },
     { id: "as-2", title: "Locked work", dueAt: null, status: "overdue", state: "unavailable", locked: true, href: null, reason: "This activity is not available" },
@@ -56,13 +56,13 @@ const text = () => host.textContent ?? "";
 const headings = () => [...host.querySelectorAll("main h1, main h2")].map((h) => h.textContent);
 
 describe("Student shell and navigation", () => {
-  it("keeps exactly the five primary destinations", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]));
-  it.each([["/student/classes", "LEARN"], ["/student/classes/class-a1", "LEARN"], ["/student/schedule", "TODAY"], ["/student/lessons", "LEARN"], ["/student/class/c/discussion", "LEARN"]])("places %s under %s", (route, target) => expect(activeDestination(route)).toBe(target));
-  it("renders the five-item primary nav on My classes with Learn active and class utilities in Learn resources", async () => {
+  it("keeps exactly the seven approved tabs", () => expect(STUDENT_PRIMARY_NAV.map((n) => n.label)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]));
+  it.each([["/student/classes", "LEARN"], ["/student/classes/class-a1", "LEARN"], ["/student/schedule", "SCHEDULE"], ["/student/lessons", "LEARN"], ["/student/class/c/discussion", "LEARN"]])("places %s under %s", (route, target) => expect(activeDestination(route)).toBe(target));
+  it("renders the seven tabs on My classes with Learn active and class utilities in Learn resources", async () => {
     pathname = "/student/classes";
     await render(<MyClassesView model={classes} today="2026-10-09" />);
     const nav = host.querySelector("nav[aria-label=Student]")!;
-    expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.replace("→", ""))).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]);
+    expect([...nav.querySelectorAll(":scope > ul > li > a")].map((a) => a.textContent)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]);
     expect(nav.querySelector("a[aria-current=page]")?.getAttribute("href")).toBe("/student/learn");
     const resources = host.querySelector("nav[aria-label='learn resources']")!;
     expect(resources.querySelector("a[href='/student/classes']")?.textContent).toBe("My classes →");
@@ -130,7 +130,7 @@ describe("Class schedule page", () => {
   it("shows today's periods with state, class link and only learner-route links", async () => {
     pathname = "/student/schedule";
     await render(<ScheduleView model={schedule()} view="today" />);
-    expect(host.querySelector("nav[aria-label=Student] a[aria-current=page]")?.getAttribute("href")).toBe("/student/today");
+    expect(host.querySelector("nav[aria-label=Student] a[aria-current=page]")?.getAttribute("href")).toBe("/student/schedule");
     const rows = [...host.querySelectorAll(".pdv2-period-list > li")];
     expect(rows.map((row) => row.getAttribute("data-state"))).toEqual(["current", "upcoming"]);
     expect(rows[0].textContent).toContain("Now");
@@ -138,6 +138,23 @@ describe("Class schedule page", () => {
     expect(host.querySelector("a[href='/student/work/sw-2']")?.textContent).toBe("Lesson: Tenths →");
     expect(host.querySelector("a[href='https://evil.test']")).toBeNull();
     expect(host.querySelector("a[href='/student/schedule?view=week']")).not.toBeNull();
+  });
+  it("names the subject in words, not the class on every row, and keeps breaks plain", async () => {
+    const p = { ...period("Period 4", "upcoming", [{ kind: "lesson", title: "Our counties", href: "/student/work/sw-4" }]), subject: "SOCIAL_STUDIES", isBreak: false };
+    const lunch = { ...period("Lunch Break", "upcoming"), subject: null, isBreak: true };
+    const model = schedule({ days: [{ date: "2026-10-09", dayName: "Friday", isToday: true, periods: [p, lunch], otherWork: [] }] } as any);
+    for (const view of ["today", "week"] as const) {
+      await render(<ScheduleView model={model} view={view} />);
+      const rows = [...host.querySelectorAll(".pdv2-period-list > li")];
+      expect(rows[0].textContent).toContain("Social Studies");
+      expect(rows[0].textContent).not.toMatch(/SOCIAL_STUDIES|Grade 4A Mathematics/);
+      expect(rows[0].querySelector("a[href='/student/work/sw-4']")).not.toBeNull();
+      expect(rows[1].textContent).toContain("Lunch Break");
+      expect(rows[1].textContent).not.toMatch(/Room|Kollie|Math/);
+      expect(rows[1].querySelector("a")).toBeNull();
+      expect(host.textContent).not.toContain("Other scheduled work");
+      act(() => root.unmount()); host.remove();
+    }
   });
   it("week view renders only the days the server returned", async () => {
     await render(<ScheduleView model={schedule()} view="week" />);

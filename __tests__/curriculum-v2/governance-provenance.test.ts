@@ -163,7 +163,10 @@ describe("governance writer enforces the native rule in both flag modes", () => 
       $queryRaw: vi.fn().mockResolvedValue([]),
       curriculumContent: { findUnique: vi.fn().mockResolvedValue({ id: "row-1", payload: nativePayload }), findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "row-1", payload: nativePayload }) },
       curriculumProvenance: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "p-1", currentRevisionId: "r-1", provenanceCompleteness: "VERIFIED" }) },
-      curriculumContentRevision: { findFirst: vi.fn().mockResolvedValue({ id: "r-1", snapshotSchemaVersion: 2 }) },
+      curriculumContentRevision: {
+        findFirst: vi.fn().mockResolvedValue({ id: "r-1", provenanceId: "p-1", sequence: 1, snapshotSchemaVersion: 2 }),
+        findMany: vi.fn().mockResolvedValue([{ authorUserId: "someone-else", contentSnapshot: { title: "Fractions" }, revisionKind: "CONTENT" }]),
+      },
       curriculumGovernanceEvent: { findUnique: vi.fn(), findFirst: vi.fn(() => { throw new Error("REACHED_EVENT_WRITE"); }), create: vi.fn(() => { throw new Error("REACHED_EVENT_WRITE"); }) },
     };
     await expect(appendCurriculumGovernanceEventInTransaction(tx as any, approval("AUTOMATED_RISK_POLICY", { actorType: "SYSTEM", actorLabel: "risk-policy", reviewAuthority: "SYSTEM" }) as any)).rejects.toThrow("NATIVE_CURRICULUM_V2_REQUIRES_HUMAN_REVIEW");

@@ -71,14 +71,13 @@ describe("credential delivery route", () => {
 });
 
 describe("credential card page + homepage", () => {
-  it("renders print layout with name, ID, PIN, and website", async () => {
+  it("gives the card page the name and ID, and never the PIN", async () => {
     const element = await CredentialCardPage({ searchParams: Promise.resolve({ userId: "user-1", pin: "123456" }) });
-    const html = renderToStaticMarkup(element);
+    const html = JSON.stringify(element);
 
     expect(html).toContain("Student One");
     expect(html).toContain("LBR-2024-001");
-    expect(html).toContain("123456");
-    expect(html).toContain("liberialearn.edu.lr");
+    expect(html).not.toContain("123456");
   });
 
   it("homepage exposes the MOE login link", async () => {

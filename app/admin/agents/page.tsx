@@ -19,7 +19,7 @@ async function getJSON(url: string) {
 }
 
 function Card({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border border-slate-700 bg-slate-800/40 p-4">{children}</div>;
+  return <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] p-4">{children}</div>;
 }
 
 function AgentsPanel() {
@@ -47,14 +47,14 @@ function AgentsPanel() {
           <Card key={name}>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-slate-100">
-                  {name} <span className="text-xs text-slate-500">v{String(a.version)}</span>{" "}
-                  <span className={`ml-2 rounded px-2 py-0.5 text-xs ${eff ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-500/15 text-slate-400"}`}>
+                <div className="font-semibold text-[var(--ll-text)]">
+                  {name} <span className="text-xs text-[var(--ll-text-muted)]">v{String(a.version)}</span>{" "}
+                  <span className={`ml-2 rounded px-2 py-0.5 text-xs ${eff ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-500/15 text-[var(--ll-text-muted)]"}`}>
                     {eff ? "ON" : "OFF"}
                   </span>
                 </div>
-                <div className="text-xs text-slate-400">{String(a.description)}</div>
-                <div className="mt-1 text-xs text-slate-500">
+                <div className="text-xs text-[var(--ll-text-muted)]">{String(a.description)}</div>
+                <div className="mt-1 text-xs text-[var(--ll-text-muted)]">
                   {String(a.invocationCount)} invocations · ${Number(a.costThisWeekUSD).toFixed(4)} this week ·
                   flag {a.envEnabled ? "on" : "off"} · override {a.override === null ? "—" : String(a.override)}
                 </div>
@@ -75,15 +75,15 @@ function AgentsPanel() {
 function CostPanel() {
   const [d, setD] = useState<{ perAgent: Record<string, unknown>[]; topUsers: Record<string, unknown>[] } | null>(null);
   useEffect(() => { getJSON("/api/admin/agents/cost").then(setD).catch(() => setD(null)); }, []);
-  if (!d) return <p className="text-sm text-slate-400">Loading…</p>;
+  if (!d) return <p className="text-sm text-[var(--ll-text-muted)]">Loading…</p>;
   return (
     <div className="space-y-4">
       <Card>
-        <h3 className="mb-2 text-sm font-semibold text-slate-200">Per-agent cost (USD)</h3>
+        <h3 className="mb-2 text-sm font-semibold text-[var(--ll-text)]">Per-agent cost (USD)</h3>
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase text-slate-400"><tr><th className="py-1">Agent</th><th>Day</th><th>Week</th><th>Month</th><th>Inv</th></tr></thead>
+          <thead className="text-left text-xs uppercase text-[var(--ll-text-muted)]"><tr><th className="py-1">Agent</th><th>Day</th><th>Week</th><th>Month</th><th>Inv</th></tr></thead>
           <tbody>{d.perAgent.map((a) => (
-            <tr key={String(a.agentName)} className="border-t border-slate-800">
+            <tr key={String(a.agentName)} className="border-t border-[var(--ll-border)]">
               <td className="py-1">{String(a.agentName)}</td>
               <td className="font-mono">{Number(a.dailyUSD).toFixed(4)}</td>
               <td className="font-mono">{Number(a.weeklyUSD).toFixed(4)}</td>
@@ -94,9 +94,9 @@ function CostPanel() {
         </table>
       </Card>
       <Card>
-        <h3 className="mb-2 text-sm font-semibold text-slate-200">Highest-cost users (30d)</h3>
-        {d.topUsers.length === 0 ? <p className="text-xs text-slate-500">None</p> : d.topUsers.map((u) => (
-          <div key={String(u.userId)} className="flex justify-between text-sm"><span className="text-slate-400">{String(u.userId)}</span><span className="font-mono">${Number(u.costUSD).toFixed(4)}</span></div>
+        <h3 className="mb-2 text-sm font-semibold text-[var(--ll-text)]">Highest-cost users (30d)</h3>
+        {d.topUsers.length === 0 ? <p className="text-xs text-[var(--ll-text-muted)]">None</p> : d.topUsers.map((u) => (
+          <div key={String(u.userId)} className="flex justify-between text-sm"><span className="text-[var(--ll-text-muted)]">{String(u.userId)}</span><span className="font-mono">${Number(u.costUSD).toFixed(4)}</span></div>
         ))}
       </Card>
     </div>
@@ -108,12 +108,12 @@ function GoalsPanel() {
   useEffect(() => { getJSON("/api/admin/agents/goals").then((d) => setRows(d.goals)).catch(() => setRows([])); }, []);
   return (
     <div className="space-y-2">
-      {rows.length === 0 ? <p className="text-sm text-slate-400">No open goals.</p> : rows.map((g) => (
+      {rows.length === 0 ? <p className="text-sm text-[var(--ll-text-muted)]">No open goals.</p> : rows.map((g) => (
         <Card key={String(g.id)}>
           <div className="flex justify-between">
             <div>
-              <div className="text-sm text-slate-100">{String(g.goalDescription)}</div>
-              <div className="text-xs text-slate-500">{String(g.agentName)} · step {String(g.stepCount)} {g.pauseReason ? `· ${String(g.pauseReason)}` : ""}</div>
+              <div className="text-sm text-[var(--ll-text)]">{String(g.goalDescription)}</div>
+              <div className="text-xs text-[var(--ll-text-muted)]">{String(g.agentName)} · step {String(g.stepCount)} {g.pauseReason ? `· ${String(g.pauseReason)}` : ""}</div>
             </div>
             <span className="text-xs text-amber-400">{String(g.status)}</span>
           </div>
@@ -133,12 +133,12 @@ function EscalationsPanel() {
   }
   return (
     <div className="space-y-2">
-      {rows.length === 0 ? <p className="text-sm text-slate-400">No pending escalations.</p> : rows.map((e) => (
+      {rows.length === 0 ? <p className="text-sm text-[var(--ll-text-muted)]">No pending escalations.</p> : rows.map((e) => (
         <Card key={String(e.id)}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-sm text-slate-100">{String(e.reason)} <span className="ml-2 text-xs text-red-400">{String(e.priority)}</span></div>
-              <div className="text-xs text-slate-500">{String(e.agentName)} · inv {String(e.invocationId)} · {String(e.status)}</div>
+              <div className="text-sm text-[var(--ll-text)]">{String(e.reason)} <span className="ml-2 text-xs text-red-400">{String(e.priority)}</span></div>
+              <div className="text-xs text-[var(--ll-text-muted)]">{String(e.agentName)} · inv {String(e.invocationId)} · {String(e.status)}</div>
             </div>
             <div className="flex shrink-0 gap-1">
               <button onClick={() => act(String(e.id), "assign", {})} className="rounded bg-slate-600 px-2 py-1 text-xs text-white">Assign me</button>
@@ -156,12 +156,12 @@ function TriggersPanel() {
   useEffect(() => { getJSON("/api/admin/agents/triggers").then((d) => setRows(d.triggers)).catch(() => setRows([])); }, []);
   return (
     <Card>
-      <h3 className="mb-2 text-sm font-semibold text-slate-200">Event-triggered runs (30d)</h3>
-      {rows.length === 0 ? <p className="text-xs text-slate-500">No event-triggered runs yet.</p> : (
+      <h3 className="mb-2 text-sm font-semibold text-[var(--ll-text)]">Event-triggered runs (30d)</h3>
+      {rows.length === 0 ? <p className="text-xs text-[var(--ll-text-muted)]">No event-triggered runs yet.</p> : (
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase text-slate-400"><tr><th className="py-1">Agent</th><th>Runs</th><th>Success</th><th>Rate</th></tr></thead>
+          <thead className="text-left text-xs uppercase text-[var(--ll-text-muted)]"><tr><th className="py-1">Agent</th><th>Runs</th><th>Success</th><th>Rate</th></tr></thead>
           <tbody>{rows.map((t) => (
-            <tr key={String(t.agentName)} className="border-t border-slate-800">
+            <tr key={String(t.agentName)} className="border-t border-[var(--ll-border)]">
               <td className="py-1">{String(t.agentName)}</td><td>{String(t.total)}</td><td>{String(t.success)}</td>
               <td>{Math.round(Number(t.successRate) * 100)}%</td>
             </tr>
@@ -175,15 +175,15 @@ function TriggersPanel() {
 export default function AgentsDashboardPage() {
   const [tab, setTab] = useState<Tab>("agents");
   return (
-    <div className="mx-auto max-w-5xl p-6 text-slate-100">
+    <div className="mx-auto max-w-5xl p-6 text-[var(--ll-text)]">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-bold">Agent Platform</h1>
         <Link href="/admin/agents/invocations" className="text-sm text-emerald-400 hover:underline">Invocation log →</Link>
       </div>
-      <div className="mb-5 flex gap-1 border-b border-slate-700">
+      <div className="mb-5 flex gap-1 border-b border-[var(--ll-border)]">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`px-3 py-2 text-sm ${tab === t.id ? "border-b-2 border-emerald-400 text-slate-100" : "text-slate-400"}`}>
+            className={`px-3 py-2 text-sm ${tab === t.id ? "border-b-2 border-emerald-400 text-[var(--ll-text)]" : "text-[var(--ll-text-muted)]"}`}>
             {t.label}
           </button>
         ))}

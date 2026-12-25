@@ -3,7 +3,7 @@ import { logger } from "@/lib/logger";
 import { CANVA_MCP_URL, hasAnthropicApiKey } from "@/lib/canva/config";
 import { resolveCanvaMcpAuthorizationToken } from "@/lib/canva/canvaOAuth";
 
-const DEFAULT_MODEL = "claude-opus-4-1-20250805";
+const DEFAULT_MODEL = "claude-sonnet-5-6";
 const CANVA_DESIGN_URL_RE = /https:\/\/www\.canva\.com\/design\/[^\s")]+/;
 
 type CanvaGenerationResult = {
@@ -41,9 +41,11 @@ export async function generateCanvaAsset(prompt: string): Promise<CanvaGeneratio
   const model = process.env.ANTHROPIC_CANVA_MODEL ?? DEFAULT_MODEL;
   const authorizationToken = await resolveCanvaMcpAuthorizationToken();
   const response = await client.beta.messages.create({
-    betas: ["mcp-client-2025-04-04"],
+    betas: ["mcp-client-2025-11-20"],
     model,
-    max_tokens: 1000,
+    // Thinking is always on for this model and uses this limit too.
+    max_tokens: 16000,
+    output_config: { effort: "low" },
     mcp_servers: [
       {
         type: "url",
@@ -52,6 +54,7 @@ export async function generateCanvaAsset(prompt: string): Promise<CanvaGeneratio
         ...(authorizationToken ? { authorization_token: authorizationToken } : {}),
       },
     ],
+    tools: [{ type: "mcp_toolset", mcp_server_name: "canva" }],
     messages: [
       {
         role: "user",

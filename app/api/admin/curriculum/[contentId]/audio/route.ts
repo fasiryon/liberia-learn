@@ -1,5 +1,7 @@
+// route-policy: auth=session; scope=platform; authority=platform-content-admin; rationale=reading a lesson's voice status is open to staff; buying a voice for a shared lesson is for platform administrators only
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { requirePlatformContentAdmin } from "@/lib/auth/platformContentAuthority";
 import { prisma } from "@/lib/db";
 import { getCurrentLessonAudio, queueLessonAudioGeneration } from "@/lib/lessons/audioGeneration";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
@@ -34,7 +36,7 @@ export async function POST(
   { params }: { params: { contentId: string } }
 ) {
   try {
-    const user = await requireRole("ADMIN", "TEACHER");
+    const user = await requirePlatformContentAdmin();
     const content = await prisma.curriculumContent.findUnique({
       where: { contentId: params.contentId },
       select: { contentId: true, version: true, payload: true, subject: true },

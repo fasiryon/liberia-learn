@@ -1,15 +1,20 @@
+// route-policy: auth=session; scope=record; authority=assignment-class-teacher-or-school-admin; rationale=a teacher of the assignment's own-school class (or a school admin) turns a suggestion into the official, teacher-verified score
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { approvableMark, markOutOf, markProblem } from "@/lib/assignments/marks";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
 
 export const dynamic = "force-dynamic";
 
 const ApproveBodySchema = z.object({
-  overrideGrade: z.number().int().min(0).max(100).optional(),
+  /** A mark the teacher typed. */
+  overrideGrade: z.number().int().min(0).optional(),
+  /** The converted mark the teacher was shown. What is saved is what they saw. */
+  expectedMark: z.number().int().min(0).optional(),
 });
 
 export async function POST(
@@ -35,6 +40,7 @@ export async function POST(
           select: {
             id: true,
             title: true,
+            points: true,
             classId: true,
             Class: {
               select: {
@@ -68,11 +74,22 @@ export async function POST(
       return NextResponse.json({ error: "No AI grade to approve" }, { status: 400 });
     }
 
-    const finalGrade = parsed.data.overrideGrade ?? submission.aiGrade;
+    const { points } = submission.Assignment;
+    const { overrideGrade, expectedMark } = parsed.data;
+    if (overrideGrade === undefined) {
+      const offered = approvableMark(submission, points);
+      if (offered === null) return NextResponse.json({ error: "There is no suggestion to approve. Type a mark." }, { status: 400 });
+      if (expectedMark === undefined) return NextResponse.json({ error: "Reload the page, check the mark and approve it again." }, { status: 400 });
+      if (expectedMark !== offered) return NextResponse.json({ error: "The suggested mark has changed. Reload the page and check it." }, { status: 409 });
+    }
+    const finalGrade = overrideGrade ?? expectedMark!;
+    const problem = markProblem(finalGrade, points);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     const now = new Date();
 
-    const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.submissionId },
+    // Only while the work still waits with the same suggestion, so a mark given meanwhile is never replaced.
+    const changed = await prisma.assignmentSubmission.updateMany({
+      where: { id: params.submissionId, teacherApproved: false, aiGrade: submission.aiGrade },
       data: {
         score: finalGrade,
         feedback: submission.aiFeedback ?? undefined,
@@ -82,18 +99,21 @@ export async function POST(
         approvedAt: now,
       },
     });
+    if (changed.count !== 1) {
+      return NextResponse.json({ error: "This work has been marked, or its suggestion has changed. Reload the page and check it." }, { status: 409 });
+    }
 
     logAudit({
       userId: user.id,
       schoolId: user.schoolId,
       action: "homework.ai_grade_approved",
       resourceType: "assignment_submission",
-      resourceId: updated.id,
+      resourceId: submission.id,
       details: {
         assignmentId: submission.Assignment.id,
         aiGrade: submission.aiGrade,
         finalGrade,
-        overridden: parsed.data.overrideGrade !== undefined,
+        overridden: overrideGrade !== undefined,
       },
     });
 
@@ -101,7 +121,7 @@ export async function POST(
 
     sendPushToUser(studentUserId, {
       title: "Assignment Graded",
-      body: `Your ${submission.Assignment.title} has been graded. Score: ${finalGrade}/100`,
+      body: `Your ${submission.Assignment.title} has been graded. Score: ${markOutOf(finalGrade, points)}`,
       url: `/student/assignments/${submission.assignmentId}`,
     }).catch(() => null);
 
@@ -116,7 +136,7 @@ export async function POST(
         guardianId,
         messageType: "custom",
         payload: {
-          message: `${submission.Student.user.name ?? "Your student"} received ${finalGrade}/100 on ${submission.Assignment.title}. Log in to LiberiaLearn to see feedback.`,
+          message: `${submission.Student.user.name ?? "Your student"} received ${markOutOf(finalGrade, points)} on ${submission.Assignment.title}. Log in to LiberiaLearn to see feedback.`,
           studentName: submission.Student.user.name ?? "Student",
           assignmentTitle: submission.Assignment.title,
           schoolName: "",
@@ -129,10 +149,10 @@ export async function POST(
     return NextResponse.json({
       ok: true,
       submission: {
-        id: updated.id,
-        grade: updated.score,
-        teacherApproved: updated.teacherApproved,
-        approvedAt: updated.approvedAt?.toISOString() ?? null,
+        id: submission.id,
+        grade: finalGrade,
+        teacherApproved: true,
+        approvedAt: now.toISOString(),
       },
     });
   } catch (err: unknown) {

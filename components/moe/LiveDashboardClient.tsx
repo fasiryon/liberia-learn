@@ -197,6 +197,7 @@ export default function LiveDashboardClient({
         </p>
 
         <div className="flex items-center gap-2">
+          <a href="/moe/dashboard" className="inline-flex min-h-11 items-center rounded-xl border border-slate-500 px-4 text-sm font-semibold text-slate-100 hover:border-slate-300">Back to Home</a>
           <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5">
             <PulseDot />
             <span className="text-xs font-semibold text-emerald-400">

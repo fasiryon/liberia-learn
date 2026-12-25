@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
+import { learnerAudioParts } from "@/lib/audio/narrationCheck";
 import { isLessonAudioIntegrityCurrent } from "@/lib/audio/lessonAudioIntegrity";
 import { resolveLessonTitle } from "@/lib/lessons/resolveLessonTitle";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
@@ -403,6 +404,8 @@ export async function GET(
         ? {
             ...latestAudio,
             status: audioStatus,
+            // A held clip has not been heard by a person yet, so its address stays on the server.
+            audioParts: audioStatus === "GENERATED" ? learnerAudioParts(latestAudio.audioParts) : null,
           }
         : { status: "NOT_GENERATED" },
       activeVideo: activeVideo

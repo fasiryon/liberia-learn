@@ -1,3 +1,4 @@
+import { learnerAudioParts } from "@/lib/audio/narrationCheck";
 // route-policy: auth=session; scope=record; authority=student-enrolled-in-the-scheduled-work-class; rationale=legacy audio requires school and enrollment checks and rejects governed pins until exact media authority is available
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
@@ -59,7 +60,7 @@ export async function POST(
     );
     const current = await getCurrentLessonAudio(sw.content.contentId, sw.content.version, undefined, text);
     if (current.audio?.status === "GENERATED") {
-      return NextResponse.json({ status: current.status, audio: current.audio });
+      return NextResponse.json({ status: current.status, audio: { ...current.audio, audioParts: learnerAudioParts(current.audio.audioParts) } });
     }
     const audio = await queueLessonAudioGeneration({
       lessonId: sw.content.contentId,
@@ -68,7 +69,7 @@ export async function POST(
       userId: user.id,
       text,
     });
-    return NextResponse.json({ status: audio.status, audio });
+    return NextResponse.json({ status: audio.status, audio: { ...audio, audioParts: learnerAudioParts(audio.audioParts) } });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message ?? "Audio request failed" }, { status: error?.status ?? 500 });
   }

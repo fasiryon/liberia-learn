@@ -1,4 +1,5 @@
-﻿import { NextResponse } from "next/server";
+﻿// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=lists the homework of one own-school class to its teacher or that school's administrator
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { requireTenant } from "@/lib/tenant";
@@ -9,7 +10,7 @@ const QuerySchema = z.object({
 });
 
 export async function GET(req: Request) {
-  await requireRole("TEACHER", "ADMIN");
+  const user = await requireRole("TEACHER", "ADMIN");
   const { schoolId } = await requireTenant();
 
   const url = new URL(req.url);
@@ -23,9 +24,9 @@ export async function GET(req: Request) {
     );
   }
 
-  // Tenant verification: class must belong to this schoolId
+  // The class must be in this school, and a teacher's own.
   const cls = await prisma.class.findFirst({
-    where: { id: parsed.data.classId, schoolId },
+    where: { id: parsed.data.classId, schoolId, ...(user.role === "TEACHER" ? { teacherId: user.id } : {}) },
     select: { id: true },
   });
 

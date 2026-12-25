@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { markRefusalMessage } from "@/lib/gam/markMessages";
 import { AITrustBadge } from "@/components/ai/AITrustBadge";
 import { AITrustDetails } from "@/components/ai/AITrustDetails";
 import type { AITrustSignal } from "@/lib/ai/trust";
@@ -39,7 +40,7 @@ export function AiReviewButton({ submissionId, alreadyReviewed }: Props) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to run AI review");
+        throw new Error(markRefusalMessage(data, "Failed to run AI review"));
       }
       const data = await res.json();
       setReviewed(true);

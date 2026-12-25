@@ -1,6 +1,8 @@
+// route-policy: auth=session; scope=tenant; authority=own-class-teacher; rationale=lists and sets up meetings only for classes whose teacher is the caller; no set-up and no join link while the live class setting is off
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { LIVE_CLASS_OFF, liveClassOn } from "@/lib/meetings/liveClass";
 import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
       orderBy: { startsAt: "asc" },
     });
 
-    return NextResponse.json({ meetings: meetings.map((m) => ({ ...m, attendeeCount: m._count.attendees })) });
+    return NextResponse.json({ meetings: meetings.map((m) => ({ ...m, joinUrl: liveClassOn() ? m.joinUrl : null, attendeeCount: m._count.attendees })) });
   } catch (err: any) {
     const status = err?.status ?? 500;
     return NextResponse.json({ error: err.message ?? "Internal error" }, { status });
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireRole("TEACHER", "ADMIN");
+    if (!liveClassOn()) return NextResponse.json({ error: LIVE_CLASS_OFF }, { status: 404 });
     const body = await req.json();
     const { classId, scheduledDate, periodName, subject } = body as {
       classId: string;

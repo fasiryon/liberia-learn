@@ -1,8 +1,10 @@
+// route-policy: auth=session; scope=tenant; authority=teacher-school-may-use-lesson; rationale=copies a platform, own-school or shared lesson into the teacher's own school
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { madeLesson, schoolMayUseLesson } from "@/lib/teacher/lessonAccess";
 import {
   createCurriculumContent,
   ensureCurriculumProvenance,
@@ -17,12 +19,14 @@ export async function POST(
   try {
     const user = await requireRole("TEACHER");
 
+    if (!user.schoolId) return NextResponse.json({ error: "School context required" }, { status: 403 });
+
     const source = await prisma.curriculumContent.findUnique({
       where: { contentId: params.contentId },
       include: { provenance: { select: { currentRevisionId: true } } },
     });
 
-    if (!source) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (!source || !(await schoolMayUseLesson(user, source))) return NextResponse.json({ error: "not_found" }, { status: 404 });
     if (source.editReviewStatus !== "APPROVED") {
       return NextResponse.json({ error: "can_only_fork_approved" }, { status: 403 });
     }
@@ -34,7 +38,7 @@ export async function POST(
     if (!source.teacherCreated) {
       // Case 1: forking an AI-generated lesson
       derivedFromContentId = source.contentId;
-    } else if (source.editedById === user.id) {
+    } else if (madeLesson(user.id, source)) {
       // Case 2: teacher creating v2 of their own published lesson
       lessonVersion = (source.lessonVersion ?? 1) + 1;
       parentLessonId = source.id;
@@ -43,6 +47,7 @@ export async function POST(
       derivedFromContentId = source.contentId;
     }
 
+    // The id and copiedByUserId both name the maker: lessonAccess.madeLesson reads them.
     const newContentId = `fork-${user.id.slice(-8)}-${randomUUID().slice(0, 8)}`;
 
     let sourceRevisionId = source.provenance?.currentRevisionId ?? null;
@@ -61,7 +66,7 @@ export async function POST(
         contentType: "lesson",
         status: "draft",
         version: new Date().toISOString().slice(0, 10),
-        payload: source.payload as any,
+        payload: { ...(source.payload as any), copiedByUserId: user.id },
         teacherCreated: true,
         editedById: user.id,
         editReviewStatus: null,

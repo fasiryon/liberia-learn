@@ -111,7 +111,7 @@ export async function explainLabState(input: ExplainLabStateParams): Promise<str
       ],
     });
 
-    const explanation = under120Words(result.content) || FALLBACK_EXPLANATION;
+    const explanation = (!result.stopIssue && under120Words(result.content)) || FALLBACK_EXPLANATION;
     const outputVerdict = await moderateText(explanation, "output", { audience: "minor" });
     if (outputVerdict.verdict !== "SAFE") {
       await enqueueEscalation({
@@ -139,7 +139,7 @@ export async function explainLabState(input: ExplainLabStateParams): Promise<str
       promptVersion,
       promptHash,
       result,
-      fallbackUsed: false,
+      fallbackUsed: Boolean(result.stopIssue),
       latencyMs: Date.now() - startedAt,
     });
     return explanation;

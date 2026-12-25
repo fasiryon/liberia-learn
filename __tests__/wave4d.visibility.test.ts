@@ -22,9 +22,9 @@ describe("POST /api/teacher/lessons/[contentId]/assign", () => {
     vi.doMock("@/lib/db", () => ({
       prisma: {
         curriculumContent: {
-          findUnique: vi.fn(async () => ({ contentId: "c-1", editedById: "t-1", editReviewStatus: "APPROVED" })),
+          findUnique: vi.fn(async () => ({ id: "c-1-id", contentId: "c-1", schoolId: "s-1", teacherCreated: true, payload: { createdByUserId: "t-1" }, editedById: "t-1", editReviewStatus: "APPROVED" })),
         },
-        class: { findUnique: vi.fn(async () => ({ schoolId: "s-1" })) },
+        class: { findFirst: vi.fn(async () => ({ id: "cls-1" })) },
         teacherLessonAssignment: { create: mockCreate },
       },
     }));
@@ -42,9 +42,9 @@ describe("POST /api/teacher/lessons/[contentId]/assign", () => {
     vi.doMock("@/lib/db", () => ({
       prisma: {
         curriculumContent: {
-          findUnique: vi.fn(async () => ({ contentId: "c-1", editedById: "t-1", editReviewStatus: "APPROVED" })),
+          findUnique: vi.fn(async () => ({ id: "c-1-id", contentId: "c-1", schoolId: "s-1", teacherCreated: true, payload: { createdByUserId: "t-1" }, editedById: "t-1", editReviewStatus: "APPROVED" })),
         },
-        class: { findUnique: vi.fn(async () => ({ schoolId: "s-1" })) },
+        class: { findFirst: vi.fn(async () => ({ id: "cls-1" })) },
         teacherLessonAssignment: { create: vi.fn(async () => { throw dupError; }) },
       },
     }));
@@ -62,7 +62,7 @@ describe("POST /api/teacher/lessons/[contentId]/assign", () => {
     vi.doMock("@/lib/db", () => ({
       prisma: {
         curriculumContent: {
-          findUnique: vi.fn(async () => ({ contentId: "c-1", editedById: "t-1", editReviewStatus: "PENDING" })),
+          findUnique: vi.fn(async () => ({ id: "c-1-id", contentId: "c-1", schoolId: "s-1", teacherCreated: true, payload: { createdByUserId: "t-1" }, editedById: "t-1", editReviewStatus: "PENDING" })),
         },
         teacherLessonAssignment: { create: vi.fn() },
       },

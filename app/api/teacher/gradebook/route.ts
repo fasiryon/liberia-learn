@@ -4,6 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
 
+import { loadClassHomework } from "@/lib/homework/classWork";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
@@ -81,8 +83,12 @@ export async function GET(req: NextRequest) {
           })
         : [];
 
+    const { homework, homeworkMarks } = await loadClassHomework({ classId, schoolId: user.schoolId, studentIds });
+
     return NextResponse.json({
       classes,
+      homework,
+      homeworkMarks,
       selectedClass: { id: targetClass.id, name: targetClass.name, subject: targetClass.subject },
       students: enrollments.map((e) => ({
         id: e.Student.id,

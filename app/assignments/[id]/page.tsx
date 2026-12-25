@@ -5,6 +5,8 @@ import Link from "next/link";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { answerTexts, questionTexts } from "@/lib/homework/questions";
+import { homeworkScoreDisplay } from "@/lib/gam/homeworkScoreDisplay";
 
 export const dynamic = "force-dynamic";
 
@@ -63,9 +65,10 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
   }
 
   const submission = homework.submissions[0] ?? null;
-  const questions = Array.isArray(homework.questions)
-    ? (homework.questions as any[])
-    : [];
+  const questions = questionTexts(homework.questions);
+  const earlierAnswers = answerTexts(submission?.answers, questions.length);
+  // REC-11: an unreviewed AI score is withheld; a reviewed one is labelled provisional.
+  const scoreDisplay = submission ? homeworkScoreDisplay(submission, "student") : null;
 
   const className = homework.Class?.name ?? "Class";
   const schoolName = homework.Class?.School?.name ?? "School";
@@ -116,13 +119,16 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
                 Submitted on{" "}
                 {new Date(submission.submittedAt).toLocaleString("en-US")}
               </p>
-              {(submission.teacherScore ?? submission.aiScore) != null && (
+              {scoreDisplay?.score != null && (
                 <p className="text-xs text-[var(--ll-text-muted)]">
                   · Score:{" "}
                   <span className="font-semibold text-[var(--ll-yellow)]">
-                    {submission.teacherScore ?? submission.aiScore}%
+                    {scoreDisplay.score}%
                   </span>
                 </p>
+              )}
+              {(scoreDisplay?.status === "PROVISIONAL" || scoreDisplay?.status === "AWAITING_REVIEW") && (
+                <p className="text-xs text-[var(--ll-text-muted)]">· {scoreDisplay.label}</p>
               )}
             </div>
           ) : (
@@ -162,21 +168,7 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
               </p>
             )}
 
-            {questions.map((q: any, index: number) => {
-              const label =
-                typeof q === "string"
-                  ? q
-                  : typeof q?.prompt === "string"
-                  ? q.prompt
-                  : `Question ${index + 1}`;
-
-              const existingAnswers =
-                (submission?.answers as any[] | null) ?? [];
-              const existingValue =
-                typeof existingAnswers[index] === "string"
-                  ? existingAnswers[index]
-                  : "";
-
+            {questions.map((label, index) => {
               return (
                 <div
                   key={index}
@@ -187,7 +179,7 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
                   </p>
                   <textarea
                     name={`answer-${index}`}
-                    defaultValue={existingValue}
+                    defaultValue={earlierAnswers[index]}
                     rows={3}
                     className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-xs text-[var(--ll-text)] outline-none focus:border-emerald-400"
                     placeholder="Type your answer here..."

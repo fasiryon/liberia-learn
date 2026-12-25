@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, Megaphone, Pin, PlusCircle, Trash2, Eye, EyeOff } from "lucide-react";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type Announcement = {
   id: string;
@@ -118,8 +117,6 @@ export default function AdminAnnouncementsPage() {
             Post school-wide announcements visible to students, teachers, and guardians.
           </p>
         </div>
-
-        <AdminNav />
 
         <div className="flex items-center justify-between">
           <div className="flex gap-2">

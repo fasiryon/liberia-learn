@@ -19,7 +19,7 @@ import type { AgentRole, ToolDefinition } from "@/lib/agents/types";
 const ALL_ROLES: AgentRole[] = ["student", "teacher", "principal", "guardian", "moe", "admin", "system"];
 
 const detectionOutput = z.object({
-  category: z.enum(["cron_miss", "migration_drift", "error_spike", "cost_cap_breach"]),
+  category: z.enum(["cron_miss", "migration_drift", "error_spike", "cost_cap_breach", "model_lifecycle"]),
   detected: z.boolean(),
   severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
   message: z.string(),

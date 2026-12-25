@@ -73,6 +73,8 @@ export async function generateLessonIllustration(input: {
     const vision = await visionQualityCheck({ imageUrl: image.url, subjectFocus: input.subjectFocus });
     if (!vision.ok) {
       lastReason = vision.reason ?? "vision gate failed";
+      // The check gave no verdict. A second paid image would not change that.
+      if (vision.unchecked) return { ok: false, bytes: null, reason: lastReason, attempts: attempt, cost };
       continue;
     }
 

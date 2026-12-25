@@ -1,6 +1,8 @@
+// route-policy: auth=cron; scope=none; authority=cron-secret; rationale=scheduled job builds each school's term snapshot and returns no pupil records
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { excludeSyntheticSchoolWhere } from "@/lib/loadTest/syntheticIdentity";
+import { averagePercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
             score: { not: null },
             gradedAt: { gte: termStart },
           },
-          select: { score: true },
+          select: { score: true, Assignment: { select: { points: true } } },
         }),
         prisma.attendance.findMany({
           where: {
@@ -61,10 +63,7 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
-      const avgGrade =
-        gradeRows.length > 0
-          ? gradeRows.reduce((s, r) => s + (r.score ?? 0), 0) / gradeRows.length
-          : 0;
+      const avgGrade = averagePercent(gradeRows.map((r) => ({ score: r.score, points: r.Assignment.points }))) ?? 0;
 
       const attendance =
         attendanceRows.length > 0

@@ -66,10 +66,12 @@ describe("assignment notification helpers", () => {
         studentId: "student-1",
         studentName: "Student One",
         assignmentTitle: "Essay",
-        score: 91,
+        score: 18,
+        points: 20,
       })
     ).resolves.toBeUndefined();
 
+    expect(JSON.stringify(mockSendGuardianSMS.mock.calls)).toContain("18/20 on Essay");
     expect(mockSendGuardianSMS).toHaveBeenCalledOnce();
     expect(mockNotificationLogCreate).toHaveBeenCalledOnce();
   });

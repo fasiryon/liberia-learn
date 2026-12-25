@@ -1,4 +1,5 @@
 // app/api/moe/counties/route.ts — Sprint 6
+// route-policy: auth=session; scope=national; authority=elevated; rationale=MOE aggregate; counties with fewer than five pupils, or results from fewer than five, are suppressed
 // All 15 Liberian counties with performance metrics.
 // No PII — aggregated, cohorts < 5 suppressed.
 // 15-minute Redis cache.
@@ -7,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isMoePortalEnabled } from "@/lib/serverFlags";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { requireMoeActor } from "@/lib/moe/authority";
+import { tooFewAssessed } from "@/lib/moe/smallGroups";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { withRedisCache } from "@/lib/cache/redisCache";
@@ -72,7 +74,7 @@ async function buildCountyPayload(from: string, to: string) {
 
   const counties = geoResult.counties.map((c) => {
     const countyStudents = countyStudentMap.get(c.county) ?? 0;
-    const suppressed = !c.hasData || countyStudents < MIN_COHORT;
+    const suppressed = !c.hasData || countyStudents < MIN_COHORT || tooFewAssessed(c.assessedPupils);
     return {
       county: c.county,
       hasData: c.hasData && !suppressed,
@@ -82,7 +84,11 @@ async function buildCountyPayload(from: string, to: string) {
     };
   });
 
-  const insights = buildNationalInsights({ geo: geoResult, curriculum });
+  // A hidden county is not named as rising or falling either.
+  const hidden = new Set(counties.filter((c) => c.suppressed).map((c) => c.county));
+  const none = { masteryAvg: null, growthAvg: null, atRiskPct: null, attendanceProxyAvg: null };
+  const geo = { ...geoResult, counties: geoResult.counties.map((c) => (hidden.has(c.county) ? { ...c, hasData: false, metrics: none } : c)) };
+  const insights = buildNationalInsights({ geo, curriculum });
 
   return {
     generatedAt: new Date().toISOString(),
@@ -117,7 +123,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "from must be <= to" }, { status: 400 });
     }
 
-    const cacheKey = `moe:counties:v1:${from}:${to}`;
+    const cacheKey = `moe:counties:v2:${from}:${to}`;
     const payload = await withRedisCache(cacheKey, CACHE_TTL_SEC, () =>
       buildCountyPayload(from, to)
     );

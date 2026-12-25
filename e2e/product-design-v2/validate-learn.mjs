@@ -71,7 +71,7 @@ async function dashboardGeometry() {
   return page.evaluate(() => {
     const rail = document.querySelector(".pdv2-rail").getBoundingClientRect();
     const workspace = document.querySelector(".pdv2-body").getBoundingClientRect();
-    const main = document.querySelector("main.pdv2-today");
+    const main = document.querySelector("main.pdv2-today, main.home");
     const box = main.getBoundingClientRect(); const style = getComputedStyle(main);
     const contentLeft = box.left + parseFloat(style.paddingLeft); const contentRight = box.right - parseFloat(style.paddingRight);
     return {
@@ -86,21 +86,22 @@ async function dashboardGeometry() {
     };
   });
 }
-function assertDashboardGeometry(m, label) {
+function assertDashboardGeometry(m, label, { cap, pad } = { cap: 1440, pad: 32 }) {
   const close = (actual, expected, message) => assert(Math.abs(actual - expected) <= 1, `${label} ${message}: ${actual}, expected ${expected}`);
   // Approved V3 dashboard frame: capped at 1440px INCLUDING 32px padding on each side.
+  // Home has the frame the owner approved on 24 December 2026 (HOME_FRAME below).
   // Keep these expectations independent of computed CSS so a changed/removed cap cannot bless itself.
-  close(m.maxWidth, 1440, "dashboard max-width");
-  close(m.paddingLeft, 32, "left padding"); close(m.paddingRight, 32, "right padding");
+  close(m.maxWidth, cap, "dashboard max-width");
+  close(m.paddingLeft, pad, "left padding"); close(m.paddingRight, pad, "right padding");
   assert(m.railWidth > 0 && m.railRight < m.viewportWidth, `${label} desktop rail missing`);
   close(m.railLeft, 0, "rail left edge");
   close(m.workspaceLeft, m.railRight, "workspace starts after rail");
   close(m.workspaceRight, m.viewportWidth, "workspace right edge");
-  close(m.frameWidth, Math.min(m.workspaceWidth, 1440), "frame fills available width up to cap");
-  close(m.contentWidth, Math.min(m.workspaceWidth, 1440) - 64, "usable content width");
+  close(m.frameWidth, Math.min(m.workspaceWidth, cap), "frame fills available width up to cap");
+  close(m.contentWidth, Math.min(m.workspaceWidth, cap) - 2 * pad, "usable content width");
   close(m.centerOffset, 0, "content centered within workspace");
   close(m.leftSpace, m.rightSpace, "balanced available whitespace");
-  close(m.leftSpace, Math.max(0, (m.workspaceWidth - 1440) / 2) + 32, "workspace whitespace");
+  close(m.leftSpace, Math.max(0, (m.workspaceWidth - cap) / 2) + pad, "workspace whitespace");
   assert(m.gap >= 24 && m.rightSpace >= 24, `${label} content lacks sidebar/edge separation`);
   assert(m.frameLeft >= m.railRight - 1 && m.frameRight <= m.workspaceRight + 1, `${label} frame outside workspace`);
 }
@@ -109,16 +110,17 @@ function assertDashboardGeometry(m, label) {
 for (const route of ["/student/today", "/student/learn"]) for (const width of [1280, 1440, 1600, 1920]) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${base}${route}?grade=6`);
-  await page.locator("main.pdv2-today h1").waitFor();
+  await page.locator(":is(main.pdv2-today,main.home) h1").waitFor();
   const after = await dashboardGeometry();
   assert.equal(await overflow(), false, `${route}/${width} overflows`);
-  assertDashboardGeometry(after, `${route}/${width}`);
+  // HOME_FRAME: 1280px, with side padding of 3% of the window up to 40px.
+  assertDashboardGeometry(after, `${route}/${width}`, route === "/student/today" ? { cap: 1280, pad: Math.min(40, width * 0.03) } : undefined);
   // B. Visible desktop sign out in the rail utility area, through the safe-logout page.
   const signOut = page.locator(".pdv2-rail-support").getByRole("link", { name: "Sign out", exact: true });
   assert(await signOut.isVisible(), `${route}/${width} sign out hidden`);
   assert.equal(await signOut.getAttribute("href"), "/signout");
   const box = await signOut.boundingBox(); assert(box.y + box.height <= 900, `${route}/${width} sign out below the viewport`);
-  assert.equal(await page.locator("nav[aria-label=Student] a").count(), 5);
+  assert.equal(await page.locator("nav[aria-label=Student] :is(a,summary):visible").count(), 7);
   assert.equal(await page.locator("nav[aria-label=Student]").getByText("Sign out").count(), 0);
   if (width === 1440 || width === 1920) await page.screenshot({ path: `${out}/shell-${route.split("/").pop()}-${width}.png` });
   evidence.shell.push({ route, width, after });
@@ -128,7 +130,7 @@ assert(await page.getByText("Account and preferences", { exact: true }).isVisibl
 for (const width of [390, 360, 320]) {
   await page.setViewportSize({ width, height: 844 });
   await page.goto(`${base}/student/learn?grade=6`);
-  await page.locator("main.pdv2-today h1").waitFor();
+  await page.locator(":is(main.pdv2-today,main.home) h1").waitFor();
   assert.equal(await page.locator(".pdv2-rail-support").isVisible(), false);
   const menu = page.locator(".pdv2-account-menu summary");
   assert(await menu.isVisible(), `${width} account menu hidden`);
@@ -139,7 +141,7 @@ for (const width of [390, 360, 320]) {
   assert.equal(await overflow(), false, `${width} overflows with menu open`);
   if (width === 390) await page.screenshot({ path: `${out}/shell-account-menu-390.png` });
   await page.keyboard.press("Escape"); await menu.click();
-  const nav = page.locator("nav[aria-label=Student] a"); assert.equal(await nav.count(), 5);
+  const nav = page.locator("nav[aria-label=Student] :is(a,summary):visible"); assert.equal(await nav.count(), 5);
   for (let i = 0; i < 5; i++) { const b = await nav.nth(i).boundingBox(); assert(b.height >= 48 && b.width >= 44, `${width} nav item ${i} too small`); }
 }
 await page.setViewportSize({ width: 1440, height: 900 });
@@ -158,7 +160,7 @@ for (const route of ["/student/today", "/student/learn"]) for (const grade of [2
   if (wide) await page.addStyleTag({ content: WIDE_FONT });
   const offenders = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > document.documentElement.clientWidth + 0.5; }).map((el) => el.tagName.toLowerCase() + "." + String(el.className).trim().split(/\s+/).join(".")).slice(0, 6));
   assert.equal(await overflow(), false, `${route} ${grade}/${width}${wide ? " wide font" : ""} overflows: ${offenders.join(", ")}`);
-  const nav = page.locator("nav[aria-label=Student] a"); assert.equal(await nav.count(), 5);
+  const nav = page.locator("nav[aria-label=Student] :is(a,summary):visible"); assert.equal(await nav.count(), width < 768 ? 5 : 7);
   const primary = await page.locator(route === "/student/today" ? ".pdv2-hero .pdv2-action-primary" : ".pdv2-learn-option").first().boundingBox();
   assert(primary.height >= (grade === 2 ? 56 : 48), `${route} ${grade}/${width} target ${primary.height}`);
   if (width < 768) { const menu = await page.locator(".pdv2-account-menu summary").boundingBox(); assert(menu && menu.height >= 44 && menu.x + menu.width <= width, `${route} ${grade}/${width} account menu`); }

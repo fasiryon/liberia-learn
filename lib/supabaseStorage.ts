@@ -1,3 +1,4 @@
+import { lessonAudioObjectPath } from "@/lib/audio/lessonAudioPath";
 const DEFAULT_LOGO_BUCKET = "school-logos";
 const DEFAULT_LESSON_AUDIO_BUCKET = "lesson-audio";
 const DEFAULT_LESSON_PDF_BUCKET = "lesson-pdf";
@@ -20,6 +21,8 @@ export async function uploadBinaryToSupabase(input: {
   path: string;
   contentType: string;
   body: Buffer;
+  /** Never replace an existing file. Use only when the path contains a hash of the bytes. */
+  immutable?: boolean;
 }) {
   const { baseUrl, serviceKey, bucket } = getSupabaseConfig(input.bucket);
   const key = input.path.replace(/^\/+/, "");
@@ -31,42 +34,35 @@ export async function uploadBinaryToSupabase(input: {
       Authorization: `Bearer ${serviceKey}`,
       apikey: serviceKey,
       "Content-Type": input.contentType || "application/octet-stream",
-      "x-upsert": "true",
+      "x-upsert": input.immutable ? "false" : "true",
     },
     body: input.body as unknown as BodyInit,
   });
 
   if (!response.ok) {
-    throw new Error(`Supabase upload failed (${response.status})`);
+    // The path names the bytes, so a file that is already there is this file.
+    const alreadyStored = input.immutable && (response.status === 409 || /"(statusCode":\s*"?409|error":\s*"Duplicate)"?/i.test(await response.text().catch(() => "")));
+    if (!alreadyStored) throw new Error(`Supabase upload failed (${response.status})`);
   }
 
   return `${baseUrl}/storage/v1/object/public/${bucket}/${key}`;
-}
-
-export function lessonAudioSupabasePath(input: {
-  grade: number;
-  subject: string;
-  contentId: string;
-  voice: string;
-}) {
-  const safeSubject = input.subject.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const safeContentId = input.contentId.trim().replace(/[^a-zA-Z0-9._-]+/g, "-");
-  const safeVoice = input.voice.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-") || "alloy";
-  return `grade-${input.grade}/${safeSubject}/${safeContentId}/${safeVoice}.mp3`;
 }
 
 export async function uploadLessonAudioToSupabase(input: {
   grade: number;
   subject: string;
   contentId: string;
+  contentVersion: string;
   voice: string;
+  sourceText: string;
   body: Buffer;
 }) {
   return uploadBinaryToSupabase({
     bucket: process.env.SUPABASE_LESSON_AUDIO_BUCKET ?? DEFAULT_LESSON_AUDIO_BUCKET,
-    path: lessonAudioSupabasePath(input),
+    path: lessonAudioObjectPath({ ...input, lessonId: input.contentId, audio: input.body, partNumber: 1 }),
     contentType: "audio/mpeg",
     body: input.body,
+    immutable: true,
   });
 }
 

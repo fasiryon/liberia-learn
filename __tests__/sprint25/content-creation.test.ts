@@ -108,7 +108,9 @@ describe("PATCH /api/teacher/lessons/[id]", () => {
       id: "lesson-db-id-1",
       contentId: "content-1",
       title: "Old title",
-      payload: { body: "<p>Old body</p>" },
+      payload: { body: "<p>Old body</p>", createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
       editedById: "teacher-1",
       scheduledWork: [],
     });
@@ -162,8 +164,10 @@ describe("POST /api/teacher/lessons (create)", () => {
       id: "lesson-db-id-2",
       contentId: "content-2",
       title: "New lesson",
-      payload: { body: "" },
-      editedById: null, // Not yet claimed
+      payload: { body: "", createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
+      editedById: null,
       scheduledWork: [{ classId: "class-1" }],
     });
     mockClassFindFirst.mockResolvedValue({ id: "class-1" }); // teacher teaches this class
@@ -190,6 +194,10 @@ describe("GET /api/teacher/lessons/[id]/versions", () => {
     mockRequireRole.mockResolvedValue(teacher);
     mockCurriculumContentFindUnique.mockResolvedValue({
       id: "lesson-db-id-1",
+      contentId: "content-1",
+      payload: { createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
       editedById: "teacher-1",
       scheduledWork: [],
     });
@@ -283,6 +291,10 @@ describe("POST /api/teacher/lessons/[id]/share", () => {
     mockRequireRole.mockResolvedValue(teacher);
     mockCurriculumContentFindUnique.mockResolvedValue({
       id: "lesson-db-id-1",
+      contentId: "content-1",
+      payload: { createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
       editedById: "teacher-1",
     });
     mockLessonShareUpsert.mockResolvedValue({ id: "share-1" });
@@ -309,6 +321,10 @@ describe("DELETE /api/teacher/lessons/[id]/share", () => {
     mockRequireRole.mockResolvedValue(teacher);
     mockCurriculumContentFindUnique.mockResolvedValue({
       id: "lesson-db-id-1",
+      contentId: "content-1",
+      payload: { createdByUserId: "teacher-1" },
+      schoolId: "school-1",
+      teacherCreated: true,
       editedById: "teacher-1",
     });
     mockLessonShareDeleteMany.mockResolvedValue({ count: 1 });

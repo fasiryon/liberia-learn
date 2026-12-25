@@ -1,0 +1,11 @@
+/* Administrator Home and Classes (approved 24 December 2026), on the shared Home styles. */
+.pdv2-shell .admin-home .home-next { grid-template-columns: minmax(0,1fr); min-height: 0; }
+.admin-facts a { background: var(--ll-surface); } .admin-facts .staff-facts > li > a > span { font-weight: 600; } .admin-facts .staff-facts { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); }
+.staff-shell .home-row > .staff-tag, .staff-tag { flex: none; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--st-mark); background: var(--st-soft); color: var(--ll-text); font-size: 14px; font-weight: 600; }
+.admin-week { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; align-items: end; text-align: center; }
+.admin-week li { display: grid; gap: 6px; justify-items: center; font-size: 14px; } .admin-week i { display: block; width: 100%; max-width: 44px; border-radius: 8px 8px 0 0; background: var(--st-school); box-shadow: inset 0 0 0 1px var(--st-mark); }
+.admin-classes { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr)); gap: 16px; }
+.admin-classes > li { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 16px; align-items: start; padding: 14px; border-radius: 22px; background: var(--ll-surface); overflow-wrap: anywhere; }
+.admin-classes svg { width: 88px; height: 88px; border-radius: 16px; } .admin-classes h2 { font-size: 18px; } .admin-classes .staff-tag { display: inline-block; margin-top: 8px; }
+.admin-add { margin-bottom: 20px; } .admin-add form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 14px; align-items: end; }
+.admin-add label { display: grid; gap: 6px; font-weight: 600; } .admin-add :is(input,select) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; font-weight: 400; }

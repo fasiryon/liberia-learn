@@ -1,12 +1,15 @@
+// route-policy: auth=session; scope=tenant; authority=student-class-enrollment; rationale=a pupil sees only live classes of the classes they are enrolled in, and none while the live class setting is off
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { liveClassOn } from "@/lib/meetings/liveClass";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const user = await requireRole("STUDENT");
+    if (!liveClassOn()) return NextResponse.json({ sessions: [] });
 
     const student = await prisma.student.findUnique({
       where: { userId: user.id },

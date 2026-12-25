@@ -1,7 +1,9 @@
+// route-policy: auth=session; scope=tenant; authority=teacher-own-classes-or-school-admin; rationale=a teacher sees only classes they teach and an administrator only their own school
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { buildTeacherClassPerformance } from "@/lib/reporting/teacherClassPerformance";
+import { completionPercent, lessonPeriods } from "@/lib/reporting/lessonPeriods";
 import { isAdaptiveEngineEnabled } from "@/lib/serverFlags";
 import { buildClassIntelligence } from "@/lib/student/adaptiveRecommendations";
 import { generateTeacherAlerts, getActiveTeacherAlerts } from "@/lib/intelligence/teacherAlerts";
@@ -19,7 +21,7 @@ export async function GET() {
 
     const classes = await prisma.class.findMany({
       where: classWhere,
-      select: { id: true, name: true, subject: true, gradeLevel: true },
+      select: { id: true, name: true, subject: true, gradeLevel: true, _count: { select: { enrollments: true } } },
     });
     const school =
       user.schoolId && (prisma as any).school
@@ -75,21 +77,8 @@ export async function GET() {
       orderBy: { scheduledDate: "asc" },
     });
 
-    const completedCount =
-      todayWork.length > 0
-        ? await prisma.studentProgress.count({
-            where: {
-              scheduledWorkId: { in: todayWork.map((w) => w.id) },
-              completedAt: { not: null },
-            },
-          })
-        : 0;
-
-    const totalStudents = await prisma.enrollment.count({ where: { classId: { in: classIds } } });
-    const expectedCompletions =
-      todayWork.length * Math.max(totalStudents / Math.max(classIds.length, 1), 1);
-    const completionRate =
-      expectedCompletions > 0 ? Math.round((completedCount / expectedCompletions) * 100) : 0;
+    // Copies left in one period are one lesson.
+    const todayLessons = lessonPeriods(todayWork);
 
     const todayProgress =
       todayWork.length > 0
@@ -97,6 +86,7 @@ export async function GET() {
             where: { scheduledWorkId: { in: todayWork.map((work) => work.id) } },
             select: {
               scheduledWorkId: true,
+              studentId: true,
               startedAt: true,
               completedAt: true,
               exitTicketScore: true,
@@ -104,25 +94,15 @@ export async function GET() {
           })
         : [];
 
-    const progressByWork = new Map<
-      string,
-      { started: number; completed: number; totalScore: number; scored: number }
-    >();
-    for (const progress of todayProgress) {
-      const current = progressByWork.get(progress.scheduledWorkId) ?? {
-        started: 0,
-        completed: 0,
-        totalScore: 0,
-        scored: 0,
-      };
-      if (progress.startedAt || progress.completedAt) current.started += 1;
-      if (progress.completedAt) current.completed += 1;
-      if (typeof progress.exitTicketScore === "number") {
-        current.totalScore += progress.exitTicketScore;
-        current.scored += 1;
-      }
-      progressByWork.set(progress.scheduledWorkId, current);
-    }
+    // How many pupils are marked today in each class; null when that could not be read.
+    const attendanceMarkedToday = await (async () => Object.fromEntries((await prisma.attendance.groupBy({
+      by: ["classId"],
+      where: { schoolId: user.schoolId!, classId: { in: classIds }, date: startOfDay },
+      _count: { _all: true },
+    })).map((row) => [row.classId, row._count._all])))().catch(() => null);
+
+    const pupilsByClass = new Map(classes.map((cls) => [cls.id, cls._count?.enrollments ?? 0]));
+    const completionRate = completionPercent(todayLessons, todayProgress.filter((row) => row.completedAt), (classId) => pupilsByClass.get(classId) ?? 0);
 
     const classesWithWork = new Set(todayWork.map((w) => w.classId));
     const classesWithoutLesson = classes
@@ -254,7 +234,7 @@ export async function GET() {
 
     // Generate teacher alerts from class signals, then fetch active ones
     const atRiskStudents = classPerformance.flatMap((cls) =>
-      cls.atRiskStudents.map((s) => ({
+      cls.notStartedOrAway.map((s) => ({
         studentId: s.studentId,
         name: s.name,
         classId: s.classId,
@@ -273,15 +253,7 @@ export async function GET() {
         weakTopicSequenceSummaries: classIntelligence?.weakTopicSequenceSummaries ?? [],
         classIds,
         assignmentCompletionGaps,
-        classAverageDrops: classPerformance
-          .filter((cls) => typeof cls.averageQuizScore === "number" && cls.averageQuizScore < 60)
-          .map((cls) => ({
-            classId: cls.classId,
-            className: cls.className,
-            subject: cls.subject,
-            currentAverage: cls.averageQuizScore ?? 0,
-            previousAverage: Math.min(100, (cls.averageQuizScore ?? 0) + 12),
-          })),
+        // No class-average drop here: nothing stores an earlier average to compare with.
       }).catch(() => null);
     }
 
@@ -290,29 +262,30 @@ export async function GET() {
       : [];
 
     return NextResponse.json({
-      scheduledToday: todayWork.length,
+      scheduledToday: todayLessons.length,
       completionRateToday: completionRate,
       assignmentsPendingGrading,
       labsPendingReview,
       classesWithoutLesson,
-      todayLessons: todayWork.map((work) => {
-        const progress = progressByWork.get(work.id) ?? {
-          started: 0,
-          completed: 0,
-          totalScore: 0,
-          scored: 0,
-        };
+      attendanceMarkedToday,
+      todayLessons: todayLessons.map(({ lesson: work, ids }) => {
+        const rows = todayProgress.filter((row) => ids.includes(row.scheduledWorkId));
+        const pupils = (matches: (row: (typeof rows)[number]) => unknown) => new Set(rows.filter(matches).map((row) => row.studentId)).size;
+        const scores = rows.map((row) => row.exitTicketScore).filter((score): score is number => typeof score === "number");
         return {
           id: work.id,
+          classId: work.classId,
+          contentId: work.contentId,
+          periodNumber: work.periodNumber ?? null,
+          startTime: work.startTime ?? null,
           title: (work.content.payload as any)?.title || work.contentId,
           className: work.class.name,
           teacherName: work.class.Teacher?.name ?? "Teacher",
           durationMinutes: String(work.classFormat ?? "").startsWith("block") ? 90 : 45,
           status: work.isDelivered ? "delivered" : "pending",
-          startedCount: progress.started,
-          completedCount: progress.completed,
-          averageExitTicketScore:
-            progress.scored > 0 ? Math.round(progress.totalScore / progress.scored) : null,
+          startedCount: pupils((row) => row.startedAt || row.completedAt),
+          completedCount: pupils((row) => row.completedAt),
+          averageExitTicketScore: scores.length > 0 ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
         };
       }),
       recentLessons: recentLessons.map((l) => ({
@@ -336,6 +309,7 @@ export async function GET() {
       })),
       classIntelligence,
       teacherAlerts,
+      teacherName: user.name ?? null,
       schoolCode: school?.code ?? null,
       schoolName: school?.name ?? null,
       schoolId: user.schoolId ?? null,

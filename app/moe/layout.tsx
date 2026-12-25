@@ -9,11 +9,14 @@ import { authOptions } from "@/lib/auth";
 import { getMoePortalAllowlist, isMoePortalEnabled } from "@/lib/serverFlags";
 import { prisma } from "@/lib/db";
 import { OfficialTourMount } from "@/components/tours/TourMount";
-import MoeShell from "./MoeShell";
+import { MinistryShell } from "@/components/ministry/MinistryShell";
+import { ministryPagesOff } from "@/lib/moe/ministrySwitches";
+import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
+import { cookies } from "next/headers";
 
 export const metadata: Metadata = {
-  title: "MOE Portal – LiberiaLearn",
-  description: "Ministry of Education – National Education Platform",
+  title: "Ministry pages – LiberiaLearn",
+  description: "Totals for the schools that use LiberiaLearn",
 };
 
 function normalizeEmail(value?: string | null) {
@@ -74,9 +77,9 @@ export default async function MoeLayout({
     : false;
 
   return (
-    <MoeShell user={{ name: user.name, email: user.email }}>
+    <MinistryShell name={user.name ?? null} email={user.email ?? null} initialMode={studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value)} off={ministryPagesOff(user)}>
       {children}
       <OfficialTourMount showTour={!!showTour} />
-    </MoeShell>
+    </MinistryShell>
   );
 }

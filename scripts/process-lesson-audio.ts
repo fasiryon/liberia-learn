@@ -9,7 +9,8 @@ import {
 import { uploadLessonAudioToSupabase } from "@/lib/supabaseStorage";
 import { selectStudentLessonAudioText } from "@/lib/curriculum/studentLessonProjection";
 import { buildLessonAudioIntegrity } from "@/lib/audio/lessonAudioIntegrity";
-import { createOpenAiLessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { NARRATION_NOT_AVAILABLE, createOpenAiLessonAudioProvider } from "@/lib/audio/lessonAudioProvider";
+import { VOICE_A, isNarrationOpen } from "@/lib/audio/narrationVoice";
 
 config({ path: ".env.local" });
 config();
@@ -84,7 +85,7 @@ async function openAiTtsBuffer(input: { text: string; voice: string }) {
   return createOpenAiLessonAudioProvider().generateMp3(input);
 }
 
-async function uploadAudio(input: { grade: number; subject: string; lessonId: string; voice: string; body: Buffer }) {
+async function uploadAudio(input: { grade: number; subject: string; lessonId: string; contentVersion: string; voice: string; sourceText: string; body: Buffer }) {
   try {
     return {
       storage: "supabase",
@@ -92,7 +93,9 @@ async function uploadAudio(input: { grade: number; subject: string; lessonId: st
         grade: input.grade,
         subject: input.subject,
         contentId: input.lessonId,
+        contentVersion: input.contentVersion,
         voice: input.voice,
+        sourceText: input.sourceText,
         body: input.body,
       }),
     };
@@ -112,6 +115,11 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
   if (!options.dryRun && !options.approved) {
     throw new Error("Refusing writes: run a dry-run first, then pass --approved for an approved write run.");
   }
+
+  // This script has no transcript check and no listener, and Voice A needs both. Use the audio queue instead.
+  if (options.voice === VOICE_A) throw new Error("narration_check_required");
+  // Before any write: a forced run would otherwise mark good audio as failed.
+  if (!options.dryRun && !options.ttsClient && !isNarrationOpen(DEFAULT_TTS_VOICE)) throw new Error(NARRATION_NOT_AVAILABLE);
 
   const subject = normalizeSubject(options.subject);
   const limit = Math.min(25, Math.max(1, options.limit ?? DEFAULT_LIMIT));
@@ -195,7 +203,7 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
       const mp3 = await (options.ttsClient?.generateMp3({ text, voice }) ?? openAiTtsBuffer({ text, voice }));
       const uploaded = options.storageClient
         ? { storage: "injected test storage", url: await options.storageClient.upload({ lessonId: lesson.contentId, contentVersion: lesson.version, body: mp3 }) }
-        : await uploadAudio({ grade: options.grade, subject, lessonId: lesson.contentId, voice, body: mp3 });
+        : await uploadAudio({ grade: options.grade, subject, lessonId: lesson.contentId, contentVersion: lesson.version, voice, sourceText: text, body: mp3 });
       storage = uploaded.storage;
       await prisma.lessonAudio.update({
         where: { id: audio.id },
@@ -217,7 +225,8 @@ export async function processLessonAudioBatch(options: ProcessLessonAudioOptions
       rows.push({ lessonId: lesson.contentId, status: "GENERATED", url: uploaded.url, costUsd });
     } catch (error: any) {
       const message = error?.message ?? "Audio generation failed.";
-      await prisma.lessonAudio.update({ where: { id: audio.id }, data: { status: "FAILED" } }).catch(() => {});
+      // The stored file is untouched, so audio that was good before a forced run stays good.
+      await prisma.lessonAudio.update({ where: { id: audio.id }, data: { status: audio.status === "GENERATED" ? "GENERATED" : "FAILED" } }).catch(() => {});
       rows.push({ lessonId: lesson.contentId, status: "FAILED", costUsd, error: message });
     }
   }

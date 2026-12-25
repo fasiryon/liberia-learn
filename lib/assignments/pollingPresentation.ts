@@ -1,3 +1,5 @@
+import { markOutOf } from "@/lib/assignments/marks";
+
 export type SubmissionListItem = {
   id: string;
   submittedAt: string | null;
@@ -20,7 +22,7 @@ export function isNewSubmission(submittedAt: string | null, now = new Date()): b
 }
 
 export function completedScoreLabel(submission: Pick<SubmissionListItem, "score" | "points">): string | null {
-  return submission.score === null ? null : `Score ${submission.score}/${submission.points}`;
+  return submission.score === null ? null : `Score ${markOutOf(submission.score, submission.points)}`;
 }
 
 export function filterSubmissionsForTenant<T extends SubmissionListItem>(

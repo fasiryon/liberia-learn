@@ -14,6 +14,7 @@ import {
   translateFromEnglish,
 } from "@/lib/agents/translation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { labelsFor, type AgentPerson } from "@/lib/agents/people";
 import type {
   AgentDefinition,
   AgentRole,
@@ -32,6 +33,8 @@ export interface RunContext {
   goalId?: string | null;
   /** See ToolContext.grantedStudentIds. */
   grantedStudentIds?: string[] | null;
+  /** The people the input is about. The AI provider sees a label for each, never the name, id, code or email. */
+  people?: AgentPerson[];
   /** Max LLM turns before a safety stop. Default 20. */
   maxDepth?: number;
   /** Wall-clock budget for the whole invocation. Default 60s. */
@@ -116,6 +119,7 @@ async function runLoop(
     startedAt: number;
     spentSoFar: number;
     ctx: RunContext;
+    labels: ReturnType<typeof labelsFor>;
   }
 ): Promise<LoopOutcome> {
   const tools = toolsForAgent(agent);
@@ -190,6 +194,7 @@ async function runLoop(
       break;
     }
 
+    turn.args = opts.labels.restoreArgs(turn.args) as typeof turn.args;
     const tool = toolByName.get(turn.tool);
     if (!tool) {
       toolCalls.push({ tool: turn.tool, args: turn.args, error: "tool_not_allowed", costUnits: 0, ok: false });
@@ -227,11 +232,12 @@ async function runLoop(
       });
       toolCostUnits += tool.estimatedCostUnits;
       toolCalls.push({ tool: tool.name, args: parsed.data, result: out, costUnits: tool.estimatedCostUnits, ok: true });
-      messages.push({ role: "user", content: `Tool "${tool.name}" returned: ${JSON.stringify(out)}` });
+      opts.labels.add(tool.people?.(out) ?? []);
+      messages.push({ role: "user", content: `Tool "${tool.name}" returned: ${JSON.stringify(opts.labels.hide(out))}` });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       toolCalls.push({ tool: tool.name, args: parsed.data, error: message, costUnits: 0, ok: false });
-      messages.push({ role: "user", content: `Tool "${tool.name}" failed: ${message}. Try again or answer.` });
+      messages.push({ role: "user", content: `Tool "${tool.name}" failed: ${opts.labels.hide(message)}. Try again or answer.` });
     }
   }
 
@@ -324,8 +330,10 @@ export async function runAgent(
     return earlyReturn("COST_CAPPED", caps.reason ?? "cost_capped");
   }
 
-  // 4. Input moderation.
-  const inputVerdict = await moderateAgentText(userInput, "input");
+  // 4. Input moderation. From here on the provider sees labels for the people in ctx.people.
+  const labels = labelsFor(ctx.people ?? []);
+  const labelledInput = labels.hideTyped(userInput);
+  const inputVerdict = await moderateAgentText(labelledInput, "input");
   if (blocksRelease(inputVerdict.verdict)) {
     const blocked = await earlyReturn(
       "FAILURE",
@@ -336,9 +344,9 @@ export async function runAgent(
   }
 
   // 5. Translation in — run the agent in English regardless of caller language.
-  const userLang = await detectLanguage(userInput);
+  const userLang = await detectLanguage(labelledInput);
   const agentInput =
-    userLang === "en" ? userInput : await translateToEnglish(userInput, userLang);
+    userLang === "en" ? labelledInput : await translateToEnglish(labelledInput, userLang);
 
   const systemPrompt = [
     getSystemPrompt(agent.systemPromptKey),
@@ -367,6 +375,7 @@ export async function runAgent(
     startedAt,
     spentSoFar: 0,
     ctx,
+    labels,
   });
 
   let status = loop1.status;
@@ -395,6 +404,7 @@ export async function runAgent(
         startedAt,
         spentSoFar: llmCostUSD,
         ctx,
+        labels,
       });
       llmCostUSD = roundUSD(llmCostUSD + loop2.llmCostUSD);
       llmTokensIn += loop2.llmTokensIn;
@@ -438,6 +448,9 @@ export async function runAgent(
   if (publicAudience && status === "ESCALATED" && response === null && error?.startsWith("output_moderation")) {
     response = PUBLIC_MODERATION_FALLBACK;
   }
+
+  // 9. The last step that uses the provider is done: names go back in.
+  if (response !== null) response = labels.restore(response);
 
   const latencyMs = clock() - startedAt;
   const { id } = await persistInvocation({

@@ -44,7 +44,7 @@ export default async function AdminAiCostsPage() {
           </p>
         </header>
 
-        <section className="grid gap-4 lg:grid-cols-[1.2fr,0.8fr]">
+        <section className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
             <p className="text-xs uppercase tracking-wide text-[var(--ll-text-faint)]">Monthly Budget</p>
             <div className="mt-3 h-3 overflow-hidden rounded-full bg-[var(--ll-surface)]">
@@ -170,7 +170,7 @@ export default async function AdminAiCostsPage() {
           </section>
         )}
 
-        <section className="grid gap-4 lg:grid-cols-[1.1fr,0.9fr]">
+        <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
             <div className="flex items-center justify-between gap-3">
               <div>

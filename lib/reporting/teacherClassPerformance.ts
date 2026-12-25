@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { completionPercent, lessonPeriods } from "@/lib/reporting/lessonPeriods";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -18,14 +19,16 @@ export type TeacherStudentQuizStanding = {
   profileHref: string;
 };
 
-export type TeacherAtRiskStudent = {
+/** A pupil with no learning activity for a week or more. This says nothing about how hard they find the work. */
+export type TeacherInactiveStudent = {
   studentId: string;
   userId: string;
   name: string;
   classId: string;
   className: string;
   lastActivityAt: string | null;
-  daysSinceActivity: number;
+  /** Null when the pupil has never started. */
+  daysSinceActivity: number | null;
   profileHref: string;
 };
 
@@ -46,13 +49,18 @@ export type TeacherClassPerformance = {
   subject: string;
   studentCount: number;
   lessonCount: number;
-  lessonCompletionRate: number;
+  /** Of those lessons, how many the teacher marked as taught. */
+  lessonsTaught: number;
+  /** Lessons up to today only; null when none was due yet. */
+  lessonCompletionRate: number | null;
   averageQuizScore: number | null;
   lessonQuizPerformance: TeacherLessonQuizPerformance[];
   strugglingLesson: TeacherLessonQuizPerformance | null;
   topStudents: TeacherStudentQuizStanding[];
   bottomStudents: TeacherStudentQuizStanding[];
-  atRiskStudents: TeacherAtRiskStudent[];
+  /** From real quiz results only. */
+  findingItHard: TeacherStudentQuizStanding[];
+  notStartedOrAway: TeacherInactiveStudent[];
   intelligence?: {
     strugglingStudents: TeacherStudentQuizStanding[];
     topPerformers: TeacherStudentQuizStanding[];
@@ -80,10 +88,6 @@ type TeacherEnrollmentRow = {
     };
   };
 };
-
-function roundPercent(value: number): number {
-  return Math.round(value * 100);
-}
 
 function toPercentAverage(values: number[]): number | null {
   if (values.length === 0) {
@@ -114,12 +118,12 @@ function buildInterventionSuggestions({
   completionRate,
   strugglingStudents,
   lowPerformingLessons,
-  atRiskStudents,
+  notStartedOrAway,
 }: {
-  completionRate: number;
+  completionRate: number | null;
   strugglingStudents: TeacherStudentQuizStanding[];
   lowPerformingLessons: TeacherLessonQuizPerformance[];
-  atRiskStudents: TeacherAtRiskStudent[];
+  notStartedOrAway: TeacherInactiveStudent[];
 }): TeacherInterventionSuggestion[] {
   const suggestions: TeacherInterventionSuggestion[] = [];
 
@@ -142,16 +146,16 @@ function buildInterventionSuggestions({
     });
   }
 
-  if (atRiskStudents.length > 0) {
+  if (notStartedOrAway.length > 0) {
     suggestions.push({
       type: "student_check_in",
-      label: "Check in with inactive students",
-      reason: `${atRiskStudents.length} student(s) have no recent learning activity for at least 7 days.`,
+      label: "Check in with students who have not started or have been away",
+      reason: `${notStartedOrAway.length} student(s) have not started, or have done nothing for 7 days or more.`,
       priority: "high",
     });
   }
 
-  if (completionRate < 70) {
+  if (completionRate !== null && completionRate < 70) {
     suggestions.push({
       type: "extend_practice",
       label: "Assign completion support",
@@ -211,6 +215,12 @@ export async function buildTeacherClassPerformance(
         id: true,
         classId: true,
         contentId: true,
+        scheduledDate: true,
+        periodNumber: true,
+        startTime: true,
+        status: true,
+        isDelivered: true,
+        createdAt: true,
         content: {
           select: {
             contentId: true,
@@ -319,16 +329,8 @@ export async function buildTeacherClassPerformance(
     scheduledWorkByClass.set(row.classId, existing);
   }
 
-  const completionsByWorkId = new Map<string, number>();
   const latestActivityByUserId = new Map<string, Date>();
   for (const row of progress) {
-    if (row.completedAt) {
-      completionsByWorkId.set(
-        row.scheduledWorkId,
-        (completionsByWorkId.get(row.scheduledWorkId) ?? 0) + 1
-      );
-    }
-
     const latestActivity = row.completedAt ?? row.startedAt;
     if (latestActivity) {
       const existing = latestActivityByUserId.get(row.studentId);
@@ -358,19 +360,18 @@ export async function buildTeacherClassPerformance(
     attemptsByClass.set(attempt.classId, existing);
   }
 
+  const taught = new Set(scheduledWork.filter((row) => row.isDelivered).map((row) => row.id));
+  const finished = progress.filter((row) => row.completedAt);
+  const now = new Date();
+  const endOfToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+
   return classes.map((cls) => {
     const classEnrollments = enrollmentsByClass.get(cls.id) ?? [];
-    const classScheduledWork = scheduledWorkByClass.get(cls.id) ?? [];
+    const lessonsSoFar = lessonPeriods((scheduledWorkByClass.get(cls.id) ?? []).filter((row) => row.scheduledDate.getTime() < endOfToday));
     const classAttempts = attemptsByClass.get(cls.id) ?? [];
     const studentCount = classEnrollments.length;
 
-    const expectedCompletions = classScheduledWork.length * studentCount;
-    const actualCompletions = classScheduledWork.reduce(
-      (sum, row) => sum + (completionsByWorkId.get(row.id) ?? 0),
-      0
-    );
-    const lessonCompletionRate =
-      expectedCompletions > 0 ? roundPercent(actualCompletions / expectedCompletions) : 0;
+    const lessonCompletionRate = completionPercent(lessonsSoFar, finished, () => studentCount);
 
     const lessonBuckets = new Map<
       string,
@@ -429,7 +430,7 @@ export async function buildTeacherClassPerformance(
       }))
       .sort((a, b) => b.averageQuizScore - a.averageQuizScore);
 
-    const atRiskStudents = classEnrollments
+    const notStartedOrAway: TeacherInactiveStudent[] = classEnrollments
       .map((row) => {
         const lessonActivity = latestActivityByUserId.get(row.Student.user.id);
         const quizActivity = latestActivityByStudentId.get(row.Student.id);
@@ -448,7 +449,7 @@ export async function buildTeacherClassPerformance(
             classId: cls.id,
             className: cls.name,
             lastActivityAt: null,
-            daysSinceActivity: 999,
+            daysSinceActivity: null,
             profileHref: `/teacher/students/${row.Student.id}`,
           };
         }
@@ -464,24 +465,24 @@ export async function buildTeacherClassPerformance(
           profileHref: `/teacher/students/${row.Student.id}`,
         };
       })
-      .filter((row) => row.daysSinceActivity >= 7)
-      .sort((a, b) => b.daysSinceActivity - a.daysSinceActivity);
+      .filter((row) => row.daysSinceActivity === null || row.daysSinceActivity >= 7)
+      .sort((a, b) => (b.daysSinceActivity ?? Infinity) === (a.daysSinceActivity ?? Infinity) ? 0 : (b.daysSinceActivity ?? Infinity) - (a.daysSinceActivity ?? Infinity));
 
     const lowPerformingLessons = lessonQuizPerformance
       .filter((lesson) => lesson.averageQuizScore < 70)
       .slice(0, 3);
-    const strugglingStudents = standingRows
+    const findingItHard = standingRows
       .filter((student) => student.averageQuizScore < 65)
-      .sort((a, b) => a.averageQuizScore - b.averageQuizScore)
-      .slice(0, 5);
+      .sort((a, b) => a.averageQuizScore - b.averageQuizScore);
+    const strugglingStudents = findingItHard.slice(0, 5);
     const topPerformers = standingRows
       .filter((student) => student.averageQuizScore >= 80)
       .slice(0, 5);
     const interventionSuggestions = buildInterventionSuggestions({
       completionRate: lessonCompletionRate,
-      strugglingStudents,
+      strugglingStudents: findingItHard,
       lowPerformingLessons,
-      atRiskStudents,
+      notStartedOrAway,
     });
 
     return {
@@ -489,7 +490,8 @@ export async function buildTeacherClassPerformance(
       className: cls.name,
       subject: String(cls.subject),
       studentCount,
-      lessonCount: classScheduledWork.length,
+      lessonCount: lessonsSoFar.length,
+      lessonsTaught: lessonsSoFar.filter((period) => period.ids.some((id) => taught.has(id))).length,
       lessonCompletionRate,
       averageQuizScore: toPercentAverage(
         classAttempts
@@ -500,7 +502,8 @@ export async function buildTeacherClassPerformance(
       strugglingLesson: lessonQuizPerformance[0] ?? null,
       topStudents: standingRows.slice(0, 3),
       bottomStudents: [...standingRows].reverse().slice(0, 3),
-      atRiskStudents,
+      findingItHard,
+      notStartedOrAway,
       intelligence: {
         strugglingStudents,
         topPerformers,

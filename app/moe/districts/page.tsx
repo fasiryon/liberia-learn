@@ -1,152 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { count, plain, readableTaught, standing, STANDING_WORDS, type Taught } from "@/components/ministry/figures";
+import { useAnswer } from "@/components/ministry/useAnswer";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
-type ComplianceDistrict = {
-  districtId: string;
-  districtName: string;
-  region: string | null;
-  schoolCount: number;
-  scheduledWorkTotal: number;
-  scheduledWorkDelivered: number;
-  compliancePct: number | null;
-};
-
-type InterventionDistrict = {
-  districtId: string;
-  interventionCount: number;
-  riskFlags: Record<string, number>;
-};
+type Warnings = { byDistrict: { districtId: string; interventionCount: number }[] };
 
 export default function MoeDistrictsPage() {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [districts, setDistricts] = useState<ComplianceDistrict[]>([]);
-  const [interventions, setInterventions] = useState<InterventionDistrict[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      fetch("/api/moe/delivery-compliance", { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/moe/intervention-impact", { cache: "no-store" }).then((r) => r.json()),
-    ])
-      .then(([comp, inter]) => {
-        if (!active) return;
-        if (comp?.error || inter?.error) {
-          setError("Unable to load data — please refresh.");
-          return;
-        }
-        setDistricts(comp.byDistrict ?? []);
-        setInterventions(inter.byDistrict ?? []);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("Unable to load data — please refresh.");
-      })
-      .finally(() => {
-        if (!active) return;
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const interventionMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    interventions.forEach((d) => {
-      map[d.districtId] = d.interventionCount;
-    });
-    return map;
-  }, [interventions]);
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs uppercase tracking-[0.2em] text-[var(--ll-yellow)]">Districts</p>
-        <h1 className="text-3xl font-semibold">District Performance</h1>
-        <p className="text-sm text-[var(--ll-text-muted)]">
-          National delivery compliance and intervention aggregates by district.
-        </p>
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-          {error}
-        </div>
-      )}
-
-      <section className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-6">
-        {loading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="h-10 rounded-xl bg-white/5 animate-pulse" />
-            ))}
-          </div>
-        ) : districts.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-black/10 p-6 text-sm text-[var(--ll-text-muted)]">
-            No district data available yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[var(--ll-border)] text-left text-xs text-[var(--ll-text-faint)]">
-                  <th className="pb-2 pr-4">District</th>
-                  <th className="pb-2 pr-4">Schools</th>
-                  <th className="pb-2 pr-4">Lessons Delivered</th>
-                  <th className="pb-2 pr-4">Compliance</th>
-                  <th className="pb-2 pr-4">Interventions</th>
-                  <th className="pb-2">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {districts.map((d) => {
-                  const compliance = d.compliancePct ?? 0;
-                  const status =
-                    d.compliancePct == null
-                      ? "No data"
-                      : compliance >= 85
-                      ? "On Track"
-                      : compliance >= 60
-                      ? "Watch"
-                      : "At Risk";
-                  return (
-                    <tr key={d.districtId} className="border-b border-white/5 text-[var(--ll-text)]">
-                      <td className="py-3 pr-4 font-medium">
-                        <Link
-                          href={`/moe/districts/${d.districtId}`}
-                          className="hover:text-[var(--ll-yellow)]"
-                        >
-                          {d.districtName}
-                        </Link>
-                      </td>
-                      <td className="py-3 pr-4">{d.schoolCount}</td>
-                      <td className="py-3 pr-4">
-                        {d.scheduledWorkDelivered}/{d.scheduledWorkTotal}
-                      </td>
-                      <td className="py-3 pr-4">
-                        {d.compliancePct == null ? "—" : `${d.compliancePct.toFixed(1)}%`}
-                      </td>
-                      <td className="py-3 pr-4">{interventionMap[d.districtId] ?? 0}</td>
-                      <td className="py-3">
-                        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-[var(--ll-text)]">
-                          {status}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
-  );
+  const { data, again } = useAnswer<Taught>("/api/moe/delivery-compliance", readableTaught);
+  const { data: warnings } = useAnswer<Warnings>("/api/moe/intervention-impact", (body) => Array.isArray(body.byDistrict));
+  const rows = [...(data?.byDistrict ?? [])].sort((a, b) => a.districtName.localeCompare(b.districtName));
+  const warned = (id: string) => (warnings === undefined ? "…" : warnings === null ? "Not known" : plain(warnings.byDistrict.find((row) => row.districtId === id)?.interventionCount ?? 0));
+  return <div className="home" aria-busy={data === undefined}><header className="parent-top"><h1>Districts</h1><p>Every district, its schools, and the lessons taught of those due so far.</p></header>
+    <section className="home-panel" aria-label="Districts">{data === undefined ? <p role="status">Loading the districts…</p> : data === null ? <><p role="alert">The districts could not load.</p><InteractiveButton onClick={again}>Try again</InteractiveButton></> : !rows.length ? <p>No district is set up yet.</p> :
+      <div className="ministry-table"><table><caption>{count(rows.length, "district")}</caption><thead><tr><th scope="col">District</th><th scope="col">Schools</th><th scope="col">Pupils</th><th scope="col">Lessons taught</th><th scope="col">Learning warnings</th><th scope="col">How it stands</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.districtId}><th scope="row"><Link href={`/moe/districts/${encodeURIComponent(row.districtId)}`}>{row.districtName}</Link></th><td>{plain(row.schoolCount)}</td><td>{plain(row.studentCount)}</td><td>{row.scheduledWorkTotal ? `${plain(row.scheduledWorkDelivered)} of ${plain(row.scheduledWorkTotal)}` : "None planned"}</td><td>{warned(row.districtId)}</td><td>{row.schoolCount ? STANDING_WORDS[standing(row)] : "No school yet"}</td></tr>)}</tbody></table></div>}</section></div>;
 }

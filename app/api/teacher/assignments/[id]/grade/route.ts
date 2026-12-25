@@ -4,13 +4,14 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { markOutOf, markProblem } from "@/lib/assignments/marks";
 import { notifyAssignmentGraded } from "@/lib/assignment-notifications";
 import { createInboxNotification } from "@/lib/notifications/inboxService";
 
 export const dynamic = "force-dynamic";
 
 const GradeSchema = z.object({
-  grade: z.number().int().min(0).max(100),
+  grade: z.number().int().min(0),
   feedback: z.string().trim().min(3).max(2000),
   aiGradingAssistAction: z.enum(["accepted", "edited"]).optional(),
 });
@@ -33,6 +34,7 @@ export async function PATCH(
           select: {
             id: true,
             title: true,
+            points: true,
             Class: {
               select: {
                 schoolId: true,
@@ -67,6 +69,10 @@ export async function PATCH(
     if (user.role !== "ADMIN" && submission.Assignment.Class.teacherId !== user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const { points } = submission.Assignment;
+    const problem = markProblem(parsed.grade, points);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     const updated = await prisma.assignmentSubmission.update({
       where: { id: params.id },
@@ -118,6 +124,7 @@ export async function PATCH(
         studentName: submission.Student.user.name?.trim() || "Student",
         assignmentTitle: submission.Assignment.title,
         score: parsed.grade,
+        points,
       });
     } catch (notificationError) {
       console.error("Assignment grade notification failed", notificationError);
@@ -127,7 +134,7 @@ export async function PATCH(
     void (async () => {
       await createInboxNotification(submission.Student.user.id, {
         title: "Assignment Graded",
-        body: `Your submission for "${submission.Assignment.title}" received ${parsed.grade}/100`,
+        body: `Your submission for "${submission.Assignment.title}" received ${markOutOf(parsed.grade, points)}`,
         url: "/assignments",
         type: "grade",
       });

@@ -44,18 +44,20 @@ registerPromptDefinition({
 
 registerPromptDefinition({
   key: "agent.translation.toEnglish.system",
-  version: "1.0.0",
+  version: "1.0.1",
   template: [
     "Translate the user's text into clear English. Preserve meaning and tone.",
+    "Copy labels such as Student 1 or Surname 1 exactly.",
     "Return ONLY valid JSON: {\"text\":\"<english translation>\"}. Do not add commentary.",
   ].join("\n"),
 });
 
 registerPromptDefinition({
   key: "agent.translation.fromEnglish.system",
-  version: "1.0.0",
+  version: "1.0.1",
   template: [
     "Translate the user's English text into {{targetLang}} (ISO 639-1). Preserve meaning and tone.",
+    "Copy labels such as Student 1 or Teacher 1 exactly, untranslated.",
     "Return ONLY valid JSON: {\"text\":\"<translation>\"}. Do not add commentary.",
   ].join("\n"),
 });

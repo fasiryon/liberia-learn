@@ -1,11 +1,15 @@
 import { redirect } from "next/navigation";
-import GuardianDashboardClient from "@/app/guardian/GuardianDashboardClient";
-import { isGuardianPortalEnabled } from "@/lib/serverFlags";
+import { NoChild } from "@/components/parent/NoChild";
+import { ParentHome } from "@/components/parent/ParentHome";
+import { childHome } from "@/lib/guardian/childSchool";
+import { parentVisitor } from "@/lib/guardian/parentVisitor";
+import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 
-export default function GuardianDashboardPage() {
-  if (!isGuardianPortalEnabled()) {
-    redirect("/login");
-  }
+export const dynamic = "force-dynamic";
 
-  return <GuardianDashboardClient />;
+export default async function GuardianHomePage() {
+  const { id, children, child } = await parentVisitor();
+  if (!isGuardianDashboardEnabled()) redirect("/guardian/more");
+  if (!children || !child) return <NoChild failed={!children} />;
+  return <ParentHome family={children} child={child} home={await childHome(id, child)} />;
 }

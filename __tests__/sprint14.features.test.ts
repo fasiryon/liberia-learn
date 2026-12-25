@@ -23,7 +23,11 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    curriculumContent: { findUnique: vi.fn() },
+    curriculumContent: {
+      findUnique: vi.fn(),
+      // The example lesson is a released platform lesson.
+      findMany: vi.fn(async () => [{ id: "l1", contentId: "c1", schoolId: null, teacherCreated: false, visibility: "public", versionId: null, payload: {}, curriculumVersion: null, provenance: null }]),
+    },
     lessonVideo: { create: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
     schoolStorageQuota: {
       upsert: vi.fn().mockResolvedValue({ usedBytes: 0, limitBytes: 5368709120 }),
@@ -299,7 +303,7 @@ describe("Sprint 14 - Full-text search", () => {
   it("returns lessons matching the query", async () => {
     mockRequireUser.mockResolvedValueOnce(makeStudentUser() as any);
     mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([
-      { contentId: "c1", title: "Fractions and Decimals", subject: "MATH", grade: 6 },
+      { id: "l1", contentId: "c1", title: "Fractions and Decimals", subject: "MATH", grade: 6 },
     ]);
 
     const { GET } = await import("@/app/api/search/route");

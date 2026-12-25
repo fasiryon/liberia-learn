@@ -476,6 +476,10 @@ export async function answerGroundedQuestion(input: QueryInput): Promise<Grounde
     input = { ...input, subject: tutor.subject, grade: tutor.grade, chunks: rankTutorSources(tutor.sources),
       context: { ...input.context, role: "STUDENT", subject: tutor.subject, gradeLevel: String(tutor.grade), tutorIdentity: tutorIdentityFromContext(tutor) } };
   }
+  // The lesson index holds teacher notes and quizzes, so only teachers and school administrators are answered from it.
+  if (!["STUDENT", "TEACHER", "ADMIN"].includes(input.role)) {
+    return buildWeakRetrievalAnswerForInput([], { ...input, fallbackReason: "no_sources_for_role" });
+  }
   const cacheKey = buildAiCacheKey(
     input.schoolId,
     input.role,

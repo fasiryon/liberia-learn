@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { isChosenColour, LIBERIALEARN_GOLD, wordsOn } from "@/lib/student/schoolTheme";
+
+// Empty means "not chosen": it is saved as no colour and the pages use LiberiaLearn gold.
+const chosen = (value: unknown) => (isChosenColour(value) ? value : "");
+const shown = (value: string) => (/^#[0-9a-f]{6}$/i.test(value) ? value : LIBERIALEARN_GOLD);
+
 type Branding = {
   primaryHex: string;
   secondaryHex: string;
@@ -17,9 +23,9 @@ type Branding = {
 export default function SchoolBrandingPage() {
   const router = useRouter();
   const [branding, setBranding] = useState<Branding>({
-    primaryHex: "#10b981",
-    secondaryHex: "#8b5cf6",
-    accentHex: "#10b981",
+    primaryHex: "",
+    secondaryHex: "",
+    accentHex: "",
     logoUrl: "",
     motto: "",
     welcomeMsg: "",
@@ -38,9 +44,9 @@ export default function SchoolBrandingPage() {
       .then((data) => {
         if (data) {
           setBranding({
-            primaryHex: data.primaryHex || "#10b981",
-            secondaryHex: data.secondaryHex || "#8b5cf6",
-            accentHex: data.accentHex || "#10b981",
+            primaryHex: chosen(data.primaryHex),
+            secondaryHex: chosen(data.secondaryHex),
+            accentHex: chosen(data.accentHex),
             logoUrl: data.logoUrl || "",
             motto: data.motto || "",
             welcomeMsg: data.welcomeMsg || "",
@@ -110,12 +116,15 @@ export default function SchoolBrandingPage() {
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    value={branding[key]}
+                    aria-label={`Pick: ${label}`}
+                    value={shown(branding[key])}
                     onChange={(e) => setBranding({ ...branding, [key]: e.target.value })}
                     className="h-10 w-10 rounded-lg border border-[var(--ll-border)] cursor-pointer bg-transparent"
                   />
                   <input
                     type="text"
+                    aria-label={label}
+                    placeholder="Not chosen"
                     value={branding[key]}
                     onChange={(e) => setBranding({ ...branding, [key]: e.target.value })}
                     className="flex-1 rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-sm text-[var(--ll-text)] font-mono focus:outline-none focus:border-emerald-500"
@@ -163,7 +172,7 @@ export default function SchoolBrandingPage() {
             <p className="text-xs font-medium text-[var(--ll-text-muted)] mb-2">Preview</p>
             <div
               className="rounded-xl border border-[var(--ll-border)] p-4 flex items-center gap-3"
-              style={{ background: branding.primaryHex + "22" }}
+              style={{ background: shown(branding.primaryHex) + "22" }}
             >
               {branding.logoUrl && !logoPreviewFailed ? (
                 <Image
@@ -178,14 +187,14 @@ export default function SchoolBrandingPage() {
                 />
               ) : (
                 <div
-                  className="h-10 w-10 rounded-lg flex items-center justify-center text-[var(--ll-text)] font-bold text-sm"
-                  style={{ background: branding.primaryHex }}
+                  className="h-10 w-10 rounded-lg flex items-center justify-center font-bold text-sm"
+                  style={{ background: shown(branding.primaryHex), color: wordsOn(shown(branding.primaryHex)) }}
                 >
                   S
                 </div>
               )}
               <div>
-                <p className="text-sm font-semibold" style={{ color: branding.primaryHex }}>
+                <p className="text-sm font-semibold">
                   Your School Name
                 </p>
                 {branding.motto && (
@@ -195,17 +204,17 @@ export default function SchoolBrandingPage() {
               <div className="ml-auto flex gap-2">
                 <span
                   className="h-5 w-5 rounded-full border border-white/20"
-                  style={{ background: branding.primaryHex }}
+                  style={{ background: shown(branding.primaryHex) }}
                   title="Primary"
                 />
                 <span
                   className="h-5 w-5 rounded-full border border-white/20"
-                  style={{ background: branding.secondaryHex }}
+                  style={{ background: shown(branding.secondaryHex) }}
                   title="Secondary"
                 />
                 <span
                   className="h-5 w-5 rounded-full border border-white/20"
-                  style={{ background: branding.accentHex }}
+                  style={{ background: shown(branding.accentHex) }}
                   title="Accent"
                 />
               </div>

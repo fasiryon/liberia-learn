@@ -407,7 +407,7 @@ describe("Student shell on Learn", () => {
   it("marks Learn active without duplicating primary nav or resource links", async () => {
     await render(<LearnV2 />);
     const nav = host.querySelector("nav[aria-label=Student]")!;
-    expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.replace("→", "").trim())).toEqual(["Today", "Learn", "Labs", "Progress", "Help"]);
+    expect([...nav.querySelectorAll(":scope > ul > li > a")].map((a) => a.textContent)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]);
     expect(nav.querySelector("a[aria-current=page]")?.textContent).toContain("Learn");
     expect(host.querySelector("nav[aria-label='learn resources']")).toBeNull();
   });

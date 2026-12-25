@@ -1,508 +1,129 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { markProblem, typedMark } from "@/lib/assignments/marks";
+import { markRefusalMessage } from "@/lib/gam/markMessages";
+import type { MarkingRow } from "@/lib/teacher/marking";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/TeacherMarking.css";
 
-type SubmissionRow = {
-  id: string;
-  assignmentId: string;
-  assignmentTitle: string;
-  className: string;
-  subject: string;
-  points: number;
-  dueAt: string | null;
-  studentId: string;
-  studentName: string;
-  submittedAt: string | null;
-  score: number | null;
-  feedback: string;
-  content: string;
-  aiGrade: number | null;
-  aiFeedback: string | null;
-  aiRationale: string | null;
-  aiGradedAt: string | null;
-  teacherApproved: boolean;
-  approvedAt: string | null;
-  autoReleasedAt: string | null;
-};
+type View = "to-mark" | "marked";
+type Draft = { mark: string; comment: string };
+const NOT_SAVED = "The mark was not saved. Your words are still here. Please try again.";
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Africa/Monrovia" });
+const pieces = (count: number) => `${count} ${count === 1 ? "piece" : "pieces"} of work`;
+const outOf = (mark: number, points: number) => `${mark} out of ${points}`;
+/** Homework is out of 100 and older marks may have a half. Assignments take whole marks up to their points. */
+const problemWith = (row: MarkingRow, mark: number) => row.kind === "assignment" ? markProblem(mark, row.points) : mark >= 0 && mark <= 100 ? null : "Homework is marked out of 100. Give a mark from 0 to 100.";
 
-type FormState = Record<
-  string,
-  { grade: string; feedback: string; saving: boolean; message: string | null; expanded: boolean; overriding: boolean }
->;
+async function post(url: string, body: object) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return { ok: res.ok, body: await res.json().catch(() => null) };
+}
 
-type FilterTab = "all" | "ungraded" | "graded" | "pending_ai";
+export default function MarkingPage() {
+  const [view, setView] = useState<View>("to-mark");
+  const [held, setHeld] = useState<{ view: View; work: MarkingRow[]; more: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [classId, setClassId] = useState("");
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [said, setSaid] = useState<{ words: string; problem?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const asked = useRef<View>("to-mark"), heading = useRef<HTMLHeadingElement>(null), moveTo = useRef(false);
 
-export default function GradingInboxPage() {
-  const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
-  const [formState, setFormState] = useState<FormState>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<FilterTab>("pending_ai");
-  const [bulkApproving, setBulkApproving] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    fetch("/api/teacher/assignments", { cache: "no-store" })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Failed to load submissions");
-        return (data.submissions ?? []) as SubmissionRow[];
-      })
-      .then((rows) => {
-        setSubmissions(rows);
-        setFormState(
-          Object.fromEntries(
-            rows.map((r) => [
-              r.id,
-              {
-                grade: r.score?.toString() ?? r.aiGrade?.toString() ?? "",
-                feedback: r.feedback ?? "",
-                saving: false,
-                message: null,
-                expanded: false,
-                overriding: false,
-              },
-            ])
-          )
-        );
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+  const load = useCallback(async (which: View) => {
+    asked.current = which;
+    try {
+      const res = await fetch(`/api/teacher/marking?view=${which}`, { cache: "no-store" });
+      const data = res.ok ? await res.json() : null;
+      if (!Array.isArray(data?.work)) throw new Error("unavailable");
+      if (asked.current === which) { setHeld({ view: which, work: data.work, more: Boolean(data.more) }); setFailed(false); }
+    } catch { if (asked.current === which) setFailed(true); }
   }, []);
+  useEffect(() => { void load(view); }, [load, view]);
 
-  const pendingAiCount = useMemo(
-    () => submissions.filter((s) => s.aiGrade !== null && !s.teacherApproved).length,
-    [submissions]
-  );
-  const ungradedCount = useMemo(() => submissions.filter((s) => s.score === null).length, [submissions]);
+  const data = held?.view === view ? held : null;
+  const classes = [...new Map((data?.work ?? []).map((row) => [row.classId, `${row.className} · ${subjectLabel(row.subject)}`]))];
+  const chosenClass = classes.some(([id]) => id === classId) ? classId : "";
+  const work = (data?.work ?? []).filter((row) => !chosenClass || row.classId === chosenClass);
+  const open = work.find((row) => row.key === openKey) ?? work[0];
+  // The mark box is empty until the teacher types, or chooses the suggestion.
+  const draft = open && (drafts[open.key] ?? { mark: open.mark === null ? "" : String(open.mark), comment: open.comment });
+  const write = (change: Partial<Draft>) => { if (open && draft) setDrafts((all) => ({ ...all, [open.key]: { ...draft, ...change } })); };
+  const show = (key: string) => { moveTo.current = true; setSaid(null); setOpenKey(key); };
+  useEffect(() => { if (moveTo.current) { moveTo.current = false; heading.current?.focus(); heading.current?.scrollIntoView?.({ block: "nearest" }); } });
 
-  const filtered = useMemo(() => {
-    if (tab === "ungraded") return submissions.filter((s) => s.score === null);
-    if (tab === "graded") return submissions.filter((s) => s.score !== null);
-    if (tab === "pending_ai")
-      return submissions.filter((s) => s.aiGrade !== null && !s.teacherApproved);
-    return submissions;
-  }, [submissions, tab]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, { title: string; rows: SubmissionRow[] }>();
-    for (const row of filtered) {
-      if (!map.has(row.assignmentId)) {
-        map.set(row.assignmentId, { title: row.assignmentTitle, rows: [] });
-      }
-      map.get(row.assignmentId)!.rows.push(row);
-    }
-    return Array.from(map.values());
-  }, [filtered]);
-
-  function update(id: string, field: "grade" | "feedback", value: string) {
-    setFormState((s) => ({ ...s, [id]: { ...s[id], [field]: value, message: null } }));
-  }
-
-  function toggleExpand(id: string) {
-    setFormState((s) => ({ ...s, [id]: { ...s[id], expanded: !s[id]?.expanded } }));
-  }
-
-  function startOverride(id: string, aiGrade: number) {
-    setFormState((s) => ({
-      ...s,
-      [id]: { ...s[id], grade: aiGrade.toString(), overriding: true, message: null },
-    }));
-  }
-
-  async function approveGrade(submissionId: string, overrideGrade?: number) {
-    setFormState((s) => ({ ...s, [submissionId]: { ...s[submissionId], saving: true, message: null } }));
+  async function save() {
+    if (!open || !draft || busy) return;
+    const mark = typedMark(draft.mark), problem = Number.isNaN(mark) ? "Type a mark first." : problemWith(open, mark);
+    if (problem) { setSaid({ words: problem, problem: true }); return; }
+    setBusy(true); setSaid(null);
     try {
-      const body: Record<string, unknown> = {};
-      if (overrideGrade !== undefined) body.overrideGrade = overrideGrade;
-      const res = await fetch(`/api/teacher/assignments/submissions/${submissionId}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to approve");
-      setSubmissions((rows) =>
-        rows.map((r) =>
-          r.id === submissionId
-            ? { ...r, score: data.submission.grade, teacherApproved: true, approvedAt: data.submission.approvedAt }
-            : r
-        )
-      );
-      setFormState((s) => ({ ...s, [submissionId]: { ...s[submissionId], saving: false, message: "Approved", overriding: false } }));
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Failed to approve";
-      setFormState((s) => ({ ...s, [submissionId]: { ...s[submissionId], saving: false, message: msg } }));
-    }
+      const answer = open.kind === "assignment"
+        ? await post(`/api/teacher/assignments/submissions/${encodeURIComponent(open.id)}/grade`, { grade: mark, feedback: draft.comment.trim(), expectedScore: open.saved.score })
+        : await post("/api/homework/grade", { submissionId: open.id, teacherScore: mark, teacherNotes: draft.comment.trim() || null, expectedTeacherScore: open.saved.score, expectedRevision: open.saved.revision ?? null });
+      if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, NOT_SAVED), problem: true }); return; }
+      const next = work[work.indexOf(open) + 1] ?? work[work.indexOf(open) - 1];
+      setDrafts(({ [open.key]: _saved, ...rest }) => rest);
+      setSaid({ words: `Saved: ${open.pupil}, ${outOf(mark, open.points)}.` });
+      if (view === "marked") { await load("marked"); return; }
+      setHeld((now) => now && { ...now, work: now.work.filter((row) => row.key !== open.key) });
+      moveTo.current = Boolean(next); setOpenKey(next?.key ?? null);
+    } catch { setSaid({ words: NOT_SAVED, problem: true }); } finally { setBusy(false); }
   }
 
-  async function saveGrade(id: string) {
-    const cur = formState[id];
-    if (!cur) return;
-    const gradeNum = Number(cur.grade);
-    if (!Number.isInteger(gradeNum) || gradeNum < 0 || gradeNum > 100) {
-      setFormState((s) => ({ ...s, [id]: { ...s[id], message: "Grade must be 0–100" } }));
-      return;
-    }
-    setFormState((s) => ({ ...s, [id]: { ...s[id], saving: true, message: null } }));
+  /** The suggestions of one assignment, saved only as they are listed here. */
+  async function saveTogether(rows: MarkingRow[]) {
+    setBusy(true); setSaid(null);
     try {
-      const res = await fetch(`/api/teacher/assignments/submissions/${id}/grade`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grade: gradeNum, feedback: cur.feedback }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to save grade");
-      setSubmissions((rows) =>
-        rows.map((r) => (r.id === id ? { ...r, score: data.submission.grade, feedback: data.submission.feedback } : r))
-      );
-      setFormState((s) => ({ ...s, [id]: { ...s[id], saving: false, message: "Saved", overriding: false } }));
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Failed to save grade";
-      setFormState((s) => ({ ...s, [id]: { ...s[id], saving: false, message: msg } }));
-    }
+      const answer = await post("/api/teacher/assignments/bulk-approve", { assignmentId: rows[0].workId, marks: Object.fromEntries(rows.map((row) => [row.id, row.suggestion!.mark])) });
+      if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, "The marks were not saved. Please try again."), problem: true }); return; }
+      const left = rows.length - answer.body.approved;
+      setSaid({ words: `${answer.body.approved} ${answer.body.approved === 1 ? "mark is" : "marks are"} saved.${left > 0 ? ` ${left} had changed, so nothing was saved there.` : ""}` });
+      await load("to-mark");
+    } catch { setSaid({ words: "The marks were not saved. Please try again.", problem: true }); } finally { setBusy(false); }
   }
+  const together = [...work.reduce((all, row) => row.kind === "assignment" && row.suggestion && row.suggestion.mark !== null ? all.set(row.workId, [...(all.get(row.workId) ?? []), row]) : all, new Map<string, MarkingRow[]>()).values()].filter((rows) => rows.length > 1);
+  const classCount = new Set(work.map((row) => row.classId)).size;
 
-  async function bulkApprove(assignmentId: string, assignmentTitle: string, count: number) {
-    if (!confirm(`Approve all ${count} AI-generated grades for "${assignmentTitle}"?`)) return;
-    setBulkApproving((s) => ({ ...s, [assignmentId]: true }));
-    try {
-      const res = await fetch("/api/teacher/assignments/bulk-approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assignmentId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed");
-      setSubmissions((rows) =>
-        rows.map((r) =>
-          r.assignmentId === assignmentId && r.aiGrade !== null && !r.teacherApproved
-            ? { ...r, score: r.aiGrade, teacherApproved: true }
-            : r
-        )
-      );
-    } catch {
-      // silent
-    } finally {
-      setBulkApproving((s) => ({ ...s, [assignmentId]: false }));
-    }
-  }
-
-  const tabs: { key: FilterTab; label: string; count?: number }[] = [
-    { key: "pending_ai", label: "Pending AI", count: pendingAiCount },
-    { key: "ungraded", label: "Ungraded", count: ungradedCount },
-    { key: "graded", label: "Graded" },
-    { key: "all", label: "All" },
-  ];
-
-  return (
-    <main className="ll-dashboard-shell px-4 py-5 text-[var(--ll-text)]">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-6">
-        <div>
-          <Link
-            href="/teacher/assignments"
-            className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Back to Assignments
-          </Link>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold">Grading Inbox</h1>
-            {pendingAiCount > 0 ? (
-              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
-                {pendingAiCount} pending AI grades
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">
-            Review student submissions and approve or override AI-suggested grades.
-          </p>
-        </div>
-
-        <div className="flex gap-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-1">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors ${
-                tab === t.key
-                  ? "bg-[var(--ll-yellow-soft)] text-[var(--ll-text-faint)]"
-                  : "text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-              }`}
-            >
-              {t.label}
-              {t.count !== undefined && t.count > 0 ? (
-                <span className="ml-1 text-xs">({t.count})</span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-32 animate-pulse rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">{error}</div>
-        ) : grouped.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-sm text-[var(--ll-text-muted)]">
-            {tab === "pending_ai"
-              ? "No submissions awaiting AI grade approval."
-              : tab === "ungraded"
-              ? "No ungraded submissions."
-              : tab === "graded"
-              ? "No graded submissions yet."
-              : "No submissions yet."}
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {grouped.map((group) => {
-              const pendingInGroup = group.rows.filter(
-                (r) => r.aiGrade !== null && !r.teacherApproved
-              );
-              return (
-                <section key={group.title} className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-base font-semibold text-[var(--ll-text)]">{group.title}</h2>
-                    {pendingInGroup.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => bulkApprove(group.rows[0].assignmentId, group.title, pendingInGroup.length)}
-                        disabled={bulkApproving[group.rows[0].assignmentId]}
-                        className="rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-60"
-                      >
-                        {bulkApproving[group.rows[0].assignmentId]
-                          ? "Approving…"
-                          : `Approve All AI Grades (${pendingInGroup.length})`}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {group.rows.map((sub) => {
-                    const st = formState[sub.id] ?? {
-                      grade: "",
-                      feedback: "",
-                      saving: false,
-                      message: null,
-                      expanded: false,
-                      overriding: false,
-                    };
-                    const isGraded = sub.score !== null;
-                    const hasPendingAI = sub.aiGrade !== null && !sub.teacherApproved;
-
-                    return (
-                      <div
-                        key={sub.id}
-                        className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p className="font-medium text-[var(--ll-text)]">{sub.studentName}</p>
-                            <p className="mt-0.5 text-xs text-[var(--ll-text-muted)]">
-                              {sub.className} ·{" "}
-                              {sub.submittedAt
-                                ? new Date(sub.submittedAt).toLocaleDateString("en-LR")
-                                : "Not submitted"}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            {sub.teacherApproved && isGraded ? (
-                              <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-                                Graded: {sub.score}/100
-                              </span>
-                            ) : hasPendingAI ? (
-                              <span className="rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-xs font-semibold text-yellow-300">
-                                AI Suggests: {sub.aiGrade}/100
-                              </span>
-                            ) : isGraded ? (
-                              <span
-                                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                  sub.score! >= 80
-                                    ? "border border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
-                                    : sub.score! >= 60
-                                    ? "border border-amber-400/20 bg-amber-400/10 text-amber-300"
-                                    : "border border-red-500/20 bg-red-500/10 text-red-300"
-                                }`}
-                              >
-                                {sub.score}/100
-                              </span>
-                            ) : (
-                              <span className="rounded-full border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-1 text-xs font-semibold text-[var(--ll-text-muted)]">
-                                Ungraded
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {hasPendingAI && sub.aiRationale ? (
-                          <p className="mt-2 text-xs text-[var(--ll-text-muted)] italic">
-                            AI rationale: {sub.aiRationale}
-                          </p>
-                        ) : null}
-
-                        {sub.teacherApproved ? (
-                          <p className="mt-1 text-xs text-[var(--ll-text-faint)]">AI assisted</p>
-                        ) : null}
-
-                        {sub.content ? (
-                          <div className="mt-3">
-                            <p className="text-sm text-[var(--ll-text)]">
-                              {st.expanded ? sub.content : sub.content.slice(0, 150)}
-                              {sub.content.length > 150 ? (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleExpand(sub.id)}
-                                  className="ml-1 text-xs text-[var(--ll-yellow)] hover:underline"
-                                >
-                                  {st.expanded ? " show less" : "… show more"}
-                                </button>
-                              ) : null}
-                            </p>
-                          </div>
-                        ) : null}
-
-                        {hasPendingAI && !st.overriding ? (
-                          <div className="mt-4 flex flex-wrap gap-3">
-                            <button
-                              type="button"
-                              onClick={() => approveGrade(sub.id)}
-                              disabled={st.saving}
-                              className="rounded-full bg-emerald-500/20 px-5 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-60"
-                            >
-                              {st.saving ? "Approving…" : "Approve"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => startOverride(sub.id, sub.aiGrade!)}
-                              className="rounded-full border border-[var(--ll-border)] px-5 py-2 text-sm font-medium text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-                            >
-                              Override
-                            </button>
-                            {st.message ? (
-                              <p className={`text-sm ${st.message === "Approved" ? "text-emerald-300" : "text-red-300"}`}>
-                                {st.message}
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : st.overriding ? (
-                          <div className="mt-4 space-y-3">
-                            <div className="grid gap-3 md:grid-cols-[140px,1fr]">
-                              <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={st.grade}
-                                  onChange={(e) => update(sub.id, "grade", e.target.value)}
-                                  className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-[var(--ll-text)]"
-                                />
-                              </label>
-                              <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Feedback</span>
-                                <textarea
-                                  value={st.feedback}
-                                  onChange={(e) => update(sub.id, "feedback", e.target.value)}
-                                  rows={2}
-                                  className="w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-sm text-[var(--ll-text)]"
-                                  placeholder="Add feedback for the student…"
-                                />
-                              </label>
-                            </div>
-                            <div className="flex flex-wrap gap-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const g = Number(st.grade);
-                                  if (!Number.isInteger(g) || g < 0 || g > 100) {
-                                    setFormState((prev) => ({
-                                      ...prev,
-                                      [sub.id]: { ...prev[sub.id], message: "Grade must be 0–100" },
-                                    }));
-                                    return;
-                                  }
-                                  approveGrade(sub.id, g);
-                                }}
-                                disabled={st.saving}
-                                className="rounded-full bg-[var(--ll-yellow-soft)] px-5 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
-                              >
-                                {st.saving ? "Saving…" : "Save Override"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFormState((prev) => ({
-                                    ...prev,
-                                    [sub.id]: { ...prev[sub.id], overriding: false },
-                                  }))
-                                }
-                                className="text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-                              >
-                                Cancel
-                              </button>
-                              {st.message ? (
-                                <p className={`text-sm ${st.message === "Approved" ? "text-emerald-300" : "text-red-300"}`}>
-                                  {st.message}
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : !isGraded ? (
-                          <div className="mt-4 space-y-3">
-                            <div className="grid gap-3 md:grid-cols-[140px,1fr]">
-                              <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={st.grade}
-                                  onChange={(e) => update(sub.id, "grade", e.target.value)}
-                                  className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-[var(--ll-text)]"
-                                />
-                              </label>
-                              <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Feedback</span>
-                                <textarea
-                                  value={st.feedback}
-                                  onChange={(e) => update(sub.id, "feedback", e.target.value)}
-                                  rows={2}
-                                  className="w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-sm text-[var(--ll-text)]"
-                                  placeholder="Add constructive feedback for the student…"
-                                />
-                              </label>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() => saveGrade(sub.id)}
-                                disabled={st.saving}
-                                className="rounded-full bg-[var(--ll-yellow-soft)] px-5 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
-                              >
-                                {st.saving ? "Saving…" : "Save Grade"}
-                              </button>
-                              {st.message ? (
-                                <p className={`text-sm ${st.message === "Saved" ? "text-emerald-300" : "text-red-300"}`}>
-                                  {st.message}
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </main>
-  );
+  return <div className="home marking" aria-busy={!data && !failed}>
+    <header className="home-top"><div><h1>Marking</h1>
+      {data && <p>{view === "marked" ? "Work you have marked, newest first" : work.length ? `${pieces(work.length)} from ${classCount} ${classCount === 1 ? "class" : "classes"}` : "Nothing to mark"}{data.more ? view === "marked" ? `. The newest ${data.work.length} are here.` : ". There is more. It appears here as you mark." : ""}</p>}</div></header>
+    <div className="marking-tools">
+      {([["to-mark", "To mark"], ["marked", "Marked"]] as const).map(([id, label]) => <InteractiveButton key={id} aria-pressed={view === id} onClick={() => { setView(id); setOpenKey(null); setSaid(null); setFailed(false); }}>{label}</InteractiveButton>)}
+      {classes.length > 1 && <label>Class<select value={chosenClass} onChange={(event) => { setClassId(event.target.value); setOpenKey(null); }}><option value="">All classes</option>{classes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
+    </div>
+    <div role="status">{said && !said.problem && <div className="home-unsent"><p>{said.words}</p></div>}</div>
+    {failed && <div className="home-unsent" data-problem role="alert"><p>{data ? "The list could not be refreshed. It may be old." : "The work could not load."}</p><InteractiveButton onClick={() => { setFailed(false); void load(view); }}>Try again</InteractiveButton></div>}
+    {!data ? !failed && <p role="status">Loading the work…</p> : !open || !draft
+      ? <p>{view === "marked" ? "You have not marked any work yet." : "New work appears here when pupils hand it in."}</p>
+      : <div className="marking-two">
+        <section className="home-panel" aria-labelledby="work-list"><h2 id="work-list">{view === "marked" ? "Marked" : "To mark"}</h2>
+          <ul className="marking-list">{work.map((row) => <li key={row.key}><button type="button" aria-current={row.key === open.key} onClick={() => show(row.key)}>
+            <b>{row.pupil}</b><small>{row.title}</small><small>{row.className} · {row.mark !== null ? outOf(row.mark, row.points) : `${day(row.handedInAt)}${row.late ? ", late" : ""}`}</small></button></li>)}</ul>
+          {together.map((rows) => <details key={rows[0].workId} className="marking-together"><summary>Check {rows.length} suggested marks for {rows[0].title}</summary>
+            <p>The computer suggested these. Read them, then save them as your marks. Each pupil gets the comment too.</p>
+            <ul>{rows.map((row) => <li key={row.key}><b>{row.pupil}: {outOf(row.suggestion!.mark!, row.points)}</b><small>{row.suggestion!.comment ?? "No comment"}</small></li>)}</ul>
+            <InteractiveButton disabled={busy} onClick={() => void saveTogether(rows)}>Save these {rows.length} marks</InteractiveButton></details>)}
+        </section>
+        <section className="home-panel marking-work" aria-labelledby="work-open"><div><h2 id="work-open" ref={heading} tabIndex={-1}>{open.pupil}</h2><p>{open.title} · {open.className}</p><small>Handed in {day(open.handedInAt)}{open.late ? ", late" : ""}</small></div>
+          {open.instructions && <p>{open.instructions}</p>}
+          {open.unreadable ? <p>These answers are kept in an older form that cannot be shown here. They are not lost. Please tell your administrator before you mark this work.</p>
+            : open.answers.length === 0 ? <p>No questions are stored for this homework, so there are no answers to show.</p>
+            : <dl>{open.answers.map((row, index) => <div key={index}><dt>{row.question === null ? "Answer" : `${index + 1}. ${row.question}`}</dt><dd className="marking-answer">{row.answer || "No answer"}</dd></div>)}</dl>}
+          {open.suggestion && <div className="marking-idea"><p><b>The computer suggests {open.suggestion.mark === null ? "no mark for this work" : `${outOf(open.suggestion.mark, open.points)} (${open.suggestion.percent}%)`}.</b> You decide the mark.</p>
+            {open.suggestion.reason && <p>Its reason: {open.suggestion.reason}</p>}{open.suggestion.comment && <p>Its comment: {open.suggestion.comment}</p>}
+            <div className="marking-buttons">{open.suggestion.mark !== null && <InteractiveButton onClick={() => write({ mark: String(open.suggestion!.mark) })}>Use this mark</InteractiveButton>}{open.suggestion.comment && <InteractiveButton onClick={() => write({ comment: open.suggestion!.comment! })}>Use this comment</InteractiveButton>}</div></div>}
+          <form noValidate onSubmit={(event) => { event.preventDefault(); void save(); }} className="marking-work">
+            <label>Your mark out of {open.points}<input type="number" inputMode="decimal" min={0} max={open.points} step={open.kind === "assignment" ? 1 : "any"} value={draft.mark} aria-describedby={said?.problem ? "mark-problem" : undefined} onChange={(event) => write({ mark: event.target.value })} /></label>
+            <label>Tell {open.pupil} what to do next<textarea rows={3} maxLength={2000} value={draft.comment} onChange={(event) => write({ comment: event.target.value })} /></label>
+            <div role="alert">{said?.problem && <div id="mark-problem" className="home-unsent" data-problem><p>{said.words}</p></div>}</div>
+            <div className="marking-buttons"><InteractiveButton primary type="submit" disabled={busy}>{busy ? "Saving…" : view === "marked" ? "Save the change" : work.length > 1 ? "Save and open next" : "Save"}</InteractiveButton>{open.href && <Link href={open.href}>See the whole homework</Link>}</div>
+          </form>
+        </section></div>}
+  </div>;
 }

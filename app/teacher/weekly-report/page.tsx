@@ -10,19 +10,17 @@ type ClassSummary = {
   assignmentsSummary: string;
   weakTopicsSummary: string;
   topStudentsSummary: string;
-  strugglingStudentsSummary: string;
+  findingItHardSummary: string;
+  notStartedOrAwaySummary: string;
   recommendedActionsSummary: string;
   lessonCount: number;
-  lessonCompletionRate: number;
-  assignmentSubmissionRate: number;
+  lessonCompletionRate: number | null;
+  assignmentSubmissionRate: number | null;
   averageQuizScore: number | null;
   weakestLessonTitle: string | null;
-  absencesThisWeek: number;
-  atRiskStudentCount: number;
+  absencesThisWeek: number | null;
   enrolledStudentCount: number;
   weakTopics: string[];
-  improvingStudents: string[];
-  studentsNeedingSupport: string[];
   recommendedNextWeekActions: string[];
 };
 
@@ -32,8 +30,8 @@ type WeeklyReport = {
   generatedAt: string;
   classes: ClassSummary[];
   totalLessons: number;
-  totalAbsences: number;
-  overallCompletionRate: number;
+  totalAbsences: number | null;
+  overallCompletionRate: number | null;
   savedLessonPlans: Array<{
     id: string;
     lessonTitle: string;
@@ -57,7 +55,8 @@ function formatDate(iso: string) {
   });
 }
 
-function RateBar({ value }: { value: number }) {
+function RateBar({ value, none }: { value: number | null; none: string }) {
+  if (value === null) return <span className="text-xs text-[var(--ll-text-muted)]">{none}</span>;
   const color = value >= 70 ? "bg-[var(--ll-yellow)]" : value >= 40 ? "bg-[var(--ll-yellow-soft)]" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
@@ -133,7 +132,7 @@ export default function TeacherWeeklyReportPage() {
             {/* Summary row */}
             <div className="grid grid-cols-3 gap-4">
               <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 text-center">
-                <p className="text-2xl font-bold text-[var(--ll-yellow)]">{report.overallCompletionRate}%</p>
+                <p className="text-2xl font-bold text-[var(--ll-yellow)]">{report.overallCompletionRate === null ? "None due yet" : `${report.overallCompletionRate}%`}</p>
                 <p className="mt-1 text-xs text-[var(--ll-text-muted)]">Completion Rate</p>
               </div>
               <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 text-center">
@@ -141,7 +140,7 @@ export default function TeacherWeeklyReportPage() {
                 <p className="mt-1 text-xs text-[var(--ll-text-muted)]">Lessons Scheduled</p>
               </div>
               <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 text-center">
-                <p className="text-2xl font-bold text-[var(--ll-yellow)]">{report.totalAbsences}</p>
+                <p className="text-2xl font-bold text-[var(--ll-yellow)]">{report.totalAbsences ?? "Not taken"}</p>
                 <p className="mt-1 text-xs text-[var(--ll-text-muted)]">Absences</p>
               </div>
             </div>
@@ -216,11 +215,11 @@ export default function TeacherWeeklyReportPage() {
                     <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
                         <p className="text-xs text-[var(--ll-text-muted)] mb-1">Lesson Completion</p>
-                        <RateBar value={cls.lessonCompletionRate} />
+                        <RateBar value={cls.lessonCompletionRate} none="No lesson due yet" />
                       </div>
                       <div>
                         <p className="text-xs text-[var(--ll-text-muted)] mb-1">Assignment Submission</p>
-                        <RateBar value={cls.assignmentSubmissionRate} />
+                        <RateBar value={cls.assignmentSubmissionRate} none="No assignment due" />
                       </div>
                     </div>
 
@@ -255,8 +254,10 @@ export default function TeacherWeeklyReportPage() {
                     </div>
 
                     <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-3 text-sm">
-                      <p className="text-xs text-[var(--ll-text-muted)]">Struggling students</p>
-                      <p className="mt-2 text-[var(--ll-text)]">{cls.strugglingStudentsSummary}</p>
+                      <p className="text-xs text-[var(--ll-text-muted)]">Finding it hard</p>
+                      <p className="mt-2 text-[var(--ll-text)]">{cls.findingItHardSummary}</p>
+                      <p className="mt-3 text-xs text-[var(--ll-text-muted)]">Not started or away</p>
+                      <p className="mt-2 text-[var(--ll-text)]">{cls.notStartedOrAwaySummary}</p>
                     </div>
 
                     <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-3 text-sm">
@@ -270,11 +271,6 @@ export default function TeacherWeeklyReportPage() {
                           <li key={action}>{action}</li>
                         ))}
                       </ul>
-                      {cls.studentsNeedingSupport.length > 0 ? (
-                        <p className="mt-3 text-xs text-[var(--ll-text-muted)]">
-                          Support: {cls.studentsNeedingSupport.slice(0, 5).join(", ")}
-                        </p>
-                      ) : null}
                     </div>
 
                     <div className="flex gap-4 text-xs">
@@ -282,13 +278,8 @@ export default function TeacherWeeklyReportPage() {
                         <span className="text-[var(--ll-text)] font-medium">{cls.lessonCount}</span> lessons
                       </span>
                       <span className="text-[var(--ll-text-muted)]">
-                        <span className="text-[var(--ll-yellow)] font-medium">{cls.absencesThisWeek}</span> absences
+                        {cls.absencesThisWeek === null ? "Attendance not taken" : <><span className="text-[var(--ll-yellow)] font-medium">{cls.absencesThisWeek}</span> absences</>}
                       </span>
-                      {cls.atRiskStudentCount > 0 && (
-                        <span className="text-[var(--ll-text-muted)]">
-                          <span className="text-red-400 font-medium">{cls.atRiskStudentCount}</span> at-risk
-                        </span>
-                      )}
                     </div>
                   </div>
                 ))}

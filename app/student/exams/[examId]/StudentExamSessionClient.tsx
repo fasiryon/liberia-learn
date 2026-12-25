@@ -318,7 +318,7 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
               <p className="mt-1 text-lg font-semibold">{minutes}:{seconds.toString().padStart(2, "0")}</p>
             </div>
           </div>
-          <div className="mt-4 h-2 rounded-full bg-white/10">
+          <div className="mt-4 h-2 rounded-full bg-[var(--ll-surface-muted)]">
             <div className="h-2 rounded-full bg-[var(--ll-yellow-soft)]" style={{ width: `${progress}%` }} />
           </div>
           <p className="mt-3 text-sm text-[var(--ll-text)]">

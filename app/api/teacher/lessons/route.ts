@@ -10,6 +10,7 @@ import { requireRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
+import { canEditLesson, LESSON_RECORD_SELECT } from "@/lib/teacher/lessonAccess";
 import {
   buildTeacherContentId,
   getTeacherClassOrThrow,
@@ -203,19 +204,18 @@ export async function POST(req: NextRequest) {
       body.contentId != null
         ? await prisma.curriculumContent.findUnique({
             where: { contentId: body.contentId },
-            select: { id: true, payload: true },
+            select: LESSON_RECORD_SELECT,
           })
         : null;
 
-    if (existing) {
-      const createdByUserId = (existing.payload as any)?.createdByUserId;
-      if (createdByUserId !== user.id) {
-        return NextResponse.json(
-          { error: "You can only update your own generated lesson" },
-          { status: 403 }
-        );
-      }
+    if (existing && !canEditLesson(user, existing)) {
+      return NextResponse.json(
+        { error: "You can only update your own generated lesson" },
+        { status: 403 }
+      );
     }
+    const copiedByUserId = (existing?.payload as { copiedByUserId?: string } | null)?.copiedByUserId;
+    if (copiedByUserId) updateData.payload = { ...payload, copiedByUserId };
 
     const lineage = body.generationLineage;
     const governed = existing
@@ -265,6 +265,7 @@ export async function POST(req: NextRequest) {
         contentId: record.contentId,
         revisionId: governed.revision?.id,
         eventType: canPublish ? "APPROVED" : "SUBMITTED",
+        schoolSettingPublishesOwn: true,
         actorType: "USER",
         actorUserId: user.id,
         ...(canPublish
