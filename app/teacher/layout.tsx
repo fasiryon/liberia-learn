@@ -62,7 +62,7 @@ export default async function TeacherLayout({
 
   return (
     <StaffShell role="teacher" name={user?.name ?? null} schoolName={school?.name ?? null} platform={user?.isPlatformAdmin === true} colour={school?.primaryHex ?? null} initialMode={initialMode} off={off}>
-      <TeacherShell needsWelcome={needsWelcome}>{children}</TeacherShell>
+      <div className="staff-page"><TeacherShell needsWelcome={needsWelcome}>{children}</TeacherShell></div>
       <TeacherTourMount showTour={!!showTour} />
       <GlobalAssistantMount />
       <PushPermissionPrompt />

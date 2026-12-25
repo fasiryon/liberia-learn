@@ -108,7 +108,7 @@ function StudentMessagesTab() {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[300px,1fr]">
+    <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
       <aside className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3 space-y-2">
         {threads.map((thread) => (
           <button

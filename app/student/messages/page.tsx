@@ -307,7 +307,7 @@ export default function StudentMessagesPage() {
         )}
 
         {loading ? (
-          <div className="grid gap-4 lg:grid-cols-[300px,1fr]">
+          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
             <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-[var(--ll-surface)]" />)}</div>
             <div className="h-[420px] animate-pulse rounded-xl bg-[var(--ll-surface)]/50" />
           </div>
@@ -316,7 +316,7 @@ export default function StudentMessagesPage() {
             <p className="text-sm text-[var(--ll-text-muted)]">No messages yet. Use New Message to contact your teacher.</p>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[300px,1fr]">
+          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
             <aside className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3 space-y-2">
               {threads.map((thread) => (
                 <button

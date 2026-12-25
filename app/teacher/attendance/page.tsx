@@ -161,7 +161,7 @@ export default function TeacherAttendancePage() {
           </p>
         </header>
 
-        <section className="grid gap-4 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 md:grid-cols-[1fr,220px,auto]">
+        <section className="grid gap-4 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 md:grid-cols-[1fr_220px_auto]">
           <div>
             <label className="text-xs text-[var(--ll-text-muted)]">Class</label>
             <select
@@ -249,7 +249,7 @@ export default function TeacherAttendancePage() {
               {students.map((student) => (
                 <div
                   key={student.studentId}
-                  className="grid gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-4 md:grid-cols-[1.2fr,1fr,1.2fr]"
+                  className="grid gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-4 md:grid-cols-[1.2fr_1fr_1.2fr]"
                 >
                   <div>
                     <p className="font-semibold text-[var(--ll-text)]">{student.name}</p>

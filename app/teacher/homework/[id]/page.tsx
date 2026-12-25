@@ -161,7 +161,7 @@ export default async function TeacherHomeworkDetail({
         </header>
 
         {/* Instructions + Questions */}
-        <section className="mb-6 grid gap-4 md:grid-cols-[2fr,3fr]">
+        <section className="mb-6 grid gap-4 md:grid-cols-[2fr_3fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text-muted)] mb-2">
               Instructions

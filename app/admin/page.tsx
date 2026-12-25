@@ -385,7 +385,7 @@ export default async function AdminConsolePage() {
         </section>
 
         {/* Zone A — What needs attention today */}
-        <section className="grid gap-4 lg:grid-cols-[1.2fr,0.8fr]">
+        <section className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>

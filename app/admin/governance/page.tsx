@@ -101,7 +101,7 @@ export default async function GovernancePage({ searchParams = {} }: PageProps) {
           </div>
         </section>
 
-        <section className="mb-6 grid gap-4 xl:grid-cols-[1.1fr,0.9fr]">
+        <section className="mb-6 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Admin Actions</h2>
@@ -159,7 +159,7 @@ export default async function GovernancePage({ searchParams = {} }: PageProps) {
           </div>
         </section>
 
-        <section className="mb-6 grid gap-4 xl:grid-cols-[1fr,1fr]">
+        <section className="mb-6 grid gap-4 xl:grid-cols-[1fr_1fr]">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5">
             <h2 className="mb-4 text-lg font-semibold">AI Actions</h2>
             {report.aiActions.byFeature.length === 0 ? (

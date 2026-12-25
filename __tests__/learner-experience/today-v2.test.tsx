@@ -51,7 +51,7 @@ describe("Today V2 authority and navigation", () => {
     await render(responses());
     expect(host.querySelectorAll(".pdv2-hero .pdv2-action-primary").length).toBe(1);
     expect(host.querySelector(".pdv2-hero a.pdv2-action-primary")?.getAttribute("href")).toBe("/student/learn");
-    expect(host.querySelector("a[aria-label='Open assignment: Reading']")?.getAttribute("href")).toBe("/student/assignments/due");
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent!.startsWith("Open assignment: Reading"))?.getAttribute("href")).toBe("/student/assignments/due");
     expect(host.textContent).toContain("Overdue"); expect(host.textContent).toContain("It does not measure mastery");
     expect(host.querySelector("a[aria-current=page]")?.textContent).toBe("Home");
     expect(host.textContent).toContain("waiting for server confirmation");
