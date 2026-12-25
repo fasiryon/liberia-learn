@@ -33,7 +33,9 @@
 
 @media (max-width:639px) {
   /* The labels go under the title, so the light and dark button does not take a row of its own. */
-  .pdv2-lesson .ll3-focus-title { flex: 1 1 0; } .pdv2-lesson .ll3-focus-extra { order: 1; }
+  .pdv2-lesson .ll3-focus-bar { row-gap: 2px; }
+  .pdv2-lesson .ll3-focus-title { flex: 1 1 0; } .pdv2-lesson .ll3-focus-title > p + p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdv2-lesson .ll3-focus-extra { order: 1; flex: 1 0 100%; gap: 4px 12px; } .pdv2-lesson .ll3-focus-extra > * { padding: 0; border: 0; background: none; min-height: 0; }
   .lesson-head { gap: 12px; } .lesson-head > svg { width: 56px; height: 56px; border-radius: 14px; }
   .ll4-parts { gap: 3px; }
 }

@@ -65,6 +65,13 @@ try {
   await page.getByRole("button", { name: "Switch to dark" }).click(); assert.equal(await frame.getAttribute("data-mode"), "dark");
   const lit = () => page.locator(".ll4-parts > i[data-on]").count();
   assert.equal(await lit(), 1); await page.getByRole("button", { name: /^Next/ }).first().click(); assert.equal(await lit(), 2, "the bar follows the part being read");
+  // On a phone the class lesson has one row of steps, and sending the answers is offered once, under the questions.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}${PAGES.class[0]}&mode=light`); await page.locator(PAGES.class[1]).waitFor();
+  const steps = page.getByRole("navigation", { name: "Lesson steps" }), submit = page.getByRole("button", { name: "Submit Assessment" });
+  assert.match(await steps.innerText(), /Step \d of 4/); assert.ok((await steps.boundingBox()).height < 80, "one row");
+  assert.equal(await submit.count(), 1); assert.equal(await page.locator("[data-section-id=exit-ticket]").getByRole("button", { name: "Submit Assessment" }).count(), 1);
+  await submit.scrollIntoViewIfNeeded(); assert.equal(await submit.isEnabled(), true); await submit.click({ trial: true }); await page.screenshot({ path: `${out}/class-submit-390.png` });
   await page.goto(`${base}/student/labs/mount-coffee-hydropower?showcase=all&grade=7&mode=light`); await page.locator(".pdv2-focused").waitFor();
   assert.equal(await page.locator(".pdv2-focused").getAttribute("data-mode"), null, "labs keep their dark screen");
   assert.deepEqual(errors, []); assert.deepEqual(problems, []);
