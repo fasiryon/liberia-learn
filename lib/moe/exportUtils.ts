@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { enoughPupils } from "@/lib/moe/smallGroups";
@@ -19,11 +18,6 @@ export type SchoolExportMetrics = {
   guardianEngagementPct: number | null;
 };
 
-/// Minimum cohort size before per-student export rows are suppressed in
-/// favor of an aggregate-only summary, to prevent re-identification of
-/// individual minors in small schools/classes.
-export const MIN_COHORT_SIZE = 5;
-
 function csvEscape(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
@@ -37,13 +31,6 @@ export function buildCsv(headers: string[], rows: Array<Array<string | number>>)
 
 export function formatExportDate(date = new Date()) {
   return date.toISOString().slice(0, 10);
-}
-
-export function anonymizeStudentId(studentId: string, schoolId: string) {
-  return createHash("sha256")
-    .update(`${schoolId}:${studentId}`, "utf8")
-    .digest("hex")
-    .slice(0, 12);
 }
 
 export async function requireMoeExportUser() {
