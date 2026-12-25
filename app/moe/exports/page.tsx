@@ -16,21 +16,7 @@ export default async function MoeExportsPage() {
     redirect("/moe/dashboard");
   }
 
-  const [districts, schools] = await Promise.all([
-    prisma.school.findMany({
-      select: {
-        district: true,
-        District: { select: { name: true } },
-      },
-    }),
-    prisma.school.findMany({
-      select: {
-        id: true,
-        name: true,
-      },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+  const districts = await prisma.school.findMany({ select: { district: true, District: { select: { name: true } } } });
 
   const districtOptions = Array.from(
     new Set(
@@ -40,10 +26,5 @@ export default async function MoeExportsPage() {
     )
   ).sort((left, right) => left.localeCompare(right));
 
-  return (
-    <MoeExportsClient
-      districts={districtOptions}
-      schools={schools}
-    />
-  );
+  return <MoeExportsClient districts={districtOptions} />;
 }

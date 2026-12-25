@@ -68,7 +68,8 @@ export async function logStudentCohortExport(params: {
 export async function getSchoolExportMetrics(district?: string) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const schools = await prisma.school.findMany({
-    where: district ? { district: district } : undefined,
+    // The list of districts shows the linked district's name, and the typed one only where no district is linked. The file follows it.
+    where: district ? { OR: [{ District: { name: district } }, { District: null, district }] } : undefined,
     select: {
       id: true,
       name: true,

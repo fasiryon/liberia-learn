@@ -61,7 +61,7 @@ export function TeacherContentPanel() {
             <StatCard
               label="Published Teacher Lessons"
               value={data.totalPublished}
-              subtitle="Approved nationally"
+              subtitle="Approved by their own schools"
               valueClassName="text-[var(--ll-accent)]"
             />
             <StatCard

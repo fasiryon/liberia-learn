@@ -13,25 +13,6 @@ export default async function MoeMemoryPage() {
     memoryTypes: ["DISTRICT_PATTERN", "NATIONAL_PATTERN"],
     limit: 100,
   });
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text-muted)]">MOE Aggregate Memory</p>
-          <h1 className="text-2xl font-semibold">Institutional Patterns</h1>
-        </header>
-        <section className="space-y-3">
-          {memory.map((item: any) => (
-            <div key={item.id} className="rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4 text-sm">
-              <div className="font-medium">{item.memoryType} · {item.scope}</div>
-              <div className="mt-2">{item.summary}</div>
-              <div className="mt-2 text-[var(--ll-text-muted)]">Confidence {item.confidence} · {item.sensitivity}</div>
-            </div>
-          ))}
-          {memory.length === 0 ? <div className="rounded border border-[var(--ll-border)] p-6 text-center text-sm text-[var(--ll-text-muted)]">No aggregate-safe memory recorded.</div> : null}
-        </section>
-      </div>
-    </main>
-  );
+  const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
+  return <div className="home"><header className="parent-top"><h1>Patterns</h1><p>What keeps coming back, by district or for the country. No pupil is named.</p></header><section className="home-panel" aria-label="Patterns">{!memory.length ? <p>No pattern has been recorded yet.</p> : <ul className="home-list">{memory.map((item: any) => <li key={item.id}><div className="home-row"><span><b>{item.summary}</b><small>{words(String(item.memoryType))}{item.confidence == null ? "" : ` · ${Math.round(Number(item.confidence) * 100)}% sure`}</small></span></div></li>)}</ul>}</section></div>;
 }
-

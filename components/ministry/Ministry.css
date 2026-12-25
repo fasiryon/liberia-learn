@@ -1,0 +1,12 @@
+/* Ministry pages, on the frame and Home styles shared with staff and parents. */
+.pdv2-shell.ministry-shell .home-next { grid-template-columns: minmax(0,1fr); }
+.ministry-table { position: relative; overflow-x: auto; } .ministry-table table { width: 100%; font-size: 15px; }
+.ministry-table :is(th,td) { padding: 10px 12px 10px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ll-border); } .ministry-table thead th { font-size: 14px; color: var(--ll-text-muted); }
+.ministry-table a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ministry-table caption { text-align: left; color: var(--ll-text-muted); padding-bottom: 8px; }
+.ministry-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; } .ministry-actions label { display: grid; gap: 6px; font-weight: 600; flex: 1 1 200px; max-width: 340px; }
+.ministry-shell .ministry-actions :is(select,textarea,input) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; font-weight: 400; }
+.ministry-fact { display: grid; align-content: start; gap: 6px; height: 100%; padding: 14px 16px; border-radius: 14px; background: var(--ll-surface); } .ministry-fact > span { font-weight: 600; }
+.ministry-rows { display: grid; gap: 0; width: 100%; } .ministry-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--ll-border); } .ministry-rows dd { font-weight: 700; }
+.ministry-grid :is(th,td) { min-width: 84px; } .ministry-grid td[data-state=enough] { background: var(--st-soft); box-shadow: inset 0 0 0 1px var(--st-mark); font-weight: 700; text-align: center; padding-right: 0; } .ministry-grid td:is([data-state=some],[data-state=none]) { text-align: center; padding-right: 0; } .ministry-grid td[data-state=none] { color: var(--ll-text-muted); }
+.ministry-draft { display: grid; gap: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; } .ministry-shell pre { max-width: 100%; overflow-x: auto; padding: 12px; border-radius: 12px; background: var(--ll-surface-muted); font-size: 14px; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card } from "@/components/ui/Card";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type ReportListItem = {
   id: string;
@@ -31,16 +31,17 @@ function formatScopeLabel(
   districts: Array<{ id: string; name: string }>,
   schools: Array<{ id: string; name: string }>
 ): string {
-  if (report.scope === "national") return "National";
+  if (report.scope === "national") return "All of Liberia";
   if (report.scope === "district") {
-    return districts.find((d) => d.id === report.scopeId)?.name ?? `District (${report.scopeId})`;
+    return districts.find((d) => d.id === report.scopeId)?.name ?? "A district";
   }
-  return schools.find((s) => s.id === report.scopeId)?.name ?? `School (${report.scopeId})`;
+  return schools.find((s) => s.id === report.scopeId)?.name ?? "A school";
 }
 
 export default function NarrativeReportsClient({ districts, schools, isPlatformAdmin }: NarrativeReportsClientProps) {
   const [reports, setReports] = useState<ReportListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<ReportDetail | null>(null);
   const [runStatus, setRunStatus] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -54,10 +55,10 @@ export default function NarrativeReportsClient({ districts, schools, isPlatformA
   async function loadReports() {
     setLoading(true);
     try {
-      const res = await fetch("/api/moe/narrative-reports");
-      const data = await res.json();
-      setReports(Array.isArray(data.reports) ? data.reports : []);
-    } finally {
+      const res = await fetch("/api/moe/narrative-reports"), data = res.ok ? await res.json() : null;
+      if (!Array.isArray(data?.reports)) throw new Error("unavailable");
+      setReports(data.reports); setFailed(false);
+    } catch { setFailed(true); } finally {
       setLoading(false);
     }
   }
@@ -67,9 +68,9 @@ export default function NarrativeReportsClient({ districts, schools, isPlatformA
   }, []);
 
   async function viewReport(id: string) {
-    const res = await fetch(`/api/moe/narrative-reports/${id}`);
-    const data = await res.json();
-    if (data.report) setSelected(data.report);
+    setRunStatus(null);
+    const data = await fetch(`/api/moe/narrative-reports/${id}`).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+    if (data?.report) setSelected(data.report); else setRunStatus("The report could not open. Try again.");
   }
 
   async function generateReport() {
@@ -88,202 +89,26 @@ export default function NarrativeReportsClient({ districts, schools, isPlatformA
         }),
       });
       const data = await res.json();
-      setRunStatus(data.status ?? data.error ?? "unknown");
+      setRunStatus(res.ok ? "The report is in the list below." : data.error ?? "The report could not be made.");
       await loadReports();
-    } finally {
+    } catch { setRunStatus("The report could not be made. Try again."); } finally {
       setRunning(false);
     }
   }
 
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ll-yellow)]">Reporting</p>
-          <h1 className="text-3xl font-semibold text-[var(--ll-text)]">Narrative Reports</h1>
-          <p className="max-w-3xl text-sm text-[var(--ll-text)]">
-            Draft written progress reports generated from platform data. Every report is a draft only -
-            review it in full before using it anywhere, nothing here is ever sent automatically.
-          </p>
-        </div>
-
-        {isPlatformAdmin ? (
-          <Card className="mt-8 p-6">
-            <h2 className="text-xl font-semibold text-[var(--ll-text)]">Generate a report</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                Scope
-                <select
-                  value={scope}
-                  onChange={(e) => {
-                    setScope(e.target.value as typeof scope);
-                    setScopeId("");
-                  }}
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                >
-                  <option value="national">National</option>
-                  <option value="district">District</option>
-                  <option value="school">School</option>
-                </select>
-              </label>
-
-              {scope === "district" ? (
-                <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                  District
-                  <select
-                    value={scopeId}
-                    onChange={(e) => setScopeId(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  >
-                    <option value="">Select a district</option>
-                    {districts.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-
-              {scope === "school" ? (
-                <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                  School
-                  <select
-                    value={scopeId}
-                    onChange={(e) => setScopeId(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  >
-                    <option value="">Select a school</option>
-                    {schools.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-
-              <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                Period type
-                <select
-                  value={periodType}
-                  onChange={(e) => setPeriodType(e.target.value as typeof periodType)}
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                >
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                </select>
-              </label>
-
-              <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                Period start
-                <input
-                  type="date"
-                  value={periodStart}
-                  onChange={(e) => setPeriodStart(e.target.value)}
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                />
-              </label>
-              <label className="text-xs font-semibold text-[var(--ll-text-muted)]">
-                Period end
-                <input
-                  type="date"
-                  value={periodEnd}
-                  onChange={(e) => setPeriodEnd(e.target.value)}
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                />
-              </label>
-            </div>
-
-            <button
-              type="button"
-              disabled={running || !periodStart || !periodEnd || (scope !== "national" && !scopeId)}
-              onClick={generateReport}
-              className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[var(--ll-yellow-soft)] px-5 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50"
-            >
-              {running ? "Generating..." : "Generate Report"}
-            </button>
-            {runStatus ? (
-              <p className="mt-3 text-xs text-[var(--ll-text-muted)]">Result: {runStatus}</p>
-            ) : null}
-          </Card>
-        ) : null}
-
-        <Card className="mt-8 p-6">
-          <h2 className="text-xl font-semibold text-[var(--ll-text)]">Recent drafts</h2>
-          {loading ? (
-            <p className="mt-3 text-sm text-[var(--ll-text-muted)]">Loading...</p>
-          ) : reports.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--ll-text-muted)]">No reports generated yet.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-[var(--ll-border)]">
-              {reports.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-3 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--ll-text)]">
-                      {formatScopeLabel(r, districts, schools)} - {r.periodType}
-                    </p>
-                    <p className="text-xs text-[var(--ll-text-muted)]">
-                      {new Date(r.periodStart).toLocaleDateString()} to {new Date(r.periodEnd).toLocaleDateString()},
-                      status {r.status}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => viewReport(r.id)}
-                    className="inline-flex min-h-11 items-center rounded-xl border border-[var(--ll-border)] px-4 py-2 text-xs font-semibold text-[var(--ll-text)]"
-                  >
-                    View
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        {selected ? (
-          <Card className="mt-8 p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-[var(--ll-text)]">
-                {formatScopeLabel(selected, districts, schools)} - {selected.periodType} draft
-              </h2>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="text-xs font-semibold text-[var(--ll-text-muted)]"
-              >
-                Close
-              </button>
-            </div>
-            <p className="mt-2 rounded-xl border border-amber-400/20 bg-[var(--ll-yellow-soft)] px-4 py-3 text-xs font-semibold text-[var(--ll-yellow)]">
-              DRAFT - review in full before sharing anywhere. Nothing here has been sent.
-            </p>
-            <div className="mt-4 whitespace-pre-wrap text-sm text-[var(--ll-text)]">{selected.narrativeText}</div>
-
-            {selected.changesSummary && selected.changesSummary.length > 0 ? (
-              <div className="mt-6">
-                <h3 className="text-sm font-semibold text-[var(--ll-text)]">Detected changes (deterministic)</h3>
-                <ul className="mt-2 space-y-1 text-xs text-[var(--ll-text-muted)]">
-                  {selected.changesSummary.map((c, i) => (
-                    <li key={i}>
-                      {c.metric}: {c.direction} {c.magnitude} ({c.significance})
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <details className="mt-6">
-              <summary className="cursor-pointer text-sm font-semibold text-[var(--ll-text)]">
-                Underlying data snapshot
-              </summary>
-              <pre className="mt-2 overflow-x-auto rounded-xl bg-black/20 p-4 text-xs text-[var(--ll-text-muted)]">
-                {JSON.stringify(selected.dataSnapshot, null, 2)}
-              </pre>
-            </details>
-          </Card>
-        ) : null}
-      </div>
-    </main>
-  );
+  const day = (value: string) => new Date(value).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+  const places = scope === "district" ? districts : scope === "school" ? schools : null;
+  return <div className="home" aria-busy={loading}><header className="parent-top"><h1>Written reports</h1><p>Every report is a draft made from the figures. Read all of it before you use it. Nothing is sent on its own.</p></header><div className="parent-stack">
+    {isPlatformAdmin && <section className="home-panel" aria-labelledby="make-heading"><h2 id="make-heading">Make a report</h2><div className="ministry-actions">
+      <label>About<select value={scope} onChange={(event) => { setScope(event.target.value as typeof scope); setScopeId(""); }}><option value="national">All of Liberia</option><option value="district">One district</option><option value="school">One school</option></select></label>
+      {places && <label>{scope === "district" ? "District" : "School"}<select value={scopeId} onChange={(event) => setScopeId(event.target.value)}><option value="">Choose one</option>{places.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
+      <label>Covers<select value={periodType} onChange={(event) => setPeriodType(event.target.value as typeof periodType)}><option value="monthly">A month</option><option value="quarterly">Three months</option></select></label>
+      <label>First day<input type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /></label><label>Last day<input type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} /></label>
+      <InteractiveButton primary disabled={running || !periodStart || !periodEnd || (scope !== "national" && !scopeId)} onClick={() => void generateReport()}>{running ? "Making the report…" : "Make the report"}</InteractiveButton></div></section>}
+    {runStatus && <p role="status" className="home-unsent">{runStatus}</p>}
+    <section className="home-panel" aria-labelledby="drafts-heading"><h2 id="drafts-heading">Drafts</h2>{loading ? <p role="status">Loading the reports…</p> : failed ? <><p role="alert">The reports could not load.</p><InteractiveButton onClick={() => void loadReports()}>Try again</InteractiveButton></> : !reports.length ? <p>No report has been made yet.</p> : <ul className="home-list">{reports.map((row) => <li key={row.id}><div className="home-row"><span><b>{formatScopeLabel(row, districts, schools)}</b><small>{day(row.periodStart)} to {day(row.periodEnd)}</small></span><InteractiveButton aria-label={`Read the report about ${formatScopeLabel(row, districts, schools)}`} onClick={() => void viewReport(row.id)}>Read</InteractiveButton></div></li>)}</ul>}</section>
+    {selected && <section className="home-panel" aria-labelledby="read-heading"><h2 id="read-heading">{formatScopeLabel(selected, districts, schools)}</h2><p><span className="staff-tag">Draft: read all of it before you share it</span></p><div className="ministry-draft">{selected.narrativeText}</div>
+      {!!selected.changesSummary?.length && <><h3><b>What changed</b></h3><ul className="home-list">{selected.changesSummary.map((row, index) => <li key={index}>{row.metric.replace(/_/g, " ")}: {row.direction} {row.magnitude}</li>)}</ul></>}
+      <details><summary>The figures behind it</summary><pre>{JSON.stringify(selected.dataSnapshot, null, 2)}</pre></details><InteractiveButton onClick={() => setSelected(null)}>Close the report</InteractiveButton></section>}
+  </div></div>;
 }
