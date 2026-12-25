@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { GuardianNav } from "@/components/guardian/GuardianNav";
+import { markOutOf } from "@/lib/assignments/marks";
 
 type Child = { studentId: string; studentName: string };
 type GradeEntry = { title: string; dueAt: string | null; score: number; maxScore: number; feedback: string | null; gradedAt: string | null };
@@ -139,7 +140,7 @@ export default function GuardianGradesPage() {
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-sm font-medium text-[var(--ll-text)]">{g.title}</span>
                           <span className={`text-sm font-bold ${avgColor(Math.round((g.score / g.maxScore) * 100))}`}>
-                            {g.score}/{g.maxScore}
+                            {markOutOf(g.score, g.maxScore)}
                           </span>
                         </div>
                         {g.dueAt && (

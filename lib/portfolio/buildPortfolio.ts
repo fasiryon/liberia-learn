@@ -1,3 +1,4 @@
+import { averagePercent } from "@/lib/assignments/marks";
 import { prisma } from "@/lib/db";
 
 export interface PortfolioSummary {
@@ -55,7 +56,7 @@ export async function buildPortfolioSummary(studentId: string): Promise<Portfoli
     }),
     (prisma as any).assignmentSubmission.findMany({
       where: { Student: { userId: student.userId }, score: { not: null } },
-      select: { score: true },
+      select: { score: true, Assignment: { select: { points: true } } },
     }),
     prisma.certificate.findMany({
       where: { studentId, status: "completed" },
@@ -106,15 +107,8 @@ export async function buildPortfolioSummary(studentId: string): Promise<Portfoli
         )
       : null;
 
-  const assignmentAverage =
-    assignmentSubmissions.length > 0
-      ? Number(
-          (
-            assignmentSubmissions.reduce((sum: number, s: any) => sum + (s.score ?? 0), 0) /
-            assignmentSubmissions.length
-          ).toFixed(1)
-        )
-      : null;
+  const assignmentPercent = averagePercent(assignmentSubmissions.map((s: any) => ({ score: s.score, points: s.Assignment.points })));
+  const assignmentAverage = assignmentPercent === null ? null : Number(assignmentPercent.toFixed(1));
 
   const dayStreak = computeStreak(learningEvents.map((e) => e.occurredAt));
 

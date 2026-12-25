@@ -13,6 +13,7 @@ import { guardianWelcomeStorageKey } from "@/app/guardian/GuardianWelcomeGate";
 import { getGuardianGreeting } from "@/lib/student/greetings";
 import { RoleQuickStartCards } from "@/components/onboarding/RoleQuickStartCards";
 import { AnnouncementBanner } from "@/components/AnnouncementBanner";
+import { markOutOf } from "@/lib/assignments/marks";
 
 type GuardianSummary = {
   studentId: string;
@@ -281,7 +282,7 @@ export default function GuardianDashboardClient() {
                       {selectedDashboardChild.recentGrades[0].subject.replace(/_/g, " ")}
                     </p>
                     <p className="text-2xl font-bold text-[var(--ll-yellow)]">
-                      {selectedDashboardChild.recentGrades[0].score}/{selectedDashboardChild.recentGrades[0].maxScore}
+                      {markOutOf(selectedDashboardChild.recentGrades[0].score, selectedDashboardChild.recentGrades[0].maxScore)}
                     </p>
                   </>
                 ) : (

@@ -1,4 +1,7 @@
-import { AdminSidebar } from "@/components/admin/AdminSidebar";
+import { cookies } from "next/headers";
+import { StaffShell } from "@/components/staff/StaffShell";
+import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
+import { isExamSystemEnabled, isRagTutorEnabled, isTrainingCenterEnabled } from "@/lib/serverFlags";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
 import { LegalFooter } from "@/components/LegalFooter";
 import { AdminTourMount } from "@/components/tours/TourMount";
@@ -24,15 +27,23 @@ export default async function AdminLayout({
         )?.tourCompletedAt
       : false;
 
+  // The school comes from the signed-in account only. A failed read leaves our own colour and no name.
+  const school = user?.schoolId
+    ? await prisma.school.findUnique({ where: { id: user.schoolId }, select: { name: true, primaryHex: true } }).catch(() => null)
+    : null;
+  const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
+  const off = [
+    ...(isExamSystemEnabled() ? [] : ["/admin/exams"]),
+    ...(isRagTutorEnabled() ? [] : ["/admin/rag"]),
+    ...(isTrainingCenterEnabled() ? [] : ["/admin/training/adoption"]),
+  ];
+
   return (
-    <div className="flex min-h-screen bg-[var(--ll-bg)]">
-      <AdminSidebar />
-      <div className="flex flex-col flex-1 min-w-0">
-        <div className="flex-1 pt-6 px-6">{children}</div>
-        <LegalFooter variant="portal" />
-      </div>
+    <StaffShell role="admin" name={user?.name ?? null} schoolName={school?.name ?? null} platform={user?.isPlatformAdmin === true} colour={school?.primaryHex ?? null} initialMode={initialMode} off={off}>
+      <div className="staff-page">{children}</div>
+      <LegalFooter variant="portal" />
       <AdminTourMount showTour={!!showTour} />
       <GlobalAssistantMount />
-    </div>
+    </StaffShell>
   );
 }

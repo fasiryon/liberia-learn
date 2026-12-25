@@ -1,7 +1,7 @@
-// route-policy: auth=session; scope=platform; authority=school-admin; rationale=any school ADMIN, only when DEMO_SCHOOL_IDS is configured, attaches itself and a fixed list of well-known demo accounts that have NO school to the configured demo school (not limited to the caller's school); each attachment advances the account's credential version; refused on any deployed Preview/staging after authority and before body or data work (PREVIEW_IDENTITY_FROZEN)
+// route-policy: auth=session; scope=platform; authority=platform-admin; rationale=a platform administrator only, and only when DEMO_SCHOOL_IDS is configured, attaches itself and a fixed list of well-known demo accounts that have NO school to the configured demo school (not limited to the caller's school); each attachment advances the account's credential version; refused on any deployed Preview/staging after authority and before body or data work (PREVIEW_IDENTITY_FROZEN)
 import { NextResponse } from "next/server";
 import { previewIdentityFrozen } from "@/lib/preview/identityFreeze";
-import { requireRole } from "@/lib/auth";
+import { requirePlatformAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { updateUserIdentity } from "@/lib/auth/sessionRevocation";
 
@@ -15,11 +15,11 @@ function getConfiguredDemoSchoolId() {
 /**
  * POST /api/admin/attach-demo-school
  * Attaches the calling admin (and optionally other null-schoolId demo users)
- * to the demo school. Requires ADMIN role. Idempotent.
+ * to the demo school. Platform administrators only. Idempotent.
  */
 export async function POST() {
   try {
-    const user = await requireRole("ADMIN");
+    const user = await requirePlatformAdmin();
     const frozen = previewIdentityFrozen();
     if (frozen) return frozen;
     const demoSchoolId = getConfiguredDemoSchoolId();

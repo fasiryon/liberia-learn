@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { homeworkScoreDisplay } from "@/lib/gam/homeworkScoreDisplay";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,8 @@ export default async function StudentAssignmentsPage() {
           className: enr.Class.name,
           schoolName: enr.Class.School?.name ?? "School",
           submitted: !!submission,
-          score: submission?.teacherScore ?? submission?.aiScore ?? null,
+          // REC-11: an unreviewed AI score is withheld; a reviewed one is labelled provisional.
+          scoreDisplay: submission ? homeworkScoreDisplay(submission, "student") : null,
         };
       })
     )
@@ -144,9 +146,14 @@ export default async function StudentAssignmentsPage() {
                         <p className="text-[var(--ll-yellow)] font-semibold">
                           Submitted
                         </p>
-                        {hw.score != null && (
+                        {hw.scoreDisplay?.score != null && (
                           <p className="text-[var(--ll-yellow)]">
-                            Score: {hw.score}%
+                            Score: {hw.scoreDisplay.score}%
+                          </p>
+                        )}
+                        {(hw.scoreDisplay?.status === "PROVISIONAL" || hw.scoreDisplay?.status === "AWAITING_REVIEW") && (
+                          <p className="text-[11px] text-[var(--ll-text-muted)]">
+                            {hw.scoreDisplay.label}
                           </p>
                         )}
                       </div>

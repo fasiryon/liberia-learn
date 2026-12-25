@@ -76,8 +76,11 @@ export async function POST(req: NextRequest) {
     });
     const attendance = await upsertAttendanceForTeacher(user, body);
 
-    // Push to guardians of absent students (fire-and-forget)
-    const absentRecords = attendance.filter((a: any) => a.status === "ABSENT");
+    // Push to guardians of students newly marked absent (fire-and-forget). Unmarked students are not in the request.
+    const absentRecords = attendance.filter((a: any) => a.status === "ABSENT" && a.changed !== false);
+    const saidDay = body.date.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)
+      ? "today"
+      : `on ${body.date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`;
     if (absentRecords.length > 0) {
       const absentStudentIds = absentRecords.map((a: any) => a.studentId);
       const guardianLinks = await prisma.studentGuardian.findMany({
@@ -97,7 +100,7 @@ export async function POST(req: NextRequest) {
         const childName = link.student.user.name ?? "Your child";
         sendPushToUser(link.guardianId, {
           title: "Attendance Alert",
-          body: `${childName} was marked absent today`,
+          body: `${childName} was marked absent ${saidDay}`,
           url: "/guardian/attendance",
         }).catch(() => null);
       }

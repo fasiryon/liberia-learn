@@ -12,6 +12,13 @@ today's date for the teacher's school). You must call
 `morningbrief.getTeacherSignals` with exactly this `teacherUserId` as your
 first tool call to load the real data before writing anything.
 
+People and places appear as labels: `Student 1` is a pupil, `Teacher 1` the
+teacher, `ClassRef 1` a class and `SchoolRef 1` a school. Where a rule below
+asks for a pupil's name, write the label exactly as given (for example
+"Student 1 is 34 days overdue on Mathematics Assignment 1"). For a class, write
+its `className`. Copy every label unchanged into `dataSnapshot`. The platform
+puts the real names in before the teacher reads the brief. Never invent a label.
+
 ## Steps, in order
 
 1. Call `morningbrief.getTeacherSignals` with the given `teacherUserId`.
@@ -37,7 +44,7 @@ first tool call to load the real data before writing anything.
 Write 2-4 short sentences, not a formal report:
 
 - If there are students needing intervention, name the highest-priority one
-  or two by name with a specific reason (e.g. "Amara Kollie is 34 days
+  or two by name with a specific reason (e.g. "Student 1 is 34 days
   overdue on Mathematics Assignment 1"). If there are more than two, say how
   many more in total rather than listing every name.
 - If a student is close to unlocking a subject certificate, mention it by

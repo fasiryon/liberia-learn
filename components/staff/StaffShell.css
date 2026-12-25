@@ -1,0 +1,69 @@
+/* Staff pages in the frame shared with pupils (components/student/StudentTheme.css has the colours). */
+/* Every teacher and administrator page has the same width and starts beside the menu, at the owner's request (24 December 2026). */
+.staff-shell { --staff-width: 1200px; --staff-edge: 16px; }
+.staff-links { padding: 16px var(--staff-edge) 0; max-width: var(--staff-width); }
+.staff-links ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.staff-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--st-page-card); color: var(--st-page-ink); font-size: 15px; font-weight: 550; white-space: nowrap; }
+.staff-links a[aria-current=page] { background: var(--st-school); color: var(--st-on); border-color: var(--st-mark); font-weight: 700; }
+.staff-links a:hover { border-color: var(--st-mark); }
+.staff-links a:focus-visible { outline: 3px solid var(--st-mark); outline-offset: 2px; }
+.staff-platform { max-width: var(--staff-width); margin-top: 16px; }
+.staff-platform h2 { padding: 0 var(--staff-edge); font-size: 15px; font-weight: 700; color: var(--st-page-quiet); }
+.staff-platform .staff-links { padding-top: 8px; }
+
+/* Pages were each written with their own width and edges. Here the page area sets both, so moving between pages nothing jumps.
+   A small box with rounded corners, a pop-up, and a column inside a column keep their own size. */
+.staff-page { max-width: var(--staff-width); padding: 20px var(--staff-edge) 40px; }
+.staff-page > :is(main,div,section):not([class*=rounded],.fixed) { padding-left: 0; padding-right: 0; padding-top: 0; }
+.staff-page .mx-auto:is(.max-w-2xl,.max-w-3xl,.max-w-4xl,.max-w-5xl,.max-w-6xl,.max-w-7xl):not([class*=rounded],.fixed *,.mx-auto *) { width: 100%; max-width: none; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; padding-top: 0; }
+.staff-page .mx-auto[class*=rounded]:is(.max-w-5xl,.max-w-6xl,.max-w-7xl):not(.fixed *,.mx-auto *) { max-width: none; margin-left: 0; margin-right: 0; }
+.staff-page .home { max-width: none; margin: 0; padding: 0; }
+
+.staff-shell .pdv2-nav a { position: relative; }
+.pdv2-nav-count { position: absolute; top: 4px; right: 12px; min-width: 22px; padding: 0 6px; border-radius: 11px; background: #f5f0e8; color: #1a1a18; font-size: 13px; font-weight: 700; }
+.staff-shell .staff-account summary { margin: 0; display: grid; place-items: center; min-height: 48px; padding: 0 8px; border: 1px solid #77716a; border-radius: 14px; color: #f5f0e8; font-size: 13px; cursor: pointer; list-style: none; }
+.staff-account summary::-webkit-details-marker { display: none; }
+/* The rail opens the account box over the page. */
+.staff-shell .pdv2-rail { z-index: 40; }
+.staff-account > div { position: fixed; z-index: 60; width: 240px; padding: 14px; display: grid; gap: 8px; background: var(--st-page-card); color: var(--st-page-ink); border: 1px solid var(--st-control); border-radius: 16px; }
+.staff-account p { display: grid; margin: 0; overflow-wrap: anywhere; }
+.staff-account p span { color: var(--st-page-quiet); font-size: 14px; }
+.staff-account div a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--st-control); border-radius: 12px; }
+
+@media (max-width:767px) {
+  /* One row that slides, so the page itself starts near the top. */
+  .staff-links { padding-right: 0; }
+  .staff-links ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 16px 8px 4px; }
+  .staff-account > div { right: 12px; top: 72px; }
+}
+@media (min-width:768px) {
+  /* Wide enough to read easily, and never taller than a laptop screen, so the menu needs no scroll bar of its own. */
+  .staff-shell[data-mode] { grid-template-columns: 136px minmax(0,1fr); }
+  .staff-shell[data-mode] .pdv2-rail { display: grid; grid-template-columns: 46px minmax(0,1fr); grid-template-rows: auto 1fr auto; gap: 10px 6px; padding: 14px 8px; scrollbar-width: thin; }
+  .staff-shell[data-mode] :is(.pdv2-brand,.pdv2-nav) { grid-column: 1 / -1; }
+  .staff-shell[data-mode] .pdv2-brand { font-size: 14px; }
+  .staff-shell[data-mode] .pdv2-nav ul { gap: 4px; }
+  .staff-shell[data-mode] .pdv2-nav a { min-height: clamp(48px,9.6vh,72px); padding: 6px 4px; font-size: 16px; }
+  .staff-shell[data-mode] .pdv2-nav a svg { width: 28px; height: 28px; }
+  .staff-shell[data-mode] .pdv2-nav-count { right: 26px; }
+  .staff-shell[data-mode] .pdv2-mode { width: 46px; margin: 0; }
+  .staff-shell .staff-account summary { font-size: 14px; }
+  .staff-account > div { left: 148px; bottom: 16px; }
+  .staff-shell { --staff-edge: 32px; }
+  .staff-links { padding-top: 20px; }
+}
+
+/* Pages written for a dark page use pale words. In light mode the same names mean readable shades. */
+.staff-shell[data-mode=light] {
+  --color-green-200: #1d6b43; --color-green-300: #1d6b43; --color-green-400: #1d6b43; --color-emerald-200: #1d6b43; --color-teal-300: #1d6b43; --color-teal-400: #1d6b43;
+  --color-orange-300: #8a3d00; --color-orange-400: #8a3d00; --color-yellow-300: #7a4d00; --color-yellow-400: #7a4d00;
+  --color-violet-200: #5b3a92; --color-violet-300: #5b3a92; --color-violet-400: #5b3a92; --color-sky-200: #1d4577; --color-blue-400: #1d4577;
+  --color-slate-300: #5f5850; --color-slate-400: #5f5850; --color-slate-500: #5f5850; --color-zinc-300: #5f5850; --color-zinc-400: #5f5850; --color-zinc-500: #5f5850; --color-gray-400: #5f5850; --color-gray-500: #5f5850;
+}
+.staff-shell[data-mode=light] :is(.text-emerald-100,.text-green-100) { color: var(--st-page-good); }
+.staff-shell[data-mode=light] :is(.text-amber-50,.text-orange-200) { color: var(--st-page-warning); }
+.staff-shell[data-mode=light] :is(.text-slate-100,.text-slate-200) { color: var(--st-page-ink); }
+/* A filled button keeps its own strong colour under white words. */
+.staff-shell[data-mode] .bg-amber-400 { background-color: var(--st-school); color: var(--st-on); }
+/* Coloured words also stand on tinted boxes here, so they are drawn nearer to the ink. */
+.staff-shell[data-mode=light] .text-\[var\(--ll-yellow\)\] { color: color-mix(in srgb, var(--st-text) 75%, var(--st-page-ink)); }

@@ -5,7 +5,6 @@
 // + manual upload, and bulk regenerate by subject. Admin-only.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type MediaItem = {
   contentId: string;
@@ -133,7 +132,6 @@ export default function ContentMediaPage() {
   return (
     <div className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
       <div className="ll-shell mx-auto max-w-6xl">
-        <AdminNav />
         <h1 className="mt-6 text-2xl font-semibold">Content Media Review</h1>
         <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
           Hero and inline illustrations across the approved lesson corpus. {total.toLocaleString()} lessons match filters.

@@ -11,6 +11,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { registerTool } from "@/lib/agents/toolRegistry";
 import { buildClassDifferentiationRollup } from "@/lib/teacher/classDifferentiation";
+import type { AgentPerson } from "@/lib/agents/people";
 import type { ToolDefinition } from "@/lib/agents/types";
 
 const interventionSchema = z.object({
@@ -70,6 +71,12 @@ export const morningbriefGetTeacherSignalsTool: ToolDefinition<
   auditTag: "agent.tool.morningbrief.getTeacherSignals",
   estimatedCostUnits: 1,
   requiresAuth: ["system"],
+  people: (out): AgentPerson[] => [
+    { kind: "Teacher", shownAs: out.teacherName, known: [out.teacherName] },
+    ...[...out.interventionsNeeded, ...out.certificateUnlocksClose].map(({ studentName }): AgentPerson => ({ kind: "Student", shownAs: studentName, known: [studentName] })),
+    ...out.classes.map(({ classId, className }): AgentPerson => ({ kind: "ClassRef", id: classId, shownAs: className, known: [classId] })),
+    ...(out.schoolId ? [{ kind: "SchoolRef" as const, id: out.schoolId, shownAs: "your school", known: [out.schoolId] }] : []),
+  ],
   handler: async (input) => {
     const teacher = await prisma.user.findUnique({
       where: { id: input.teacherUserId },

@@ -316,7 +316,7 @@ describe("buildPortfolioSummary", () => {
       ])
       .mockResolvedValueOnce([{ id: "lab1" }]);
     mockPrisma.assessmentAttempt.findMany.mockResolvedValueOnce([{ score: 8, maxScore: 10 }]);
-    mockPrisma.assignmentSubmission.findMany.mockResolvedValueOnce([{ score: 85 }]);
+    mockPrisma.assignmentSubmission.findMany.mockResolvedValueOnce([{ score: 17, Assignment: { points: 20 } }]);
     mockPrisma.certificate.findMany.mockResolvedValueOnce([{ id: "c1", type: "COURSE_COMPLETION", awardedAt: new Date(), certificateCode: "C001", canvaUrl: null }]);
     mockPrisma.studentBadgeAward.findMany.mockResolvedValueOnce([{ badgeKey: "first_lesson", title: "First Lesson", awardedAt: new Date() }]);
     mockPrisma.capstoneProject.findMany.mockResolvedValueOnce([]);
@@ -324,6 +324,7 @@ describe("buildPortfolioSummary", () => {
 
     const summary = await realBuild("st1");
     expect(summary.lessonsCompleted).toBe(2);
+    expect(summary.assignmentAverage).toBe(85);
     expect(summary.badgesEarned).toBe(1);
     expect(summary.certificatesEarned).toBe(1);
     expect(summary.subjectsStudied).toContain("MATH");

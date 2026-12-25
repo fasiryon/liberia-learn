@@ -20,8 +20,9 @@ import { Prisma } from "@prisma/client";
 export const CLASS_FUNCTIONS = ["class.read.learning", "class.feedback", "class.assessment.review", "class.lesson.support"] as const;
 export const SECTION_C_FUNCTIONS = ["grade.official.override.request", "grade.official.override.approve", "promotion.change"] as const;
 // Functions only the class teacher or a school ADMIN hold: a TeacherAssignment never grants them, and no delegation exists
-// (CoS ruling 7: attendance is not one of D1's co-teacher functions).
-export const CLASS_TEACHER_ONLY_FUNCTIONS = ["class.attendance"] as const;
+// (CoS ruling 7: attendance is not one of D1's co-teacher functions). class.grade.official writes the official Grade
+// row from teacher-scored homework (AT-GRADE-01-HW, founder D3: official grades are not D1 assessment review).
+export const CLASS_TEACHER_ONLY_FUNCTIONS = ["class.attendance", "class.grade.official"] as const;
 export type ClassFunction = (typeof CLASS_FUNCTIONS)[number] | (typeof CLASS_TEACHER_ONLY_FUNCTIONS)[number] | (typeof SECTION_C_FUNCTIONS)[number];
 export type ClassAuthorityBasis = "CLASS_TEACHER" | "SUBJECT_ASSIGNMENT" | "DELEGATION" | "SCHOOL_ADMIN";
 export type ClassAuthorityDenial =

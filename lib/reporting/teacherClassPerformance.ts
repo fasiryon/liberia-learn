@@ -49,6 +49,8 @@ export type TeacherClassPerformance = {
   subject: string;
   studentCount: number;
   lessonCount: number;
+  /** Of those lessons, how many the teacher marked as taught. */
+  lessonsTaught: number;
   /** Lessons up to today only; null when none was due yet. */
   lessonCompletionRate: number | null;
   averageQuizScore: number | null;
@@ -217,6 +219,7 @@ export async function buildTeacherClassPerformance(
         periodNumber: true,
         startTime: true,
         status: true,
+        isDelivered: true,
         createdAt: true,
         content: {
           select: {
@@ -357,6 +360,7 @@ export async function buildTeacherClassPerformance(
     attemptsByClass.set(attempt.classId, existing);
   }
 
+  const taught = new Set(scheduledWork.filter((row) => row.isDelivered).map((row) => row.id));
   const finished = progress.filter((row) => row.completedAt);
   const now = new Date();
   const endOfToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
@@ -487,6 +491,7 @@ export async function buildTeacherClassPerformance(
       subject: String(cls.subject),
       studentCount,
       lessonCount: lessonsSoFar.length,
+      lessonsTaught: lessonsSoFar.filter((period) => period.ids.some((id) => taught.has(id))).length,
       lessonCompletionRate,
       averageQuizScore: toPercentAverage(
         classAttempts

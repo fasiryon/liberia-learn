@@ -164,10 +164,11 @@ describe("teacher dashboard alert refactor", () => {
     expect(source).toContain("/teacher/alerts");
   });
 
-  it("dashboard imports AlertBell component", () => {
+  it("dashboard counts the active alerts and has only one bell", () => {
     const filePath = path.resolve("app/teacher/dashboard/page.tsx");
     const source = fs.readFileSync(filePath, "utf-8");
-    expect(source).toContain("AlertBell");
+    expect(source).toContain("data.teacherAlerts.length");
+    expect(source.match(/<\w*Bell\b/g)).toEqual(["<NotificationBell"]);
   });
 
   it("AlertBell renders bell icon with badge when alerts > 0", () => {

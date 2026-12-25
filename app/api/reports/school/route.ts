@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-admin; rationale=reads one school's report rows for that school's administrator
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
         orderBy: { computedAt: "desc" },
         take: 500,
       });
-      data.headers = ["Student", "Class", "Subject", "Percent", "Letter", "Date"];
+      data.headers = ["Student", "Class", "Subject", "Homework average %", "Homework letter", "Date"];
       data.rows = grades.map((g) => [
         g.Student.user.name ?? "",
         g.Class.name,

@@ -1,0 +1,21 @@
+/* Teacher Home (approved 24 December 2026), on the shared Home styles in components/student/StudentHome.css. */
+.staff-shell .home-panel { justify-items: stretch; align-content: start; }
+.staff-shell .home-panel > .pdv2-error { margin-top: 0; }
+.staff-shell .home-panel > .pdv2-action { justify-self: start; }
+.staff-home-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.staff-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 14px; }
+.staff-facts a { display: grid; align-content: start; gap: 6px; height: 100%; padding: 14px 16px; border-radius: 14px; background: var(--st-soft); border: 1px solid transparent; }
+.staff-facts b { font-size: 34px; line-height: 1.05; } .staff-facts b[data-unknown] { font-size: 20px; line-height: 1.8; }
+.staff-facts a:hover { border-color: var(--st-mark); }
+.staff-two { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; }
+.staff-shell .home-row > .staff-face { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 13px; background: var(--st-soft); font-weight: 700; }
+.staff-shell .home-row { padding-inline: 10px; }
+.staff-bar { display: block; width: 100%; height: 8px; margin-top: 8px; border: 0; border-radius: 9px; overflow: hidden; appearance: none; background: var(--ll-border); }
+.staff-bar::-webkit-progress-bar { background: var(--ll-border); } .staff-bar::-webkit-progress-value { background: var(--st-school); box-shadow: inset 0 0 0 1px var(--st-mark); border-radius: 9px; } .staff-bar::-moz-progress-bar { background: var(--st-school); border-radius: 9px; }
+.staff-plan { display: grid; gap: 12px; } .staff-plan-ask { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.staff-plan :is(select,textarea) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; }
+.staff-plan a { text-decoration: underline; }
+.staff-code { font-size: 28px; font-weight: 700; letter-spacing: .06em; }
+.staff-shell :is(.staff-home-tools,.home-more) :is(button,a) { min-height: 48px; min-width: 48px; }
+@media (min-width:1050px) { .staff-shell .home-grid { grid-template-rows: auto auto 1fr; } .staff-shell .home-side { grid-row: 1 / span 3; } }
+@media (min-width:900px) { .staff-two { grid-template-columns: repeat(2,minmax(0,1fr)); } }

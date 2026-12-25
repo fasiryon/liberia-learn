@@ -36,6 +36,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
       Assignment: {
         id: "assignment-1",
         title: "Essay",
+        points: 100,
         Class: {
           schoolId: "school-1",
           teacherId: "teacher-1",
@@ -105,6 +106,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
       Assignment: {
         id: "assignment-1",
         title: "Essay",
+        points: 100,
         Class: {
           schoolId: "school-1",
           teacherId: "teacher-2",

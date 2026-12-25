@@ -595,7 +595,7 @@ export default function TeacherLessonViewClient({
                       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Teaching Sequence</p>
                       {plan.teachingSequence.map((step, index) => (
                         <div key={`${step.segment}-${index}`} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-4">
-                          <div className="grid gap-3 sm:grid-cols-[1fr,6rem]">
+                          <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
                             <input
                               value={step.segment}
                               onChange={(event) => updatePlanStep(index, "segment", event.target.value)}

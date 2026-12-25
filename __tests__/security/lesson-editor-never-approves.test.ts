@@ -75,13 +75,28 @@ describe.each([["off", "true"], ["on", "false"]])("with revision records %s", (_
     await expect(approve("editor")).rejects.toMatchObject(REFUSED);
   });
   it("the maker is still refused after somebody else changed it, whatever the new text carries", async () => {
-    if (disabled === "true") return void (await change({ payload: { ...payload(), body: "Edited" } }, "editor").then(() => expect(approve("maker")).rejects.toMatchObject({ status: 403 })));
+    await change({ payload: { ...payload(), body: "Edited" } }, "editor"); await expect(approve("maker")).rejects.toMatchObject({ status: 403 });
     await change({ payload: { body: "Nothing kept" } }, "editor"); await expect(approve("maker")).rejects.toMatchObject({ status: 403 });
+    await change({ payload: { body: "Nothing kept, again" } }, "second"); await expect(approve("maker")).rejects.toMatchObject({ status: 403 });
+    await approve("reviewer");
+  });
+  it("the maker is still refused when the new text names another maker, and is not put back as its owner", async () => {
+    await change({ payload: { body: "Written again", createdByUserId: "second" } }, "second");
+    expect(payload().createdByUserId).toBe("second");
+    for (const person of ["maker", "second"]) await expect(approve(person)).rejects.toMatchObject({ status: 403 });
+    await approve("reviewer");
   });
   it("an older lesson goes by the editor already on it", async () => {
     Object.assign(store, { row: { ...store.row, payload: { body: "Old" }, editedById: "editor" }, revisions: [], provenance: null });
     await expect(approve("editor")).rejects.toMatchObject(REFUSED);
   });
+});
+it("with records off, a maker named deeper in the lesson is kept too", async () => {
+  vi.stubEnv("P2A_PROVENANCE_WRITERS_DISABLED", "true");
+  Object.assign(store, { row: { id: "row1", contentId: "c1", title: "T", grade: 7, subject: "MATH", payload: { body: "One", metadata: { importedByUserId: "importer" } } }, revisions: [], provenance: null });
+  await change({ payload: { body: "New" } }, "editor");
+  await expect(approve("importer")).rejects.toMatchObject({ status: 403 }); await approve("reviewer");
+  vi.unstubAllEnvs();
 });
 it("sending a lesson for review again does not make that teacher its editor", () => {
   expect(readFileSync("app/api/teacher/lessons/[contentId]/route.ts", "utf8")).toMatch(/learningObjectives\) !== undefined \? \{ editedById: user\.id/);

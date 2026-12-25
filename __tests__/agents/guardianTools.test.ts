@@ -150,7 +150,7 @@ describe("guardian.getRecentActivity", () => {
       { completedAt: new Date(), scheduledWork: { content: { title: "L1", subject: "MATH" } } },
     ]);
     mockPrisma.assignmentSubmission.findMany.mockResolvedValue([
-      { turnedInAt: new Date(), score: 90, gradedBy: "teacher-1", gradedAt: new Date(), teacherApproved: false, autoReleasedAt: null, aiGrade: null, Assignment: { title: "A1" } },
+      { turnedInAt: new Date(), score: 90, gradedBy: "teacher-1", gradedAt: new Date(), teacherApproved: false, autoReleasedAt: null, aiGrade: null, Assignment: { title: "A1", points: 100 } },
     ]);
     mockPrisma.homeworkSubmission.findMany.mockResolvedValue([
       { submittedAt: new Date(), aiScore: 70, aiReviewed: true, teacherScore: null, Homework: { title: "H1" } },

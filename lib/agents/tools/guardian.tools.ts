@@ -11,6 +11,7 @@ import { getTeacherAlertPref } from "@/lib/alert-prefs";
 import { logAudit } from "@/lib/audit";
 import { enqueueEscalation } from "@/lib/agents/escalation";
 import { createInboxNotification } from "@/lib/notifications/inboxService";
+import type { AgentPerson } from "@/lib/agents/people";
 import type { ToolDefinition } from "@/lib/agents/types";
 
 const SUBJECTS = [
@@ -161,7 +162,7 @@ registerTool(getStudentProgressTool);
 const getRecentActivityInput = z.object({ studentId: z.string(), days: z.number().int().positive().max(90) });
 const getRecentActivityOutput = z.object({
   lessons: z.array(z.object({ title: z.string().nullable(), subject: z.string().nullable(), completedAt: z.string().nullable() })),
-  assignments: z.array(z.object({ title: z.string(), score: z.number().nullable(), submittedAt: z.string().nullable() })),
+  assignments: z.array(z.object({ title: z.string(), score: z.number().nullable(), points: z.number(), submittedAt: z.string().nullable() })),
   completions: z.array(z.object({ title: z.string(), score: z.number().nullable(), submittedAt: z.string() })),
 });
 
@@ -197,7 +198,7 @@ export const getRecentActivityTool: ToolDefinition<
         take: 20,
         select: {
           turnedInAt: true, score: true, gradedBy: true, gradedAt: true, teacherApproved: true, autoReleasedAt: true, aiGrade: true,
-          Assignment: { select: { title: true } },
+          Assignment: { select: { title: true, points: true } },
         },
       }),
       prisma.homeworkSubmission.findMany({
@@ -216,6 +217,7 @@ export const getRecentActivityTool: ToolDefinition<
       })),
       assignments: assignmentSubs.map((a) => ({
         title: a.Assignment.title,
+        points: a.Assignment.points,
         score: legacyAssignmentScoreAuthority(a) === "TEACHER" ? a.score : null,
         submittedAt: a.turnedInAt?.toISOString() ?? null,
       })),
@@ -273,6 +275,10 @@ export const getTeacherContactTool: ToolDefinition<
   domain: "guardian",
   inputSchema: getTeacherContactInput,
   outputSchema: getTeacherContactOutput,
+  people: ({ teachers }) => teachers.flatMap(({ name, email }): AgentPerson[] => [
+    ...(name ? [{ kind: "Teacher" as const, shownAs: name, known: [name] }] : []),
+    ...(email ? [{ kind: "Email" as const, shownAs: email, known: [email] }] : []),
+  ]),
   auditTag: "agent.tool.guardian.getTeacherContact",
   estimatedCostUnits: 2,
   requiresAuth: ["guardian", "system"],

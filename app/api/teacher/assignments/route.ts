@@ -1,6 +1,7 @@
 // route-policy: auth=session; scope=tenant; authority=assignment-class-teacher-or-school-admin; rationale=own-school assignment listing and creation with teacher-verified official score projection
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { assertNoLessonHomework } from "@/lib/homework/fromLesson";
 import { logAudit } from "@/lib/audit";
 import { notifyAssignmentCreated } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
@@ -9,6 +10,7 @@ import { createInboxNotification } from "@/lib/notifications/inboxService";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { assignmentCreateSchema } from "@/lib/schemas/assignment";
 import { sendPushToMany } from "@/lib/push/sendPush";
+import { averagePercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +152,7 @@ export async function GET() {
           .filter((submission) => legacyAssignmentScoreAuthority(submission) === "TEACHER")
           .map((submission) => submission.score)
           .filter((score): score is number => typeof score === "number");
+        const average = averagePercent(gradedScores.map((score) => ({ score, points: assignment.points })));
         const submittedStudentIds = new Set(
           assignment.submissions
             .filter((submission) => submission.turnedInAt)
@@ -173,12 +176,8 @@ export async function GET() {
           completionCount: submittedCount,
           gradedCount: gradedScores.length,
           studentCount: assignment.Class.enrollments.length,
-          averageScore:
-            gradedScores.length > 0
-              ? Math.round(
-                  gradedScores.reduce((sum, score) => sum + score, 0) / gradedScores.length
-                )
-              : null,
+          /** A percent. */
+          averageScore: average === null ? null : Math.round(average),
           pendingStudents,
         };
       }),
@@ -276,6 +275,7 @@ export async function POST(req: Request) {
         );
       }
 
+      await assertNoLessonHomework(scheduledWork.id);
       resolvedScheduledWorkId = scheduledWork.id;
       resolvedContentId = resolvedContentId ?? scheduledWork.contentId ?? undefined;
     }

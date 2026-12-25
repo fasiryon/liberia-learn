@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import { GuardianNav } from "@/components/guardian/GuardianNav";
 import { DashboardTopBar } from "@/components/DashboardTopBar";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import { markOutOf } from "@/lib/assignments/marks";
 
 type Assignment = {
   id: string;
@@ -177,7 +178,7 @@ export default function GuardianAssignmentsPage() {
                         <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
                           {a.className}
                           {a.dueAt ? ` · Due ${new Date(a.dueAt).toLocaleDateString("en-LR", { month: "short", day: "numeric" })}` : ""}
-                          {a.submission?.score != null ? ` · Score: ${a.submission.score}/${a.points}` : ""}
+                          {a.submission?.score != null ? ` · Score: ${markOutOf(a.submission.score, a.points)}` : ""}
                         </p>
                         {a.description ? (
                           <p className="mt-1 text-xs text-[var(--ll-text-faint)] line-clamp-2">{a.description}</p>

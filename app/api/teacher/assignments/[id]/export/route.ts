@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=the class teacher or own-school administrator exports one assignment
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
@@ -89,7 +90,7 @@ export async function GET(
         .join(",");
     });
 
-    const csv = [["Student Name", "Status", "Completed At", "Score"].join(","), ...rows].join("\n");
+    const csv = [["Student Name", "Status", "Completed At", `Score (out of ${assignment.points})`].join(","), ...rows].join("\n");
 
     return new NextResponse(csv, {
       headers: {

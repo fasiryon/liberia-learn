@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { markOutOf, markPercent, markProblem } from "@/lib/assignments/marks";
 import { notifyAssignmentGraded } from "@/lib/assignment-notifications";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
@@ -11,7 +12,7 @@ import { logProductSignal } from "@/lib/autonomous/signals/productSignalService"
 export const dynamic = "force-dynamic";
 
 const GradeBodySchema = z.object({
-  grade: z.number().int().min(0).max(100),
+  grade: z.number().int().min(0),
   feedback: z.string().trim().max(2000).default(""),
   rubricScore: z.record(z.string(), z.number()).optional(),
 });
@@ -42,6 +43,7 @@ export async function POST(
           select: {
             id: true,
             title: true,
+            points: true,
             classId: true,
             contentId: true,
             Class: {
@@ -72,6 +74,11 @@ export async function POST(
     if (user.role !== "ADMIN" && submission.Assignment.Class.teacherId !== user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const { points } = submission.Assignment;
+    const problem = markProblem(parsed.data.grade, points);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    const percent = markPercent(parsed.data.grade, points) ?? 0;
 
     const updated = await prisma.assignmentSubmission.update({
       where: { id: params.submissionId },
@@ -109,7 +116,7 @@ export async function POST(
       dedupeKey: `assignment.graded:${user.schoolId}:${updated.id}:${updated.gradedAt?.toISOString() ?? "now"}`,
       metadata: {
         assignmentId: submission.Assignment.id,
-        scoreBand: parsed.data.grade >= 80 ? "high" : parsed.data.grade >= 60 ? "passing" : "needs_support",
+        scoreBand: percent >= 80 ? "high" : percent >= 60 ? "passing" : "needs_support",
         hasRubricScore: Boolean(parsed.data.rubricScore),
       },
     });
@@ -143,13 +150,14 @@ export async function POST(
       studentName: submission.Student.user.name?.trim() || "Student",
       assignmentTitle: submission.Assignment.title,
       score: parsed.data.grade,
+      points,
     }).catch(() => null);
 
     const studentUserId = submission.Student.user.id;
     if (studentUserId) {
       sendPushToUser(studentUserId, {
         title: "Assignment graded",
-        body: `${submission.Assignment.title}: ${parsed.data.grade}/100`,
+        body: `${submission.Assignment.title}: ${markOutOf(parsed.data.grade, points)}`,
         url: "/assignments",
       }).catch(() => null);
     }

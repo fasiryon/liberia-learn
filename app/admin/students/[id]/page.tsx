@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { GenerateResetCodeButton } from "@/components/admin/GenerateResetCodeButton";
+import { markOutOf } from "@/lib/assignments/marks";
 
 type StudentDetail = {
   id: string;
@@ -52,6 +53,7 @@ type StudentDetail = {
     className: string;
     subject: string;
     score: number | null;
+    points: number;
     turnedInAt: string | null;
     gradedAt: string | null;
   }>;
@@ -231,7 +233,7 @@ export default function AdminStudentDetailPage({ params }: { params: { id: strin
                     </p>
                   </div>
                   <p className="mt-2 text-sm text-[var(--ll-text-muted)]">
-                    {submission.className} • {submission.subject} • Score: {submission.score ?? "-"}
+                    {submission.className} • {submission.subject} • Score: {submission.score === null ? "-" : markOutOf(submission.score, submission.points)}
                   </p>
                 </div>
               )) : <p className="text-sm text-[var(--ll-text-muted)]">No assignment submissions recorded yet.</p>}

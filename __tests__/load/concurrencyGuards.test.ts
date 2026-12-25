@@ -9,6 +9,7 @@
  *  4. sessionPairId uniqueness under concurrent A/B scheduling requests
  */
 
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route concurrency tests isolate the shared eligibility guard, covered by student-lab-eligibility tests.
@@ -159,6 +160,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     class:               { findUnique: mockClassFindUnique, findMany: mockClassFindMany },
     teacherAssignment:   { findMany: async () => [] },
+    homework:            { findMany: async () => [] },
     curriculumContent:   { findUnique: mockContentFindUnique },
     scheduledWork:       {
       findMany:   mockScheduledWorkFindMany,
@@ -372,6 +374,7 @@ describe("Concurrency Guard 1 — Tenant isolation under concurrent requests", (
       id: "content-db-1",
       grade: 7,
       subject: "MATH",
+      ...PUBLISHED_LESSON,
       moeAlignments: [],
       payload: { title: "Lesson" },
       deliveryProfile: null,
@@ -618,6 +621,7 @@ describe("Concurrency Guard 4 — sessionPairId uniqueness under concurrent sche
       id: "content-ab",
       grade: 8,
       subject: "MATH",
+      ...PUBLISHED_LESSON,
       moeAlignments: [],
       payload: { title: "Block Lesson" },
       deliveryProfile: { splitPoint: 20, exitTicket: null },
@@ -701,6 +705,7 @@ describe("Concurrency Guard 4 — sessionPairId uniqueness under concurrent sche
       id: "content-1",
       grade: 7,
       subject: "MATH",
+      ...PUBLISHED_LESSON,
       moeAlignments: [],
       payload: { title: "Lesson" },
       deliveryProfile: { splitPoint: 20 }, // has splitPoint but flag is OFF

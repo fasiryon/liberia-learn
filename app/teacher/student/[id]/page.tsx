@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { getOptionalUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { homeworkScoreDisplay } from "@/lib/gam/homeworkScoreDisplay";
 
 export const dynamic = "force-dynamic";
 
@@ -123,13 +124,13 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
         <section className="grid gap-3 md:grid-cols-3">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm">
             <p className="text-[11px] uppercase tracking-wide text-[var(--ll-text-muted)] mb-1">
-              Average grade
+              Homework average
             </p>
             <p className="text-2xl font-semibold text-[var(--ll-yellow)]">
               {avgGrade ? `${avgGrade}%` : "—"}
             </p>
             <p className="text-[11px] text-[var(--ll-text-faint)]">
-              {student.grades.length} grade records
+              Classes with marked homework: {student.grades.length}
             </p>
           </div>
 
@@ -205,11 +206,11 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
         {/* Recent grades */}
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm space-y-2">
           <p className="text-[11px] uppercase tracking-wide text-[var(--ll-text-muted)]">
-            Recent grades
+            Homework average by class
           </p>
           {student.grades.length === 0 ? (
             <p className="text-xs text-[var(--ll-text-faint)]">
-              No grades recorded yet.
+              No marked homework yet.
             </p>
           ) : (
             <div className="space-y-2">
@@ -231,7 +232,7 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
                       {g.percent}%
                     </p>
                     <p className="text-[11px] text-[var(--ll-text-muted)]">
-                      Grade: {g.letter}
+                      Homework letter: {g.letter}
                     </p>
                   </div>
                 </div>
@@ -251,7 +252,10 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
             </p>
           ) : (
             <div className="space-y-2">
-              {student.homeworkSubmissions.map((s: any) => (
+              {student.homeworkSubmissions.map((s: any) => {
+                // REC-11: the teacher's score is official; an AI score is shown only as a PROVISIONAL suggestion.
+                const scoreDisplay = homeworkScoreDisplay(s, "teacher");
+                return (
                 <div
                   key={s.id}
                   className="flex items-center justify-between rounded-xl bg-[var(--ll-bg)]/80 border border-[var(--ll-border)] px-3 py-2"
@@ -266,23 +270,26 @@ export default async function TeacherStudentProfilePage({ params }: PageProps) {
                     </p>
                   </div>
                   <div className="text-right">
-                    {(s.teacherScore ?? s.aiScore) != null ? (
+                    {scoreDisplay.score != null ? (
                       <>
-                        <p className="text-lg font-semibold text-[var(--ll-yellow)]">
-                          {s.teacherScore ?? s.aiScore}%
+                        <p className={scoreDisplay.status === "PROVISIONAL"
+                          ? "text-lg font-semibold text-[var(--ll-text-muted)]"
+                          : "text-lg font-semibold text-[var(--ll-yellow)]"}>
+                          {scoreDisplay.score}%
                         </p>
                         <p className="text-[11px] text-[var(--ll-text-muted)]">
-                          Scored
+                          {scoreDisplay.label}
                         </p>
                       </>
                     ) : (
                       <p className="text-[11px] text-[var(--ll-yellow)]">
-                        Not graded yet
+                        {scoreDisplay.label}
                       </p>
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

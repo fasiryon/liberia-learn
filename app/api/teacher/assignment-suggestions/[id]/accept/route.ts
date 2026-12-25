@@ -1,6 +1,7 @@
-// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=turns a pending suggestion into an assignment for the class teacher or that school's administrator
+// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=turns a pending suggestion into an assignment for the class teacher or that school's administrator, never for a lesson that already has homework
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { assertNoLessonHomework } from "@/lib/homework/fromLesson";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { isAssignmentLessonLinkageEnabled } from "@/lib/serverFlags";
@@ -41,6 +42,8 @@ export async function POST(
         { status: 400 }
       );
     }
+
+    await assertNoLessonHomework(suggestion.scheduledWorkId);
 
     // Create Assignment
     const assignment = await prisma.assignment.create({

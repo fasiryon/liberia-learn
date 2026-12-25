@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CredentialDeliveryActions } from "@/components/CredentialDeliveryActions";
-import { AdminNav } from "@/components/admin/AdminNav";
 
 type TeacherRow = {
   id: string;
@@ -254,8 +253,6 @@ export function AdminTeachersManager() {
             Add Teacher
           </button>
         </header>
-
-        <AdminNav />
 
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4">
           <input

@@ -104,7 +104,7 @@ export default async function ProgressPage() {
             </p>
             <h1 className="text-2xl font-semibold">Progress & reports</h1>
             <p className="text-xs text-[var(--ll-text-muted)]">
-              See your grades and homework history across all classes.
+              See your homework marks and history across all classes.
             </p>
           </div>
 
@@ -119,16 +119,16 @@ export default async function ProgressPage() {
         {/* Summary */}
         <section className="grid gap-3 md:grid-cols-3">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm">
-            <p className="text-xs text-[var(--ll-text-muted)] mb-1">Overall average</p>
+            <p className="text-xs text-[var(--ll-text-muted)] mb-1">Homework average</p>
             <p className="text-2xl font-semibold text-[var(--ll-yellow)]">
               {overallAvg ? `${overallAvg}%` : "—"}
             </p>
             <p className="text-[11px] text-[var(--ll-text-faint)]">
-              {student.grades.length} graded items
+              From teacher-marked homework
             </p>
           </div>
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm">
-            <p className="text-xs text-[var(--ll-text-muted)] mb-1">Classes with grades</p>
+            <p className="text-xs text-[var(--ll-text-muted)] mb-1">Classes with marked homework</p>
             <p className="text-2xl font-semibold text-[var(--ll-text)]">
               {classAverages.length}
             </p>
@@ -149,7 +149,7 @@ export default async function ProgressPage() {
 
           {classAverages.length === 0 ? (
             <p className="text-xs text-[var(--ll-text-faint)]">
-              No graded work yet. Once your teacher grades assignments, they
+              No marked homework yet. Once your teacher marks your homework, it
               will appear here.
             </p>
           ) : (
@@ -162,7 +162,7 @@ export default async function ProgressPage() {
                   <div>
                     <p className="text-sm text-[var(--ll-text)]">{c.name}</p>
                     <p className="text-[11px] text-[var(--ll-text-muted)]">
-                      {c.count} graded items
+                      Homework average
                     </p>
                   </div>
                   <p className="text-lg font-semibold text-[var(--ll-yellow)]">

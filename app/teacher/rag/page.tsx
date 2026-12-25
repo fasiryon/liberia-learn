@@ -16,7 +16,7 @@ export default async function TeacherRagPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f7fb] px-6 py-10 text-[var(--ll-text-faint)]">
+    <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-10 text-[var(--ll-text-faint)]">
       <TeacherDashboardBackLink />
       <GroundedQueryConsole />
     </main>

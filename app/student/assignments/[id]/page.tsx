@@ -70,6 +70,7 @@ export default async function StudentAssignmentPage({ params }: { params: { id: 
   const gradeData = submission
     ? {
         score: submission.score,
+        points: assignment.points,
         feedback: submission.feedback ?? (isReleased ? submission.aiFeedback : null) ?? null,
         gradedAt: submission.gradedAt?.toISOString() ?? null,
         turnedInAt: submission.turnedInAt?.toISOString() ?? null,

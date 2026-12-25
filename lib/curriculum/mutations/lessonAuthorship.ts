@@ -6,12 +6,18 @@ import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 /** Who made a lesson, and who last changed what it says. Neither may approve it. */
 const MAKER_FIELDS = ["createdByUserId", "copiedByUserId", "upgradedByUserId", "importedByUserId"];
 const LAST_CHANGED = "contentChangedByUserId";
+/** Makers whose own field a later save left out. Kept apart, because `createdByUserId` also decides which school a lesson belongs to. */
+const EARLIER_MAKERS = "earlierMakerUserIds";
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
-export function madeBy(value: unknown, userId: string, depth = 0): boolean {
-  if (!isObject(value) || depth > 3) return false;
-  return Object.entries(value).some(([key, held]) => (MAKER_FIELDS.includes(key) && held === userId) || madeBy(held, userId, depth + 1));
+function makersOf(value: unknown, depth = 0): string[] {
+  if (!isObject(value) || depth > 3) return [];
+  return Object.entries(value).flatMap(([key, held]) => {
+    if (key === EARLIER_MAKERS && Array.isArray(held)) return held.filter((id): id is string => typeof id === "string");
+    return MAKER_FIELDS.includes(key) && typeof held === "string" ? [held] : makersOf(held, depth + 1);
+  });
 }
+export const madeBy = (value: unknown, userId: string): boolean => makersOf(value).includes(userId);
 
 /** What the lesson says. Its place in a unit and its standards labels are left out: changing those is not editing it. */
 function words(snapshot: unknown): string {
@@ -30,7 +36,13 @@ export function rememberWhoChangedIt<T extends { payload?: unknown }>(before: (C
   const changed = !before || words(buildCurriculumContentSnapshot(before).snapshot) !== words(buildCurriculumContentSnapshot({ ...before, ...sent } as CurriculumProjectionInput).snapshot);
   const held = isObject(before?.payload) ? before!.payload[LAST_CHANGED] : undefined;
   const who = changed && actorUserId ? actorUserId : held;
-  return who === undefined || payload[LAST_CHANGED] === who ? data : { ...data, payload: { ...payload, [LAST_CHANGED]: who } };
+  const named = makersOf(payload);
+  const dropped = makersOf(before?.payload).filter((id) => !named.includes(id));
+  const kept = {
+    ...(who === undefined || payload[LAST_CHANGED] === who ? {} : { [LAST_CHANGED]: who }),
+    ...(dropped.length === 0 ? {} : { [EARLIER_MAKERS]: [...new Set([...makersOf({ [EARLIER_MAKERS]: payload[EARLIER_MAKERS] }), ...dropped])] }),
+  };
+  return Object.keys(kept).length === 0 ? data : { ...data, payload: { ...payload, ...kept } };
 }
 
 /** The person who last changed the lesson, from the lesson itself. Older rows only have `editedById`. */

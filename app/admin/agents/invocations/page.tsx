@@ -27,11 +27,11 @@ const STATUS_STYLES: Record<string, string> = {
   ESCALATED: "bg-amber-500/15 text-amber-400 border-amber-500/25",
   TIMEOUT: "bg-amber-500/15 text-amber-400 border-amber-500/25",
   COST_CAPPED: "bg-amber-500/15 text-amber-400 border-amber-500/25",
-  FEATURE_DISABLED: "bg-slate-500/15 text-slate-400 border-slate-500/25",
+  FEATURE_DISABLED: "bg-slate-500/15 text-[var(--ll-text-muted)] border-slate-500/25",
 };
 
 function StatusBadge({ status }: { status: string }) {
-  const cls = STATUS_STYLES[status] ?? "bg-slate-500/15 text-slate-400 border-slate-500/25";
+  const cls = STATUS_STYLES[status] ?? "bg-slate-500/15 text-[var(--ll-text-muted)] border-slate-500/25";
   return (
     <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${cls}`}>
       {status}
@@ -67,11 +67,11 @@ function EchoRunner({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="mb-6 rounded-lg border border-slate-700 bg-slate-800/40 p-4">
-      <h2 className="mb-2 text-sm font-semibold text-slate-200">
+    <div className="mb-6 rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] p-4">
+      <h2 className="mb-2 text-sm font-semibold text-[var(--ll-text)]">
         Echo agent — test invocation
       </h2>
-      <p className="mb-3 text-xs text-slate-400">
+      <p className="mb-3 text-xs text-[var(--ll-text-muted)]">
         Admin-only harness check. Requires <code>AGENT_ECHO_ENABLED=true</code>;
         otherwise the run is logged as <code>FEATURE_DISABLED</code>.
       </p>
@@ -79,7 +79,7 @@ function EchoRunner({ onDone }: { onDone: () => void }) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="flex-1 rounded border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm text-slate-100"
+          className="flex-1 rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-1.5 text-sm text-[var(--ll-text)]"
           placeholder="Text to echo"
         />
         <button
@@ -92,7 +92,7 @@ function EchoRunner({ onDone }: { onDone: () => void }) {
       </div>
       {error ? <p className="mt-2 text-xs text-red-400">{error}</p> : null}
       {result ? (
-        <pre className="mt-3 max-h-48 overflow-auto rounded bg-slate-900 p-3 text-xs text-slate-300">
+        <pre className="mt-3 max-h-48 overflow-auto rounded bg-[var(--ll-surface)] p-3 text-xs text-[var(--ll-text-muted)]">
           {JSON.stringify(result, null, 2)}
         </pre>
       ) : null}
@@ -135,9 +135,9 @@ export default function AgentInvocationsPage() {
   }, [load]);
 
   return (
-    <div className="mx-auto max-w-6xl p-6 text-slate-100">
+    <div className="mx-auto max-w-6xl p-6 text-[var(--ll-text)]">
       <h1 className="mb-1 text-xl font-bold">Agent Platform — Invocations</h1>
-      <p className="mb-5 text-sm text-slate-400">
+      <p className="mb-5 text-sm text-[var(--ll-text-muted)]">
         Every agent run is logged here with its tool calls and cost.
       </p>
 
@@ -148,12 +148,12 @@ export default function AgentInvocationsPage() {
           value={agentName}
           onChange={(e) => setAgentName(e.target.value)}
           placeholder="Filter by agent name"
-          className="rounded border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm"
+          className="rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-1.5 text-sm"
         />
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="rounded border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm"
+          className="rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-1.5 text-sm"
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_STYLES).map((s) => (
@@ -162,20 +162,20 @@ export default function AgentInvocationsPage() {
             </option>
           ))}
         </select>
-        <span className="ml-auto self-center text-xs text-slate-400">
+        <span className="ml-auto self-center text-xs text-[var(--ll-text-muted)]">
           {total} total
         </span>
       </div>
 
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       {loading ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <p className="text-sm text-[var(--ll-text-muted)]">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-slate-400">No invocations yet.</p>
+        <p className="text-sm text-[var(--ll-text-muted)]">No invocations yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-700">
+        <div className="overflow-x-auto rounded-lg border border-[var(--ll-border)]">
           <table className="w-full text-sm">
-            <thead className="bg-slate-800/60 text-left text-xs uppercase text-slate-400">
+            <thead className="bg-[var(--ll-surface-muted)] text-left text-xs uppercase text-[var(--ll-text-muted)]">
               <tr>
                 <th className="px-3 py-2">Time</th>
                 <th className="px-3 py-2">Agent</th>
@@ -191,29 +191,29 @@ export default function AgentInvocationsPage() {
                 <Fragment key={r.id}>
                   <tr
                     onClick={() => setExpanded(expanded === r.id ? null : r.id)}
-                    className="cursor-pointer border-t border-slate-800 hover:bg-slate-800/40"
+                    className="cursor-pointer border-t border-[var(--ll-border)] hover:bg-[var(--ll-surface-muted)]"
                   >
-                    <td className="px-3 py-2 text-slate-400">
+                    <td className="px-3 py-2 text-[var(--ll-text-muted)]">
                       {new Date(r.createdAt).toLocaleString()}
                     </td>
                     <td className="px-3 py-2">
                       {r.agentName}{" "}
-                      <span className="text-slate-500">v{r.agentVersion}</span>
+                      <span className="text-[var(--ll-text-muted)]">v{r.agentVersion}</span>
                     </td>
                     <td className="px-3 py-2">
                       <StatusBadge status={r.status} />
                     </td>
                     <td className="px-3 py-2">{r.toolCalls?.length ?? 0}</td>
-                    <td className="px-3 py-2 text-slate-400">
+                    <td className="px-3 py-2 text-[var(--ll-text-muted)]">
                       {r.llmTokensIn}/{r.llmTokensOut}
                     </td>
                     <td className="px-3 py-2 font-mono">
                       {r.llmCostUSD.toFixed(6)}
                     </td>
-                    <td className="px-3 py-2 text-slate-400">{r.latencyMs}</td>
+                    <td className="px-3 py-2 text-[var(--ll-text-muted)]">{r.latencyMs}</td>
                   </tr>
                   {expanded === r.id ? (
-                    <tr className="border-t border-slate-800 bg-slate-900/60">
+                    <tr className="border-t border-[var(--ll-border)] bg-[var(--ll-surface-muted)]">
                       <td colSpan={7} className="px-3 py-3">
                         <div className="grid gap-3 md:grid-cols-2">
                           <DetailBlock label="Input" value={r.input} />
@@ -239,10 +239,10 @@ export default function AgentInvocationsPage() {
 function DetailBlock({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
-      <div className="mb-1 text-xs font-semibold uppercase text-slate-400">
+      <div className="mb-1 text-xs font-semibold uppercase text-[var(--ll-text-muted)]">
         {label}
       </div>
-      <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-2 text-xs text-slate-300">
+      <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-2 text-xs text-[var(--ll-text-muted)]">
         {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       </pre>
     </div>

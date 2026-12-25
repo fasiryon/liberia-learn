@@ -134,6 +134,7 @@ export default function GuardianReportCardsPage() {
                         <tr className="border-b border-[var(--ll-border)]">
                           <th className="py-2 pr-4 text-left text-xs font-medium text-[var(--ll-text-muted)]">Subject</th>
                           <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Avg</th>
+                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Homework</th>
                           <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Exam</th>
                           <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Final</th>
                         </tr>
@@ -143,6 +144,7 @@ export default function GuardianReportCardsPage() {
                           <tr key={g.subject} className="border-b border-[var(--ll-border)] last:border-b-0">
                             <td className="py-2 pr-4 font-medium">{g.subject.replace(/_/g, " ")}</td>
                             <td className="px-3 py-2 text-center">{g.average !== null ? `${g.average}%` : "—"}</td>
+                            <td className="px-3 py-2 text-center">{g.homeworkAverage != null ? `${g.homeworkAverage}%` : "—"}</td>
                             <td className="px-3 py-2 text-center text-[var(--ll-text-muted)]">
                               {g.examScore != null ? `${g.examScore}%` : "—"}
                             </td>

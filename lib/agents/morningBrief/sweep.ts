@@ -6,6 +6,7 @@
  * app/api/cron/morning-brief-sweep.
  */
 import { prisma } from "@/lib/db";
+import { morningBriefRequest } from "@/lib/agents/morningBrief/request";
 import { runAgent } from "@/lib/agents/runtime";
 import { logger } from "@/lib/logger";
 
@@ -33,15 +34,6 @@ async function alreadyHasBrief(teacherUserId: string, briefDate: Date): Promise<
   return existing !== null;
 }
 
-function buildInstruction(teacherUserId: string, briefDate: string): string {
-  return [
-    "Generate today's morning brief for this teacher.",
-    `teacherUserId: ${teacherUserId}`,
-    `briefDate: ${briefDate}`,
-    "Your first tool call must be exactly \"morningbrief.getTeacherSignals\" with this teacherUserId.",
-  ].join("\n");
-}
-
 export async function runMorningBriefSweep(now: Date = new Date()): Promise<MorningBriefSweepResult> {
   const briefDateStr = todayDateOnly(now);
   const briefDate = new Date(`${briefDateStr}T00:00:00.000Z`);
@@ -62,7 +54,9 @@ export async function runMorningBriefSweep(now: Date = new Date()): Promise<Morn
       continue;
     }
     try {
-      const result = await runAgent("morning-brief", buildInstruction(teacherUserId, briefDateStr), {
+      const { instruction, people } = morningBriefRequest(teacherUserId, briefDateStr);
+      const result = await runAgent("morning-brief", instruction, {
+        people,
         userRole: "system",
         triggeredBy: "SCHEDULE",
       });

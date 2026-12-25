@@ -68,7 +68,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/records/schoolOperations", () => ({
   upsertAttendanceForTeacher: mockUpsertAttendanceForTeacher,
   upsertAttendanceSchema: {
-    parse: vi.fn().mockImplementation((v: unknown) => v),
+    parse: vi.fn().mockImplementation((v: { date: string }) => ({ ...v, date: new Date(v.date) })),
   },
   listTeacherAttendanceContext: mockListTeacherAttendanceContext,
 }));

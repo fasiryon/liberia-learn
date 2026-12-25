@@ -21,12 +21,16 @@ export type ProgressReportData = {
   };
   subjects: Array<{
     subject: string;
-    assignmentsAvg: number;
+    /** Null when the student has no marked assignment in the subject. Never shown as 0%. */
+    assignmentsAvg: number | null;
+    homeworkAverage: number | null;
+    homeworkCount: number;
     examScore: number | null;
     masteryPct: number | null;
     gradeLetter: string;
   }>;
-  overallAvg: number;
+  /** Average of the subjects that have assignment marks; null when none has. */
+  overallAvg: number | null;
   lessonCompletion: {
     total: number;
     bySubject: Array<{ subject: string; completed: number; total: number }>;
@@ -141,11 +145,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     backgroundColor: "#fafafa",
   },
-  colSubject: { width: "30%", fontFamily: "Helvetica-Bold", fontSize: 9 },
-  colCenter: { width: "17.5%", textAlign: "center", fontSize: 9 },
-  colGrade: { width: "17.5%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 10, color: "#166534" },
-  colHeaderSubject: { width: "30%", fontFamily: "Helvetica-Bold", fontSize: 9, color: "#555" },
-  colHeaderCenter: { width: "17.5%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 9, color: "#555" },
+  colSubject: { width: "25%", fontFamily: "Helvetica-Bold", fontSize: 9 },
+  colCenter: { width: "15%", textAlign: "center", fontSize: 9 },
+  colGrade: { width: "15%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 10, color: "#166534" },
+  colHeaderSubject: { width: "25%", fontFamily: "Helvetica-Bold", fontSize: 9, color: "#555" },
+  colHeaderCenter: { width: "15%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 9, color: "#555" },
   attendanceBox: {
     borderWidth: 1,
     borderColor: "#ccc",
@@ -227,9 +231,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#ccc",
   },
-  overallLabel: { width: "30%", fontFamily: "Helvetica-Bold", fontSize: 9 },
-  overallValue: { width: "17.5%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 10, color: "#166534" },
-  overallSpacer: { width: "17.5%" },
+  overallLabel: { width: "25%", fontFamily: "Helvetica-Bold", fontSize: 9 },
+  overallValue: { width: "15%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 10, color: "#166534" },
+  overallSpacer: { width: "15%" },
 });
 
 export function ProgressReportDocument({ data }: { data: ProgressReportData }) {
@@ -284,6 +288,7 @@ export function ProgressReportDocument({ data }: { data: ProgressReportData }) {
           <View style={styles.tableHeader}>
             <Text style={styles.colHeaderSubject}>Subject</Text>
             <Text style={styles.colHeaderCenter}>Assignments Avg</Text>
+            <Text style={styles.colHeaderCenter}>Homework Avg</Text>
             <Text style={styles.colHeaderCenter}>Exam Score</Text>
             <Text style={styles.colHeaderCenter}>Mastery %</Text>
             <Text style={styles.colHeaderCenter}>Grade</Text>
@@ -291,7 +296,8 @@ export function ProgressReportDocument({ data }: { data: ProgressReportData }) {
           {data.subjects.map((s, i) => (
             <View key={s.subject} style={i % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
               <Text style={styles.colSubject}>{s.subject.replace(/_/g, " ")}</Text>
-              <Text style={styles.colCenter}>{s.assignmentsAvg}%</Text>
+              <Text style={styles.colCenter}>{s.assignmentsAvg != null ? `${s.assignmentsAvg}%` : "—"}</Text>
+              <Text style={styles.colCenter}>{s.homeworkAverage != null ? `${s.homeworkAverage}%` : "—"}</Text>
               <Text style={styles.colCenter}>{s.examScore != null ? `${s.examScore}%` : "—"}</Text>
               <Text style={styles.colCenter}>{s.masteryPct != null ? `${s.masteryPct}%` : "—"}</Text>
               <Text style={styles.colGrade}>{s.gradeLetter}</Text>
@@ -302,7 +308,8 @@ export function ProgressReportDocument({ data }: { data: ProgressReportData }) {
             <Text style={styles.overallSpacer} />
             <Text style={styles.overallSpacer} />
             <Text style={styles.overallSpacer} />
-            <Text style={styles.overallValue}>{gradeLetter(data.overallAvg)} ({data.overallAvg}%)</Text>
+            <Text style={styles.overallSpacer} />
+            <Text style={styles.overallValue}>{data.overallAvg != null ? `${gradeLetter(data.overallAvg)} (${data.overallAvg}%)` : "—"}</Text>
           </View>
         </View>
 

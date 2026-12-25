@@ -1,6 +1,7 @@
 /** One rule for changing a class's schedule: its teacher, a co-teacher for the lesson's subject, or the school's ADMIN. Synthetic data only. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 
 type Actor = { id: string; role: string; schoolId: string | null };
 const m = vi.hoisted(() => ({
@@ -12,7 +13,7 @@ const m = vi.hoisted(() => ({
   enqueue: vi.fn(),
 }));
 const CLASS = { schoolId: "school-A", teacherId: "class-teacher" };
-const LESSON = { id: "c-1", grade: 4, subject: "MATH", moeAlignments: null, payload: { title: "Halves" }, deliveryProfile: null };
+const LESSON = { ...PUBLISHED_LESSON, id: "c-1", grade: 4, subject: "MATH", moeAlignments: null, payload: { title: "Halves" }, deliveryProfile: null };
 const ASSIGNMENTS = [
   { schoolId: "school-A", teacherId: "math-coteacher", classId: "class-A", subject: "MATH" },
   { schoolId: "school-A", teacherId: "science-coteacher", classId: "class-A", subject: "SCIENCE" },
@@ -34,6 +35,7 @@ vi.mock("@/lib/offline/offlineQueue", () => ({ enqueue: m.enqueue }));
 vi.mock("@/lib/db", () => ({ prisma: {
   class: { findUnique: async ({ where }: any) => where.id === "class-A" ? CLASS : null },
   enrollment: { groupBy: async () => [] },
+  homework: { findMany: async () => [] },
   teacherAssignment: { findMany: async ({ where }: any) => ASSIGNMENTS.filter((row) => Object.entries(where).every(([key, value]) => (row as any)[key] === value)) },
   timetable: { findMany: async () => [{ classId: "class-A", teacherId: "timetable-only" }] },
   curriculumContent: { findUnique: async () => LESSON },

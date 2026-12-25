@@ -652,8 +652,10 @@ export async function upsertAttendanceForTeacher(
     })
   );
 
+  // `changed` lets a register be saved many times without telling a parent the same thing twice.
+  const earlier = new Map(context.attendance.map((item) => [item.studentId, item.status]));
   const rows = await prisma.$transaction(operations);
-  return rows.map(mapAttendance);
+  return rows.map((row) => ({ ...mapAttendance(row), changed: earlier.get(row.studentId) !== row.status }));
 }
 
 export { resolveAdminSchoolScope };

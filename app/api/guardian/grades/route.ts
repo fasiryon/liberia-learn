@@ -1,6 +1,8 @@
+// route-policy: auth=session; scope=record; authority=guardian-link; rationale=a guardian reads the marks of a linked child only
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { averagePercent, markPercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -65,15 +67,15 @@ export async function GET(req: NextRequest) {
 
   const grouped = Array.from(subjectMap.values()).map((entry) => {
     const grades = entry.grades;
-    const avg = grades.length > 0
-      ? Math.round(grades.reduce((sum, g) => sum + (g.score / g.maxScore) * 100, 0) / grades.length)
-      : null;
+    const average = averagePercent(grades.map((g) => ({ score: g.score, points: g.maxScore })));
+    const avg = average === null ? null : Math.round(average);
+    const percents = grades.flatMap((g) => markPercent(g.score, g.maxScore) ?? []);
 
     // Trend: compare last 3 vs previous 3
     let trend: "improving" | "stable" | "declining" = "stable";
-    if (grades.length >= 6) {
-      const recent = grades.slice(0, 3).map((g) => (g.score / g.maxScore) * 100);
-      const prev = grades.slice(3, 6).map((g) => (g.score / g.maxScore) * 100);
+    if (percents.length >= 6) {
+      const recent = percents.slice(0, 3);
+      const prev = percents.slice(3, 6);
       const recentAvg = recent.reduce((a, b) => a + b, 0) / recent.length;
       const prevAvg = prev.reduce((a, b) => a + b, 0) / prev.length;
       if (recentAvg - prevAvg > 5) trend = "improving";

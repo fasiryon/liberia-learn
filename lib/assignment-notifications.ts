@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { markOutOf } from "@/lib/assignments/marks";
 import { sendAssignmentDue } from "@/lib/email";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
 
@@ -185,6 +186,8 @@ export async function notifyAssignmentGraded(input: {
   studentName: string;
   assignmentTitle: string;
   score: number;
+  /** What the work is worth. */
+  points: number;
 }) {
   const student = await prisma.student.findUnique({
     where: { id: input.studentId },
@@ -202,7 +205,7 @@ export async function notifyAssignmentGraded(input: {
     return;
   }
 
-  const body = `LiberiaLearn: ${input.studentName} received a grade of ${input.score}/100 on ${input.assignmentTitle}.`;
+  const body = `LiberiaLearn: ${input.studentName} received a grade of ${markOutOf(input.score, input.points)} on ${input.assignmentTitle}.`;
   await Promise.all(
     guardianIds.map(async (guardianId) => {
       try {

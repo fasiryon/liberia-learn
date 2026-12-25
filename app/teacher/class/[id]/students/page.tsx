@@ -154,7 +154,7 @@ export default async function ClassStudentsPage({
                   </div>
 
                   <div className="text-right text-xs">
-                    <p className="text-[var(--ll-text-muted)] mb-1">Average grade</p>
+                    <p className="text-[var(--ll-text-muted)] mb-1">Homework average</p>
                     <p className="text-lg font-semibold text-[var(--ll-yellow)]">
                       {s.avgGrade !== null ? `${s.avgGrade.toFixed(1)}%` : "—"}
                     </p>

@@ -117,7 +117,7 @@ describe("gradeHomework", () => {
     });
 
     const result = await gradeHomework({ content: "answer" }, { title: "Test", description: null });
-    expect(result.grade).toBe(50);
+    expect(result.grade).toBeNull();
     expect(result.feedback).toContain("received");
   });
 

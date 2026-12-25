@@ -94,6 +94,13 @@ export async function GET() {
           })
         : [];
 
+    // How many pupils are marked today in each class; null when that could not be read.
+    const attendanceMarkedToday = await (async () => Object.fromEntries((await prisma.attendance.groupBy({
+      by: ["classId"],
+      where: { schoolId: user.schoolId!, classId: { in: classIds }, date: startOfDay },
+      _count: { _all: true },
+    })).map((row) => [row.classId, row._count._all])))().catch(() => null);
+
     const pupilsByClass = new Map(classes.map((cls) => [cls.id, cls._count?.enrollments ?? 0]));
     const completionRate = completionPercent(todayLessons, todayProgress.filter((row) => row.completedAt), (classId) => pupilsByClass.get(classId) ?? 0);
 
@@ -260,12 +267,17 @@ export async function GET() {
       assignmentsPendingGrading,
       labsPendingReview,
       classesWithoutLesson,
+      attendanceMarkedToday,
       todayLessons: todayLessons.map(({ lesson: work, ids }) => {
         const rows = todayProgress.filter((row) => ids.includes(row.scheduledWorkId));
         const pupils = (matches: (row: (typeof rows)[number]) => unknown) => new Set(rows.filter(matches).map((row) => row.studentId)).size;
         const scores = rows.map((row) => row.exitTicketScore).filter((score): score is number => typeof score === "number");
         return {
           id: work.id,
+          classId: work.classId,
+          contentId: work.contentId,
+          periodNumber: work.periodNumber ?? null,
+          startTime: work.startTime ?? null,
           title: (work.content.payload as any)?.title || work.contentId,
           className: work.class.name,
           teacherName: work.class.Teacher?.name ?? "Teacher",

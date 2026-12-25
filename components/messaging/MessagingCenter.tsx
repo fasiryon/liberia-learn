@@ -219,7 +219,7 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
 
   if (loading) {
     return (
-      <div className="grid gap-4 lg:grid-cols-[320px,1fr]">
+      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, index) => (
             <div key={index} className="h-20 animate-pulse rounded-xl bg-[var(--ll-surface)]/60" />
@@ -247,7 +247,7 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px,1fr]">
+    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
       <aside className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3">
         <div className="space-y-2">
           {threads.map((thread) => {
