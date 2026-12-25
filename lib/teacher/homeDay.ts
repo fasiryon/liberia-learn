@@ -11,6 +11,8 @@ export type HomeRow = {
   /** "unknown" when the timetable does not give the times needed to tell. */
   state: "now" | "later" | "ended" | "unknown";
   lesson: { title: string; contentId: string | null } | null;
+  /** The scheduled lesson placed in this period, when there is one. */
+  workId: string | null;
 };
 
 export const SCHOOL_TIME = "Africa/Monrovia";
@@ -31,7 +33,7 @@ export function homeDay(periods: readonly HomePeriod[], lessons: readonly HomeLe
       (minutes(lesson.startTime) !== null ? minutes(lesson.startTime) === from : lesson.periodNumber !== null && String(lesson.periodNumber) === number));
     if (planned) placed.add(planned.id);
     const state = from === null ? "unknown" : clock < from ? "later" : until === null ? "unknown" : clock < until ? "now" : "ended";
-    return { id: period.id, classId: period.classId, className: period.className, name, subject, isBreak, startTime: period.startTime, endTime: period.endTime, state,
+    return { id: period.id, classId: period.classId, className: period.className, name, subject, isBreak, startTime: period.startTime, endTime: period.endTime, state, workId: planned?.id ?? null,
       lesson: isBreak ? null : period.assignment ?? (planned ? { title: planned.title, contentId: planned.contentId } : null) };
   }).sort((a, b) => (minutes(a.startTime) ?? Infinity) - (minutes(b.startTime) ?? Infinity) || 0);
   const classes = rows.filter((row) => !row.isBreak);

@@ -1,3 +1,4 @@
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
@@ -57,6 +58,7 @@ const CONTENT_WITH_SPLIT = {
   id: "content-pk-1",
   grade: 8,
   subject: "SCIENCE",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "SCI-G8-LIF-01" }],
   payload: { title: "Cell Division" },
   deliveryProfile: {
@@ -71,6 +73,7 @@ const CONTENT_WITHOUT_SPLIT = {
   id: "content-pk-2",
   grade: 8,
   subject: "SCIENCE",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "SCI-G8-LIF-01" }],
   payload: { title: "Short Lesson" },
   deliveryProfile: {
@@ -85,6 +88,7 @@ const CONTENT_NO_PROFILE = {
   id: "content-pk-3",
   grade: 5,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [],
   payload: { title: "Addition" },
   deliveryProfile: null,

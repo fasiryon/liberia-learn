@@ -40,7 +40,7 @@ export default async function AdminLayout({
 
   return (
     <StaffShell role="admin" name={user?.name ?? null} schoolName={school?.name ?? null} platform={user?.isPlatformAdmin === true} colour={school?.primaryHex ?? null} initialMode={initialMode} off={off}>
-      <div className="px-2 pt-4 md:px-6">{children}</div>
+      <div className="staff-page">{children}</div>
       <LegalFooter variant="portal" />
       <AdminTourMount showTour={!!showTour} />
       <GlobalAssistantMount />

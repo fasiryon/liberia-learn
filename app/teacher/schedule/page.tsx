@@ -1,823 +1,181 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChooseLesson, type ChooseSlot } from "@/components/staff/ChooseLesson";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { homeDay, SCHOOL_TIME, schoolClock, type HomeRow } from "@/lib/teacher/homeDay";
+import { clockRange } from "@/lib/timetable/periodDisplay";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/TeacherSchedule.css";
 
-type ScheduleItem = {
-  id: string;
-  classId: string;
-  className: string;
-  contentId: string;
-  title: string;
-  subject: string;
-  scheduledDate: string;
-  completedCount: number;
-  totalStudents: number;
+type Plan = { id: string; lessonTitle: string; contentId: string | null; classId: string | null; plannedDate: string | null; bindingStatus: string };
+type Item = {
+  id: string; classId: string; className: string; contentId: string; title: string; subject: string; scheduledDate: string;
+  startTime?: string | null; endTime?: string | null; periodNumber?: number | null; completedCount: number; totalStudents: number;
   /** False when the server would refuse a change by this person. */
-  canChange?: boolean;
-  isDelivered?: boolean;
-  deliveredAt?: string | null;
-  lessonPlan?: LessonPlanSummary | null;
+  canChange?: boolean; isDelivered?: boolean; lessonPlan?: Pick<Plan, "id" | "lessonTitle"> | null;
+  /** Sent once homework is part of the schedule: null when the lesson has none yet. */
+  homework?: { id: string; dueAt: string | null } | null;
 };
-
 /** addSubjects: the subjects this person may add to the class, or null for all. */
 type ClassInfo = { id: string; name: string; subject?: string | null; addSubjects?: string[] | null };
-type TimetableItem = {
-  id: string;
-  classId: string;
-  teacherId: string;
-  subject: string;
-  dayOfWeek: string;
-  periodLabel: string;
-  startTime: string | null;
-  endTime: string | null;
-  room: string | null;
-  class: { id: string; name: string; subject: string } | null;
-  lessonPlan?: LessonPlanSummary | null;
-};
+type Slot = { id: string; classId: string; subject: string; dayOfWeek: string; periodLabel: string; startTime: string | null; endTime: string | null; room: string | null; mine?: boolean; class: { name: string } | null; lessonPlan?: Pick<Plan, "id" | "lessonTitle"> | null };
+type Meeting = { id: string; classId: string; periodName: string | null; liveStatus: string; startedAt: string | null; endedAt: string | null; attendeeCount: number };
+type Week = { items: Item[]; classes: ClassInfo[]; timetable: Slot[]; timetableLessons?: Array<{ timetableId: string; date: string; title: string; contentId: string | null }>; homeworkDue?: Array<{ id: string; title: string; className: string; dueAt: string }>; savedLessonPlans: Plan[] };
 
-type LessonPlanSummary = {
-  id: string;
-  lessonTitle: string;
-  contentId: string | null;
-  classId: string | null;
-  plannedDate: string | null;
-  bindingStatus: string;
-};
-
-type MeetingInfo = {
-  id: string;
-  classId: string;
-  periodName: string | null;
-  subject: string | null;
-  liveStatus: string;
-  joinUrl: string | null;
-  startedAt: string | null;
-  endedAt: string | null;
-  attendeeCount: number;
-};
-
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-const SUBJECTS = [
-  "MATH",
-  "SCIENCE",
-  "COMPUTER_SCIENCE",
-  "ENGINEERING",
-  "LITERACY",
-  "CIVICS",
-  "ARTS",
-  "PE",
-  "CAREER",
-];
-
-const DURATIONS = [
-  { label: "30 min", minutes: 30 },
-  { label: "45 min", minutes: 45 },
-  { label: "60 min", minutes: 60 },
-  { label: "90 min", minutes: 90 },
-];
-
-function toDateOnly(dateStr: string) {
-  return new Date(dateStr).toISOString().slice(0, 10);
-}
-
-function addMinutes(time: string, minutes: number) {
-  const [h, m] = time.split(":").map(Number);
-  const date = new Date();
-  date.setHours(h, m, 0, 0);
-  date.setMinutes(date.getMinutes() + minutes);
-  return date.toTimeString().slice(0, 5);
-}
-
-function isBreakPeriod(label: string): boolean {
-  return /break|lunch|recess|assembly|free/i.test(label);
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const addDays = (date: string, days: number) => { const next = new Date(`${date}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + days); return next.toISOString().slice(0, 10); };
+const dayIndex = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+const mondayOf = (date: string) => addDays(date, -dayIndex(date));
+const schoolToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: SCHOOL_TIME }).format(new Date());
+const words = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+/** At the weekend the page opens on Monday, the next school day. */
+const openingDay = (today: string) => (dayIndex(today) > 4 ? addDays(mondayOf(today), 7) : today);
+const periodNumber = (name: string) => Number(/\bperiod\s*(\d+)/i.exec(name)?.[1]) || null;
+async function send(url: string, method: string, body?: object) {
+  const res = await fetch(url, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+  return { ok: res.ok, status: res.status, body: await res.json().catch(() => null) };
 }
 
 export default function TeacherSchedulePage() {
-  const [items, setItems] = useState<ScheduleItem[]>([]);
-  const [classes, setClasses] = useState<ClassInfo[]>([]);
-  const [timetable, setTimetable] = useState<TimetableItem[]>([]);
-  const [savedPlans, setSavedPlans] = useState<LessonPlanSummary[]>([]);
-  const [selectedPlanBySlot, setSelectedPlanBySlot] = useState<Record<string, string>>({});
-  const [bindingSlot, setBindingSlot] = useState<string | null>(null);
-  const [weekStart, setWeekStart] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    classId: "",
-    subject: "",
-    grade: 1,
-    topic: "",
-    date: "",
-    startTime: "",
-    duration: 45,
-    notes: "",
-  });
-  const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
-  const [meetingOp, setMeetingOp] = useState<Record<string, boolean>>({});
-  const [publishedClassName, setPublishedClassName] = useState<string | null>(
-    null
-  );
-  const [publishSuccess, setPublishSuccess] = useState(false);
-  const [planningMode, setPlanningMode] = useState(false);
+  const [today, setToday] = useState(schoolToday);
+  const [day, setDay] = useState(() => openingDay(schoolToday()));
+  const [week, setWeek] = useState<{ start: string; data: Week } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [meetings, setMeetings] = useState<Meeting[] | null>(null);
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ words: string; problem?: boolean } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [plans, setPlans] = useState<Record<string, string>>({});
+  const [planning, setPlanning] = useState(false);
+  const asked = useRef("");
+  const start = mondayOf(day);
 
-  const loadMeetings = useCallback(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    fetch(`/api/teacher/meetings?date=${today}`)
-      .then((r) => r.json())
-      .then((d) => setMeetings(d.meetings || []))
-      .catch(() => {});
+  const load = useCallback(async (monday: string) => {
+    asked.current = monday;
+    try {
+      const res = await fetch(`/api/teacher/schedule?weekOf=${monday}`, { cache: "no-store" });
+      const data = res.ok ? await res.json() : null;
+      if (!Array.isArray(data?.items) || !Array.isArray(data.timetable) || !Array.isArray(data.classes)) throw new Error("unavailable");
+      if (asked.current === monday) { setWeek({ start: monday, data }); setFailed(false); }
+    } catch { if (asked.current === monday) setFailed(true); }
   }, []);
-
-  function loadSchedule(weekOf?: string) {
-    setLoading(true);
-    const url = weekOf ? `/api/teacher/schedule?weekOf=${weekOf}` : "/api/teacher/schedule";
-    fetch(url)
-      .then((r) => r.json())
-      .then((d) => {
-        setItems(d.items || []);
-        setClasses(d.classes || []);
-        setTimetable(d.timetable || []);
-        setSavedPlans(d.savedLessonPlans || []);
-        setWeekStart(d.weekStart || "");
-      })
-      .finally(() => setLoading(false));
-  }
-
-  useEffect(() => {
-    loadSchedule();
-    loadMeetings();
-    const interval = setInterval(loadMeetings, 30000);
-    return () => clearInterval(interval);
-  }, [loadMeetings]);
-
+  const loadMeetings = useCallback(async () => {
+    try { const res = await fetch(`/api/teacher/meetings?date=${schoolToday()}`); const body = await res.json(); if (res.ok && Array.isArray(body.meetings)) setMeetings(body.meetings); } catch { /* The last answer stays. */ }
+  }, []);
+  useEffect(() => { void load(start); }, [load, start]);
+  useVisibleInterval(useCallback(() => { setToday(schoolToday()); void loadMeetings(); }, [loadMeetings]), 30000);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setPublishedClassName(params.get("className"));
-    setPublishSuccess(params.get("published") === "1");
-    setPlanningMode(params.get("planning") === "next-week");
+    if (params.get("published") === "1" && params.get("className")) setSaid({ words: `The lesson is now on the schedule of ${params.get("className")}.` });
+    if (params.get("planning") === "next-week") { setPlanning(true); setDay(addDays(mondayOf(schoolToday()), 7)); }
   }, []);
 
-  const selectedClass = useMemo(
-    () => classes.find((c) => c.id === form.classId) ?? null,
-    [classes, form.classId]
+  // Another week's lessons are never shown under this week's dates.
+  const data = week?.start === start ? week.data : null;
+  const dayName = words(day, { weekday: "long" });
+  const items = (data?.items ?? []).filter((row) => row.scheduledDate.slice(0, 10) === day);
+  const slots = (data?.timetable ?? []).filter((row) => row.mine !== false && row.dayOfWeek === dayName.toUpperCase());
+  const { rows, otherLessons } = homeDay(
+    slots.map((row) => ({ ...row, className: row.class?.name ?? null, assignment: null })),
+    items.map((row) => ({ ...row, periodNumber: row.periodNumber ?? null, startTime: row.startTime ?? null })),
+    schoolClock(new Date()),
   );
+  const others = otherLessons.map((row) => items.find((item) => item.id === row.id)!);
+  const canAdd = (classId: string) => { const found = data?.classes.find((row) => row.id === classId); return Boolean(found) && found!.addSubjects?.length !== 0; };
+  const addable = (data?.classes ?? []).filter((row) => row.addSubjects?.length !== 0);
+  const past = day < today;
+  const due = (data?.homeworkDue ?? []).filter((row) => row.dueAt.slice(0, 10) === day);
+  const saturday = data && (data.items.some((row) => row.scheduledDate.slice(0, 10) === addDays(start, 5)) || data.timetable.some((row) => row.mine !== false && row.dayOfWeek === "SATURDAY"));
+  const goTo = (next: string) => { setDay(next); setChoosing(null); setSaid(null); };
 
-  useEffect(() => {
-    const allowed = selectedClass?.addSubjects;
-    const subject = allowed && !allowed.includes(selectedClass?.subject ?? "") ? allowed[0] : selectedClass?.subject;
-    if (subject) setForm((f) => ({ ...f, subject }));
-  }, [selectedClass]);
-
-  function getWeekDates(): Date[] {
-    if (!weekStart) return [];
-    const monday = new Date(weekStart);
-    return Array.from({ length: 5 }, (_, i) => {
-      const d = new Date(monday);
-      d.setUTCDate(monday.getUTCDate() + i);
-      return d;
-    });
-  }
-
-  function prevWeek() {
-    const d = new Date(weekStart);
-    d.setUTCDate(d.getUTCDate() - 7);
-    loadSchedule(d.toISOString().slice(0, 10));
-  }
-
-  function nextWeek() {
-    const d = new Date(weekStart);
-    d.setUTCDate(d.getUTCDate() + 7);
-    loadSchedule(d.toISOString().slice(0, 10));
-  }
-
-  async function handleDelete(id: string) {
-    setError(null);
-    const res = await fetch(`/api/teacher/schedule?id=${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Unable to remove the lesson. Please try again.");
-      return;
-    }
-    setItems((prev) => prev.filter((i) => i.id !== id));
-  }
-
-  async function handleDeliver(id: string) {
-    const ok = confirm("Mark this lesson as delivered?");
-    if (!ok) return;
-    const res = await fetch(`/api/teacher/schedule/${id}/deliver`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(res.status === 403 && data.error ? data.error : "Unable to mark delivered. Please try again.");
-      return;
-    }
-    setItems((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, isDelivered: true, deliveredAt: new Date().toISOString() } : i))
-    );
-  }
-
-  async function bindPlan(slotId: string) {
-    const planId = selectedPlanBySlot[slotId];
-    if (!planId) {
-      setError("Choose a saved lesson plan first.");
-      return;
-    }
-    setBindingSlot(slotId);
-    setError(null);
+  /** One change at a time. The page changes only after the server says yes. */
+  async function change(key: string, url: string, method: string, body: object | undefined, failure: string, done: (answer: any) => void) {
+    setBusy(key); setSaid(null);
     try {
-      const res = await fetch("/api/teacher/lesson-plan/bind", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, slotId }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? "Unable to bind lesson plan.");
-      loadSchedule(weekStart ? weekStart.slice(0, 10) : undefined);
-    } catch (bindError: any) {
-      setError(bindError?.message ?? "Unable to bind lesson plan.");
-    } finally {
-      setBindingSlot(null);
-    }
+      const answer = await send(url, method, body);
+      if (answer.ok) done(answer.body); else setSaid({ words: [403, 409].includes(answer.status) && answer.body?.error ? answer.body.error : failure, problem: true });
+    } catch { setSaid({ words: failure, problem: true }); } finally { setBusy(null); }
+  }
+  const changeItems = (next: (rows: Item[]) => Item[]) => setWeek((held) => held && { ...held, data: { ...held.data, items: next(held.data.items) } });
+  const markTaught = (item: Item) => { if (confirm(`Mark "${item.title}" as taught?`)) void change(item.id, `/api/teacher/schedule/${item.id}/deliver`, "PATCH", {}, "The lesson was not marked as taught. Please try again.", () => changeItems((all) => all.map((row) => row.id === item.id ? { ...row, isDelivered: true } : row))); };
+  const remove = (item: Item) => { if (confirm(`Take "${item.title}" off the schedule?`)) void change(item.id, `/api/teacher/schedule?id=${encodeURIComponent(item.id)}`, "DELETE", undefined, "The lesson was not taken off. Please try again.", () => changeItems((all) => all.filter((row) => row.id !== item.id))); };
+
+  function planPart(slotId: string, classId: string, contentId: string | null, plan: Slot["lessonPlan"]) {
+    if (plan) return <p>Lesson plan: {plan.lessonTitle}</p>;
+    const options = (data?.savedLessonPlans ?? []).filter((row) => row.bindingStatus !== "bound" && (!row.classId || row.classId === classId) && (!contentId || !row.contentId || row.contentId === contentId));
+    if (!options.length) return null;
+    return <div className="schedule-actions"><label>Lesson plan<select value={plans[slotId] ?? ""} onChange={(event) => setPlans((held) => ({ ...held, [slotId]: event.target.value }))}><option value="">Choose a saved plan</option>{options.map((row) => <option key={row.id} value={row.id}>{row.lessonTitle}</option>)}</select></label>
+      <InteractiveButton disabled={!plans[slotId] || busy === `plan-${slotId}`} onClick={() => void change(`plan-${slotId}`, "/api/teacher/lesson-plan/bind", "POST", { planId: plans[slotId], slotId }, "The plan was not added. Please try again.", () => { setSaid({ words: "The plan is added." }); void load(start); })}>Add this plan</InteractiveButton></div>;
   }
 
-  function planPicker(slotId: string, classId: string, contentId?: string | null) {
-    const options = savedPlans.filter((plan) => {
-      if (plan.bindingStatus === "bound") return false;
-      if (plan.classId && plan.classId !== classId) return false;
-      if (contentId && plan.contentId && plan.contentId !== contentId) return false;
-      return true;
-    });
-    if (options.length === 0) return null;
-    return (
-      <div className="mt-2 space-y-1">
-        <select
-          value={selectedPlanBySlot[slotId] ?? ""}
-          onChange={(event) =>
-            setSelectedPlanBySlot((current) => ({ ...current, [slotId]: event.target.value }))
-          }
-          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-2 py-1 text-[10px] text-[var(--ll-text)]"
-        >
-          <option value="">Attach plan...</option>
-          {options.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.lessonTitle}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => bindPlan(slotId)}
-          disabled={bindingSlot === slotId}
-          className="rounded-full border border-[var(--ll-border)] px-2 py-0.5 text-[9px] text-[var(--ll-text)]"
-        >
-          {bindingSlot === slotId ? "Binding..." : "Bind plan"}
-        </button>
-      </div>
-    );
+  /** Online classes are for today, and only for the class's own teacher. */
+  function onlinePart(slot: Slot) {
+    if (day !== today || meetings === null || data?.classes.find((row) => row.id === slot.classId)?.addSubjects !== null) return null;
+    const meeting = meetings.find((row) => row.classId === slot.classId && row.periodName === slot.periodLabel), key = `live-${slot.id}`, wait = busy === key;
+    if (!meeting) return <InteractiveButton disabled={wait} onClick={() => void change(key, "/api/teacher/meetings", "POST", { classId: slot.classId, scheduledDate: today, periodName: slot.periodLabel, subject: slot.subject }, "The online class was not set up. Please try again.", () => void loadMeetings())}>Set up an online class</InteractiveButton>;
+    if (meeting.liveStatus === "SCHEDULED") return <InteractiveButton disabled={wait} onClick={() => void change(key, `/api/teacher/meetings/${meeting.id}/start`, "POST", undefined, "The online class did not start. Please try again.", (body) => { if (body?.joinUrl) window.open(body.joinUrl, "_blank"); void loadMeetings(); })}>Start the online class</InteractiveButton>;
+    if (meeting.liveStatus === "LIVE") return <div className="schedule-actions"><p>Online now. {meeting.attendeeCount} joined.</p><InteractiveButton disabled={wait} onClick={() => { if (confirm("End this online class?")) void change(key, `/api/teacher/meetings/${meeting.id}/end`, "PATCH", undefined, "The online class did not end. Please try again.", () => void loadMeetings()); }}>End the online class</InteractiveButton></div>;
+    const length = meeting.startedAt && meeting.endedAt ? Math.round((Date.parse(meeting.endedAt) - Date.parse(meeting.startedAt)) / 60000) : null;
+    return <p>The online class has ended{length !== null ? ` after ${length} ${length === 1 ? "minute" : "minutes"}` : ""}.</p>;
   }
 
-  function getMeeting(classId: string, periodName: string): MeetingInfo | null {
-    return meetings.find((m) => m.classId === classId && m.periodName === periodName) ?? null;
+  function time(from: string | null | undefined, until: string | null | undefined) {
+    const [first, last] = (clockRange([from, until].filter(Boolean).join("-") || null) ?? "").split(" – ");
+    return <span className="home-time">{first ? <><b>{first}</b>{last && <small>to {last}</small>}</> : <small>No time set</small>}</span>;
   }
 
-  async function handleScheduleSession(classId: string, periodName: string, subject: string) {
-    const key = `${classId}::${periodName}`;
-    setMeetingOp((prev) => ({ ...prev, [key]: true }));
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const res = await fetch("/api/teacher/meetings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ classId, scheduledDate: today, periodName, subject }),
-      });
-      if (res.ok) loadMeetings();
-      else setError("Unable to schedule session.");
-    } finally {
-      setMeetingOp((prev) => ({ ...prev, [key]: false }));
-    }
+  function card(row: HomeRow | null, item: Item | undefined) {
+    const slot = row ? slots.find((found) => found.id === row.id) : undefined;
+    const onTimetable = slot && data?.timetableLessons?.find((found) => found.timetableId === slot.id && found.date === day);
+    const lesson = item ?? onTimetable;
+    const subject = row ? row.subject : item!.subject, className = row ? row.className : item!.className, classId = row ? row.classId : item!.classId;
+    const heading = [subject && subjectLabel(subject), className].filter(Boolean).join(" · ") || row!.name;
+    const mayChange = item && item.canChange !== false, open = row && choosing === row.id;
+    const more = [slot && onlinePart(slot), item ? mayChange && planPart(item.id, classId, item.contentId, item.lessonPlan) : slot && planPart(slot.id, classId, null, slot.lessonPlan), mayChange && <InteractiveButton disabled={busy === item.id} onClick={() => remove(item)}>Take off the schedule</InteractiveButton>].filter(Boolean);
+    return <li key={row?.id ?? item!.id} className="schedule-slot" data-now={day === today && row?.state === "now" || undefined}>
+      <div className="schedule-line">{time(row ? row.startTime : item!.startTime, row ? row.endTime : item!.endTime)}<SubjectPicture subject={subject} />
+        <div className="schedule-what"><h3>{heading}{day === today && row?.state === "now" && <span className="home-state"> · Now</span>}</h3>
+          <p>{lesson ? lesson.contentId ? <Link href={`/teacher/lesson/${encodeURIComponent(lesson.contentId)}`}>{lesson.title}</Link> : lesson.title : "No lesson set for this time"}</p>
+          {item && onTimetable && onTimetable.title !== item.title && <small>My timetable says: {onTimetable.title}</small>}
+          {(slot?.room || item && item.totalStudents > 0) && <small>{[slot?.room && `Room: ${slot.room}`, item && item.totalStudents > 0 && `${item.completedCount} of ${item.totalStudents} pupils have finished it`].filter(Boolean).join(" · ")}</small>}
+          {item && !mayChange && <small>You can look at this lesson. Your school&apos;s administrator can assign you to the class so you can change it.</small>}</div>
+        <div className="schedule-actions">
+          {item?.isDelivered ? <span className="schedule-taught">✓ Taught</span> : mayChange && day <= today && <InteractiveButton primary disabled={busy === item.id} onClick={() => markTaught(item)}>Mark as taught</InteractiveButton>}
+          {item?.homework ? <InteractiveButton href={`/teacher/homework/${item.homework.id}`}>{item.homework.dueAt ? `Homework due ${words(item.homework.dueAt, { day: "numeric", month: "short" })}` : "Homework given"}<span className="sr-only"> for {item.title}</span></InteractiveButton>
+            : item?.homework === null && item.isDelivered && mayChange && <InteractiveButton href={`/teacher/schedule/${item.id}/homework`} aria-label={`Give homework for ${item.title}`}>Give homework</InteractiveButton>}
+          {row && !lesson && !past && canAdd(classId) && <InteractiveButton primary aria-expanded={Boolean(open)} aria-label={`Choose a lesson for ${heading}, ${row.name}`} onClick={() => setChoosing(open ? null : row.id)}>Choose a lesson</InteractiveButton>}
+        </div></div>
+      {open && !lesson && chooser({ classId, subject, startTime: row.startTime, endTime: row.endTime, periodNumber: periodNumber(row.name) })}
+      {more.length > 0 && <details><summary>More<span className="sr-only"> for {heading}</span></summary><div className="schedule-extra">{more.map((part, index) => <div key={index}>{part}</div>)}</div></details>}
+    </li>;
   }
+  const chooser = (slot?: ChooseSlot) => <ChooseLesson key={slot ? choosing : "any"} classes={addable} slot={slot} date={day} dayName={dayName} onClose={() => setChoosing(null)} onSaved={(title) => { setChoosing(null); setSaid({ words: `${title} is on the schedule for ${dayName}.` }); void load(start); }} />;
 
-  async function handleStartSession(meetingId: string) {
-    setMeetingOp((prev) => ({ ...prev, [meetingId]: true }));
-    try {
-      const res = await fetch(`/api/teacher/meetings/${meetingId}/start`, { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.joinUrl) window.open(data.joinUrl, "_blank");
-        loadMeetings();
-      } else {
-        setError("Unable to start session.");
-      }
-    } finally {
-      setMeetingOp((prev) => ({ ...prev, [meetingId]: false }));
-    }
-  }
-
-  async function handleEndSession(meetingId: string) {
-    const ok = confirm("End this live session?");
-    if (!ok) return;
-    setMeetingOp((prev) => ({ ...prev, [meetingId]: true }));
-    try {
-      const res = await fetch(`/api/teacher/meetings/${meetingId}/end`, { method: "PATCH" });
-      if (res.ok) loadMeetings();
-      else setError("Unable to end session.");
-    } finally {
-      setMeetingOp((prev) => ({ ...prev, [meetingId]: false }));
-    }
-  }
-
-  function isPast(dateStr: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const date = new Date(dateStr);
-    date.setHours(0, 0, 0, 0);
-    return date < today;
-  }
-
-  const conflictWarning = useMemo(() => {
-    if (!form.classId || !form.date || !form.startTime) return null;
-    const targetDate = form.date;
-    const hasConflict = items.some((i) => {
-      if (i.classId !== form.classId) return false;
-      const itemDate = toDateOnly(i.scheduledDate);
-      if (itemDate !== targetDate) return false;
-      if (!i.scheduledDate) return false;
-      return true;
-    });
-    return hasConflict
-      ? `This class already has a lesson scheduled on ${targetDate}.`
-      : null;
-  }, [form.classId, form.date, form.startTime, items]);
-
-  async function handleSchedule(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!form.classId || !form.subject || !form.topic || !form.date || !form.startTime) {
-      setError("Please fill all required fields.");
-      return;
-    }
-    if (isPast(form.date)) {
-      setError("Date cannot be in the past.");
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const generateRes = await fetch("/api/admin/curriculum/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          grade: Number(form.grade),
-          subject: form.subject,
-          topic: form.topic.trim(),
-          mode: "lesson",
-        }),
-      });
-      const generateData = await generateRes.json();
-      if (!generateRes.ok || !generateData.contentId) {
-        throw new Error(generateData.error || "Lesson generation failed");
-      }
-
-      const endTime = addMinutes(form.startTime, Number(form.duration));
-      const scheduleRes = await fetch("/api/teacher/schedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contentId: generateData.contentId,
-          classId: form.classId,
-          scheduledDate: form.date,
-          startTime: form.startTime,
-          endTime,
-          deliveryNotes: form.notes || undefined,
-        }),
-      });
-      const scheduleData = await scheduleRes.json();
-      if (!scheduleRes.ok) {
-        throw new Error(scheduleData.error || "Scheduling failed");
-      }
-      setShowForm(false);
-      setForm({
-        classId: "",
-        subject: "",
-        grade: 1,
-        topic: "",
-        date: "",
-        startTime: "",
-        duration: 45,
-        notes: "",
-      });
-      loadSchedule();
-    } catch (err: any) {
-      setError(err.message || "Scheduling failed");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const weekDates = getWeekDates();
-
-  return (
-    <div className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)] px-4 py-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex items-center gap-3 mb-6">
-          <a
-            href="/teacher/dashboard"
-            className="flex items-center gap-1.5 text-sm text-[var(--ll-text-faint)] transition-colors hover:text-[var(--ll-yellow)]"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path
-                d="M10 3L5 8l5 5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Back to Dashboard
-          </a>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Weekly Schedule</h1>
-            <p className="text-sm text-[var(--ll-text-muted)] mt-1">
-              Manage lessons scheduled for your classes
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Link
-              href="/teacher/create-lesson"
-              className="rounded-xl border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-[var(--ll-yellow)] hover:bg-[var(--ll-yellow)]/10"
-            >
-              Create with AI
-            </Link>
-            <button onClick={prevWeek} className="rounded-xl border border-[var(--ll-border)] px-3 py-1.5 text-xs text-[var(--ll-text)] hover:bg-[var(--ll-surface)]">&larr; Prev</button>
-            <button onClick={() => loadSchedule()} className="rounded-xl border border-[var(--ll-border)] px-3 py-1.5 text-xs text-[var(--ll-text)] hover:bg-[var(--ll-surface)]">This Week</button>
-            <button onClick={nextWeek} className="rounded-xl border border-[var(--ll-border)] px-3 py-1.5 text-xs text-[var(--ll-text)] hover:bg-[var(--ll-surface)]">Next &rarr;</button>
-            <button
-              onClick={() => setShowForm((v) => !v)}
-              className="rounded-xl bg-[var(--ll-yellow)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-bg)] hover:opacity-90"
-            >
-              {showForm ? "Close" : "Schedule Lesson"}
-            </button>
-          </div>
-        </div>
-
-        {error && !showForm && (
-          <p role="alert" className="rounded-xl border border-[var(--ll-yellow)]/30 px-4 py-3 text-sm text-[var(--ll-yellow)]">{error}</p>
-        )}
-
-        {publishSuccess && publishedClassName && (
-          <div className="rounded-xl border border-emerald-500/30 bg-[var(--ll-yellow)]/10 px-4 py-3 text-sm text-[var(--ll-yellow)]">
-            Lesson published to {publishedClassName}.
-          </div>
-        )}
-
-        {planningMode && (
-          <div className="rounded-xl border border-[var(--ll-yellow)]/30 bg-[var(--ll-yellow)]/10 px-4 py-3 text-sm text-[var(--ll-text)]">
-            Use next week lessons below, open a lesson, then choose Plan This Lesson to generate, edit, and save the plan.
-          </div>
-        )}
-
-        {showForm && (
-          <form onSubmit={handleSchedule} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 space-y-4">
-            <h2 className="text-lg font-semibold">Schedule Lesson</h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Class *</label>
-                <select
-                  value={form.classId}
-                  onChange={(e) => setForm((f) => ({ ...f, classId: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  required
-                >
-                  <option value="">Select class...</option>
-                  {classes.filter((c) => c.addSubjects?.length !== 0).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Subject *</label>
-                <select
-                  value={form.subject}
-                  onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  required
-                >
-                  <option value="">Select subject...</option>
-                  {(selectedClass?.addSubjects ?? SUBJECTS).map((s) => (
-                    <option key={s} value={s}>
-                      {s.replace(/_/g, " ")}
-                    </option>
-                  ))}
-                </select>
-                {selectedClass?.subject && (
-                  <p className="text-[10px] text-[var(--ll-text-faint)] mt-1">
-                    Class subject: {selectedClass.subject}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Grade *</label>
-                <select
-                  value={form.grade}
-                  onChange={(e) => setForm((f) => ({ ...f, grade: Number(e.target.value) }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                >
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((g) => (
-                    <option key={g} value={g}>
-                      Grade {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Topic / Lesson Title *</label>
-                <input
-                  value={form.topic}
-                  onChange={(e) => setForm((f) => ({ ...f, topic: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  placeholder="Fractions and Mixed Numbers"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Date *</label>
-                <input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Start Time *</label>
-                <input
-                  type="time"
-                  value={form.startTime}
-                  onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Duration *</label>
-                <select
-                  value={form.duration}
-                  onChange={(e) => setForm((f) => ({ ...f, duration: Number(e.target.value) }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                >
-                  {DURATIONS.map((d) => (
-                    <option key={d.minutes} value={d.minutes}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Notes (optional)</label>
-                <textarea
-                  value={form.notes}
-                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                  rows={2}
-                />
-              </div>
-            </div>
-            {conflictWarning && (
-              <p className="text-xs text-[var(--ll-yellow)]">{conflictWarning}</p>
-            )}
-            {error && <p className="text-xs text-red-300">{error}</p>}
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-[var(--ll-yellow)] px-6 py-2.5 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-60"
-            >
-              {saving ? "Scheduling..." : "Schedule Lesson"}
-            </button>
-          </form>
-        )}
-
-        {loading ? (
-          <div className="h-60 rounded-xl bg-[var(--ll-surface)]/50 animate-pulse" />
-        ) : (
-          <div className="space-y-6">
-            <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-[var(--ll-text)]">Weekly Timetable</h2>
-                  <p className="text-xs text-[var(--ll-text-faint)]">Fixed class sessions and ownership for daily operations.</p>
-                </div>
-              </div>
-              {timetable.length === 0 ? (
-                <p className="text-sm text-[var(--ll-text-muted)]">No timetable entries assigned yet.</p>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
-                  {DAY_LABELS.map((label, index) => {
-                    const dayKey = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"][index];
-                    const dayItems = timetable.filter((item) => item.dayOfWeek === dayKey);
-                    return (
-                      <div key={dayKey} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 p-3">
-                        <p className="mb-2 text-xs font-semibold text-[var(--ll-text-muted)]">{label}</p>
-                        {dayItems.length === 0 ? (
-                          <p className="text-[10px] text-[var(--ll-text-faint)]">No timetable slots</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {dayItems.map((item) => {
-                              const breakPeriod = isBreakPeriod(item.periodLabel);
-                              const subject = item.subject.replace(/_/g, " ");
-                              return (
-                              <div
-                                key={item.id}
-                                className={`rounded-lg border bg-[var(--ll-bg)]/70 p-3 ${
-                                  breakPeriod
-                                    ? "border-[var(--ll-border)] opacity-60"
-                                    : "border-[var(--ll-border-strong)]"
-                                }`}
-                              >
-                                <p className="text-xs font-semibold text-[var(--ll-text)]">
-                                  {breakPeriod ? item.periodLabel : `${item.periodLabel} - ${subject}`}
-                                </p>
-                                <p className="mt-1 text-[11px] text-[var(--ll-text-muted)]">
-                                  {[item.startTime, item.endTime].filter(Boolean).join(" - ") || "Time TBD"}
-                                </p>
-                                {!breakPeriod && item.subject && (
-                                  <p className="text-xs text-[var(--ll-yellow)]">
-                                    {subject}
-                                    {item.room ? ` - ${item.room}` : ""}
-                                  </p>
-                                )}
-                                {item.lessonPlan ? (
-                                  <p className="mt-1 rounded-full bg-[var(--ll-yellow)]/15 px-2 py-0.5 text-[10px] text-[var(--ll-yellow)]">
-                                    Plan: {item.lessonPlan.lessonTitle}
-                                  </p>
-                                ) : (
-                                  planPicker(item.id, item.classId, null)
-                                )}
-                                {!breakPeriod && (() => {
-                                  const meeting = getMeeting(item.classId, item.periodLabel);
-                                  const opKey = meeting ? meeting.id : `${item.classId}::${item.periodLabel}`;
-                                  const busy = meetingOp[opKey] ?? false;
-                                  if (!meeting) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => handleScheduleSession(item.classId, item.periodLabel, item.subject)}
-                                        className="mt-2 w-full rounded-lg border border-emerald-500/30 px-2 py-1 text-[10px] font-semibold text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-60"
-                                      >
-                                        {busy ? "Scheduling..." : "Schedule Live Session"}
-                                      </button>
-                                    );
-                                  }
-                                  if (meeting.liveStatus === "SCHEDULED") {
-                                    return (
-                                      <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => handleStartSession(meeting.id)}
-                                        className="mt-2 w-full rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
-                                      >
-                                        {busy ? "Starting..." : "Start Live Session"}
-                                      </button>
-                                    );
-                                  }
-                                  if (meeting.liveStatus === "LIVE") {
-                                    return (
-                                      <div className="mt-2 space-y-1">
-                                        <div className="flex items-center justify-between gap-1">
-                                          <span className="flex items-center gap-1 text-[10px] text-red-400">
-                                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
-                                            Live · {meeting.attendeeCount} joined
-                                          </span>
-                                        </div>
-                                        <button
-                                          type="button"
-                                          disabled={busy}
-                                          onClick={() => handleEndSession(meeting.id)}
-                                          className="w-full rounded-lg bg-red-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-red-500 disabled:opacity-60"
-                                        >
-                                          {busy ? "Ending..." : "End Session"}
-                                        </button>
-                                      </div>
-                                    );
-                                  }
-                                  const durMin = meeting.startedAt && meeting.endedAt
-                                    ? Math.round((new Date(meeting.endedAt).getTime() - new Date(meeting.startedAt).getTime()) / 60000)
-                                    : null;
-                                  return (
-                                    <p className="mt-2 rounded-full bg-[var(--ll-silver-soft)] px-2 py-0.5 text-[10px] text-[var(--ll-silver)]">
-                                      Session Ended{durMin !== null ? ` · ${durMin}m` : ""}
-                                    </p>
-                                  );
-                                })()}
-                              </div>
-                            )})}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {items.length === 0 ? (
-              <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-                No lessons scheduled yet. Schedule your first lesson.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
-                {weekDates.map((date, di) => {
-                  const dateStr = date.toISOString().slice(0, 10);
-                  const dayItems = items.filter(
-                    (i) => new Date(i.scheduledDate).toISOString().slice(0, 10) === dateStr
-                  );
-                  const isToday = dateStr === new Date().toISOString().slice(0, 10);
-
-                  return (
-                    <div key={di} className={`rounded-xl border ${isToday ? "border-emerald-500/30" : "border-[var(--ll-border)]"} bg-[var(--ll-bg)]/70 p-3`}>
-                      <p className={`text-xs font-semibold mb-2 ${isToday ? "text-[var(--ll-yellow)]" : "text-[var(--ll-text-muted)]"}`}>
-                        {DAY_LABELS[di]} {date.getUTCDate()}
-                      </p>
-                      {dayItems.length === 0 ? (
-                        <p className="text-[10px] text-[var(--ll-text-faint)]">No lessons</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {dayItems.map((item) => {
-                            const pct = item.totalStudents > 0 ? Math.round((item.completedCount / item.totalStudents) * 100) : 0;
-                            const scheduledDateStr = toDateOnly(item.scheduledDate);
-                            const past = isPast(scheduledDateStr);
-                            const delivered = item.isDelivered;
-                            const statusLabel = delivered
-                              ? "Delivered"
-                              : past
-                              ? "Not Delivered"
-                              : "Scheduled";
-                            const statusColor = delivered
-                              ? "bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)]"
-                              : past
-                              ? "bg-[var(--ll-yellow-soft)] text-[var(--ll-yellow)]"
-                              : "bg-[var(--ll-silver-soft)] text-[var(--ll-silver)]";
-                            return (
-                              <div key={item.id} className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 p-3">
-                                <p className="text-[11px] font-medium text-[var(--ll-text)] truncate">{item.title}</p>
-                                <div className="mt-1 flex items-center justify-between">
-                                  <span className="text-[9px] text-[var(--ll-yellow)]">{pct}% done</span>
-                                  <span className={`rounded-full px-2 py-0.5 text-[9px] ${statusColor}`}>
-                                    {statusLabel}
-                                  </span>
-                                </div>
-                                {item.canChange === false ? (
-                                  <p className="mt-2 text-[10px] text-[var(--ll-text-muted)]">You can look at this lesson. Your school&apos;s administrator can assign you to the class so you can change it.</p>
-                                ) : (
-                                <div className="mt-2 flex items-center gap-2">
-                                  {!delivered && (
-                                    <button
-                                      onClick={() => handleDeliver(item.id)}
-                                      className="rounded-full bg-[var(--ll-yellow)]/20 px-2 py-0.5 text-[9px] text-[var(--ll-yellow)] hover:bg-[var(--ll-yellow)]/30"
-                                    >
-                                      Mark Delivered
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => handleDelete(item.id)}
-                                    className="rounded-full bg-red-500/10 px-2 py-0.5 text-[9px] text-red-300 hover:bg-red-500/20"
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
-                                )}
-                                {item.lessonPlan ? (
-                                  <p className="mt-2 rounded-full bg-[var(--ll-yellow)]/15 px-2 py-0.5 text-[9px] text-[var(--ll-yellow)]">
-                                    Plan attached
-                                  </p>
-                                ) : (
-                                  planPicker(item.id, item.classId, item.contentId)
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <div className="home schedule" aria-busy={!data && !failed}>
+    <header className="home-top"><div><h1>My schedule</h1><p>{words(day, { weekday: "long", day: "numeric", month: "long" })}{day === today ? " · Today" : ""}</p></div>
+      {day !== openingDay(today) && <InteractiveButton onClick={() => goTo(openingDay(today))}>{openingDay(today) === today ? "Go to today" : "Go to Monday"}</InteractiveButton>}</header>
+    <nav className="schedule-week" aria-label="Choose a day">
+      <InteractiveButton aria-label="Week before" onClick={() => goTo(addDays(day, -7))}>← Before</InteractiveButton>
+      <div className="schedule-days">{DAYS.slice(0, saturday || dayIndex(day) === 5 ? 6 : 5).map((name, index) => { const date = addDays(start, index); return <button key={date} type="button" aria-pressed={date === day} data-today={date === today || undefined} aria-label={`${words(date, { weekday: "long", day: "numeric", month: "long" })}${date === today ? ", today" : ""}`} onClick={() => goTo(date)}>{name.slice(0, 3)}<b>{Number(date.slice(8))}</b></button>; })}</div>
+      <InteractiveButton aria-label="Week after" onClick={() => goTo(addDays(day, 7))}>After →</InteractiveButton>
+    </nav>
+    {planning && <p className="home-unsent">This is next week. Open a lesson, then choose Plan This Lesson to write and save its plan.</p>}
+    <div role="status">{said && !said.problem && <div className="home-unsent"><p>{said.words}</p></div>}</div>
+    <div role="alert">{said?.problem && <div className="home-unsent" data-problem><p>{said.words}</p></div>}</div>
+    {failed && <div className="home-unsent" data-problem role="alert"><p>{data ? "Your schedule could not be refreshed. It may be old." : "Your schedule could not load."}</p><InteractiveButton onClick={() => { setFailed(false); void load(start); }}>Try again</InteractiveButton></div>}
+    {!data ? !failed && <p role="status">Loading your day…</p> : <>
+      {rows.length > 0 ? <ol className="schedule-list" aria-label={`My periods on ${dayName}`}>{rows.map((row) => row.isBreak
+        ? <li key={row.id} className="schedule-break">{time(row.startTime, row.endTime)}<span>{row.name}</span></li>
+        : card(row, items.find((item) => item.id === row.workId)))}</ol>
+        : <p>{data.timetable.some((row) => row.mine !== false) ? `Nothing is on your timetable for ${dayName}.` : "Your school has not put classes on your timetable yet."}</p>}
+      {others.length > 0 && <section aria-labelledby="others-heading"><h2 id="others-heading">{rows.length ? "Also planned, outside your periods" : `Lessons planned for ${dayName}`}</h2><ul className="schedule-list">{others.map((item) => card(null, item))}</ul></section>}
+      {due.length > 0 && <section aria-labelledby="due-heading"><h2 id="due-heading">Homework due</h2><ul className="schedule-list">{due.map((row) => <li key={row.id}><Link className="home-row schedule-slot" href={`/teacher/homework/${row.id}`}><span><b>{row.title}</b><small>{row.className}</small></span></Link></li>)}</ul></section>}
+      {!past && addable.length > 0 && <section aria-label="Add a lesson at another time">{choosing === "any" ? <div className="schedule-slot"><h2>Add a lesson at another time</h2>{chooser()}</div> : <div className="schedule-actions"><InteractiveButton onClick={() => setChoosing("any")}>Add a lesson at another time</InteractiveButton><InteractiveButton href="/teacher/create-lesson">Lesson helper</InteractiveButton></div>}</section>}
+    </>}
+  </div>;
 }

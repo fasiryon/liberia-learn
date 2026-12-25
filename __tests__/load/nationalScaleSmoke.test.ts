@@ -16,6 +16,7 @@
  * Assert: no schoolId appears in another school's response data.
  */
 
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route concurrency tests isolate the shared eligibility guard, covered by student-lab-eligibility tests.
@@ -246,6 +247,7 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
           id: `content-db-${ctx.contentId}`,
           grade: 7,
           subject: "MATH",
+          ...PUBLISHED_LESSON,
           moeAlignments: [],
           payload: { title: `Lesson for ${ctx.schoolId}` },
           deliveryProfile: null,
@@ -557,6 +559,7 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
         id: `content-db-${ctx.contentId}`,
         grade: 7,
         subject: "MATH",
+        ...PUBLISHED_LESSON,
         moeAlignments: [],
         payload: { title: `Lesson ${ctx.schoolId}` },
         deliveryProfile: null,

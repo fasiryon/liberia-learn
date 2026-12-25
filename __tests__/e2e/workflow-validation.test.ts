@@ -20,6 +20,7 @@
  *  Runs workflows for 3 concurrent schools — confirms cross-school isolation.
  */
 
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // These tests exercise auditing/offline effects after eligibility; the shared guard has dedicated authorization tests.
@@ -198,6 +199,7 @@ const SCIENCE_CONTENT = {
   id: "content-pk-sci",
   grade: 5,
   subject: "SCIENCE",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "SCI-G5-ECO-01" }, { code: "SCI-G5-ECO-02" }],
   payload: { title: "Ecosystems of Liberia" },
   deliveryProfile: null,
@@ -207,6 +209,7 @@ const MATH_CONTENT = {
   id: "content-pk-math",
   grade: 5,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [],
   payload: { title: "Fractions" },
   deliveryProfile: null,

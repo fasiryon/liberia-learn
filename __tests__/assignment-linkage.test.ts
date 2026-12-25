@@ -1,3 +1,4 @@
+import { PUBLISHED_LESSON } from "@/__tests__/helpers/publishedLesson";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
@@ -79,6 +80,7 @@ const CONTENT_WITH_EXIT_TICKET = {
   id: "content-pk-1",
   grade: 6,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [{ code: "MATH-G6-ALG-01" }],
   payload: { title: "Algebra Basics" },
   deliveryProfile: {
@@ -96,6 +98,7 @@ const CONTENT_NO_EXIT_TICKET = {
   id: "content-pk-2",
   grade: 6,
   subject: "MATH",
+  ...PUBLISHED_LESSON,
   moeAlignments: [],
   payload: { title: "Simple Lesson" },
   deliveryProfile: null,

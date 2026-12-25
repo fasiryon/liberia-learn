@@ -510,7 +510,7 @@ export default function TeacherAssignmentsPage() {
                     </p>
                   </div>
 
-                  <div className="mt-4 grid gap-4 md:grid-cols-[160px,1fr]">
+                  <div className="mt-4 grid gap-4 md:grid-cols-[160px_1fr]">
                     <label className="space-y-2 text-sm">
                       <span className="text-[var(--ll-text)]">Grade (0-100)</span>
                       <input
