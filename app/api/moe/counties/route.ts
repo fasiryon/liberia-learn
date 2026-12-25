@@ -1,4 +1,5 @@
 // app/api/moe/counties/route.ts — Sprint 6
+// route-policy: auth=session; scope=national; authority=elevated; rationale=MOE aggregate; counties with fewer than five pupils, or results from fewer than five, are suppressed
 // All 15 Liberian counties with performance metrics.
 // No PII — aggregated, cohorts < 5 suppressed.
 // 15-minute Redis cache.
