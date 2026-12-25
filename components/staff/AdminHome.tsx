@@ -22,7 +22,8 @@ export function AdminHome({ name, home, now }: { name: string | null; home: Scho
   const hours = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIME, hour: "2-digit", hourCycle: "h23" }).format(now));
   const untaught = classes.filter((row) => !row.teacher), taking = classes.filter((row) => row.pupils > 0);
   const attendanceKnown = !taking.some((row) => row.markedToday === null), unmarked = schoolDay ? taking.filter((row) => row.markedToday === 0) : [];
-  const listed = [...classes].sort((a, b) => Number(!classNeeds(a, schoolDay)) - Number(!classNeeds(b, schoolDay)));
+  const place = (row: (typeof classes)[number]) => (!row.teacher ? 0 : classNeeds(row, schoolDay) ? 1 : 2);
+  const listed = [...classes].sort((a, b) => place(a) - place(b));
   const hero = !work ? { title: "Your classes could not load", says: "Nothing here is shown as zero. Please open this page again.", action: "Try again", href: "/admin" }
     : !classes.length ? { title: "Add your first class", says: "Lessons, homework and attendance are given to a class.", action: "Add a class", href: "/admin/classes" }
     : untaught.length ? { title: untaught.length === 1 ? `${untaught[0].name} has no teacher` : `${untaught.length} classes have no teacher`, says: untaught.length === 1 ? "Choose who teaches it." : `${untaught.slice(0, 3).map((row) => row.name).join(", ")}${untaught.length > 3 ? " and more" : ""}.`, action: "Choose a teacher", href: "/admin/assignments" }
