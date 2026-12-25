@@ -116,15 +116,17 @@ export default async function AdminConsolePage() {
   const thirtyDaysAgo = new Date(now);
   thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
 
-  let lessonsDeliveredThisMonth = 0;
-  let attendanceRate30d = 0;
+  // Null means not known; it is written as words, never as 0.
+  let lessonsDeliveredThisMonth: number | null = null;
+  let attendanceRate30d: number | null = null;
+  let assessedPupils: number | null = null;
   let classPerformance: Array<{
     id: string;
     name: string;
     teacher: string;
     students: number;
-    avgMastery: number;
-    attendance: number;
+    avgMastery: number | null;
+    attendance: number | null;
     lessons: number;
   }> = [];
   let atRiskStudents: Array<{
@@ -185,7 +187,7 @@ export default async function AdminConsolePage() {
         : Promise.resolve([]),
       studentIds.length > 0
         ? prisma.studentMasteryProfile.findMany({
-            where: { studentId: { in: studentIds } },
+            where: { studentId: { in: studentIds }, lastAssessedAt: { not: null } },
             select: { studentId: true, currentScore: true },
           })
         : Promise.resolve([]),
@@ -193,6 +195,8 @@ export default async function AdminConsolePage() {
         ? prisma.studentMasteryProfile.findMany({
             where: {
               studentId: { in: studentIds },
+              // A row that was never assessed (demo data) is not a pupil in difficulty.
+              lastAssessedAt: { not: null },
               OR: [
                 { masteryState: "DECAYING" },
                 { proficiencyState: "BELOW_PROFICIENT" },
@@ -243,7 +247,7 @@ export default async function AdminConsolePage() {
     attendanceRate30d =
       attendanceTotals.total > 0
         ? Math.round((attendanceTotals.present / attendanceTotals.total) * 100)
-        : 0;
+        : null;
 
     const masteryByStudent = new Map<string, { sum: number; count: number }>();
     for (const row of masteryRows) {
@@ -253,6 +257,8 @@ export default async function AdminConsolePage() {
       masteryByStudent.set(row.studentId, current);
     }
 
+    assessedPupils = masteryByStudent.size;
+
     classPerformance = classes.map((cls) => {
       const classAttendance = attendanceByClass.get(cls.id) ?? { present: 0, total: 0 };
       const masteryScores = cls.enrollments
@@ -261,7 +267,7 @@ export default async function AdminConsolePage() {
 
       const avgMastery =
         masteryScores.length === 0
-          ? 0
+          ? null
           : Math.round(
               (masteryScores.reduce((sum, item) => sum + item.sum / Math.max(item.count, 1), 0) /
                 masteryScores.length) *
@@ -271,7 +277,7 @@ export default async function AdminConsolePage() {
       const attendance =
         classAttendance.total > 0
           ? Math.round((classAttendance.present / classAttendance.total) * 100)
-          : 0;
+          : null;
 
       return {
         id: cls.id,
@@ -326,11 +332,12 @@ export default async function AdminConsolePage() {
     !onboardingRecord?.completed &&
     (teacherCount < 2 || !schoolDetail?.onboardingStep || schoolDetail.onboardingStep < 5);
 
+  const percent = (value: number | null) => (value === null ? "No data yet" : `${value}%`);
   const stats = [
     { label: "Total Students", value: studentCount },
     { label: "Total Teachers", value: teacherCount },
-    { label: "Lessons This Month", value: lessonsDeliveredThisMonth },
-    { label: "Attendance (30d)", value: `${attendanceRate30d}%` },
+    { label: "Lessons This Month", value: lessonsDeliveredThisMonth ?? "Not known" },
+    { label: "Attendance (30d)", value: percent(attendanceRate30d) },
   ];
 
   const deduplicatedRecentActivity = deduplicateEvents(recentActivity);
@@ -382,14 +389,14 @@ export default async function AdminConsolePage() {
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-[var(--ll-text)]">Students Needing Attention</h2>
-                <p className="text-xs text-[var(--ll-text-faint)]">Active intervention signals across the school.</p>
+                <p className="text-xs text-[var(--ll-text-faint)]">From assessed work only.</p>
               </div>
               <Link href="/admin/students?filter=at-risk" className="text-xs text-[var(--ll-yellow)] hover:opacity-80 shrink-0">
                 View all →
               </Link>
             </div>
             {atRiskStudents.length === 0 ? (
-              <p className="text-sm text-[var(--ll-text-faint)]">No at-risk alerts. Great work!</p>
+              <p className="text-sm text-[var(--ll-text-faint)]">{assessedPupils === null ? "This list could not be loaded." : assessedPupils === 0 ? "Not enough work yet. No student has been assessed." : "No assessed student needs attention right now."}</p>
             ) : (
               <div className="space-y-2">
                 {atRiskStudents.slice(0, 5).map((student) => (
@@ -486,8 +493,8 @@ export default async function AdminConsolePage() {
                       <td className="px-3 py-2.5">{row.name}</td>
                       <td className="px-3 py-2.5">{row.teacher}</td>
                       <td className="px-3 py-2.5">{row.students}</td>
-                      <td className="px-3 py-2.5">{row.avgMastery}%</td>
-                      <td className="px-3 py-2.5">{row.attendance}%</td>
+                      <td className="px-3 py-2.5">{percent(row.avgMastery)}</td>
+                      <td className="px-3 py-2.5">{percent(row.attendance)}</td>
                       <td className="px-3 py-2.5">{row.lessons}</td>
                     </tr>
                   ))}

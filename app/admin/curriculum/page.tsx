@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { usePlatformAdmin } from "@/components/admin/PlatformAdmin";
 
 const SUBJECTS = [
   "MATH", "SCIENCE", "LITERACY", "CIVICS",
@@ -54,6 +55,7 @@ function statusBadge(status: string, payloadStatus?: string) {
 
 export default function AdminCurriculumPage() {
   const router = useRouter();
+  const platformAdmin = usePlatformAdmin();
 
   const [mode, setMode] = useState<"lesson" | "term_plan" | "unit_plan" | "full_pack">("lesson");
   const [lessonFormat, setLessonFormat] = useState<"standard" | "block" | "either">("either");
@@ -352,8 +354,9 @@ export default function AdminCurriculumPage() {
           </Link>
           <h1 className="text-2xl font-bold mt-2">Curriculum &amp; AI Factory</h1>
           <p className="text-sm text-[var(--ll-text-muted)] mt-1">
-            Generate AI-powered lessons with labs, aligned to Liberian MOE standards.
-            Admin-generated items are auto-approved. Teacher-generated items need approval.
+            {platformAdmin
+              ? "Generate lessons with labs, aligned to Liberian MOE standards. Every generated lesson waits for review."
+              : "Lessons are shared by every school, so the LiberiaLearn team makes them and gives them a voice."}
           </p>
           <div className="mt-3">
             <Link
@@ -363,7 +366,7 @@ export default function AdminCurriculumPage() {
               Open Unit Assembly
             </Link>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          {platformAdmin && <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleBatchAudio}
@@ -380,7 +383,7 @@ export default function AdminCurriculumPage() {
             >
               {audioProcessing ? "Processing..." : "Process next audio job"}
             </button>
-          </div>
+          </div>}
           {audioBatchMessage ? (
             <p className="mt-2 text-xs text-[var(--ll-text-muted)]">{audioBatchMessage}</p>
           ) : null}
@@ -571,7 +574,7 @@ export default function AdminCurriculumPage() {
         </form>
 
         {/* Generate form */}
-        <form
+        {platformAdmin && <form
           onSubmit={handleGenerate}
           className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 space-y-5"
         >
@@ -667,7 +670,7 @@ export default function AdminCurriculumPage() {
           >
             {loading ? "Running AI Factory..." : `Generate ${mode.replace(/_/g, " ")}`}
           </button>
-        </form>
+        </form>}
 
         {error && (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
@@ -750,7 +753,7 @@ export default function AdminCurriculumPage() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {statusBadge(item.status, item.payload?.approvalStatus)}
-                        {item.contentType === "lesson" && !isEliteDraft && (
+                        {platformAdmin && item.contentType === "lesson" && !isEliteDraft && (
                           <button
                             onClick={() => handleEliteUpgrade(item.contentId)}
                             disabled={upgrading === item.contentId}
@@ -759,7 +762,7 @@ export default function AdminCurriculumPage() {
                             {upgrading === item.contentId ? "Upgrading..." : "AI Upgrade to Elite"}
                           </button>
                         )}
-                        <button
+                        {platformAdmin && <button
                           onClick={() => handleGenerateAudio(item.contentId)}
                           disabled={audioGenerating === item.contentId}
                           className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-silver-soft)] px-3 py-1 text-xs font-semibold text-[var(--ll-silver)] disabled:opacity-50"
@@ -769,7 +772,7 @@ export default function AdminCurriculumPage() {
                             : item.audioStatus === "GENERATED"
                               ? "Regenerate Audio"
                               : "Generate Audio"}
-                        </button>
+                        </button>}
                         {isPending && (
                           <button
                             onClick={() => handleApprove(item.contentId)}

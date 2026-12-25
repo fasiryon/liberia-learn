@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=curriculum-approve; rationale=lifecycle steps on lessons in the reviewer's scope; a maker cannot approve their own lesson
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
@@ -111,6 +112,10 @@ export async function POST(
           replacementRevisionId: body.replacementRevisionId,
           schoolId: user.schoolId ?? null,
           idempotencyKey: body.idempotencyKey,
+        }).catch((error) => {
+          if (error?.status === 403) return NextResponse.json({ error: error.message }, { status: 403 });
+          throw error;
         });
+  if (event instanceof NextResponse) return event;
   return NextResponse.json({ contentId: params.contentId, event });
 }

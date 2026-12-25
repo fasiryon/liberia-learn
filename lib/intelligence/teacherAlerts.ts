@@ -46,7 +46,8 @@ type AtRiskStudent = {
   name: string;
   classId?: string;
   className?: string;
-  daysSinceActivity: number;
+  /** Null when the pupil has never started. */
+  daysSinceActivity: number | null;
   profileHref?: string;
 };
 
@@ -232,12 +233,13 @@ export async function generateTeacherAlerts(
   }> = [];
 
   for (const student of input.atRiskStudents) {
-    if (student.daysSinceActivity >= INACTIVITY_THRESHOLD_DAYS) {
+    const days = student.daysSinceActivity;
+    if (days === null || days >= INACTIVITY_THRESHOLD_DAYS) {
       alerts.push({
         idempotencyKey: `${teacherUserId}:INACTIVE_STUDENT:${student.studentId}:inactivity`,
         alertType: "INACTIVE_STUDENT",
-        severity: student.daysSinceActivity >= 14 ? "high" : "medium",
-        reason: `${student.name} hasn't been active for ${student.daysSinceActivity} days.`,
+        severity: days !== null && days >= 14 ? "high" : "medium",
+        reason: days === null ? `${student.name} has not started any lesson yet.` : `${student.name} hasn't been active for ${days} days.`,
         studentId: student.studentId,
         weakConcept: null,
         weakLesson: null,

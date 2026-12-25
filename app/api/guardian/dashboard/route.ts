@@ -246,6 +246,8 @@ export async function GET() {
         const alertRows = await prisma.studentMasteryProfile.findMany({
           where: {
             studentId,
+            // Only a result somebody earned: a row that was never assessed says nothing about a child.
+            lastAssessedAt: { not: null },
             OR: [
               { masteryState: "DECAYING" },
               { proficiencyState: "BELOW_PROFICIENT" },

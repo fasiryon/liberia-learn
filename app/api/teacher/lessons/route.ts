@@ -265,6 +265,7 @@ export async function POST(req: NextRequest) {
         contentId: record.contentId,
         revisionId: governed.revision?.id,
         eventType: canPublish ? "APPROVED" : "SUBMITTED",
+        schoolSettingPublishesOwn: true,
         actorType: "USER",
         actorUserId: user.id,
         ...(canPublish

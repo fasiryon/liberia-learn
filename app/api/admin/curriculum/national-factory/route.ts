@@ -1,6 +1,8 @@
-﻿import { NextResponse } from "next/server";
+// route-policy: auth=session; scope=platform; authority=platform-content-admin; rationale=batches of paid lessons for every school are run by platform administrators only
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requirePrivilegedStepUp, requireRole } from "@/lib/auth";
+import { requirePrivilegedStepUp } from "@/lib/auth";
+import { requirePlatformContentAdmin } from "@/lib/auth/platformContentAuthority";
 import {
   auditNationalCoverage,
   generateNationalBatch,
@@ -11,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await requireRole("ADMIN");
+    const user = await requirePlatformContentAdmin();
     await requirePrivilegedStepUp(user);
     const report = await auditNationalCoverage();
     const plan = buildGenerationPlan({});
@@ -30,7 +32,8 @@ export async function GET() {
       },
     });
   } catch (err: any) {
-    if (err?.status === 401 || err?.status === 403 || err?.message === "Unauthorized") {
+    if (err?.status === 403) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (err?.status === 401 || err?.message === "Unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -48,7 +51,7 @@ const PostSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireRole("ADMIN");
+    const user = await requirePlatformContentAdmin();
     await requirePrivilegedStepUp(user);
     const body = await req.json();
     const parsed = PostSchema.safeParse(body);
@@ -71,7 +74,8 @@ export async function POST(req: Request) {
       ],
     });
   } catch (err: any) {
-    if (err?.status === 401 || err?.status === 403 || err?.message === "Unauthorized") {
+    if (err?.status === 403) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (err?.status === 401 || err?.message === "Unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

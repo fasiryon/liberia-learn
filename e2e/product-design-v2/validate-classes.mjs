@@ -59,20 +59,20 @@ for (const grade of [2, 6]) for (const width of WIDTHS) {
   assert.equal(await overflow(), false, `learn ${grade}/${width} overflows`);
   await page.goto(`${base}/student/today?grade=${grade}`);
   await page.locator(".pdv2-hero .pdv2-action-primary").first().waitFor();
-  const first = await page.evaluate(() => document.querySelector("main.pdv2-today > :not(header)")?.className ?? "");
+  const first = await page.evaluate(() => document.querySelector("main.home .home-grid > *")?.className ?? "");
   assert(first.includes("pdv2-hero"), `today: next step not first at ${grade}/${width} (${first})`);
   assert.equal(await overflow(), false, `today ${grade}/${width} overflows`);
   evidence.hierarchy.push({ grade, width, learnOrder: order.slice(0, 2), todayFirst: "pdv2-hero" });
 }
 
 // B. Class pages at every review width; screenshots for product review.
-const PAGES = [["classes", "/student/classes", "Learn"], ["detail", "/student/classes/fixture-math", "Learn"], ["schedule", "/student/schedule", "Today"], ["week", "/student/schedule?view=week", "Today"]];
+const PAGES = [["classes", "/student/classes", "Learn"], ["detail", "/student/classes/fixture-math", "Learn"], ["schedule", "/student/schedule", "Schedule"], ["week", "/student/schedule?view=week", "Schedule"]];
 for (const [name, route, active] of PAGES) for (const width of WIDTHS) {
   await page.setViewportSize({ width, height: width >= 1280 ? 900 : 844 });
   await page.goto(`${base}${route}${route.includes("?") ? "&" : "?"}grade=6`);
   await page.locator("main h1").waitFor();
   assert.equal(await overflow(), false, `${name}/${width} overflows`);
-  const nav = page.locator("nav[aria-label=Student] a"); assert.equal(await nav.count(), 5, `${name}/${width} primary nav`);
+  const nav = page.locator("nav[aria-label=Student] :is(a,summary):visible"); assert.equal(await nav.count(), width < 768 ? 5 : 7, `${name}/${width} primary nav`);
   assert((await page.locator("nav[aria-label=Student] a[aria-current=page]").textContent()).includes(active), `${name}/${width} active destination`);
   const hrefs = await page.evaluate(() => [...document.querySelectorAll("main a[href]")].map((a) => a.getAttribute("href")));
   assert(hrefs.every((href) => /^\/student\//.test(href)), `${name}/${width} non-learner link: ${hrefs.join(", ")}`);

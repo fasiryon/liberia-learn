@@ -16,6 +16,7 @@ import { assertAutomatedApprovalAllowed } from "@/lib/curriculum/provenance/vali
 import { CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
+import { assertApproverDidNotWriteIt } from "@/lib/curriculum/mutations/lessonAuthorship";
 import {
   assertExistingNativeRowFrozenWithoutRevisions,
   assertNativeWriteHasRevisionAuthority,
@@ -51,6 +52,8 @@ export type GovernanceInput = {
   correctsEventId?: string | null;
   schoolId?: string | null;
   traceId?: string | null;
+  /** Only where a school's own setting lets its teachers publish what they wrote for their school. */
+  schoolSettingPublishesOwn?: true;
   compatibility?: {
     where?: Prisma.CurriculumContentWhereUniqueInput;
     projection?: Prisma.CurriculumContentUncheckedUpdateInput;
@@ -176,6 +179,12 @@ function validateGovernance(input: GovernanceInput, writersEnabled: boolean): vo
   }
 }
 
+/** Nobody approves a lesson they made or last changed, in any later step. Checked on the locked row. */
+function needsAnotherApprover(input: GovernanceInput): boolean {
+  if (input.actorType !== "USER" || !(NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) return false;
+  return !(input.schoolSettingPublishesOwn && input.approvalBasis === "SCHOOL_POLICY");
+}
+
 function nativeApprovalInput(input: GovernanceInput) {
   return {
     eventType: input.eventType,
@@ -211,6 +220,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
     // The row that is locked, inspected and written is the same row.
     const target = await lockAndReadCurriculumContent(tx, compatibilityWhere);
     const native = isNativeCurriculumV2Payload(target.payload);
+    if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, target, null);
     if ((NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) {
       // Native Curriculum V2 approval needs an exact revision, which compatibility mode cannot provide.
       assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native, writersEnabled: false, revisionSnapshotSchemaVersion: null });
@@ -297,6 +307,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
       where: { id: revisionId, provenanceId: root.id },
     });
     if (!revision) throw new Error("Governance revision does not belong to the content root");
+    if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, content, revision);
     assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native: isNativeCurriculumV2Payload(content.payload), writersEnabled: true, revisionSnapshotSchemaVersion: revision.snapshotSchemaVersion });
     const lifecycleResult = LIFECYCLE_BY_EVENT[input.eventType] ?? null;
     if (lifecycleResult && revisionId !== root.currentRevisionId) {

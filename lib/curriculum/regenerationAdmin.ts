@@ -295,40 +295,47 @@ export async function reviewCurriculumDraft(input: {
         continue;
       }
       const approvedAt = new Date();
-      await appendCurriculumGovernanceEvent({
-        contentId,
-        eventType: "APPROVED",
-        actorType: "USER",
-        actorUserId: input.actor.id,
-        approvalBasis: "HUMAN_REVIEW",
-        reviewAuthority: "PLATFORM",
-        reviewerRoleSnapshot: "ADMIN",
-        reviewerQualificationRef: `platform-admin:${input.actor.id}`,
-        reviewerQualificationSnapshot: {
-          schemaVersion: 1,
-          basis: "PLATFORM_ADMIN_ROLE",
-          userId: input.actor.id,
-          role: input.actor.role,
-        },
-        idempotencyKey: `regeneration-approve:${contentId}:${Date.now()}`,
-        schoolId: input.actor.schoolId ?? null,
-        compatibility: {
-          projection: {
-            status: "published",
-            payload: {
-              ...((record.payload as JsonRecord) ?? {}),
-              approvalStatus: "APPROVED",
-              approvedByUserId: input.actor.id,
-              approvedAt: approvedAt.toISOString(),
+      try {
+        await appendCurriculumGovernanceEvent({
+          contentId,
+          eventType: "APPROVED",
+          actorType: "USER",
+          actorUserId: input.actor.id,
+          approvalBasis: "HUMAN_REVIEW",
+          reviewAuthority: "PLATFORM",
+          reviewerRoleSnapshot: "ADMIN",
+          reviewerQualificationRef: `platform-admin:${input.actor.id}`,
+          reviewerQualificationSnapshot: {
+            schemaVersion: 1,
+            basis: "PLATFORM_ADMIN_ROLE",
+            userId: input.actor.id,
+            role: input.actor.role,
+          },
+          idempotencyKey: `regeneration-approve:${contentId}:${Date.now()}`,
+          schoolId: input.actor.schoolId ?? null,
+          compatibility: {
+            projection: {
+              status: "published",
+              payload: {
+                ...((record.payload as JsonRecord) ?? {}),
+                approvalStatus: "APPROVED",
+                approvedByUserId: input.actor.id,
+                approvedAt: approvedAt.toISOString(),
+              },
+            },
+            auditAction: "curriculum.review.approve",
+            auditDetails: {
+              bulk: input.action === "bulk_approve",
+              contentLength: quality.contentLength,
             },
           },
-          auditAction: "curriculum.review.approve",
-          auditDetails: {
-            bulk: input.action === "bulk_approve",
-            contentLength: quality.contentLength,
-          },
-        },
-      });
+        });
+      } catch (error: any) {
+        // One refused lesson does not stop the others.
+        if (error?.status !== 403) throw error;
+        results.push({ contentId, ok: false, error: "own_lesson" });
+        continue;
+      }
       results.push({ contentId, ok: true, status: "published" });
       continue;
     }
