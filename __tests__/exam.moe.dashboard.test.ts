@@ -78,7 +78,7 @@ describe("MOE dashboard examStats", () => {
     mockGetProductMetricsDashboard.mockRejectedValue(new Error("down"));
     const body = await (await GET()).json();
     expect([body.schools, body.scheduledWork.total, body.scheduledWork.delivered, body.scheduledWork.deliveryRatePct]).toEqual([null, null, null, null]);
-    expect([body.productMetrics.nationalLessonCompletionRate, body.productMetrics.nationalExamPassRate]).toEqual([null, null]);
+    expect(body.productMetrics.nationalLessonCompletionRate).toBeNull();
   });
 
   it("nationalPassRate is computed correctly", async () => {
@@ -138,10 +138,11 @@ describe("MOE dashboard examStats", () => {
 
     expect(body.productMetrics).toMatchObject({
       nationalLessonCompletionRate: 81,
-      nationalExamPassRate: 68,
       nationalGuardianEngagementRate: 24,
       interventionImpactRate: 52,
     });
+    // A second pass rate over other dates would let a hidden subject be estimated.
+    expect(body.productMetrics).not.toHaveProperty("nationalExamPassRate");
     expect(body.productMetrics.topPerformingDistricts[0].districtName).toBe("Montserrado");
   });
 });

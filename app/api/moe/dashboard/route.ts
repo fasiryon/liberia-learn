@@ -288,7 +288,6 @@ async function buildNationalAggregate() {
     productMetrics: {
       nationalLessonCompletionRate:
         productMetrics.nationalOutcomes?.nationalLessonCompletionRate ?? null,
-      nationalExamPassRate: productMetrics.nationalOutcomes?.nationalExamPassRate ?? null,
       nationalGuardianEngagementRate:
         productMetrics.nationalOutcomes?.nationalGuardianEngagementRate ?? null,
       interventionImpactRate: productMetrics.nationalOutcomes?.interventionImpactRate ?? null,
