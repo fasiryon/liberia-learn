@@ -62,12 +62,21 @@ describe("MOE dashboard examStats", () => {
     });
   });
 
-  it("examStats returns zeros when no exams exist", async () => {
+  it("examStats counts no exams, and gives no pass rate", async () => {
     const res = await GET();
     const body = await res.json();
     expect(body.examStats.totalExamsPublished).toBe(0);
     expect(body.examStats.totalAttempts).toBe(0);
-    expect(body.examStats.nationalPassRate).toBe(0);
+    expect(body.examStats.nationalPassRate).toBeNull();
+  });
+
+  it("sends null for a number that could not be read or measured, never 0", async () => {
+    mockSchoolCount.mockRejectedValue(new Error("down"));
+    mockScheduledWorkCount.mockReset().mockRejectedValue(new Error("down"));
+    mockGetProductMetricsDashboard.mockRejectedValue(new Error("down"));
+    const body = await (await GET()).json();
+    expect([body.schools, body.scheduledWork.total, body.scheduledWork.delivered, body.scheduledWork.deliveryRatePct]).toEqual([null, null, null, null]);
+    expect([body.productMetrics.nationalLessonCompletionRate, body.productMetrics.nationalExamPassRate]).toEqual([null, null]);
   });
 
   it("nationalPassRate is computed correctly", async () => {

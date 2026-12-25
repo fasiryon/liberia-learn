@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { excludeSyntheticSchoolWhere } from "@/lib/loadTest/syntheticIdentity";
+import { dueOrTaught } from "@/lib/moe/plannedLessons";
 
 type SchoolScope = {
   schoolId: string;
@@ -82,13 +84,18 @@ export type MoeDecisionIntelligence = {
     deliveredLessons: number;
     deliveryRatePct: number;
   }>;
+  /** The country, one row for each subject. No score with fewer than five pupils behind it. */
+  subjectResults: Array<{ subject: string; averageQuizScorePct: number | null; attempts: number }>;
   readinessDeliverySummary: {
+    schools: number;
     schoolsWithActivity: number;
     schoolsWithDeliveredLessons: number;
     deliveryRatePct: number;
     nationalActiveRatePct: number;
   };
 };
+
+const MIN_PUPILS = 5;
 
 function clampPercent(value: number) {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -400,6 +407,7 @@ export async function buildMoeDecisionIntelligence(
 
   const [schools, scheduledWork, attempts, activeEvents, totalStudents] = await Promise.all([
     prisma.school.findMany({
+      where: excludeSyntheticSchoolWhere,
       select: {
         id: true,
         name: true,
@@ -410,7 +418,7 @@ export async function buildMoeDecisionIntelligence(
       },
     }),
     prisma.scheduledWork.findMany({
-      where: { scheduledDate: { gte: since } },
+      where: { scheduledDate: { gte: since }, AND: [dueOrTaught()] },
       select: {
         id: true,
         isDelivered: true,
@@ -420,7 +428,7 @@ export async function buildMoeDecisionIntelligence(
     }),
     prisma.assessmentAttempt.findMany({
       where: { attemptedAt: { gte: since }, score: { not: null } },
-      select: { schoolId: true, subject: true, score: true },
+      select: { schoolId: true, studentId: true, subject: true, score: true },
     }),
     prisma.learningEvent.findMany({
       where: { createdAt: { gte: since }, schoolId: { not: null }, studentId: { not: null } },
@@ -480,11 +488,18 @@ export async function buildMoeDecisionIntelligence(
   }
 
   const scoresBySchool = new Map<string, number[]>();
+  const resultsBySubject = new Map<string, { scores: number[]; pupils: Set<string> }>();
   const scoresByDistrictSubject = new Map<string, { scores: number[]; districtId: string; districtName: string; subject: string }>();
   for (const attempt of attempts) {
     if (!attempt.schoolId || typeof attempt.score !== "number") continue;
     const school = schoolMeta.get(attempt.schoolId);
     const subject = attempt.subject ?? "GENERAL";
+    if (school) {
+      const results = resultsBySubject.get(subject) ?? { scores: [], pupils: new Set<string>() };
+      results.scores.push(attempt.score);
+      if (attempt.studentId) results.pupils.add(attempt.studentId);
+      resultsBySubject.set(subject, results);
+    }
     const schoolScores = scoresBySchool.get(attempt.schoolId) ?? [];
     schoolScores.push(attempt.score);
     scoresBySchool.set(attempt.schoolId, schoolScores);
@@ -615,10 +630,19 @@ export async function buildMoeDecisionIntelligence(
         deliveryRatePct: pct(row.delivered, row.total),
       }))
       .sort((left, right) => right.scheduledLessons - left.scheduledLessons),
+    subjectResults: Array.from(resultsBySubject.entries())
+      .map(([subject, row]) => ({
+        subject,
+        averageQuizScorePct: row.pupils.size < MIN_PUPILS ? null : clampPercent(average(row.scores)! * 100),
+        attempts: row.scores.length,
+      }))
+      .sort((left, right) => left.subject.localeCompare(right.subject)),
     readinessDeliverySummary: {
-      schoolsWithActivity: activeBySchool.size,
-      schoolsWithDeliveredLessons: Array.from(schoolDelivery.values()).filter(
-        (row) => row.delivered > 0
+      schools: schoolMeta.size,
+      schoolsWithActivity: Array.from(activeBySchool.keys()).filter((id) => schoolMeta.has(id)).length,
+      // Both numbers come from the same list of schools, so it can never say 6 of 5.
+      schoolsWithDeliveredLessons: Array.from(schoolDelivery.entries()).filter(
+        ([id, row]) => row.delivered > 0 && schoolMeta.has(id)
       ).length,
       deliveryRatePct: pct(totalDelivered, totalScheduled),
       nationalActiveRatePct: pct(activeNational, totalStudents),

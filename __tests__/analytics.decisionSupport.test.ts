@@ -138,4 +138,19 @@ describe("decision support analytics", () => {
     });
     expect(JSON.stringify(result)).not.toContain("student-1");
   });
+
+  it("counts schools teaching out of the same list of schools, and needs five pupils for a subject result", async () => {
+    mockSchoolFindMany.mockResolvedValue([{ id: "school-1", name: "Central High", district: "Monrovia", districtId: "d1", District: { id: "d1", name: "Monrovia" }, _count: { users: 10 } }]);
+    const taught = (schoolId: string) => ({ id: schoolId, isDelivered: true, class: { schoolId }, content: { subject: "MATH", payload: {} } });
+    mockScheduledWorkFindMany.mockResolvedValue([taught("school-1"), taught("load-test-school")]);
+    const tried = (subject: string, pupils: number) => Array.from({ length: pupils }, (_, n) => ({ schoolId: "school-1", studentId: `p${n}`, subject, score: 0.8 }));
+    mockAssessmentAttemptFindMany.mockResolvedValue([...tried("MATH", 5), ...tried("SCIENCE", 4)]);
+    mockLearningEventFindMany.mockResolvedValue([]);
+    mockStudentCount.mockResolvedValue(10);
+
+    const { buildMoeDecisionIntelligence } = await import("@/lib/analytics/decisionSupport");
+    const result = await buildMoeDecisionIntelligence(30);
+    expect(result.readinessDeliverySummary).toMatchObject({ schools: 1, schoolsWithDeliveredLessons: 1 });
+    expect(result.subjectResults).toEqual([{ subject: "MATH", averageQuizScorePct: 80, attempts: 5 }, { subject: "SCIENCE", averageQuizScorePct: null, attempts: 4 }]);
+  });
 });

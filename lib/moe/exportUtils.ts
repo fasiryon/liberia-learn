@@ -9,11 +9,12 @@ export type SchoolExportMetrics = {
   district: string;
   totalStudents: number;
   activeStudents: number;
-  avgLessonCompletionPct: number;
-  avgExamScore: number;
+  /** Null when there was nothing to measure. */
+  avgLessonCompletionPct: number | null;
+  avgExamScore: number | null;
   placementTestsCompleted: number;
-  interventionRatePct: number;
-  guardianEngagementPct: number;
+  interventionRatePct: number | null;
+  guardianEngagementPct: number | null;
 };
 
 /// Minimum cohort size before per-student export rows are suppressed in
@@ -143,7 +144,7 @@ export async function getSchoolExportMetrics(district?: string) {
       const avgLessonCompletionPct =
         allProgressRows > 0
           ? Math.round((completedProgressRows / allProgressRows) * 10000) / 100
-          : 0;
+          : null;
       const avgExamScore =
         examAttempts.length > 0
           ? Math.round(
@@ -151,15 +152,15 @@ export async function getSchoolExportMetrics(district?: string) {
                 examAttempts.length) *
                 10000
             ) / 100
-          : 0;
+          : null;
       const interventionRatePct =
         totalStudents > 0
           ? Math.round((interventionCount / totalStudents) * 10000) / 100
-          : 0;
+          : null;
       const guardianEngagementPct =
         totalStudents > 0
           ? Math.round((linkedGuardians.length / totalStudents) * 10000) / 100
-          : 0;
+          : null;
 
       return {
         schoolId: school.id,
@@ -187,11 +188,12 @@ export function schoolMetricsToCsvRows(metrics: SchoolExportMetrics[], exportDat
     row.district,
     row.totalStudents,
     row.activeStudents,
-    row.avgLessonCompletionPct,
-    row.avgExamScore,
+    // An empty cell is not known. 0 is a real result.
+    row.avgLessonCompletionPct ?? "",
+    row.avgExamScore ?? "",
     row.placementTestsCompleted,
-    row.interventionRatePct,
-    row.guardianEngagementPct,
+    row.interventionRatePct ?? "",
+    row.guardianEngagementPct ?? "",
     exportDate,
   ]);
 }

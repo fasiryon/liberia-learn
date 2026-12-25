@@ -237,4 +237,18 @@ describe("MOE export routes", () => {
     expect(body).toContain("National Education Platform Summary Report");
     expect(body).not.toContain("<script>");
   });
+
+  it("leaves a cell empty when there was nothing to measure, and keeps a real 0", async () => {
+    mockGetSchoolExportMetrics.mockResolvedValue([{ schoolId: "s", schoolName: "New School", county: "Bomi", district: "Bomi", totalStudents: 12, activeStudents: 0, avgLessonCompletionPct: 0, avgExamScore: null, placementTestsCompleted: 0, interventionRatePct: 0, guardianEngagementPct: null }]);
+    const { GET } = await import("@/app/api/moe/export/national/route");
+    expect(await (await GET()).text()).toContain('"New School","Bomi","Bomi","12","0","0","","0","0",""');
+  });
+
+  it("says No data yet in the summary when no exam was taken", async () => {
+    mockExamAttemptFindMany.mockResolvedValue([]);
+    const { GET } = await import("@/app/api/moe/export/summary-pdf/route");
+    const body = await (await GET()).text();
+    expect(body).toContain("No data yet");
+    expect(body).not.toContain("0%</div></div>");
+  });
 });

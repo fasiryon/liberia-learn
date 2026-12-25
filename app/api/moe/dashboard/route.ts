@@ -1,4 +1,5 @@
 // app/api/moe/dashboard/route.ts
+// route-policy: auth=session; scope=national; authority=elevated; rationale=Ministry officials and platform administrators read country totals; counties below five pupils are suppressed and an unknown number is null, never 0
 // Sprint 6 — Enhanced MOE National Dashboard
 // Returns platform-wide KPIs + county breakdown + AI usage aggregates.
 // No PII — aggregated counts only. Cohorts < 5 students are suppressed.
@@ -33,7 +34,7 @@ const DASHBOARD_CACHE_TTL_SEC = 900; // 15 minutes
 function getDashboardCacheKey(): string {
   const now = new Date();
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  return `moe:dashboard:national:v3:${month}`;
+  return `moe:dashboard:national:v4:${month}`;
 }
 
 function getDefaultPeriodRange(): { from: string; to: string } {
@@ -113,12 +114,12 @@ async function buildNationalAggregate() {
     curriculumIntelligence,
     outcomesSummary,
   ] = await Promise.all([
-    prisma.school.count({ where: excludeSyntheticSchoolWhere }).catch(() => 0),
-    prisma.district.count().catch(() => 0),
-    prisma.student.count({ where: { deletedAt: null, user: excludeSyntheticUserWhere } }).catch(() => 0),
+    prisma.school.count({ where: excludeSyntheticSchoolWhere }).catch(() => null),
+    prisma.district.count().catch(() => null),
+    prisma.student.count({ where: { deletedAt: null, user: excludeSyntheticUserWhere } }).catch(() => null),
     prisma.scheduledWork.count({ where: dueOrTaught() }).catch(() => null),
     prisma.scheduledWork.count({ where: { isDelivered: true } }).catch(() => null),
-    prisma.interventionLog.count({ where: { generatedAt: { gte: thirtyDaysAgo } } }).catch(() => 0),
+    prisma.interventionLog.count({ where: { generatedAt: { gte: thirtyDaysAgo } } }).catch(() => null),
     getExamStats(),
     getProductMetricsDashboard({ period: "30d", schoolId: null }).catch(() => ({ nationalOutcomes: null })),
     computeNationalGeoPerformance({ periodRange: period }).catch(() => ({
@@ -272,7 +273,7 @@ async function buildNationalAggregate() {
                 examStats.examAttempts.length) *
                 10000
             ) / 100
-          : 0,
+          : null,
       certificationIssued: examStats.certificationIssued,
       flaggedAttempts: examStats.flaggedAttempts,
       subjectBreakdown: Array.from(subjectBuckets.entries()).map(([subject, b]) => ({
@@ -284,11 +285,11 @@ async function buildNationalAggregate() {
     // Product metrics
     productMetrics: {
       nationalLessonCompletionRate:
-        productMetrics.nationalOutcomes?.nationalLessonCompletionRate ?? 0,
-      nationalExamPassRate: productMetrics.nationalOutcomes?.nationalExamPassRate ?? 0,
+        productMetrics.nationalOutcomes?.nationalLessonCompletionRate ?? null,
+      nationalExamPassRate: productMetrics.nationalOutcomes?.nationalExamPassRate ?? null,
       nationalGuardianEngagementRate:
-        productMetrics.nationalOutcomes?.nationalGuardianEngagementRate ?? 0,
-      interventionImpactRate: productMetrics.nationalOutcomes?.interventionImpactRate ?? 0,
+        productMetrics.nationalOutcomes?.nationalGuardianEngagementRate ?? null,
+      interventionImpactRate: productMetrics.nationalOutcomes?.interventionImpactRate ?? null,
       topPerformingDistricts: productMetrics.nationalOutcomes?.topPerformingDistricts ?? [],
       lowestPerformingDistricts:
         productMetrics.nationalOutcomes?.lowestPerformingDistricts ?? [],

@@ -94,7 +94,7 @@ export async function GET() {
               examAttempts.length) *
               10000
           ) / 100
-        : 0;
+        : null;
 
     const districtBySchoolId = new Map(
       schools.map((school) => [school.id, school.district ?? "Unassigned"])
@@ -132,8 +132,9 @@ export async function GET() {
             ? Math.round(
                 (value.guardianLinkedStudentIds.size / value.studentIds.size) * 10000
               ) / 100
-            : 0,
+            : null,
       }))
+      .filter((district): district is { districtName: string; engagementPct: number } => district.engagementPct !== null)
       .sort((left, right) => right.engagementPct - left.engagementPct)
       .slice(0, 5);
 
@@ -178,13 +179,14 @@ export async function GET() {
         <div class="card"><div class="label">Total Schools</div><div class="value">${totalSchools}</div></div>
         <div class="card"><div class="label">Total Students</div><div class="value">${totalStudents}</div></div>
         <div class="card"><div class="label">Active This Month</div><div class="value">${activeThisMonth.length}</div></div>
-        <div class="card"><div class="label">Avg Exam Score</div><div class="value">${avgExamScore}%</div></div>
+        <div class="card"><div class="label">Avg Exam Score</div><div class="value">${avgExamScore === null ? "No data yet" : `${avgExamScore}%`}</div></div>
         <div class="card"><div class="label">Lessons Delivered</div><div class="value">${lessonsDelivered}</div></div>
         <div class="card"><div class="label">Interventions Triggered</div><div class="value">${interventionsTriggered}</div></div>
       </div>
 
       <div class="chart">
         <div class="label">Top-5 District Engagement</div>
+        ${topDistricts.length === 0 ? "<p>No data yet</p>" : ""}
         ${topDistricts
           .map(
             (district) => `<div class="bar-row">

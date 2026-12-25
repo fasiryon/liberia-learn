@@ -45,10 +45,11 @@ export type ProductMetricsDashboard = {
     activeTeachersPercent: MetricValue;
   };
   nationalOutcomes: {
-    nationalLessonCompletionRate: number;
-    nationalExamPassRate: number;
-    nationalGuardianEngagementRate: number;
-    interventionImpactRate: number;
+    /** Null when there was nothing to measure in the period. */
+    nationalLessonCompletionRate: number | null;
+    nationalExamPassRate: number | null;
+    nationalGuardianEngagementRate: number | null;
+    interventionImpactRate: number | null;
     topPerformingDistricts: DistrictOutcome[];
     lowestPerformingDistricts: DistrictOutcome[];
   } | null;
@@ -75,6 +76,8 @@ type BaseSnapshot = {
   moeExportCount: number;
   activeStudentsPercent: number;
   activeTeachersPercent: number;
+  /** What each national rate was worked out from. */
+  measured: { lessons: number; exams: number; guardians: number; interventions: number };
 };
 
 type ProductMetricsPrisma = typeof prisma & {
@@ -182,6 +185,7 @@ async function loadSnapshot({
       moeExportCount: 0,
       activeStudentsPercent: 0,
       activeTeachersPercent: 0,
+      measured: { lessons: 0, exams: 0, guardians: 0, interventions: 0 },
     };
   }
 
@@ -424,6 +428,7 @@ async function loadSnapshot({
     moeExportCount: safeExportRecords,
     activeStudentsPercent: asPercent(studentActivityUserIds.size, studentUsers.length),
     activeTeachersPercent: asPercent(teacherActivityUserIds.size, teacherUsers.length),
+    measured: { lessons: totalLessonRows, exams: submittedAttempts.length, guardians: linkedGuardians, interventions: safeInterventions.length },
   };
 }
 
@@ -668,10 +673,10 @@ export async function getProductMetricsDashboard({
     nationalOutcomes: schoolId
       ? null
       : {
-          nationalLessonCompletionRate: current.lessonCompletionRate,
-          nationalExamPassRate: current.examPassRate,
-          nationalGuardianEngagementRate: current.guardianEngagementRate,
-          interventionImpactRate: current.interventionAcceptanceRate,
+          nationalLessonCompletionRate: current.measured.lessons ? current.lessonCompletionRate : null,
+          nationalExamPassRate: current.measured.exams ? current.examPassRate : null,
+          nationalGuardianEngagementRate: current.measured.guardians ? current.guardianEngagementRate : null,
+          interventionImpactRate: current.measured.interventions ? current.interventionAcceptanceRate : null,
           topPerformingDistricts: districtOutcomes.slice(0, 5),
           lowestPerformingDistricts: [...districtOutcomes].reverse().slice(0, 5),
         },
