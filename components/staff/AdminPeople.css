@@ -1,0 +1,11 @@
+/* Administrator People: pupils, teachers and parents (approved 24 December 2026), on the shared Home styles. */
+.people form { width: 100%; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 14px; align-items: start; }
+.people .home-panel { margin-bottom: 20px; }
+.people label { display: grid; gap: 6px; font-weight: 600; min-width: 0; } .people label small { font-weight: 400; }
+.people :is(select,input:not([type=checkbox])) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; font-weight: 400; }
+.people .people-check { display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 400; } .people-check input { width: 24px; height: 24px; flex: none; }
+.people-find { width: 100%; max-width: 360px; }
+.people-actions { display: flex; flex-wrap: wrap; gap: 10px; } form > .people-actions { grid-column: 1 / -1; }
+.people .home-row { flex-wrap: wrap; } .people .home-row > span:first-child { flex: 1 1 200px; } .people .home-row > .staff-tag { flex: none; }
+.people-pin { font-size: 26px; font-weight: 700; letter-spacing: .06em; } .people-link { overflow-wrap: anywhere; user-select: all; }
+.people .home-list > li + li { border-top: 1px solid var(--ll-border); }
