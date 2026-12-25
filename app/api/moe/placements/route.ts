@@ -1,4 +1,4 @@
-// route-policy: auth=session; scope=national; authority=elevated; rationale=MOE aggregate with small-cell suppression of free-text override reasons
+// route-policy: auth=session; scope=national; authority=elevated; rationale=MOE aggregate; a district, or a country, with fewer than five placed pupils shows no figures, and free-text override reasons need five of the same
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -10,7 +10,7 @@ import { isMoeSuperRole } from "@/lib/moe/rbac";
 export const dynamic = "force-dynamic";
 
 /** Small-cell rule shared with the MOE county dashboard (cohorts < 5 suppressed). */
-const MIN_SHARED_REASON_COUNT = 5;
+const MIN_COHORT = 5;
 
 function confidenceToScore(value: unknown) {
   const scores = {
@@ -80,13 +80,11 @@ async function placementsGET() {
       overriddenCount: number;
       confidenceScores: number[];
       overrideReasons: string[];
+      bands: string[];
     }
   >();
-  const bandCounts = new Map<string, number>();
 
   for (const placement of placements) {
-    bandCounts.set(placement.band, (bandCounts.get(placement.band) ?? 0) + 1);
-
     const schoolId = placement.student.user.schoolId ?? "unassigned";
     const district = schoolMap.get(schoolId) ?? { districtId: "unassigned", districtName: "Unassigned" };
     const confidence = confidenceToScore((placement.details as Record<string, unknown> | null)?.confidence);
@@ -100,9 +98,11 @@ async function placementsGET() {
         overriddenCount: 0,
         confidenceScores: [],
         overrideReasons: [],
+        bands: [],
       };
 
     entry.studentsPlaced += 1;
+    entry.bands.push(placement.band);
     if (placement.teacherDecision) entry.reviewedCount += 1;
     if (placement.teacherDecision === "overridden") entry.overriddenCount += 1;
     if (typeof confidence === "number") entry.confidenceScores.push(confidence);
@@ -112,6 +112,13 @@ async function placementsGET() {
   }
 
   const byDistrict = Array.from(districtRollups.values()).map((entry) => {
+    // A handful of placed pupils would show one child's result.
+    if (entry.studentsPlaced < MIN_COHORT) {
+      return {
+        districtId: entry.districtId, districtName: entry.districtName, suppressed: true,
+        studentsPlaced: null, reviewedCount: null, overrideRate: null, avgAiConfidence: null, topOverrideReason: null, warning: null,
+      };
+    }
     // No reviewed placements means the rate is unknown, not 0%.
     const overrideRate = entry.reviewedCount > 0 ? Math.round((entry.overriddenCount / entry.reviewedCount) * 100) : null;
     const reasonCounts = new Map<string, number>();
@@ -123,11 +130,12 @@ async function placementsGET() {
     // pattern rather than an individual learner's note.
     const topReasonEntry = Array.from(reasonCounts.entries()).sort((left, right) => right[1] - left[1])[0];
     const topOverrideReason =
-      topReasonEntry && topReasonEntry[1] >= MIN_SHARED_REASON_COUNT ? topReasonEntry[0] : null;
+      topReasonEntry && topReasonEntry[1] >= MIN_COHORT ? topReasonEntry[0] : null;
 
     return {
       districtId: entry.districtId,
       districtName: entry.districtName,
+      suppressed: false,
       studentsPlaced: entry.studentsPlaced,
       reviewedCount: entry.reviewedCount,
       overrideRate,
@@ -142,8 +150,13 @@ async function placementsGET() {
     };
   });
 
-  const totalReviewed = byDistrict.reduce((sum, district) => sum + district.reviewedCount, 0);
-  const totalOverridden = Array.from(districtRollups.values()).reduce((sum, district) => sum + district.overriddenCount, 0);
+  // The country's figures use only the districts shown, so a hidden district cannot be worked out from them.
+  const shown = Array.from(districtRollups.values()).filter((district) => district.studentsPlaced >= MIN_COHORT);
+  const totalPlaced = shown.reduce((sum, district) => sum + district.studentsPlaced, 0);
+  const bandCounts = new Map<string, number>();
+  for (const band of shown.flatMap((district) => district.bands)) bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
+  const totalReviewed = shown.reduce((sum, district) => sum + district.reviewedCount, 0);
+  const totalOverridden = shown.reduce((sum, district) => sum + district.overriddenCount, 0);
   const confidenceRows = byDistrict.filter((district) => typeof district.avgAiConfidence === "number");
   const averageAiConfidence =
     confidenceRows.length > 0
@@ -161,7 +174,8 @@ async function placementsGET() {
   });
 
   return NextResponse.json({
-    totalStudentsPlaced: placements.length,
+    suppressed: placements.length > 0 && shown.length === 0,
+    totalStudentsPlaced: placements.length > 0 && shown.length === 0 ? null : totalPlaced,
     averageAiConfidence,
     nationalOverrideRate: totalReviewed > 0 ? Math.round((totalOverridden / totalReviewed) * 100) : null,
     mostCommonPlacementBand,

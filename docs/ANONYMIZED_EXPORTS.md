@@ -10,7 +10,7 @@
 - MOE exports:
   - national aggregate CSV
   - district aggregate CSV
-  - school cohort CSV
+  - school totals CSV
   - printable national summary
 
 ## Authorization
@@ -25,9 +25,9 @@
 - Emails are anonymized.
 - Phones are redacted.
 - Dates may be generalized.
-- MOE school cohort exports hash student identity with `schoolId` salt via `anonymizeStudentId()`.
+- The MOE school export has no row for a pupil: it is one line of totals. A result with fewer than five pupils behind it is hidden.
 
 ## Data Shape Guarantees
 - National and district MOE exports contain school-level metrics only.
-- School cohort exports contain anonymized student rows and no raw names, emails, phones, or source IDs.
+- The school export contains one line of totals for the school and nothing about a single pupil.
 - Governed export downloads are audited and access logged.

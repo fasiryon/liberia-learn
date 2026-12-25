@@ -1,23 +1,24 @@
+// route-policy: auth=session; scope=national; authority=elevated; rationale=one line of totals for one school; no line for a pupil, and a result with fewer than five pupils behind it is hidden
 import { NextResponse } from "next/server";
-import { isMoePortalEnabled } from "@/lib/serverFlags";
 import { prisma } from "@/lib/db";
-import {
-  anonymizeStudentId,
-  buildCsv,
-  formatExportDate,
-  logStudentCohortExport,
-  MIN_COHORT_SIZE,
-  requireMoeExportUser,
-} from "@/lib/moe/exportUtils";
-import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { logDataAccess } from "@/lib/dataAccess/logDataAccess";
+import { buildCsv, formatExportDate, logStudentCohortExport, requireMoeExportUser } from "@/lib/moe/exportUtils";
+import { enoughPupils } from "@/lib/moe/smallGroups";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { isMoePortalEnabled } from "@/lib/serverFlags";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: { schoolId: string } }
-) {
+type OfPupil = { studentId: string };
+const percent = (share: number) => Math.round(share * 10000) / 100;
+/** Nobody behind it: the given word for nothing. One to four pupils: hidden. */
+const result = (rows: OfPupil[], nothing: string | number, value: () => number) => {
+  const pupils = rows.map((row) => row.studentId);
+  return pupils.length === 0 ? nothing : enoughPupils(pupils) ? value() : "Too few pupils to show";
+};
+const total = (rows: Array<{ _count: { _all: number } }>) => rows.reduce((sum, row) => sum + row._count._all, 0);
+
+export async function GET(_request: Request, { params }: { params: { schoolId: string } }) {
   if (!isMoePortalEnabled()) {
     return NextResponse.json({ error: "MOE portal is disabled" }, { status: 404 });
   }
@@ -25,149 +26,48 @@ export async function GET(
   try {
     const user = await requireMoeExportUser();
     assertPermission(user, PERMISSIONS.GOVERNANCE_EXPORT_MOE);
-    const schoolId = params.schoolId;
+    const { schoolId } = params;
+    const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } });
+    if (!school) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
     await logStudentCohortExport({ userId: user.id, schoolId });
-    void logDataAccess({
-      userId: user.id,
-      schoolId,
-      resourceType: "moe_export",
-      resourceId: schoolId,
-      action: "download",
-      scope: "school",
-    });
+    void logDataAccess({ userId: user.id, schoolId, resourceType: "moe_export", resourceId: schoolId, action: "download", scope: "school" });
 
-    const students = await prisma.student.findMany({
-      where: {
-        user: { schoolId },
-      },
-      select: {
-        id: true,
-        userId: true,
-        currentGrade: true,
-        placementTests: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { band: true },
-        },
-        examAttempts: {
-          where: { submittedAt: { not: null } },
-          select: { score: true },
-        },
-        assignmentSubmissions: {
-          select: { id: true },
-        },
-        attendance: {
-          select: { status: true },
-        },
-        interventionRecommendations: {
-          where: { status: "pending" },
-          select: { id: true },
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const ofSchool = { user: { schoolId } };
+    const [pupils, lessons, exams, assignments, attendance, placed, waiting] = await Promise.all([
+      prisma.student.count({ where: ofSchool }),
+      // StudentProgress names the pupil by user id.
+      prisma.studentProgress.groupBy({ by: ["studentId"], where: { completedAt: { not: null }, student: { schoolId, role: "STUDENT" } }, _count: { _all: true } }),
+      prisma.examAttempt.findMany({ where: { submittedAt: { not: null }, student: ofSchool }, select: { studentId: true, score: true } }),
+      prisma.assignmentSubmission.groupBy({ by: ["studentId"], where: { Student: ofSchool }, _count: { _all: true } }),
+      prisma.attendance.groupBy({ by: ["studentId", "status"], where: { student: ofSchool }, _count: { _all: true } }),
+      prisma.placementTest.groupBy({ by: ["studentId"], where: { student: ofSchool } }),
+      prisma.interventionRecommendation.groupBy({ by: ["studentId"], where: { status: "pending", student: ofSchool } }),
+    ]);
+    const present = attendance.filter((row) => row.status === "PRESENT" || row.status === "LATE");
 
-    const lessonCompletionCounts = await Promise.all(
-      students.map((student) =>
-        prisma.studentProgress.count({
-          where: {
-            studentId: student.userId,
-            completedAt: { not: null },
-          },
-        })
-      )
+    const csv = buildCsv(
+      ["School Name", "Pupils", "Lessons Completed", "Avg Exam Score", "Assignments Submitted", "Attendance Rate %", "Pupils With A Placement Test", "Pupils Waiting For Support", "Export Date"],
+      [[
+        school.name,
+        pupils,
+        result(lessons, 0, () => total(lessons)),
+        result(exams, "", () => percent(exams.reduce((sum, row) => sum + row.score, 0) / exams.length)),
+        result(assignments, 0, () => total(assignments)),
+        result(attendance, "", () => percent(total(present) / total(attendance))),
+        result(placed, 0, () => placed.length),
+        result(waiting, 0, () => waiting.length),
+        formatExportDate(),
+      ]]
     );
-
-    const exportDate = formatExportDate();
-
-    // A cohort smaller than MIN_COHORT_SIZE makes per-student rows
-    // trivially re-identifiable (grade + band + score is near-unique in a
-    // tiny population), even with a pseudonymized student ID. Fall back to
-    // an aggregate-only summary instead of per-row data.
-    let csv: string;
-    if (students.length > 0 && students.length < MIN_COHORT_SIZE) {
-      const totalExamAttempts = students.reduce(
-        (sum, student) => sum + student.examAttempts.length,
-        0
-      );
-      const avgExamScore =
-        totalExamAttempts > 0
-          ? Math.round(
-              (students.reduce(
-                (sum, student) =>
-                  sum + student.examAttempts.reduce((s, a) => s + a.score, 0),
-                0
-              ) /
-                totalExamAttempts) *
-                10000
-            ) / 100
-          : 0;
-      const totalLessonsCompleted = lessonCompletionCounts.reduce(
-        (sum, count) => sum + count,
-        0
-      );
-      const interventionCount = students.filter(
-        (student) => student.interventionRecommendations.length > 0
-      ).length;
-
-      csv = buildCsv(
-        ["Cohort Size", "Avg Exam Score", "Total Lessons Completed", "Students With Active Intervention"],
-        [[students.length, avgExamScore, totalLessonsCompleted, interventionCount]]
-      );
-    } else {
-      const rows = students.map((student, index) => {
-        const attendanceTotal = student.attendance.length;
-        const attendancePresent = student.attendance.filter(
-          (record) => record.status === "PRESENT"
-        ).length;
-        const avgExamScore =
-          student.examAttempts.length > 0
-            ? Math.round(
-                (student.examAttempts.reduce((sum, attempt) => sum + attempt.score, 0) /
-                  student.examAttempts.length) *
-                  10000
-              ) / 100
-            : 0;
-
-        return [
-          anonymizeStudentId(student.id, schoolId),
-          student.currentGrade ?? "",
-          student.placementTests[0]?.band ?? "",
-          lessonCompletionCounts[index] ?? 0,
-          avgExamScore,
-          student.assignmentSubmissions.length,
-          attendanceTotal > 0
-            ? Math.round((attendancePresent / attendanceTotal) * 10000) / 100
-            : 0,
-          student.interventionRecommendations.length > 0 ? "Yes" : "No",
-        ];
-      });
-
-      csv = buildCsv(
-        [
-          "Student ID",
-          "Grade",
-          "Placement Band",
-          "Lessons Completed",
-          "Avg Exam Score",
-          "Assignments Submitted",
-          "Attendance Rate %",
-          "Intervention Flag",
-        ],
-        rows
-      );
-    }
 
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="liberialearn-school-cohort-${schoolId}-${exportDate}.csv"`,
+        "Content-Disposition": `attachment; filename="liberialearn-school-totals-${schoolId}-${formatExportDate()}.csv"`,
       },
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message ?? "Export failed" },
-      { status: err?.status ?? 500 }
-    );
+    return NextResponse.json({ error: err?.message ?? "Export failed" }, { status: err?.status ?? 500 });
   }
 }

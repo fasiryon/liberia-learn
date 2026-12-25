@@ -9,24 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function MoeOptimizationPage() {
   const user = await requireUser();
   if (!["MOE_OFFICIAL", "MOE_SUPER_ADMIN", "DISTRICT_ADMIN"].includes(String(user.role)) && !user.isPlatformAdmin) redirect("/");
-  if (!isAutonomousOptimizationEnabled()) return <main className="min-h-screen px-6 py-8">Autonomous optimization is disabled.</main>;
+  if (!isAutonomousOptimizationEnabled()) return <div className="home"><header className="parent-top"><h1>Optimization</h1><p>This page is switched off.</p></header></div>;
   const report = await getGovernanceOptimizationReport({ requester: user, aggregateOnly: true });
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header><p className="text-sm font-semibold uppercase text-[var(--ll-text-muted)]">MOE Aggregate Review</p><h1 className="text-2xl font-semibold">Optimization Governance</h1></header>
-        <section className="grid gap-4 md:grid-cols-3">
-          <div className="rounded border p-4 text-sm">Aggregate recommendations<br /><span className="text-2xl font-semibold">{report.recommendations.length}</span></div>
-          <div className="rounded border p-4 text-sm">Pending review<br /><span className="text-2xl font-semibold">{report.byStatus.PENDING_REVIEW ?? 0}</span></div>
-          <div className="rounded border p-4 text-sm">Readiness<br /><span className="text-2xl font-semibold">{report.readiness.score}</span></div>
-        </section>
-        <section className="rounded border bg-[var(--ll-surface)] p-4">
-          <h2 className="text-lg font-semibold">Aggregate-Safe Queue</h2>
-          <div className="mt-3 divide-y text-sm">
-            {report.recommendations.map((item: any) => <div key={item.id} className="py-3"><Link className="font-medium underline" href={`/admin/ops/optimization/${item.id}`}>{item.title}</Link><p>{item.category} · no raw student PII</p></div>)}
-          </div>
-        </section>
-      </div>
-    </main>
-  );
+  return <div className="home"><header className="parent-top"><h1>Optimization</h1><p>Changes the system suggests. A person decides each one. No pupil is named.</p></header><section className="home-panel" aria-label="Suggested changes">{!report.recommendations.length ? <p>No change is suggested.</p> : <><p className="parent-big">{report.byStatus.PENDING_REVIEW ?? 0} waiting for review</p><ul className="home-list">{report.recommendations.map((item: any) => <li key={item.id}><div className="home-row"><span><b>{item.title}</b><small>{String(item.category).replace(/_/g, " ").toLowerCase()}</small></span>{user.isPlatformAdmin && <Link className="pdv2-action" href={`/admin/ops/optimization/${item.id}`}>Open</Link>}</div></li>)}</ul></>}</section></div>;
 }

@@ -109,6 +109,17 @@ describe("GET /api/moe/counties", () => {
     expect(montserrado.metrics).toBeNull();
   });
 
+  it("hides a county where fewer than five pupils have a result, also from the lists of rising and falling", async () => {
+    const { prisma } = await import("@/lib/db");
+    (prisma.school.findMany as any).mockResolvedValue([{ county: "Montserrado", _count: { users: 5000 } }]);
+    for (const [assessedPupils, hidden] of [[4, true], [5, false]] as const) {
+      mockComputeNationalGeoPerformance.mockResolvedValue({ ...GEO_RESULT, counties: [{ ...GEO_RESULT.counties[0], assessedPupils }] });
+      const body = await (await GET(makeReq("http://localhost/api/moe/counties"))).json();
+      expect(body.counties[0].suppressed).toBe(hidden);
+      expect(mockBuildNationalInsights.mock.lastCall![0].geo.counties[0].metrics.masteryAvg).toBe(hidden ? null : 0.75);
+    }
+  });
+
   it("returns 400 for invalid period (from > to)", async () => {
     const { prisma } = await import("@/lib/db");
     (prisma.school.findMany as any).mockResolvedValue([]);

@@ -137,7 +137,7 @@ export default function TeacherHomePage() {
         </section>
         <section className="home-panel" aria-labelledby="classes-heading" data-tour="teacher-classes"><h2 id="classes-heading">My classes</h2>
           {!data ? waiting(home, "Your classes could not load.") : !reports.length ? <p>You have no classes yet. Your school gives them to you.</p> :
-            <ul className="home-list">{reports.map((row) => <li key={row.classId}><Link className="home-row" href={`/teacher/students?class=${encodeURIComponent(row.classId)}`}><span><b>{row.className}</b><small>{plural(row.studentCount, "pupil")} · {row.lessonCount ? `${row.lessonsTaught} of ${plural(row.lessonCount, "lesson")} so far marked as taught` : "no lesson due yet"}</small>{row.lessonCount > 0 && <progress className="staff-bar" value={row.lessonsTaught} max={row.lessonCount} aria-hidden="true" />}</span></Link></li>)}</ul>}
+            <ul className="home-list">{reports.map((row) => <li key={row.classId}><Link className="home-row" href={`/teacher/students?classId=${encodeURIComponent(row.classId)}`}><span><b>{row.className}</b><small>{plural(row.studentCount, "pupil")} · {row.lessonCount ? `${row.lessonsTaught} of ${plural(row.lessonCount, "lesson")} so far marked as taught` : "no lesson due yet"}</small>{row.lessonCount > 0 && <progress className="staff-bar" value={row.lessonsTaught} max={row.lessonCount} aria-hidden="true" />}</span></Link></li>)}</ul>}
           <div data-tour="teacher-report"><InteractiveButton href="/teacher/weekly-report">Weekly report</InteractiveButton></div>
         </section>
       </div>

@@ -80,7 +80,7 @@ const save = (body: Row, user: Row = TEACHER) => { world.user = user; return cre
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("fetch", screenFetch); vi.spyOn(console, "error").mockImplementation(() => {});
-  Object.assign(world, { homework: [], sent: [], breakLoad: null, coTeaches: [], audits: [], grades: [] }); world.push.mockReset(); box = document.body.appendChild(document.createElement("div"));
+  Object.assign(world, { homework: [], sent: [], breakLoad: null, coTeaches: [], audits: [], grades: [] }); world.push.mockReset(); box = document.body.appendChild(document.createElement("div")); localStorage.clear();
 });
 afterEach(async () => { if (root) await act(async () => { root!.unmount(); }); root = null; box.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -113,6 +113,30 @@ describe("one homework, from the teacher to the student and back", () => {
   it.each([["left out", ({ homework }: Row) => ({ homework })], ["unreadable", ({ homework }: Row) => ({ homework, submission: { answers: { a: 1 } } })]])("does not let the student send over earlier answers that are %s", async (_why, breakLoad) => {
     world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] }); world.breakLoad = breakLoad;
     await openAsStudent(); expect(box.querySelector('[role="alert"]')?.textContent).toContain("earlier answers"); expect(sendButton()?.disabled ?? true).toBe(true);
+  });
+  it("shows the pupil the teacher's mark and words, and says so before there is one", async () => {
+    world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] }); const row: Row = { id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["first"], teacherScore: null, teacherNotes: "not ready", aiScore: 91, aiFeedback: { summary: "machine words" }, aiReviewed: false }; world.sent.push(row);
+    await openAsStudent(); expect(box.textContent).toContain("Your teacher has not marked this yet"); for (const hidden of ["91", "machine words", "not ready"]) expect(box.textContent).not.toContain(hidden);
+    Object.assign(row, { teacherScore: 80, teacherNotes: "Good start. Check part two." }); await openAsStudent();
+    expect(box.textContent).toContain("80%"); expect(box.textContent).toContain("Good start. Check part two."); expect(box.textContent).not.toContain("has not marked this yet"); expect(box.textContent).not.toContain("91");
+    Object.assign(row, { teacherScore: 0, teacherNotes: null }); await openAsStudent(); expect(box.textContent).toContain("0%");
+  });
+  it("keeps a half-written answer for that pupil only, and forgets it once the server has it", async () => {
+    world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }, { prompt: "B" }] });
+    await openAsStudent(); await type(answers()[1], "half writ"); await openAsStudent(); expect(answers().map((a) => a.value)).toEqual(["", "half writ"]);
+    expect(box.textContent).toContain("not sent yet");
+    PUPIL.id = "student-2"; try { await openAsStudent(); expect(answers().map((a) => a.value)).toEqual(["", ""]); } finally { PUPIL.id = "student-1"; }
+    await openAsStudent(); await act(async () => { sendButton()!.click(); }); await settle(); expect(world.sent[0].answers).toEqual(["", "half writ"]);
+    expect(Object.keys(localStorage).filter((key) => key.includes("homework-draft"))).toEqual([]);
+  });
+  it("keeps the draft when the server refuses it, and drops one that is older than the answers sent", async () => {
+    world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] });
+    await openAsStudent(); await type(answers()[0], "mine");
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => init?.method === "POST" ? new Response("{}", { status: 400 }) : screenFetch(input, init));
+    await act(async () => { sendButton()!.click(); }); await settle(); vi.stubGlobal("fetch", screenFetch);
+    await openAsStudent(); expect(answers()[0].value).toBe("mine");
+    world.sent.push({ id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["sent from another phone"], teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false });
+    await openAsStudent(); expect(answers()[0].value).toBe("sent from another phone");
   });
   it("tells the teacher why nothing was saved, and keeps the form", async () => {
     await fillForm(" \n "); expect(world.homework).toHaveLength(0); expect(world.push).not.toHaveBeenCalled(); expect(box.querySelector('[role="alert"]')?.textContent).toBe("Add at least one question."); expect(box.querySelector<HTMLInputElement>('[name="title"]')!.value).toBe("Fractions");

@@ -8,14 +8,7 @@ export default async function MoeDetectorSignalsPage() {
   await requireMoePortalUser();
 
   if (!isDetectorMoeAggregationEnabled() && !isNationalTrendAnalysisEnabled()) {
-    return (
-      <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-8 text-[var(--ll-text)]">
-        <div className="mx-auto max-w-5xl">
-          <h1 className="text-2xl font-semibold">Detector Signals</h1>
-          <p className="mt-3 text-sm text-[var(--ll-text-muted)]">MOE detector aggregation is disabled.</p>
-        </div>
-      </main>
-    );
+    return <div className="home"><header className="parent-top"><h1>Detectors</h1><p>This page is switched off.</p></header></div>;
   }
 
   const rows = await (prisma as any).agentDecision.groupBy({
@@ -27,30 +20,6 @@ export default async function MoeDetectorSignalsPage() {
     _avg: { confidence: true },
   });
 
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text-muted)]">Aggregate Only</p>
-          <h1 className="text-2xl font-semibold">MOE Detector Signals</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">
-            National and district detector summaries. Raw student records and PII are not exposed.
-          </p>
-        </header>
-
-        <section className="grid gap-3 md:grid-cols-3">
-          {rows.map((row: any) => (
-            <div key={`${row.decisionType}:${row.status}:${row.riskLevel}`} className="rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4">
-              <div className="text-sm font-semibold">{row.decisionType.replace("detector.recommendation.", "")}</div>
-              <div className="mt-2 text-2xl font-semibold">{row._count._all}</div>
-              <div className="text-sm text-[var(--ll-text-muted)]">
-                {row.status} · {row.riskLevel} · avg confidence {Math.round(Number(row._avg.confidence ?? 0) * 100)}%
-              </div>
-            </div>
-          ))}
-          {rows.length === 0 ? <p className="text-sm text-[var(--ll-text-muted)]">No aggregate detector signals recorded.</p> : null}
-        </section>
-      </div>
-    </main>
-  );
+  const words = (value: string) => value.replace("detector.recommendation.", "").replace(/[_.-]+/g, " ").toLowerCase();
+  return <div className="home"><header className="parent-top"><h1>Detectors</h1><p>What the automatic checks found, as totals. No pupil is named.</p></header><section className="home-panel" aria-label="Findings">{!rows.length ? <p>The automatic checks have found nothing yet.</p> : <ul className="home-list">{rows.map((row: any) => <li key={`${row.decisionType}:${row.status}:${row.riskLevel}`}><div className="home-row"><span><b>{words(row.decisionType)}</b><small>{words(row.status)} · {words(row.riskLevel)} risk · {row._avg.confidence == null ? "how sure is not known" : `${Math.round(Number(row._avg.confidence) * 100)}% sure`}</small></span><strong className="home-state">{row._count._all}</strong></div></li>)}</ul>}</section></div>;
 }

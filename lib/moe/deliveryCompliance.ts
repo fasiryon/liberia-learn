@@ -9,6 +9,7 @@
  * getDeliveryComplianceByDistrict() instead of inlining the query.
  */
 import { prisma } from "@/lib/db";
+import { dueOrTaught } from "@/lib/moe/plannedLessons";
 
 export type DistrictCompliance = {
   districtId: string;
@@ -43,6 +44,7 @@ export async function getDeliveryComplianceByDistrict(): Promise<NationalDeliver
           classes: {
             select: {
               scheduledWork: {
+                where: dueOrTaught(),
                 select: { id: true, isDelivered: true },
               },
             },
@@ -102,7 +104,7 @@ export type SchoolCompliance = {
 export async function getDeliveryComplianceForSchool(schoolId: string): Promise<SchoolCompliance> {
   const classes = await prisma.class.findMany({
     where: { schoolId },
-    select: { scheduledWork: { select: { id: true, isDelivered: true } } },
+    select: { scheduledWork: { where: dueOrTaught(), select: { id: true, isDelivered: true } } },
   });
 
   let total = 0;

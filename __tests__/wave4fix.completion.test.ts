@@ -270,10 +270,10 @@ describe("GET /api/moe/teacher-lessons — topAssigned", () => {
 
 // ── MOE dashboard panel wiring ────────────────────────────────────────────────
 
-describe("MOE dashboard — TeacherContentPanel wired", () => {
-  it("dashboard page imports and renders TeacherContentPanel", async () => {
+describe("MOE figures — TeacherContentPanel wired", () => {
+  it("the More figures page imports and renders TeacherContentPanel", async () => {
     const { readFileSync } = await import("fs");
-    const src = readFileSync("app/moe/dashboard/page.tsx", "utf-8");
+    const src = readFileSync("app/moe/reports/figures/page.tsx", "utf-8");
     expect(src).toContain('import { TeacherContentPanel } from "@/components/moe/TeacherContentPanel"');
     expect(src).toContain("<TeacherContentPanel />");
   });

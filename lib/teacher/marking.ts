@@ -1,0 +1,18 @@
+/** One piece of handed-in work on the Marking page. Assignments and homework keep their own stores and mark routes. */
+export type MarkingRow = {
+  key: string; kind: "assignment" | "homework"; id: string; workId: string; title: string;
+  classId: string; className: string; subject: string; pupil: string; handedInAt: string; late: boolean;
+  /** The page of the whole homework, for its own teacher. */
+  href: string | null;
+  instructions: string; answers: { question: string | null; answer: string }[];
+  /** The answers are stored in a form this page cannot show. That is not the same as no answer. */
+  unreadable: boolean;
+  /** Assignment.points, or 100 for homework. */
+  points: number;
+  /** The teacher's mark. Never the software's. */
+  mark: number | null; comment: string;
+  /** What is stored now, so a save on an old page is refused. */
+  saved: { score: number | null; revision?: string | null };
+  /** The software's idea. mark is null when it may only be a placeholder. */
+  suggestion: { percent: number; mark: number | null; reason: string | null; comment: string | null } | null;
+};

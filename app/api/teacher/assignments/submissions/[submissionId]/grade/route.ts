@@ -15,6 +15,8 @@ const GradeBodySchema = z.object({
   grade: z.number().int().min(0),
   feedback: z.string().trim().max(2000).default(""),
   rubricScore: z.record(z.string(), z.number()).optional(),
+  /** The mark the page showed as stored. When it is sent, a mark changed meanwhile is not replaced. */
+  expectedScore: z.number().nullable().optional(),
 });
 
 export async function POST(
@@ -75,13 +77,17 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const { expectedScore } = parsed.data;
+    const changed = () => NextResponse.json({ error: "MARK_CHANGED", code: "MARK_CHANGED" }, { status: 409 });
+    if (expectedScore !== undefined && submission.score !== expectedScore) return changed();
+
     const { points } = submission.Assignment;
     const problem = markProblem(parsed.data.grade, points);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     const percent = markPercent(parsed.data.grade, points) ?? 0;
 
     const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.submissionId },
+      where: { id: params.submissionId, ...(expectedScore === undefined ? {} : { score: expectedScore }) },
       data: {
         score: parsed.data.grade,
         feedback: parsed.data.feedback,
@@ -91,7 +97,8 @@ export async function POST(
         teacherApproved: true,
         rubricScore: parsed.data.rubricScore ? JSON.parse(JSON.stringify(parsed.data.rubricScore)) : null,
       },
-    });
+    }).catch((err: { code?: string }) => { if (expectedScore !== undefined && err?.code === "P2025") return null; throw err; });
+    if (!updated) return changed();
 
     logAudit({
       userId: user.id,
@@ -99,7 +106,7 @@ export async function POST(
       action: "gradebook.entry.created",
       resourceType: "assignment_submission",
       resourceId: updated.id,
-      details: { assignmentId: submission.Assignment.id, grade: parsed.data.grade },
+      details: { assignmentId: submission.Assignment.id, grade: parsed.data.grade, ...(submission.aiGrade === null || submission.aiGrade === undefined ? {} : { suggestedPercent: submission.aiGrade }) },
     });
 
     await logProductSignal({

@@ -1,429 +1,74 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { CredentialDeliveryActions } from "@/components/CredentialDeliveryActions";
+import { useCallback, useEffect, useState } from "react";
+import { SignInDetails, type NewSignIn } from "@/components/staff/SignInDetails";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/AdminHome.css";
+import "@/components/staff/AdminPeople.css";
 
-type TeacherRow = {
-  id: string;
-  name: string;
-  email: string | null;
-  loginId: string | null;
-  phone: string | null;
-  contact: string | null;
-  classes: Array<{ id: string; name: string; subject: string }>;
-  subjectSpecialty: string | null;
-  status: "ACTIVE" | "INACTIVE";
-};
-
-type CredentialState = {
-  userId: string;
-  loginId: string | null;
-  tempPin: string;
-  phone: string | null;
-};
-
-const emptyForm = {
-  firstName: "",
-  lastName: "",
-  contact: "",
-  subjectSpecialty: "",
-};
+type Teacher = { id: string; name: string; email: string | null; loginId: string | null; phone: string | null; classes: Array<{ id: string; name: string; subject: string }>; subjectSpecialty: string | null; status: "ACTIVE" | "INACTIVE" };
+const EMPTY = { fullName: "", email: "", phone: "", subjectSpecialty: "" };
+/** An address the system made up because none was given. It reaches nobody. */
+const realEmail = (email: string | null) => (email && !email.endsWith("@teacher.local") ? email : null);
 
 export function AdminTeachersManager() {
-  const [teachers, setTeachers] = useState<TeacherRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [teachers, setTeachers] = useState<Teacher[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
-  const [mode, setMode] = useState<"add" | "edit" | null>(null);
-  const [selectedTeacher, setSelectedTeacher] = useState<TeacherRow | null>(null);
-  const [credentials, setCredentials] = useState<CredentialState | null>(null);
-  const [form, setForm] = useState(emptyForm);
+  const [open, setOpen] = useState<Teacher | "new" | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ problem: boolean; words: string } | null>(null);
+  const [signIn, setSignIn] = useState<NewSignIn | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    fetch("/api/admin/teachers", { cache: "no-store" })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Unable to load teachers.");
-        return data.teachers ?? [];
-      })
-      .then((rows) => {
-        if (active) setTeachers(rows);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+  const load = useCallback(async () => {
+    try { const res = await fetch("/api/admin/teachers", { cache: "no-store" }); const body = res.ok ? await res.json() : null; if (!Array.isArray(body?.teachers)) throw new Error("unavailable"); setTeachers(body.teachers); setFailed(false); } catch { setFailed(true); }
   }, []);
+  useEffect(() => { void load(); }, [load]);
+  const set = (field: keyof typeof EMPTY) => (event: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [field]: event.target.value });
+  const start = (teacher: Teacher | "new") => { setOpen(teacher); setSaid(null); setSignIn(null); setForm(teacher === "new" ? EMPTY : { fullName: teacher.name, email: realEmail(teacher.email) ?? "", phone: teacher.phone ?? "", subjectSpecialty: teacher.subjectSpecialty ?? "" }); };
 
-  const filteredTeachers = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return teachers;
-    return teachers.filter((teacher) =>
-      [
-        teacher.name,
-        teacher.email ?? "",
-        teacher.phone ?? "",
-        teacher.subjectSpecialty ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query)
-    );
-  }, [search, teachers]);
-
-  function openAddForm() {
-    setMode("add");
-    setSelectedTeacher(null);
-    setForm(emptyForm);
-    setCredentials(null);
-    setError(null);
-  }
-
-  function openEditForm(teacher: TeacherRow) {
-    setMode("edit");
-    setSelectedTeacher(teacher);
-    setForm({
-      firstName: teacher.name.split(" ").slice(0, -1).join(" ") || teacher.name,
-      lastName: teacher.name.split(" ").slice(-1).join(" "),
-      contact: teacher.phone ?? teacher.email ?? "",
-      subjectSpecialty: teacher.subjectSpecialty ?? "",
-    });
-    setCredentials(null);
-    setError(null);
-  }
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    const fullName = `${form.firstName} ${form.lastName}`.trim();
-    if (!fullName || !form.contact.trim()) {
-      setError("First name, last name, and email or phone are required.");
-      return;
-    }
-
-    setSaving(true);
-    setError(null);
-    setCredentials(null);
-
+  async function send(method: "POST" | "PATCH", body: object, failure: string, done: (answer: any) => void) {
+    setBusy(true); setSaid(null);
     try {
-      const isPhone = form.contact.includes("+") || /\d{7,}/.test(form.contact);
-      const payload =
-        mode === "edit" && selectedTeacher
-          ? {
-              id: selectedTeacher.id,
-              action: "edit",
-              fullName,
-              email: isPhone ? "" : form.contact.trim(),
-              phone: isPhone ? form.contact.trim() : "",
-              subjectSpecialty: form.subjectSpecialty.trim(),
-            }
-          : {
-              fullName,
-              email: isPhone ? undefined : form.contact.trim(),
-              phone: isPhone ? form.contact.trim() : undefined,
-              subjectSpecialty: form.subjectSpecialty.trim() || undefined,
-            };
-
-      const res = await fetch("/api/admin/teachers", {
-        method: mode === "edit" ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Unable to save teacher.");
-
-      if (mode === "edit" && selectedTeacher) {
-        setTeachers((current) =>
-          current.map((teacher) =>
-            teacher.id === selectedTeacher.id
-              ? {
-                  ...teacher,
-                  name: fullName,
-                  email: isPhone ? teacher.email : form.contact.trim(),
-                  phone: isPhone ? form.contact.trim() : teacher.phone,
-                  contact: form.contact.trim(),
-                  subjectSpecialty: form.subjectSpecialty.trim() || null,
-                  status: "ACTIVE",
-                }
-              : teacher
-          )
-        );
-      } else {
-        const contact = isPhone ? data.phone ?? form.contact.trim() : data.teacher.email ?? form.contact.trim();
-        setTeachers((current) => [
-          {
-            id: data.userId,
-            name: fullName,
-            email: isPhone ? data.teacher.email ?? null : form.contact.trim(),
-            loginId: data.loginId ?? null,
-            phone: data.phone ?? null,
-            contact,
-            classes: [],
-            subjectSpecialty: form.subjectSpecialty.trim() || null,
-            status: "ACTIVE",
-          },
-          ...current,
-        ]);
-        setCredentials({
-          userId: data.userId,
-          loginId: data.loginId ?? null,
-          tempPin: data.tempPin,
-          phone: data.phone ?? null,
-        });
-      }
-
-      setMode(null);
-      setSelectedTeacher(null);
-      setForm(emptyForm);
-    } catch (err: any) {
-      setError(err.message ?? "Unable to save teacher.");
-    } finally {
-      setSaving(false);
-    }
+      const res = await fetch("/api/admin/teachers", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error("refused");
+      done(await res.json()); await load();
+    } catch { setSaid({ problem: true, words: failure }); } finally { setBusy(false); }
   }
-
-  async function handleDeactivate(teacher: TeacherRow) {
-    if (!confirm(`Deactivate ${teacher.name}?`)) return;
-    const res = await fetch("/api/admin/teachers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: teacher.id, action: "deactivate" }),
-    });
-    if (!res.ok) {
-      setError("Unable to deactivate teacher.");
-      return;
-    }
-    setTeachers((current) =>
-      current.map((row) => (row.id === teacher.id ? { ...row, status: "INACTIVE" } : row))
-    );
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    const values = { fullName: form.fullName.trim(), email: form.email.trim(), phone: form.phone.trim(), subjectSpecialty: form.subjectSpecialty.trim() };
+    if (!values.email && !values.phone) { setSaid({ problem: true, words: "Give an email address or a phone number, so the teacher can be reached." }); return; }
+    const failure = "This was not saved. Your words are still here. Please check them and try again.";
+    if (open === "new") void send("POST", Object.fromEntries(Object.entries(values).filter(([, value]) => value)), failure, (answer) => { setOpen(null); setSignIn({ userId: answer.userId, name: values.fullName, loginId: answer.loginId ?? null, tempPin: answer.tempPin, phone: answer.phone ?? null }); });
+    else if (open) void send("PATCH", { id: open.id, action: "edit", ...values }, failure, () => { setOpen(null); setSaid({ problem: false, words: `${values.fullName} is saved.` }); });
   }
+  const newPin = (row: Teacher) => { if (confirm(`Give ${row.name} a new PIN? The old PIN stops working and they are signed out everywhere.`)) void send("PATCH", { id: row.id, action: "resendInvite", subjectSpecialty: row.subjectSpecialty ?? "" }, "A new PIN was not made. Please try again.", (answer) => { setOpen(null); setSignIn({ userId: answer.userId, name: row.name, loginId: answer.loginId ?? row.loginId, tempPin: answer.tempPin, phone: answer.phone ?? null }); }); };
+  const close = (row: Teacher) => { if (confirm(`Close the account of ${row.name}? They are signed out and cannot sign in. Their classes and marks stay.`)) void send("PATCH", { id: row.id, action: "deactivate" }, "The account was not closed. Please try again.", () => setSaid({ problem: false, words: `The account of ${row.name} is closed.` })); };
 
-  async function handleResendInvite(teacher: TeacherRow) {
-    setError(null);
-    const res = await fetch("/api/admin/teachers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: teacher.id,
-        action: "resendInvite",
-        subjectSpecialty: teacher.subjectSpecialty ?? "",
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error ?? "Unable to resend invite.");
-      return;
-    }
-    setCredentials({
-      userId: data.userId,
-      loginId: data.loginId ?? teacher.loginId,
-      tempPin: data.tempPin,
-      phone: data.phone ?? teacher.phone,
-    });
-  }
-
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_#3b82f622,_transparent_60%)]" />
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <Link href="/admin" className="text-xs text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-              Back to Admin Console
-            </Link>
-            <h1 className="mt-2 text-2xl font-bold">Teachers</h1>
-            <p className="text-sm text-[var(--ll-text-muted)]">
-              Manage teachers, resend credentials, and track roster status.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openAddForm}
-            className="rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90"
-          >
-            Add Teacher
-          </button>
-        </header>
-
-        <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4">
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, phone, email, or specialty"
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-          />
-        </section>
-
-        {mode ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-            <h2 className="text-lg font-semibold">
-              {mode === "add" ? "Add Teacher" : `Edit ${selectedTeacher?.name ?? "Teacher"}`}
-            </h2>
-            <form onSubmit={handleSubmit} className="mt-4 grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="text-xs text-[var(--ll-text-muted)]">First Name</label>
-                <input
-                  value={form.firstName}
-                  onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))}
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ll-text-muted)]">Last Name</label>
-                <input
-                  value={form.lastName}
-                  onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))}
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ll-text-muted)]">Email or Phone</label>
-                <input
-                  value={form.contact}
-                  onChange={(event) => setForm((current) => ({ ...current, contact: event.target.value }))}
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ll-text-muted)]">Subject Specialty</label>
-                <input
-                  value={form.subjectSpecialty}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, subjectSpecialty: event.target.value }))
-                  }
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)]"
-                />
-              </div>
-              <div className="md:col-span-2 flex flex-wrap gap-3">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-60"
-                >
-                  {saving ? "Saving..." : mode === "add" ? "Create Teacher" : "Save Changes"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode(null)}
-                  className="rounded-xl border border-[var(--ll-border)] px-5 py-3 text-sm font-semibold text-[var(--ll-text)]"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </section>
-        ) : null}
-
-        {credentials ? (
-          <section className="rounded-xl border border-emerald-500/30 bg-[var(--ll-yellow)]/10 p-6">
-            <h2 className="text-xl font-semibold text-[var(--ll-yellow)]">Credential delivery</h2>
-            <p className="mt-2 text-sm text-[var(--ll-text)]">
-              Teacher ID: <span className="font-semibold text-[var(--ll-text)]">{credentials.loginId ?? "Pending"}</span>
-            </p>
-            <p className="mt-1 text-sm text-[var(--ll-text)]">
-              Temporary PIN: <span className="font-semibold text-[var(--ll-text)]">{credentials.tempPin}</span>
-            </p>
-            <div className="mt-4">
-              <CredentialDeliveryActions
-                userId={credentials.userId}
-                pin={credentials.tempPin}
-                phone={credentials.phone}
-              />
-            </div>
-          </section>
-        ) : null}
-
-        <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-          {error ? <p className="mb-4 text-sm text-red-300">{error}</p> : null}
-
-          {loading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 5 }).map((_, index) => (
-                <div key={index} className="h-12 animate-pulse rounded-xl bg-[var(--ll-surface)]/60" />
-              ))}
-            </div>
-          ) : filteredTeachers.length === 0 ? (
-            <div className="rounded-xl border border-[var(--ll-border)] bg-black/10 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-              No teachers yet. Add your first teacher to get started.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--ll-border)] text-left text-xs text-[var(--ll-text-faint)]">
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Email/Phone</th>
-                    <th className="px-4 py-3">Classes</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTeachers.map((teacher) => (
-                    <tr key={teacher.id} className="border-b border-white/5 text-[var(--ll-text)]">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold">{teacher.name}</p>
-                        <p className="text-xs text-[var(--ll-text-faint)]">{teacher.subjectSpecialty ?? "General educator"}</p>
-                      </td>
-                      <td className="px-4 py-3">{teacher.contact ?? teacher.email ?? teacher.phone ?? "-"}</td>
-                      <td className="px-4 py-3">
-                        {teacher.classes.length === 0
-                          ? "-"
-                          : teacher.classes.map((item) => item.name).join(", ")}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                            teacher.status === "ACTIVE"
-                              ? "bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)]"
-                              : "bg-[var(--ll-surface-muted)] text-[var(--ll-text)]"
-                          }`}
-                        >
-                          {teacher.status === "ACTIVE" ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleResendInvite(teacher)}
-                            className="rounded-full border border-[var(--ll-border)] px-3 py-1 text-[11px] font-semibold text-[var(--ll-text)]"
-                          >
-                            Resend Invite
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(teacher)}
-                            className="rounded-full border border-[var(--ll-border)] px-3 py-1 text-[11px] font-semibold text-[var(--ll-text)]"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeactivate(teacher)}
-                            className="rounded-full border border-red-500/30 px-3 py-1 text-[11px] font-semibold text-red-300"
-                          >
-                            Deactivate
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
-    </main>
-  );
+  const wanted = search.trim().toLowerCase();
+  const found = (teachers ?? []).filter((row) => !wanted || [row.name, row.email, row.phone, row.subjectSpecialty, ...row.classes.map((item) => item.name)].some((value) => value?.toLowerCase().includes(wanted))).sort((a, b) => a.name.localeCompare(b.name));
+  return <div className="home people" aria-busy={!teachers && !failed}>
+    <header className="home-top"><div><h1>Teachers</h1>{teachers && <p>{teachers.length} {teachers.length === 1 ? "teacher" : "teachers"} in your school</p>}</div><InteractiveButton primary onClick={() => start("new")}>Add a teacher</InteractiveButton></header>
+    <div role="status">{said && <p className="home-unsent" data-problem={said.problem || undefined}>{said.words}</p>}</div>
+    {signIn && <SignInDetails person={signIn} onClose={() => setSignIn(null)} />}
+    {open && <section className="home-panel" aria-labelledby="teacher-heading"><h2 id="teacher-heading">{open === "new" ? "Add a teacher" : `Change ${open.name}`}</h2><form onSubmit={save}>
+      <label>Full name<input required value={form.fullName} onChange={set("fullName")} /></label>
+      <label>Email<input type="email" value={form.email} onChange={set("email")} /></label>
+      <label>Phone<input type="tel" value={form.phone} onChange={set("phone")} /></label>
+      <label>Main subject, if there is one<input value={form.subjectSpecialty} onChange={set("subjectSpecialty")} /></label>
+      <div className="people-actions"><InteractiveButton primary type="submit" disabled={busy}>{busy ? "Saving…" : open === "new" ? "Add this teacher" : "Save"}</InteractiveButton><InteractiveButton disabled={busy} onClick={() => { setOpen(null); setSaid(null); }}>Cancel</InteractiveButton></div></form></section>}
+    {failed && <div className="home-unsent" data-problem role="alert"><p>{teachers ? "The list could not be refreshed. It may be old." : "The teachers could not load."}</p><InteractiveButton onClick={() => void load()}>Try again</InteractiveButton></div>}
+    {!teachers ? !failed && <p role="status">Loading the teachers…</p> : !teachers.length ? <p>No teachers yet. Add the first one.</p> : <section className="home-panel" aria-label="Teachers">
+      <label className="people-find">Find a teacher<input type="search" value={search} placeholder="Name, class, phone or email" onChange={(event) => setSearch(event.target.value)} /></label>
+      {!found.length ? <p role="status">No teacher matches that.</p> : <ul className="home-list">{found.map((row) => { const closed = row.status === "INACTIVE"; return <li key={row.id}><div className="home-row">
+        <span><b>{row.name}</b><small>{[row.subjectSpecialty, row.classes.length ? row.classes.map((item) => item.name).join(", ") : "No class yet"].filter(Boolean).join(" · ")}</small><small>{[row.phone, realEmail(row.email), row.loginId && `ID ${row.loginId}`].filter(Boolean).join(" · ")}</small></span>
+        {closed && <span className="staff-tag">Account closed</span>}
+        {/* A closed account opens again only with a new PIN, so it has no other button. */}
+        <div className="people-actions">{!closed && <InteractiveButton disabled={busy} onClick={() => start(row)}>Change</InteractiveButton>}<InteractiveButton disabled={busy} onClick={() => newPin(row)}>{closed ? "Open again with a new PIN" : "New PIN"}</InteractiveButton>{!closed && <InteractiveButton disabled={busy} onClick={() => close(row)}>Close account</InteractiveButton>}</div>
+      </div></li>; })}</ul>}
+    </section>}
+  </div>;
 }

@@ -1,177 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
+import { count, percent, plain, readableTaught, standing, STANDING_WORDS, type Taught } from "@/components/ministry/figures";
+import { useAnswer } from "@/components/ministry/useAnswer";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
-type ComplianceDistrict = {
-  districtId: string;
-  districtName: string;
-  region: string | null;
-  schoolCount: number;
-  scheduledWorkTotal: number;
-  scheduledWorkDelivered: number;
-  compliancePct: number | null;
-};
-
-type InterventionDistrict = {
-  districtId: string;
-  interventionCount: number;
-  riskFlags: Record<string, number>;
-};
+type Warnings = { byDistrict: { districtId: string; interventionCount: number; riskFlags: Record<string, number> }[] };
 
 export default function MoeDistrictDetailPage() {
-  const params = useParams();
-  const districtId = params.districtId as string;
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [district, setDistrict] = useState<ComplianceDistrict | null>(null);
-  const [intervention, setIntervention] = useState<InterventionDistrict | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      fetch("/api/moe/delivery-compliance", { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/moe/intervention-impact", { cache: "no-store" }).then((r) => r.json()),
-    ])
-      .then(([comp, inter]) => {
-        if (!active) return;
-        if (comp?.error || inter?.error) {
-          setError("Unable to load district data — please refresh.");
-          return;
-        }
-        const match = (comp.byDistrict ?? []).find((d: ComplianceDistrict) => d.districtId === districtId);
-        setDistrict(match ?? null);
-        const interMatch = (inter.byDistrict ?? []).find((d: InterventionDistrict) => d.districtId === districtId);
-        setIntervention(interMatch ?? null);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("Unable to load district data — please refresh.");
-      })
-      .finally(() => {
-        if (!active) return;
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [districtId]);
-
-  const riskFlags = useMemo(() => {
-    if (!intervention?.riskFlags) return [];
-    return Object.entries(intervention.riskFlags).map(([flag, count]) => ({
-      flag,
-      count,
-    }));
-  }, [intervention]);
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-[var(--ll-yellow)]">District Detail</p>
-          <h1 className="text-3xl font-semibold">
-            {district?.districtName ?? "District Overview"}
-          </h1>
-          <p className="text-sm text-[var(--ll-text-muted)]">
-            Aggregated compliance and intervention data. No student-level details.
-          </p>
-        </div>
-        <Link
-          href="/moe/dashboard"
-          className="rounded-full border border-[var(--ll-border)] px-3 py-1.5 text-xs text-[var(--ll-text)] hover:text-[var(--ll-text)]"
-        >
-          ← Back to dashboard
-        </Link>
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="h-16 rounded-xl bg-white/5 animate-pulse" />
-          ))}
-        </div>
-      ) : !district ? (
-        <div className="rounded-xl border border-[var(--ll-border)] bg-black/10 p-6 text-sm text-[var(--ll-text-muted)]">
-          District data not available yet.
-        </div>
-      ) : (
-        <>
-          <section className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-5">
-              <p className="text-xs text-[var(--ll-text-muted)]">Schools</p>
-              <p className="mt-2 text-2xl font-semibold text-[var(--ll-yellow)]">
-                {district.schoolCount}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-5">
-              <p className="text-xs text-[var(--ll-text-muted)]">Lessons Delivered</p>
-              <p className="mt-2 text-2xl font-semibold text-[var(--ll-silver)]">
-                {district.scheduledWorkDelivered}/{district.scheduledWorkTotal}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-5">
-              <p className="text-xs text-[var(--ll-text-muted)]">Compliance</p>
-              <p className="mt-2 text-2xl font-semibold text-[var(--ll-yellow)]">
-                {district.compliancePct == null ? "—" : `${district.compliancePct.toFixed(1)}%`}
-              </p>
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-6">
-            <h2 className="text-lg font-semibold">School List</h2>
-            <p className="text-xs text-[var(--ll-text-faint)]">
-              School-level breakdown is not yet available via MOE API.
-            </p>
-            <div className="mt-4 rounded-xl border border-[var(--ll-border)] bg-black/10 p-6 text-sm text-[var(--ll-text-muted)]">
-              No school list available for this district.
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-6">
-            <h2 className="text-lg font-semibold">Mastery Breakdown by Subject</h2>
-            <p className="text-xs text-[var(--ll-text-faint)]">
-              Subject-level mastery rates will appear once MOE subject metrics are enabled.
-            </p>
-            <div className="mt-4 rounded-xl border border-[var(--ll-border)] bg-black/10 p-6 text-sm text-[var(--ll-text-muted)]">
-              No mastery breakdown available yet.
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-[var(--ll-border)] bg-white/5 p-6">
-            <h2 className="text-lg font-semibold">Active Interventions</h2>
-            <p className="text-xs text-[var(--ll-text-faint)]">
-              Aggregated counts of intervention alerts (no student data).
-            </p>
-            {riskFlags.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-[var(--ll-border)] bg-black/10 p-6 text-sm text-[var(--ll-text-muted)]">
-                No interventions recorded for this district.
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-3 md:grid-cols-3">
-                {riskFlags.map((rf) => (
-                  <div key={rf.flag} className="rounded-xl border border-[var(--ll-border)] bg-black/10 p-4">
-                    <p className="text-xs text-[var(--ll-text-faint)]">{rf.flag}</p>
-                    <p className="mt-2 text-2xl font-semibold text-[var(--ll-danger)]">{rf.count}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-    </div>
-  );
+  const id = useParams()?.districtId;
+  const { data, again } = useAnswer<Taught>("/api/moe/delivery-compliance", readableTaught);
+  const { data: warnings } = useAnswer<Warnings>("/api/moe/intervention-impact", (body) => Array.isArray(body.byDistrict));
+  const row = data?.byDistrict.find((one) => one.districtId === id), flags = Object.entries(warnings?.byDistrict.find((one) => one.districtId === id)?.riskFlags ?? {});
+  return <div className="home" aria-busy={data === undefined}><header className="parent-top"><h1>{row?.districtName ?? "District"}</h1>{row?.region && <p>{row.region}</p>}</header><div className="parent-stack">
+    {data === undefined ? <p role="status">Loading the district…</p> : data === null ? <section className="home-panel"><p role="alert">The district could not load.</p><InteractiveButton onClick={again}>Try again</InteractiveButton></section> : !row ? <section className="home-panel"><p>This district could not be found.</p></section> : <>
+      <section className="admin-facts" aria-label="This district"><ul className="staff-facts">{[["Schools", plain(row.schoolCount)], ["Pupils", plain(row.studentCount)], ["Lessons taught", row.scheduledWorkTotal ? `${plain(row.scheduledWorkDelivered)} of ${plain(row.scheduledWorkTotal)}` : "None planned yet"], ["Taught as planned", percent(row.compliancePct, "Nothing planned yet")]].map(([words, value]) => <li key={words}><div className="ministry-fact"><span>{words}</span><b data-unknown={!/\d/.test(value) || undefined}>{value}</b></div></li>)}</ul></section>
+      {row.schoolCount > 0 && <p><span className="staff-tag">{STANDING_WORDS[standing(row)]}</span></p>}
+      <section className="home-panel" aria-labelledby="warn-heading"><h2 id="warn-heading">Learning warnings</h2>{warnings === undefined ? <p role="status">Loading…</p> : warnings === null ? <p>The warnings could not load.</p> : !flags.length ? <p>No warning has been recorded for this district.</p> : <ul className="home-list">{flags.map(([flag, number]) => <li key={flag}><div className="home-row"><span><b>{flag.replace(/_/g, " ").toLowerCase()}</b></span><strong className="home-state">{count(number, "warning")}</strong></div></li>)}</ul>}</section></>}
+    <div><InteractiveButton href="/moe/districts">All districts</InteractiveButton></div>
+  </div></div>;
 }

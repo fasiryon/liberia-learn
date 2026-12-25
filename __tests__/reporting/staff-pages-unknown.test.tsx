@@ -13,32 +13,33 @@ vi.mock("@/lib/db", () => ({ prisma: new Proxy({}, { get: (_t, model: string) =>
 vi.mock("next-auth", () => ({ getServerSession: async () => ({ user: { id: "a1", role: "ADMIN", schoolId: "s1", name: "Admin" } }) }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/components/NotificationBell", () => ({ NotificationBell: () => null }));
 vi.mock("@/components/EventCalendar", () => ({ EventCalendar: () => null }));
 import AdminPage from "@/app/admin/page";
 import WeeklyReport from "@/app/teacher/weekly-report/page";
 
-const cls = { id: "c1", name: "Grade 7", subject: "MATH", Teacher: { name: "Mary Pewee" }, enrollments: [{ studentId: "p1", Student: { id: "p1", currentGrade: 7, user: { name: "Pupil One" } } }], scheduledWork: [] };
+const cls = { id: "c1", name: "Grade 7", subject: "MATH", Teacher: { name: "Mary Pewee" }, teacherAssignments: [], _count: { scheduledWork: 0 }, enrollments: [{ studentId: "p1", Student: { id: "p1", currentGrade: 7, user: { name: "Pupil One" } } }], scheduledWork: [] };
 beforeEach(() => { db.calls = []; db.rows = { class: [cls], school: [{ name: "Demo School", onboardingStep: 5 }] }; });
 const admin = async () => { const box = document.createElement("div"); box.innerHTML = renderToStaticMarkup(await AdminPage()); return box.textContent!.replace(/\s+/g, " "); };
 
 describe("the administrator page", () => {
   it("writes no data in words, never as 0%", async () => {
     const text = await admin();
-    expect(text).toContain("Attendance (30d)No data yet"); expect(text).not.toContain("0%");
-    expect(text).toContain("Not enough work yet. No student has been assessed."); expect(text).not.toContain("Great work");
+    expect(text).toContain("Pupils hereNot taken yet"); expect(text).toContain("Attendance was not taken."); expect(text).not.toContain("0%");
+    expect(text).toContain("Not enough work yet. No pupil has been assessed."); expect(text).not.toContain("Great work");
   });
   it("asks only for pupils who were really assessed", async () => {
     await admin();
     const asked = db.calls.filter(([name]) => name === "studentMasteryProfile.findMany");
-    expect(asked).toHaveLength(2); for (const [, args] of asked) expect(args.where.lastAssessedAt).toEqual({ not: null });
+    expect(asked).toHaveLength(1); for (const [, args] of asked) expect(args.where.lastAssessedAt).toEqual({ not: null });
   });
   it("still shows a real 0", async () => {
-    db.rows.attendanceRecord = [{ studentId: "p1", status: "ABSENT", Meeting: { classId: "c1" } }];
-    expect(await admin()).toContain("Attendance (30d)0%");
+    db.rows.attendance = [{ studentId: "p1", classId: "c1", status: "ABSENT", date: new Date(new Date().toISOString().slice(0, 10)), _count: { _all: 1 } }];
+    expect(await admin()).toContain("Pupils here0of 1 marked so far");
   });
   it("says so when the numbers could not be loaded", async () => {
-    db.rows.auditLog = new Error("down"); const text = await admin();
-    expect(text).toContain("This list could not be loaded."); expect(text).toContain("Lessons This MonthNot known");
+    db.rows.studentMasteryProfile = new Error("down"); db.rows.user = new Error("down"); const text = await admin();
+    expect(text).toContain("This list could not be loaded."); expect(text).toContain("TeachersNot known");
   });
 });
 

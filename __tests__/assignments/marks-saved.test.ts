@@ -75,6 +75,27 @@ describe("a typed mark", () => {
   });
 });
 
+describe("a mark changed since the page was opened", () => {
+  const send = (expectedScore: number | null) => gradeSubmission(post({ grade: 12, expectedScore }), { params: { submissionId: "sub" } });
+  it("is refused when another mark is stored", async () => {
+    db.find.mockResolvedValue(row({ score: 15 }));
+    const response = await send(null);
+    expect([response.status, (await response.json()).code]).toEqual([409, "MARK_CHANGED"]);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+  it("is refused when it changes while saving, and nobody is told", async () => {
+    db.find.mockResolvedValue(row({ score: null }));
+    db.update.mockRejectedValue(Object.assign(new Error("gone"), { code: "P2025" }));
+    expect((await send(null)).status).toBe(409);
+    expect(db.update.mock.calls[0][0].where).toEqual({ id: "sub", score: null });
+    expect(sent.graded).not.toHaveBeenCalled();
+  });
+  it("is saved when nothing changed", async () => {
+    db.find.mockResolvedValue(row({ score: 15 }));
+    expect((await send(15)).status).toBe(200);
+  });
+});
+
 describe("approving the software's suggestion", () => {
   it("saves its share of the points: 85% of 20 is 17", async () => {
     expect((await approve(post({ expectedMark: 17 }), { params: { submissionId: "sub" } })).status).toBe(200);

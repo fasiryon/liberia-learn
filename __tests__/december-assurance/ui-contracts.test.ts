@@ -66,7 +66,7 @@ describe("navigation targets exist", () => {
   it.each([
     ["app/teacher/homework/page.tsx", "/teacher/homework/create", "app/teacher/homework/new/page.tsx"],
     ["lib/intelligence/teacherAlerts.ts", "/teacher/interventions", "app/teacher/intelligence/page.tsx"],
-    ["app/guardian/GuardianDashboardClient.tsx", "/guardian/lessons", "app/guardian/progress/page.tsx"],
+    ["components/parent/ParentHome.tsx", "/guardian/lessons", "app/guardian/schoolwork/page.tsx"],
     ["app/share/certificate/[id]/page.tsx", "href=\"/register\"", "app/guardian/register/page.tsx"],
     ["app/moe/dashboard/page.tsx", "/moe/audit", "app/moe/dashboard/page.tsx"],
     ["components/GlobalSearch.tsx", "href: \"/events\"", "app/student/events/page.tsx"],

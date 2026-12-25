@@ -8,9 +8,9 @@ import type { OnboardingStep } from "@/components/onboarding/OnboardingChecklist
 const STEPS: OnboardingStep[] = [
   {
     step: 1,
-    title: "View the national dashboard",
+    title: "See the country at a glance",
     description: "See enrollment, delivery, and performance across all schools.",
-    actionLabel: "Open dashboard",
+    actionLabel: "Open Home",
     href: "/moe/dashboard",
     Icon: BarChart2,
   },
@@ -63,10 +63,10 @@ export default async function MoeOnboardingPage() {
   return (
     <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
       <OnboardingChecklist
-        title="Welcome to the MOE Dashboard"
-        subtitle="National education oversight for the Republic of Liberia. Follow these steps to get started."
+        title="Welcome to the Ministry pages"
+        subtitle="Totals for the schools that use LiberiaLearn. Follow these steps to get started."
         steps={STEPS}
-        primaryAction={{ label: "Open national dashboard", href: "/moe/dashboard" }}
+        primaryAction={{ label: "Open Home", href: "/moe/dashboard" }}
         secondaryAction={{ label: "Skip", href: "/moe/dashboard" }}
         accentColor="teal"
       />
