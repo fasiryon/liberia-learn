@@ -123,8 +123,13 @@ describe("a student's homework", () => {
     expect(links).toContain("/student/assignments/a-1");
     expect(links).not.toContain("/student/homework/handed");
     expect(links[0]).toBe("/student/homework/late");
-    expect(box.querySelector("a[aria-label='Open due work: late']")?.getAttribute("href")).toBe("/student/homework/late");
-    expect(box.querySelector("a[aria-label='Open homework: open']")).not.toBeNull();
+    // What a screen reader says is what the page shows: the title, and that it is late.
+    const due = box.querySelector("a.home-due")!;
+    expect(due.getAttribute("href")).toBe("/student/homework/late");
+    expect(due.textContent).toMatch(/^Open due work: late.*Overdue · 5 Jan/);
+    const rows = [...box.querySelectorAll("[aria-labelledby=hand-in-heading] a")];
+    expect(rows.find((a) => a.getAttribute("href") === "/student/homework/late")!.textContent).toMatch(/^Open homework: late.*Overdue/);
+    for (const link of [due, ...rows]) expect(link.hasAttribute("aria-label")).toBe(false);
   });
 });
 
