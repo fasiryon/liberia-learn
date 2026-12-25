@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { enoughPupils } from "@/lib/moe/smallGroups";
 
 export type SchoolExportMetrics = {
   schoolId: string;
@@ -11,6 +12,7 @@ export type SchoolExportMetrics = {
   activeStudents: number;
   /** Null when there was nothing to measure. */
   avgLessonCompletionPct: number | null;
+  /** Null also when fewer than five pupils took an exam. */
   avgExamScore: number | null;
   placementTestsCompleted: number;
   interventionRatePct: number | null;
@@ -127,7 +129,7 @@ export async function getSchoolExportMetrics(district?: string) {
             student: { user: { schoolId: school.id } },
             submittedAt: { not: null },
           },
-          select: { score: true },
+          select: { score: true, studentId: true },
         }),
         prisma.placementTest.count({
           where: { student: { user: { schoolId: school.id } } },
@@ -147,7 +149,7 @@ export async function getSchoolExportMetrics(district?: string) {
           ? Math.round((completedProgressRows / allProgressRows) * 10000) / 100
           : null;
       const avgExamScore =
-        examAttempts.length > 0
+        enoughPupils(examAttempts.map((attempt) => attempt.studentId))
           ? Math.round(
               (examAttempts.reduce((sum, attempt) => sum + attempt.score, 0) /
                 examAttempts.length) *

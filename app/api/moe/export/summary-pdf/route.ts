@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isMoePortalEnabled } from "@/lib/serverFlags";
 import { prisma } from "@/lib/db";
 import { requireMoeExportUser } from "@/lib/moe/exportUtils";
+import { enoughPupils } from "@/lib/moe/smallGroups";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 
 // route-policy: auth=session; scope=national; authority=elevated; rationale=MOE aggregate export requires governance export permission
@@ -51,7 +52,7 @@ export async function GET() {
       }),
       prisma.examAttempt.findMany({
         where: { submittedAt: { not: null } },
-        select: { score: true },
+        select: { score: true, studentId: true },
       }),
       prisma.studentProgress.count({ where: { completedAt: { not: null } } }),
       prisma.interventionRecommendation.count(),
@@ -88,7 +89,7 @@ export async function GET() {
     ]);
 
     const avgExamScore =
-      examAttempts.length > 0
+      enoughPupils(examAttempts.map((attempt) => attempt.studentId))
         ? Math.round(
             (examAttempts.reduce((sum, attempt) => sum + attempt.score, 0) /
               examAttempts.length) *
@@ -179,7 +180,7 @@ export async function GET() {
         <div class="card"><div class="label">Total Schools</div><div class="value">${totalSchools}</div></div>
         <div class="card"><div class="label">Total Students</div><div class="value">${totalStudents}</div></div>
         <div class="card"><div class="label">Active This Month</div><div class="value">${activeThisMonth.length}</div></div>
-        <div class="card"><div class="label">Avg Exam Score</div><div class="value">${avgExamScore === null ? "No data yet" : `${avgExamScore}%`}</div></div>
+        <div class="card"><div class="label">Avg Exam Score</div><div class="value">${avgExamScore === null ? (examAttempts.length ? "Too few pupils to show" : "No data yet") : `${avgExamScore}%`}</div></div>
         <div class="card"><div class="label">Lessons Delivered</div><div class="value">${lessonsDelivered}</div></div>
         <div class="card"><div class="label">Interventions Triggered</div><div class="value">${interventionsTriggered}</div></div>
       </div>

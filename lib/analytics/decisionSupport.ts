@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { excludeSyntheticSchoolWhere } from "@/lib/loadTest/syntheticIdentity";
 import { dueOrTaught } from "@/lib/moe/plannedLessons";
+import { enoughPupils } from "@/lib/moe/smallGroups";
 
 type SchoolScope = {
   schoolId: string;
@@ -58,8 +59,10 @@ export type MoeDecisionIntelligence = {
     schoolCount: number;
     studentCount: number;
     averageQuizScorePct: number | null;
-    deliveryRatePct: number;
-    activeRatePct: number;
+    /** There are results, but from fewer than five pupils. */
+    tooFewPupils: boolean;
+    deliveryRatePct: number | null;
+    activeRatePct: number | null;
   }>;
   schoolComparisons: Array<{
     schoolId: string;
@@ -67,15 +70,16 @@ export type MoeDecisionIntelligence = {
     districtName: string;
     studentCount: number;
     averageQuizScorePct: number | null;
-    deliveryRatePct: number;
-    activeRatePct: number;
+    tooFewPupils: boolean;
+    deliveryRatePct: number | null;
+    activeRatePct: number | null;
   }>;
+  /** Only where at least five pupils have a result: a row here already says the result was low. */
   subjectWeaknessHeatmap: Array<{
     subject: string;
     districtId: string;
     districtName: string;
     averageQuizScorePct: number | null;
-    attempts: number;
     severity: "low" | "medium" | "high";
   }>;
   curriculumAdoptionTrends: Array<{
@@ -90,12 +94,10 @@ export type MoeDecisionIntelligence = {
     schools: number;
     schoolsWithActivity: number;
     schoolsWithDeliveredLessons: number;
-    deliveryRatePct: number;
-    nationalActiveRatePct: number;
+    deliveryRatePct: number | null;
+    nationalActiveRatePct: number | null;
   };
 };
-
-const MIN_PUPILS = 5;
 
 function clampPercent(value: number) {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -109,6 +111,18 @@ function average(values: number[]) {
 function pct(numerator: number, denominator: number) {
   return denominator > 0 ? clampPercent((numerator / denominator) * 100) : 0;
 }
+
+/** Nothing to count is not 0%. */
+const share = (numerator: number, denominator: number) => (denominator > 0 ? pct(numerator, denominator) : null);
+
+type Results = { scores: number[]; pupils: Set<string> };
+const noResults = (): Results => ({ scores: [], pupils: new Set() });
+const addResult = (results: Results, score: number, pupil: string | null) => { results.scores.push(score); if (pupil) results.pupils.add(pupil); };
+/** An average for the Ministry. Hidden here, before any sorting or cutting, so the order gives nothing away. */
+const shownAverage = ({ scores, pupils }: Results) => ({
+  averageQuizScorePct: enoughPupils(pupils) ? clampPercent(average(scores)! * 100) : null,
+  tooFewPupils: scores.length > 0 && !enoughPupils(pupils),
+});
 
 function scoreBand(scorePct: number): ScoreBand["label"] {
   if (scorePct < 50) return "0-49";
@@ -487,40 +501,37 @@ export async function buildMoeDecisionIntelligence(
     activeBySchool.set(event.schoolId, set);
   }
 
-  const scoresBySchool = new Map<string, number[]>();
-  const resultsBySubject = new Map<string, { scores: number[]; pupils: Set<string> }>();
-  const scoresByDistrictSubject = new Map<string, { scores: number[]; districtId: string; districtName: string; subject: string }>();
+  const scoresBySchool = new Map<string, Results>();
+  const resultsBySubject = new Map<string, Results>();
+  const scoresByDistrictSubject = new Map<string, Results & { districtId: string; districtName: string; subject: string }>();
   for (const attempt of attempts) {
     if (!attempt.schoolId || typeof attempt.score !== "number") continue;
     const school = schoolMeta.get(attempt.schoolId);
     const subject = attempt.subject ?? "GENERAL";
     if (school) {
-      const results = resultsBySubject.get(subject) ?? { scores: [], pupils: new Set<string>() };
-      results.scores.push(attempt.score);
-      if (attempt.studentId) results.pupils.add(attempt.studentId);
+      const results = resultsBySubject.get(subject) ?? noResults();
+      addResult(results, attempt.score, attempt.studentId);
       resultsBySubject.set(subject, results);
     }
-    const schoolScores = scoresBySchool.get(attempt.schoolId) ?? [];
-    schoolScores.push(attempt.score);
+    const schoolScores = scoresBySchool.get(attempt.schoolId) ?? noResults();
+    addResult(schoolScores, attempt.score, attempt.studentId);
     scoresBySchool.set(attempt.schoolId, schoolScores);
 
     const districtId = school?.districtId ?? "unknown";
     const districtName = school?.districtName ?? "Unassigned district";
     const key = `${districtId}::${subject}`;
     const bucket = scoresByDistrictSubject.get(key) ?? {
-      scores: [],
+      ...noResults(),
       districtId,
       districtName,
       subject,
     };
-    bucket.scores.push(attempt.score);
+    addResult(bucket, attempt.score, attempt.studentId);
     scoresByDistrictSubject.set(key, bucket);
   }
 
   const schoolComparisons = Array.from(schoolMeta.values())
     .map((school) => {
-      const scores = scoresBySchool.get(school.schoolId) ?? [];
-      const avgScore = average(scores);
       const delivery = schoolDelivery.get(school.schoolId) ?? {
         total: 0,
         delivered: 0,
@@ -531,20 +542,20 @@ export async function buildMoeDecisionIntelligence(
         schoolName: school.schoolName,
         districtName: school.districtName,
         studentCount: school.studentCount,
-        averageQuizScorePct: avgScore == null ? null : clampPercent(avgScore * 100),
-        deliveryRatePct: pct(delivery.delivered, delivery.total),
-        activeRatePct: pct(activeStudents, school.studentCount),
+        ...shownAverage(scoresBySchool.get(school.schoolId) ?? noResults()),
+        deliveryRatePct: share(delivery.delivered, delivery.total),
+        activeRatePct: share(activeStudents, school.studentCount),
       };
     })
     .sort((left, right) => {
-      const leftScore = left.averageQuizScorePct ?? 0;
-      const rightScore = right.averageQuizScorePct ?? 0;
+      const leftScore = left.averageQuizScorePct ?? -1;
+      const rightScore = right.averageQuizScorePct ?? -1;
       return rightScore - leftScore;
     });
 
   const districtBuckets = new Map<
     string,
-    { districtId: string; districtName: string; schools: Set<string>; students: number; scores: number[]; delivered: number; total: number; active: number }
+    { districtId: string; districtName: string; schools: Set<string>; students: number; results: Results; delivered: number; total: number; active: number }
   >();
   for (const school of schoolMeta.values()) {
     const bucket = districtBuckets.get(school.districtId) ?? {
@@ -552,14 +563,16 @@ export async function buildMoeDecisionIntelligence(
       districtName: school.districtName,
       schools: new Set<string>(),
       students: 0,
-      scores: [],
+      results: noResults(),
       delivered: 0,
       total: 0,
       active: 0,
     };
     bucket.schools.add(school.schoolId);
     bucket.students += school.studentCount;
-    bucket.scores.push(...(scoresBySchool.get(school.schoolId) ?? []));
+    const results = scoresBySchool.get(school.schoolId) ?? noResults();
+    bucket.results.scores.push(...results.scores);
+    results.pupils.forEach((pupil) => bucket.results.pupils.add(pupil));
     const delivery = schoolDelivery.get(school.schoolId);
     bucket.total += delivery?.total ?? 0;
     bucket.delivered += delivery?.delivered ?? 0;
@@ -583,27 +596,25 @@ export async function buildMoeDecisionIntelligence(
   return {
     districtComparisons: Array.from(districtBuckets.values())
       .map((bucket) => {
-        const avgScore = average(bucket.scores);
         return {
           districtId: bucket.districtId,
           districtName: bucket.districtName,
           schoolCount: bucket.schools.size,
           studentCount: bucket.students,
-          averageQuizScorePct: avgScore == null ? null : clampPercent(avgScore * 100),
-          deliveryRatePct: pct(bucket.delivered, bucket.total),
-          activeRatePct: pct(bucket.active, bucket.students),
+          ...shownAverage(bucket.results),
+          deliveryRatePct: share(bucket.delivered, bucket.total),
+          activeRatePct: share(bucket.active, bucket.students),
         };
       })
       .sort((left, right) => {
-        const leftScore = left.averageQuizScorePct ?? 0;
-        const rightScore = right.averageQuizScorePct ?? 0;
-        return rightScore - leftScore || right.deliveryRatePct - left.deliveryRatePct;
+        const leftScore = left.averageQuizScorePct ?? -1;
+        const rightScore = right.averageQuizScorePct ?? -1;
+        return rightScore - leftScore || (right.deliveryRatePct ?? -1) - (left.deliveryRatePct ?? -1);
       }),
     schoolComparisons: schoolComparisons.slice(0, 12),
     subjectWeaknessHeatmap: Array.from(scoresByDistrictSubject.values())
       .map((bucket) => {
-        const avgScore = average(bucket.scores);
-        const scorePct = avgScore == null ? null : clampPercent(avgScore * 100);
+        const scorePct = shownAverage(bucket).averageQuizScorePct;
         const severity: "low" | "medium" | "high" =
           scorePct == null || scorePct >= 70
             ? "low"
@@ -615,7 +626,6 @@ export async function buildMoeDecisionIntelligence(
           districtId: bucket.districtId,
           districtName: bucket.districtName,
           averageQuizScorePct: scorePct,
-          attempts: bucket.scores.length,
           severity,
         };
       })
@@ -633,7 +643,7 @@ export async function buildMoeDecisionIntelligence(
     subjectResults: Array.from(resultsBySubject.entries())
       .map(([subject, row]) => ({
         subject,
-        averageQuizScorePct: row.pupils.size < MIN_PUPILS ? null : clampPercent(average(row.scores)! * 100),
+        averageQuizScorePct: shownAverage(row).averageQuizScorePct,
         attempts: row.scores.length,
       }))
       .sort((left, right) => left.subject.localeCompare(right.subject)),
@@ -644,8 +654,8 @@ export async function buildMoeDecisionIntelligence(
       schoolsWithDeliveredLessons: Array.from(schoolDelivery.entries()).filter(
         ([id, row]) => row.delivered > 0 && schoolMeta.has(id)
       ).length,
-      deliveryRatePct: pct(totalDelivered, totalScheduled),
-      nationalActiveRatePct: pct(activeNational, totalStudents),
+      deliveryRatePct: share(totalDelivered, totalScheduled),
+      nationalActiveRatePct: share(activeNational, totalStudents),
     },
   };
 }

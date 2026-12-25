@@ -35,6 +35,8 @@ vi.mock("@/lib/db", () => ({
 
 import { GET } from "@/app/api/moe/dashboard/route";
 
+const sat = (subject: string, pupils: number, passed: number) => Array.from({ length: pupils }, (_, n) => ({ passed: n < passed, studentId: `p${n}`, integrityFlags: [], exam: { subject } }));
+
 describe("MOE dashboard examStats", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -82,16 +84,24 @@ describe("MOE dashboard examStats", () => {
   it("nationalPassRate is computed correctly", async () => {
     mockExamCount.mockResolvedValue(2);
     mockExamAttemptFindMany.mockResolvedValue([
-      { passed: true, integrityFlags: [], exam: { subject: "MATH" } },
-      { passed: false, integrityFlags: ["tab_switch"], exam: { subject: "MATH" } },
-      { passed: true, integrityFlags: [], exam: { subject: "SCIENCE" } },
+      ...sat("MATH", 5, 3),
+      ...sat("SCIENCE", 5, 5),
+      ...sat("CIVICS", 4, 0),
     ]);
     mockExamCertificationCount.mockResolvedValue(2);
     mockExamAttemptCount.mockResolvedValue(1);
 
     const res = await GET();
     const body = await res.json();
-    expect(body.examStats.nationalPassRate).toBeCloseTo(66.67, 2);
+    // Civics has four pupils. It is hidden, and it cannot be worked out from the country's rate.
+    expect(body.examStats.nationalPassRate).toBe(80);
+    expect(body.examStats.subjectBreakdown).toEqual([{ subject: "MATH", attempts: 5, passRate: 60 }, { subject: "SCIENCE", attempts: 5, passRate: 100 }, { subject: "CIVICS", attempts: 4, passRate: null }]);
+  });
+
+  it("one pupil who sat five times is still one pupil", async () => {
+    mockExamAttemptFindMany.mockResolvedValue(sat("MATH", 5, 5).map((row) => ({ ...row, studentId: "same" })));
+    const { examStats } = await (await GET()).json();
+    expect([examStats.nationalPassRate, examStats.subjectBreakdown[0].passRate]).toEqual([null, null]);
   });
 
   it("subjectBreakdown includes all subjects with attempts", async () => {

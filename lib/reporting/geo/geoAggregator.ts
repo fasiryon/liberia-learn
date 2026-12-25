@@ -6,6 +6,8 @@ import { GEO_COUNTIES } from "@/lib/reporting/geo/counties";
 export type GeoCountyPerformance = {
   county: LiberianCounty;
   hasData: boolean;
+  /** Different pupils with a result behind the averages. */
+  assessedPupils?: number;
   metrics: {
     masteryAvg: number | null;
     growthAvg: number | null;
@@ -20,6 +22,7 @@ export type GeoPerformanceResult = {
 };
 
 type CountyAccumulator = {
+  pupils: Set<string>;
   masterySum: number;
   masteryCount: number;
   growthSum: number;
@@ -65,6 +68,7 @@ function assertValidPeriodRange(from: string, to: string) {
 
 function initAccumulator(): CountyAccumulator {
   return {
+    pupils: new Set(),
     masterySum: 0,
     masteryCount: 0,
     growthSum: 0,
@@ -89,6 +93,7 @@ export async function computeNationalGeoPerformance(params: {
     prisma.studentMasteryProfile.findMany({
       where: { lastAssessedAt: { gte: periodStart, lte: periodEnd } },
       select: {
+        studentId: true,
         currentScore: true,
         baselineScore: true,
         masteryState: true,
@@ -132,6 +137,7 @@ export async function computeNationalGeoPerformance(params: {
     if (!county) continue;
     const entry = byCounty.get(county);
     if (!entry) continue;
+    entry.pupils.add(row.studentId);
     entry.masterySum += row.currentScore;
     entry.masteryCount += 1;
     entry.growthSum += row.currentScore - row.baselineScore;
@@ -173,6 +179,7 @@ export async function computeNationalGeoPerformance(params: {
     return {
       county,
       hasData,
+      assessedPupils: acc.pupils.size,
       metrics: {
         masteryAvg,
         growthAvg,

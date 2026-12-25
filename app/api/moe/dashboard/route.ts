@@ -14,6 +14,7 @@ import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { getProductMetricsDashboard } from "@/lib/reporting/productMetrics";
 import { dueOrTaught } from "@/lib/moe/plannedLessons";
 import { requireMoeActor } from "@/lib/moe/authority";
+import { enoughPupils, tooFewAssessed } from "@/lib/moe/smallGroups";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { withRedisCache } from "@/lib/cache/redisCache";
 import { computeNationalGeoPerformance } from "@/lib/reporting/geo/geoAggregator";
@@ -34,7 +35,7 @@ const DASHBOARD_CACHE_TTL_SEC = 900; // 15 minutes
 function getDashboardCacheKey(): string {
   const now = new Date();
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  return `moe:dashboard:national:v4:${month}`;
+  return `moe:dashboard:national:v5:${month}`;
 }
 
 function getDefaultPeriodRange(): { from: string; to: string } {
@@ -57,7 +58,7 @@ async function getExamStats() {
   const examPrisma = prisma as typeof prisma & {
     exam?: { count: (args?: unknown) => Promise<number> };
     examAttempt?: {
-      findMany: (args?: unknown) => Promise<Array<{ passed: boolean; integrityFlags: string[]; exam: { subject: string } }>>;
+      findMany: (args?: unknown) => Promise<Array<{ passed: boolean; studentId: string; integrityFlags: string[]; exam: { subject: string } }>>;
       count: (args?: unknown) => Promise<number>;
     };
     examCertification?: { count: (args?: unknown) => Promise<number> };
@@ -66,7 +67,7 @@ async function getExamStats() {
   if (!examPrisma.exam || !examPrisma.examAttempt || !examPrisma.examCertification) {
     return {
       totalExamsPublished: 0,
-      examAttempts: [] as Array<{ passed: boolean; integrityFlags: string[]; exam: { subject: string } }>,
+      examAttempts: [] as Array<{ passed: boolean; studentId: string; integrityFlags: string[]; exam: { subject: string } }>,
       certificationIssued: 0,
       flaggedAttempts: 0,
     };
@@ -77,6 +78,7 @@ async function getExamStats() {
     examPrisma.examAttempt.findMany({
       select: {
         passed: true,
+        studentId: true,
         integrityFlags: true,
         exam: { select: { subject: true } },
       },
@@ -217,7 +219,7 @@ async function buildNationalAggregate() {
   // preserve those real labels and suppress metrics instead of returning an empty county list.
   const countyBreakdown = geoCounties.map((c) => {
     const countyStudents = countyStudentMap.get(c.county) ?? 0;
-    const suppressed = !c.hasData || countyStudents < MIN_COHORT;
+    const suppressed = !c.hasData || countyStudents < MIN_COHORT || tooFewAssessed(c.assessedPupils);
     return {
       county: c.county,
       hasData: c.hasData && !suppressed,
@@ -232,13 +234,19 @@ async function buildNationalAggregate() {
       ? Math.round((scheduledWorkDelivered / scheduledWorkTotal) * 10000) / 100
       : null;
 
-  const subjectBuckets = new Map<string, { attempts: number; passed: number }>();
+  const subjectBuckets = new Map<string, { attempts: number; passed: number; pupils: Set<string> }>();
   for (const attempt of examStats.examAttempts) {
-    const bucket = subjectBuckets.get(attempt.exam.subject) ?? { attempts: 0, passed: 0 };
+    const bucket = subjectBuckets.get(attempt.exam.subject) ?? { attempts: 0, passed: 0, pupils: new Set<string>() };
     bucket.attempts += 1;
+    bucket.pupils.add(attempt.studentId);
     if (attempt.passed) bucket.passed += 1;
     subjectBuckets.set(attempt.exam.subject, bucket);
   }
+
+  // The country's rate uses only the subjects shown, so a hidden one cannot be worked out from it.
+  const shownSubjects = Array.from(subjectBuckets.values()).filter((bucket) => enoughPupils(bucket.pupils));
+  const shownAttempts = shownSubjects.reduce((sum, bucket) => sum + bucket.attempts, 0);
+  const shownPassed = shownSubjects.reduce((sum, bucket) => sum + bucket.passed, 0);
 
   const totalInteractions = aiTotal?._count._all ?? 0;
   const totalTokens = aiTotal?._sum.tokensUsed ?? 0;
@@ -267,19 +275,13 @@ async function buildNationalAggregate() {
       totalExamsPublished: examStats.totalExamsPublished,
       totalAttempts: examStats.examAttempts.length,
       nationalPassRate:
-        examStats.examAttempts.length > 0
-          ? Math.round(
-              (examStats.examAttempts.filter((a) => a.passed).length /
-                examStats.examAttempts.length) *
-                10000
-            ) / 100
-          : null,
+        shownAttempts > 0 ? Math.round((shownPassed / shownAttempts) * 10000) / 100 : null,
       certificationIssued: examStats.certificationIssued,
       flaggedAttempts: examStats.flaggedAttempts,
       subjectBreakdown: Array.from(subjectBuckets.entries()).map(([subject, b]) => ({
         subject,
         attempts: b.attempts,
-        passRate: b.attempts > 0 ? Math.round((b.passed / b.attempts) * 10000) / 100 : 0,
+        passRate: enoughPupils(b.pupils) ? Math.round((b.passed / b.attempts) * 10000) / 100 : null,
       })),
     },
     // Product metrics

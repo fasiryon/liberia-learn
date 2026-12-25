@@ -54,12 +54,14 @@ beforeEach(() => {
   mockRecordMetricEvent.mockResolvedValue(undefined);
   mockMasteryFindMany.mockResolvedValue([
     {
+      studentId: "p1",
       currentScore: 0.8,
       baselineScore: 0.6,
       masteryState: "DECAYING",
       student: { user: { school: { county: "Montserrado" } } },
     },
     {
+      studentId: "p1",
       currentScore: 0.6,
       baselineScore: 0.5,
       masteryState: "MASTERED",
@@ -91,6 +93,7 @@ describe("computeNationalGeoPerformance", () => {
     const row = result.counties.find((c) => c.county === "Montserrado");
     expect(row).toBeTruthy();
     expect(row?.metrics.masteryAvg).toBeCloseTo(0.7, 4);
+    expect(row?.assessedPupils).toBe(1);
     expect(row?.metrics.growthAvg).toBeCloseTo(0.15, 4);
     expect(row?.metrics.atRiskPct).toBeCloseTo(0.5, 4);
     expect(row?.metrics.attendanceProxyAvg).toBeCloseTo(2 / 3, 4);

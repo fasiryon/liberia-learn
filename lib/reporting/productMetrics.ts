@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { enoughPupils } from "@/lib/moe/smallGroups";
 
 export type ProductMetricsPeriod = "7d" | "30d" | "90d";
 
@@ -15,7 +16,8 @@ export type DistrictOutcome = {
   districtId: string;
   districtName: string;
   lessonCompletionRate: number;
-  examPassRate: number;
+  /** Null when fewer than five pupils sent an exam. It is then left out of the score too. */
+  examPassRate: number | null;
   guardianEngagementRate: number;
   interventionImpactRate: number;
   compositeScore: number;
@@ -428,7 +430,7 @@ async function loadSnapshot({
     moeExportCount: safeExportRecords,
     activeStudentsPercent: asPercent(studentActivityUserIds.size, studentUsers.length),
     activeTeachersPercent: asPercent(teacherActivityUserIds.size, teacherUsers.length),
-    measured: { lessons: totalLessonRows, exams: submittedAttempts.length, guardians: linkedGuardians, interventions: safeInterventions.length },
+    measured: { lessons: totalLessonRows, exams: enoughPupils(submittedAttempts.map((row: any) => row?.student?.userId)) ? submittedAttempts.length : 0, guardians: linkedGuardians, interventions: safeInterventions.length },
   };
 }
 
@@ -476,6 +478,7 @@ async function buildDistrictOutcomes(window: WindowRange): Promise<DistrictOutco
       },
       select: {
         passed: true,
+        studentId: true,
         submittedAt: true,
         exam: { select: { schoolId: true } },
       },
@@ -534,6 +537,7 @@ async function buildDistrictOutcomes(window: WindowRange): Promise<DistrictOutco
       lessonCompleted: number;
       examSubmitted: number;
       examPassed: number;
+      examPupils: Set<string>;
       linkedGuardians: Set<string>;
       engagedGuardians: Set<string>;
       interventionsTotal: number;
@@ -551,6 +555,7 @@ async function buildDistrictOutcomes(window: WindowRange): Promise<DistrictOutco
       lessonCompleted: 0,
       examSubmitted: 0,
       examPassed: 0,
+      examPupils: new Set<string>(),
       linkedGuardians: new Set<string>(),
       engagedGuardians: new Set<string>(),
       interventionsTotal: 0,
@@ -577,6 +582,7 @@ async function buildDistrictOutcomes(window: WindowRange): Promise<DistrictOutco
     if (!district || !row.submittedAt) continue;
     const bucket = ensureDistrict(district.districtId, district.districtName);
     bucket.examSubmitted += 1;
+    bucket.examPupils.add((row as any).studentId);
     if (row.passed) bucket.examPassed += 1;
   }
 
@@ -603,12 +609,14 @@ async function buildDistrictOutcomes(window: WindowRange): Promise<DistrictOutco
   }
 
   return Array.from(buckets.values())
+    // Nothing measured is not a score of 0, and not the lowest district.
+    .filter((bucket) => bucket.lessonTotal > 0 || bucket.linkedGuardians.size > 0 || enoughPupils(bucket.examPupils))
     .map((bucket) => {
       const lessonCompletionRate = asPercent(bucket.lessonCompleted, bucket.lessonTotal);
-      const examPassRate = asPercent(bucket.examPassed, bucket.examSubmitted);
+      const examPassRate = enoughPupils(bucket.examPupils) ? asPercent(bucket.examPassed, bucket.examSubmitted) : null;
       const guardianEngagementRate = asPercent(bucket.engagedGuardians.size, bucket.linkedGuardians.size);
       const interventionImpactRate = asPercent(bucket.interventionsActioned, bucket.interventionsTotal);
-      const compositeParts = [lessonCompletionRate, examPassRate, guardianEngagementRate].filter((value) => value > 0);
+      const compositeParts = [lessonCompletionRate, examPassRate, guardianEngagementRate].filter((value): value is number => value !== null && value > 0);
       const compositeScore =
         compositeParts.length > 0
           ? round2(compositeParts.reduce((sum, value) => sum + value, 0) / compositeParts.length)
