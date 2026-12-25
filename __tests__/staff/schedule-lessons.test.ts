@@ -13,6 +13,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   teacherAssignment: { findMany: async ({ where }: any) => m.assignments.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value)) },
   curriculumContent: { findUnique: async ({ where }: any) => m.rows.find((row) => row.contentId === where.contentId) ?? null, findMany: m.list },
   enrollment: { groupBy: async () => [] },
+  homework: { findMany: async () => [] },
   timetableAssignment: { findMany: async () => [{ timetableId: "slot-mine", assignedDate: new Date("2027-01-11T00:00:00Z"), title: "Set on the timetable", curriculumContentId: null }] },
   scheduledWork: { create: m.create, delete: m.remove, findUnique: async () => ({ id: "w-1", classId: "c-1", content: { subject: "MATH" } }), findMany: async () => [{ id: "w-1", classId: "c-1", contentId: "ready", scheduledDate: new Date("2027-01-11"), startTime: "08:00", endTime: "08:45", periodNumber: 1, content: m.rows[0], progress: [] }] },
 } }));

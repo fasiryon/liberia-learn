@@ -74,7 +74,7 @@ describe("the lessons of a school day", () => {
     await act(async () => root.render(<SchedulePage />));
     const text = box.textContent!;
     const times = [...box.querySelectorAll(".schedule-list .home-time")].map((time) => time.textContent);
-    expect(times).toEqual(["8:00to 8:45", "1:00to 1:45", "No time set"]);
+    expect(times).toEqual(["8:00 AMto 8:45 AM", "1:00 PMto 1:45 PM", "No time set"]);
     expect(text).toContain("Period 1");
     expect(text.indexOf("Morning")).toBeLessThan(text.indexOf("Afternoon"));
     expect(text.indexOf("Afternoon")).toBeLessThan(text.indexOf("Untimed"));
