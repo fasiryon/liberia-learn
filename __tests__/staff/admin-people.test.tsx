@@ -34,6 +34,13 @@ afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.
 describe("Pupils", () => {
   const typeAll = async () => { await press("Add a pupil"); await fill("First name", "Finda"); await fill("Last name", "Pewu"); await fill("Grade", "7"); await fill("Class", "c1"); };
   it("lists pupils by name and finds one", async () => { await start(Pupils); expect([...box.querySelectorAll("li b")].map((row) => row.textContent)).toEqual(["Ade Toe", "Zoe Flomo"]); expect(box.textContent).toContain("Not in a class yet"); await fill("Find a pupil", "s-1"); expect(box.querySelectorAll("li")).toHaveLength(1); });
+  it("says the grade once when the class has the same name", async () => {
+    await start(Pupils); expect(box.textContent).toContain("Grade 7 · ID S-1"); expect(box.textContent).not.toContain("Grade 7 · Grade 7");
+  });
+  it("keeps the grade when the class has another name", async () => {
+    reads["/api/admin/students"] = { students: [{ id: "p1", name: "Zoe Flomo", loginId: "S-1", currentGrade: 7, className: "Science B" }] };
+    await start(Pupils); expect(box.textContent).toContain("Science B · Grade 7 · ID S-1");
+  });
   it("adds a pupil and shows the first PIN once", async () => {
     answer = { status: 200, body: { userId: "u9", loginId: "S-9", tempPin: "4821", phone: null } }; await start(Pupils); expect(box.textContent).not.toContain("4821"); await typeAll(); await press("Add this pupil");
     expect(sent[0].body).toEqual({ firstName: "Finda", lastName: "Pewu", grade: 7, classId: "c1" }); expect(box.textContent).toContain("4821"); expect(buttons("Send by text message")).toHaveLength(0);

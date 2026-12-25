@@ -13,6 +13,7 @@ import { isLessonCached } from "@/lib/lesson-offline-cache";
 import { getQueue, subscribeToQueueChanges } from "@/lib/offline-queue";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { LiveSessionBanner } from "@/components/LiveSessionBanner";
+import { liveClassOn } from "@/lib/meetings/liveClass";
 import { AnnouncementBanner } from "@/components/AnnouncementBanner";
 import { NotificationBell } from "@/components/NotificationBell";
 
@@ -190,7 +191,7 @@ export function TodayV2() {
         <section className="home-more" aria-label="More for you">
           <details><summary>School news</summary><AnnouncementBanner /></details>
           <details><summary>From my teachers</summary>{teacherLessons.state !== "ready" && <p role="status">{teacherLessons.state === "loading" ? "Loading…" : "Teacher lessons could not load. Try Refresh."}</p>}<ul className="home-list">{teacherLessons.data?.lessons.map((lesson) => <li key={lesson.id}><Link className="home-row" href={lesson.lessonHref}><SubjectPicture subject={lesson.subject} /><span><b>{lesson.title ?? "Teacher lesson"}</b><small>{subjectLabel(lesson.subject)}{teacherLessons.state === "error" ? " · Last loaded" : ""}</small></span></Link></li>)}</ul>{teacherLessons.state === "ready" && teacherLessons.data?.lessons.length === 0 && <p>Nothing from your teachers yet.</p>}</details>
-          <details><summary>Live classes and calendar</summary><LiveSessionBanner /><InteractiveButton href="/student/events">Open calendar</InteractiveButton></details>
+          <details><summary>{liveClassOn() ? "Live classes and calendar" : "Calendar"}</summary>{liveClassOn() && <LiveSessionBanner />}<InteractiveButton href="/student/events">Open calendar</InteractiveButton></details>
           <details><summary>Work saved on this device</summary><p>{queue}</p><div className="pdv2-support-actions"><InteractiveButton href="/student/offline-lessons">Saved lessons</InteractiveButton><InteractiveButton href="/student/offline-status">Sending my work</InteractiveButton></div></details>
           <InteractiveButton onClick={() => void refresh()} disabled={refreshing} aria-busy={refreshing}>{refreshing ? "Checking…" : "Refresh"}</InteractiveButton>
         </section>

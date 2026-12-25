@@ -133,3 +133,12 @@ it("homework appears only when the server sends it", async () => {
   expect(card("Has homework").querySelector("a[href='/teacher/homework/h-1']")!.textContent).toBe("Homework due 13 Jan for Has homework");
   expect(box.querySelector("a[href='/teacher/homework/h-2']")!.textContent).toContain("Due now");
 });
+it.each([[undefined, false], ["true", true]] as const)("the online class (setting %s) is offered only when the setting is on", async (value, shown) => {
+  if (value) vi.stubEnv("NEXT_PUBLIC_ENABLE_LIVE_CLASS", value);
+  week = { ...week, timetable: [{ id: "slot-1", classId: "c-1", subject: "MATH", dayOfWeek: "MONDAY", periodLabel: "1", startTime: "08:00", endTime: "08:45", room: null, class: { name: "Grade 4 A" } }] };
+  await open();
+  expect(box.textContent).toContain("08:00".replace(/^0/, ""));
+  expect(box.textContent!.includes("online class")).toBe(shown);
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/teacher/meetings"))).toBe(shown);
+  vi.unstubAllEnvs();
+});

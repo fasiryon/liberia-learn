@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=only the class's own teacher or an administrator of the class's school ends it; ending works whatever the live class setting is
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -24,7 +25,8 @@ export async function PATCH(
     if (!meeting) {
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
     }
-    if (meeting.Class.teacherId !== user.id && user.role !== "ADMIN") {
+    const ownSchoolAdmin = user.role === "ADMIN" && !!user.schoolId && meeting.Class.schoolId === user.schoolId;
+    if (meeting.Class.teacherId !== user.id && !ownSchoolAdmin) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (meeting.liveStatus !== "LIVE") {

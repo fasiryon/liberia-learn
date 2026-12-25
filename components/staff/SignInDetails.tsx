@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { openSignInCard } from "./cardHandOver";
 
 export type NewSignIn = { userId: string; name: string; loginId: string | null; tempPin: string; phone: string | null };
 
@@ -17,7 +18,7 @@ export function SignInDetails({ person, onClose }: { person: NewSignIn; onClose:
       setSaid(res.ok ? `The text message was sent to ${body?.phone ?? "their phone"}.` : "The text message was not sent. Print the card instead.");
     } catch { setSaid("The text message was not sent. Print the card instead."); } finally { setBusy(false); }
   }
-  const print = () => window.open(`/admin/credential-card?userId=${encodeURIComponent(person.userId)}&pin=${encodeURIComponent(person.tempPin)}`, "_blank", "noopener,noreferrer");
+  const print = () => openSignInCard({ userId: person.userId, pin: person.tempPin });
   return <section className="home-panel" aria-labelledby="sign-in-heading"><h2 id="sign-in-heading">How {person.name} signs in</h2>
     <p>School ID <span className="people-pin">{person.loginId ?? "Not known"}</span></p><p>First PIN <span className="people-pin">{person.tempPin}</span></p>
     <p>Write this down or print it now. The PIN is not shown again.</p>

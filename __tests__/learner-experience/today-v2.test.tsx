@@ -144,3 +144,14 @@ describe("Today V2 authority and navigation", () => {
     });
   });
 });
+
+describe("live video class, hidden for the pilot", () => {
+  it.each([["off", undefined, "Calendar"], ["on", "true", "Live classes and calendar"]] as const)("setting %s", async (_name, value, heading) => {
+    if (value) vi.stubEnv("NEXT_PUBLIC_ENABLE_LIVE_CLASS", value);
+    try {
+      await render(responses());
+      expect([...host.querySelectorAll("summary")].map((node) => node.textContent)).toContain(heading);
+      expect(host.textContent!.includes("Live classes")).toBe(value === "true");
+    } finally { vi.unstubAllEnvs(); }
+  });
+});

@@ -157,7 +157,7 @@ export default function TeacherAttendancePage() {
         <header>
           <h1 className="text-2xl font-bold">Daily Attendance</h1>
           <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-            Mark the live class roster for the current day without leaving the teacher console.
+            Mark the class roster for the current day without leaving the teacher console.
           </p>
         </header>
 
