@@ -35,7 +35,7 @@ export function LabsHubView({ tab, requested, showcase, aiLabsEnabled }: { tab: 
 
       {showcase.length > 0 && <section aria-labelledby="showcase-labs-title">
         <h2 id="showcase-labs-title">Interactive labs</h2>
-        <p><small>Open a lab to explore it. These are not linked to your lessons.</small></p>
+        <p><small>Open a lab to explore it. These are not linked to your lessons yet.</small></p>
         <div className="pages-cards mt-4">{showcase.map((lab) => <LabExperienceCard key={`showcase:${lab.labId}`} lab={lab} session={null} reason={null} badge="Showcase Lab" />)}</div>
       </section>}
 
