@@ -82,7 +82,7 @@ export function AdminHome({ name, home, now }: { name: string | null; home: Scho
         </section>
         <section className="home-panel" aria-labelledby="hard-heading"><h2 id="hard-heading">Finding it hard</h2>
           {!work || work.assessed === null ? <p>This list could not be loaded.</p> : work.assessed === 0 ? <p>Not enough work yet. No pupil has been assessed.</p> : !work.findingItHard.length ? <p>No assessed pupil is below the level for their grade.</p> :
-            <ul className="home-list">{work.findingItHard.slice(0, SHOWN).map((row) => <li key={row.studentId}><Link className="home-row" href={`/admin/students/${encodeURIComponent(row.studentId)}`}><span><b>{row.name}</b><small>{row.className} · {subjectLabel(row.subject)} · {row.why}</small></span></Link></li>)}</ul>}
+            <ul className="home-list">{work.findingItHard.slice(0, SHOWN).map((row) => <li key={row.studentId}><Link className="home-row" href={`/admin/students/${encodeURIComponent(row.studentId)}`}><span><b>{row.name}</b><small>{[row.className, subjectLabel(row.subject), row.why].filter(Boolean).join(" · ")}</small></span></Link></li>)}</ul>}
           {!!work && work.findingItHard.length > SHOWN && <p>Showing {SHOWN} of {work.findingItHard.length}.</p>}
           <InteractiveButton href="/admin/students">See all pupils</InteractiveButton>
         </section>
