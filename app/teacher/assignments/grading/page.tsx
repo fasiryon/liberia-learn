@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { approvableMark, markOutOf, markPercent, markProblem, suggestedPercent, typedMark } from "@/lib/assignments/marks";
 
 type SubmissionRow = {
   id: string;
@@ -34,6 +35,9 @@ type FormState = Record<
 
 type FilterTab = "all" | "ungraded" | "graded" | "pending_ai";
 
+/** The mark a teacher can approve as it stands, or null when they need to type one. */
+const offeredMark = (r: SubmissionRow) => (r.teacherApproved ? null : approvableMark(r, r.points));
+
 export default function GradingInboxPage() {
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
   const [formState, setFormState] = useState<FormState>({});
@@ -56,7 +60,7 @@ export default function GradingInboxPage() {
             rows.map((r) => [
               r.id,
               {
-                grade: r.score?.toString() ?? r.aiGrade?.toString() ?? "",
+                grade: r.score?.toString() ?? "",
                 feedback: r.feedback ?? "",
                 saving: false,
                 message: null,
@@ -104,18 +108,16 @@ export default function GradingInboxPage() {
     setFormState((s) => ({ ...s, [id]: { ...s[id], expanded: !s[id]?.expanded } }));
   }
 
-  function startOverride(id: string, aiGrade: number) {
+  function startOverride(id: string) {
     setFormState((s) => ({
       ...s,
-      [id]: { ...s[id], grade: aiGrade.toString(), overriding: true, message: null },
+      [id]: { ...s[id], grade: "", overriding: true, message: null },
     }));
   }
 
-  async function approveGrade(submissionId: string, overrideGrade?: number) {
+  async function approveGrade(submissionId: string, body: { expectedMark: number } | { overrideGrade: number }) {
     setFormState((s) => ({ ...s, [submissionId]: { ...s[submissionId], saving: true, message: null } }));
     try {
-      const body: Record<string, unknown> = {};
-      if (overrideGrade !== undefined) body.overrideGrade = overrideGrade;
       const res = await fetch(`/api/teacher/assignments/submissions/${submissionId}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -137,12 +139,13 @@ export default function GradingInboxPage() {
     }
   }
 
-  async function saveGrade(id: string) {
+  async function saveGrade(id: string, points: number) {
     const cur = formState[id];
     if (!cur) return;
-    const gradeNum = Number(cur.grade);
-    if (!Number.isInteger(gradeNum) || gradeNum < 0 || gradeNum > 100) {
-      setFormState((s) => ({ ...s, [id]: { ...s[id], message: "Grade must be 0–100" } }));
+    const gradeNum = typedMark(cur.grade);
+    const problem = markProblem(gradeNum, points);
+    if (problem) {
+      setFormState((s) => ({ ...s, [id]: { ...s[id], message: problem } }));
       return;
     }
     setFormState((s) => ({ ...s, [id]: { ...s[id], saving: true, message: null } }));
@@ -164,26 +167,28 @@ export default function GradingInboxPage() {
     }
   }
 
-  async function bulkApprove(assignmentId: string, assignmentTitle: string, count: number) {
-    if (!confirm(`Approve all ${count} AI-generated grades for "${assignmentTitle}"?`)) return;
+  async function bulkApprove(assignmentId: string, assignmentTitle: string, rows: SubmissionRow[]) {
+    const offered = rows.flatMap((r) => { const mark = offeredMark(r); return mark === null ? [] : [{ r, mark }]; });
+    if (!confirm(`Approve these marks for "${assignmentTitle}"?\n\n${offered.map(({ r, mark }) => `${r.studentName}: ${markOutOf(mark, r.points)}`).join("\n")}`)) return;
     setBulkApproving((s) => ({ ...s, [assignmentId]: true }));
     try {
       const res = await fetch("/api/teacher/assignments/bulk-approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assignmentId }),
+        body: JSON.stringify({ assignmentId, marks: Object.fromEntries(offered.map(({ r, mark }) => [r.id, mark])) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
       setSubmissions((rows) =>
         rows.map((r) =>
-          r.assignmentId === assignmentId && r.aiGrade !== null && !r.teacherApproved
-            ? { ...r, score: r.aiGrade, teacherApproved: true }
+          data.approvedIds.includes(r.id)
+            ? { ...r, score: offeredMark(r), teacherApproved: true }
             : r
         )
       );
-    } catch {
-      // silent
+      if (data.waiting > 0) alert(`${data.approved} approved. ${data.waiting} still need a mark from you.`);
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "The marks were not approved.");
     } finally {
       setBulkApproving((s) => ({ ...s, [assignmentId]: false }));
     }
@@ -261,23 +266,21 @@ export default function GradingInboxPage() {
         ) : (
           <div className="space-y-8">
             {grouped.map((group) => {
-              const pendingInGroup = group.rows.filter(
-                (r) => r.aiGrade !== null && !r.teacherApproved
-              );
+              const approvable = group.rows.filter((r) => offeredMark(r) !== null);
               return (
                 <section key={group.title} className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-base font-semibold text-[var(--ll-text)]">{group.title}</h2>
-                    {pendingInGroup.length > 0 ? (
+                    {approvable.length > 0 ? (
                       <button
                         type="button"
-                        onClick={() => bulkApprove(group.rows[0].assignmentId, group.title, pendingInGroup.length)}
+                        onClick={() => bulkApprove(group.rows[0].assignmentId, group.title, approvable)}
                         disabled={bulkApproving[group.rows[0].assignmentId]}
                         className="rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-60"
                       >
                         {bulkApproving[group.rows[0].assignmentId]
                           ? "Approving…"
-                          : `Approve All AI Grades (${pendingInGroup.length})`}
+                          : `Approve suggested marks (${approvable.length})`}
                       </button>
                     ) : null}
                   </div>
@@ -293,6 +296,9 @@ export default function GradingInboxPage() {
                     };
                     const isGraded = sub.score !== null;
                     const hasPendingAI = sub.aiGrade !== null && !sub.teacherApproved;
+                    const suggested = suggestedPercent(sub);
+                    const offered = offeredMark(sub);
+                    const percent = markPercent(sub.score, sub.points);
 
                     return (
                       <div
@@ -313,23 +319,23 @@ export default function GradingInboxPage() {
                           <div className="flex flex-wrap gap-2">
                             {sub.teacherApproved && isGraded ? (
                               <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-                                Graded: {sub.score}/100
+                                Graded: {markOutOf(sub.score!, sub.points)}
                               </span>
                             ) : hasPendingAI ? (
                               <span className="rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-xs font-semibold text-yellow-300">
-                                AI Suggests: {sub.aiGrade}/100
+                                AI suggests: {suggested === null ? "no mark" : `${suggested}%${offered === null ? "" : ` = ${markOutOf(offered, sub.points)}`}`}
                               </span>
                             ) : isGraded ? (
                               <span
                                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                  sub.score! >= 80
+                                  percent !== null && percent >= 80
                                     ? "border border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
-                                    : sub.score! >= 60
+                                    : percent !== null && percent >= 60
                                     ? "border border-amber-400/20 bg-amber-400/10 text-amber-300"
                                     : "border border-red-500/20 bg-red-500/10 text-red-300"
                                 }`}
                               >
-                                {sub.score}/100
+                                {markOutOf(sub.score!, sub.points)}
                               </span>
                             ) : (
                               <span className="rounded-full border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-1 text-xs font-semibold text-[var(--ll-text-muted)]">
@@ -366,19 +372,19 @@ export default function GradingInboxPage() {
                           </div>
                         ) : null}
 
-                        {hasPendingAI && !st.overriding ? (
+                        {offered !== null && !st.overriding ? (
                           <div className="mt-4 flex flex-wrap gap-3">
                             <button
                               type="button"
-                              onClick={() => approveGrade(sub.id)}
+                              onClick={() => approveGrade(sub.id, { expectedMark: offered })}
                               disabled={st.saving}
                               className="rounded-full bg-emerald-500/20 px-5 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-60"
                             >
-                              {st.saving ? "Approving…" : "Approve"}
+                              {st.saving ? "Approving…" : `Approve ${markOutOf(offered, sub.points)}`}
                             </button>
                             <button
                               type="button"
-                              onClick={() => startOverride(sub.id, sub.aiGrade!)}
+                              onClick={() => startOverride(sub.id)}
                               className="rounded-full border border-[var(--ll-border)] px-5 py-2 text-sm font-medium text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
                             >
                               Override
@@ -393,11 +399,11 @@ export default function GradingInboxPage() {
                           <div className="mt-4 space-y-3">
                             <div className="grid gap-3 md:grid-cols-[140px,1fr]">
                               <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
+                                <span className="text-[var(--ll-text-muted)]">Mark (out of {sub.points})</span>
                                 <input
                                   type="number"
                                   min={0}
-                                  max={100}
+                                  max={sub.points}
                                   value={st.grade}
                                   onChange={(e) => update(sub.id, "grade", e.target.value)}
                                   className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-[var(--ll-text)]"
@@ -418,15 +424,16 @@ export default function GradingInboxPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const g = Number(st.grade);
-                                  if (!Number.isInteger(g) || g < 0 || g > 100) {
+                                  const g = typedMark(st.grade);
+                                  const problem = markProblem(g, sub.points);
+                                  if (problem) {
                                     setFormState((prev) => ({
                                       ...prev,
-                                      [sub.id]: { ...prev[sub.id], message: "Grade must be 0–100" },
+                                      [sub.id]: { ...prev[sub.id], message: problem },
                                     }));
                                     return;
                                   }
-                                  approveGrade(sub.id, g);
+                                  approveGrade(sub.id, { overrideGrade: g });
                                 }}
                                 disabled={st.saving}
                                 className="rounded-full bg-[var(--ll-yellow-soft)] px-5 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
@@ -456,11 +463,11 @@ export default function GradingInboxPage() {
                           <div className="mt-4 space-y-3">
                             <div className="grid gap-3 md:grid-cols-[140px,1fr]">
                               <label className="space-y-1.5 text-sm">
-                                <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
+                                <span className="text-[var(--ll-text-muted)]">Mark (out of {sub.points})</span>
                                 <input
                                   type="number"
                                   min={0}
-                                  max={100}
+                                  max={sub.points}
                                   value={st.grade}
                                   onChange={(e) => update(sub.id, "grade", e.target.value)}
                                   className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-[var(--ll-text)]"
@@ -480,7 +487,7 @@ export default function GradingInboxPage() {
                             <div className="flex flex-wrap items-center gap-3">
                               <button
                                 type="button"
-                                onClick={() => saveGrade(sub.id)}
+                                onClick={() => saveGrade(sub.id, sub.points)}
                                 disabled={st.saving}
                                 className="rounded-full bg-[var(--ll-yellow-soft)] px-5 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
                               >

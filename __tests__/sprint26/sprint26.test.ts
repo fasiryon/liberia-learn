@@ -161,8 +161,8 @@ beforeEach(() => {
     { status: "ABSENT" },
   ]);
   mockAssignmentSubmissionFindMany.mockResolvedValue([
-    { score: 80, gradedAt: new Date(), turnedInAt: new Date(), Assignment: { Class: { name: "Math" } } },
-    { score: 60, gradedAt: new Date(), turnedInAt: new Date(), Assignment: { Class: { name: "Math" } } },
+    { score: 80, gradedAt: new Date(), turnedInAt: new Date(), Assignment: { points: 100, Class: { name: "Math" } } },
+    { score: 60, gradedAt: new Date(), turnedInAt: new Date(), Assignment: { points: 100, Class: { name: "Math" } } },
   ]);
   mockStudentProgressFindMany.mockResolvedValue([
     { id: "p1", completedAt: new Date() },
@@ -224,7 +224,7 @@ describe("Test 2 — SMS webhook: valid A/B/C/D reply advances session", () => {
       score: 0,
       status: "ACTIVE",
       expiresAt: new Date(Date.now() + 86400000),
-      assignment: { title: "Math Quiz", Class: { teacherId: "teacher-1" } },
+      assignment: { title: "Math Quiz", points: 10, Class: { teacherId: "teacher-1" } },
       student: { name: "Alice" },
     });
 
@@ -260,7 +260,7 @@ describe("Test 3 — SMS webhook: invalid reply sends correction, does not advan
       score: 0,
       status: "ACTIVE",
       expiresAt: new Date(Date.now() + 86400000),
-      assignment: { title: "Math Quiz", Class: { teacherId: "teacher-1" } },
+      assignment: { title: "Math Quiz", points: 10, Class: { teacherId: "teacher-1" } },
       student: null,
     });
 
@@ -289,7 +289,7 @@ describe("Test 4 — SMS webhook: final answer triggers COMPLETE + grade written
       score: 1,
       status: "ACTIVE",
       expiresAt: new Date(Date.now() + 86400000),
-      assignment: { title: "Math Quiz", Class: { teacherId: "teacher-1" } },
+      assignment: { title: "Math Quiz", points: 10, Class: { teacherId: "teacher-1" } },
       student: { name: "Alice" },
     });
 
@@ -303,6 +303,8 @@ describe("Test 4 — SMS webhook: final answer triggers COMPLETE + grade written
       }),
     );
     expect(mockAssignmentSubmissionUpsert).toHaveBeenCalledOnce();
+    // Both right, so full marks on work worth 10.
+    expect(mockAssignmentSubmissionUpsert.mock.calls[0][0].create.score).toBe(10);
     expect(mockSendSms).toHaveBeenCalledWith(
       "+2310123456789",
       expect.stringContaining("Quiz complete"),
@@ -326,7 +328,7 @@ describe("Test 5 — League cron: composite score formula (0.5/0.3/0.2 weights)"
 
 describe("Test 6 — League cron: national and county ranks assigned correctly", () => {
   it("processes schools and assigns ranks", async () => {
-    mockAssignmentSubmissionFindMany.mockResolvedValue([{ score: 75 }]);
+    mockAssignmentSubmissionFindMany.mockResolvedValue([{ score: 15, Assignment: { points: 20 } }]);
     mockLeagueSnapshotFindMany.mockResolvedValue([
       { id: "snap-1", schoolId: "school-1", avgGrade: 80, attendance: 90, lessonCompletion: 100, school: { county: "Montserrado" } },
       { id: "snap-2", schoolId: "school-2", avgGrade: 60, attendance: 70, lessonCompletion: 50,  school: { county: "Nimba" } },
@@ -338,6 +340,8 @@ describe("Test 6 — League cron: national and county ranks assigned correctly",
 
     expect(res.status).toBe(200);
     expect(body.schools_processed).toBeGreaterThanOrEqual(0);
+    // 15 of 20 is 75%.
+    expect(mockLeagueSnapshotUpsert.mock.calls[0][0].create.avgGrade).toBe(75);
     // Rank updates were attempted
     expect(mockLeagueSnapshotUpdate).toHaveBeenCalled();
     const calls = mockLeagueSnapshotUpdate.mock.calls;

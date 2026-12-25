@@ -3,7 +3,8 @@ import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
 
 export type HomeworkGradeResult = {
-  grade: number;
+  /** A percent, or null when there is no suggestion. */
+  grade: number | null;
   feedback: string;
   rationale: string;
   perQuestionFeedback: string[];
@@ -28,7 +29,7 @@ Grading criteria:
 Be fair, encouraging, and specific. Reference Liberian context where relevant.`;
 
 const MODERATION_BLOCKED_RESULT: HomeworkGradeResult = {
-  grade: 50,
+  grade: null,
   feedback: "Your submission has been received. A teacher will review it shortly.",
   rationale: "AI grading was blocked by the safety moderation check and needs manual review.",
   perQuestionFeedback: [],
@@ -80,7 +81,7 @@ ${content}`;
       rationale?: unknown;
       perQuestionFeedback?: unknown;
     };
-    const grade = typeof parsed.grade === "number" ? Math.min(100, Math.max(0, Math.round(parsed.grade))) : 50;
+    const grade = typeof parsed.grade === "number" ? Math.min(100, Math.max(0, Math.round(parsed.grade))) : null;
     const feedback = typeof parsed.feedback === "string" ? parsed.feedback.slice(0, 1000) : "Good effort on this submission.";
     const rationale = typeof parsed.rationale === "string" ? parsed.rationale.slice(0, 500) : "AI graded based on accuracy, effort, and expression.";
     const perQuestionFeedback = Array.isArray(parsed.perQuestionFeedback)
@@ -122,7 +123,7 @@ ${content}`;
     return graded;
   } catch {
     return {
-      grade: 50,
+      grade: null,
       feedback: "Your submission has been received. A teacher will review it shortly.",
       rationale: "AI grading encountered an issue — teacher review required.",
       perQuestionFeedback: [],

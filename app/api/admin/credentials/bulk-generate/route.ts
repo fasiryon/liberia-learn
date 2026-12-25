@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { generatePortfolioHtml } from "@/lib/pdf/portfolioPdf";
 import type { SubjectBreakdown } from "@/lib/pdf/portfolioPdf";
+import { averagePercent, markPercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -70,10 +71,7 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
-      const avgScore =
-        submissions.length > 0
-          ? submissions.reduce((s, r) => s + (r.score ?? 0), 0) / submissions.length
-          : 0;
+      const avgScore = averagePercent(submissions.map((s) => ({ score: s.score, points: s.Assignment.points }))) ?? 0;
 
       const attendance =
         attendanceRows.length > 0
@@ -87,7 +85,8 @@ export async function POST(req: NextRequest) {
         const subject = sub.Assignment?.Class?.name ?? "General";
         if (!bySubject[subject]) bySubject[subject] = { scores: [], assignments: 0 };
         bySubject[subject].assignments++;
-        if (sub.score != null) bySubject[subject].scores.push(sub.score);
+        const percent = markPercent(sub.score, sub.Assignment.points);
+    if (percent !== null) bySubject[subject].scores.push(percent);
       }
       const subjects: SubjectBreakdown[] = Object.entries(bySubject).map(([subject, data]) => ({
         subject,

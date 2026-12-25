@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { approvableMark, markOutOf } from "@/lib/assignments/marks";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 
 const BulkApproveSchema = z.object({
   assignmentId: z.string().min(1),
+  /** The converted mark the teacher was shown for each piece of work. Only these are approved. */
+  marks: z.record(z.string(), z.number().int().min(0)),
 });
 
 export async function POST(req: NextRequest) {
@@ -23,7 +26,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const parsed = BulkApproveSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "assignmentId required" }, { status: 400 });
+      return NextResponse.json({ error: "Reload the page, check the marks and approve them again." }, { status: 400 });
     }
 
     const assignment = await prisma.assignment.findUnique({
@@ -31,6 +34,7 @@ export async function POST(req: NextRequest) {
       select: {
         id: true,
         title: true,
+        points: true,
         Class: {
           select: {
             schoolId: true,
@@ -50,7 +54,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const pending = await prisma.assignmentSubmission.findMany({
+    const waiting = await prisma.assignmentSubmission.findMany({
       where: {
         assignmentId: parsed.data.assignmentId,
         aiGrade: { not: null },
@@ -68,31 +72,21 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (pending.length === 0) {
-      return NextResponse.json({ ok: true, approved: 0 });
-    }
+    // Work with no real suggestion, or whose mark is not the one shown, stays for the teacher to mark.
+    const pending = waiting.flatMap((row) => {
+      const mark = approvableMark(row, assignment.points);
+      return mark !== null && parsed.data.marks[row.id] === mark ? [{ ...row, mark }] : [];
+    });
+    const result = { ok: true, approved: pending.length, approvedIds: pending.map((row) => row.id), waiting: waiting.length - pending.length };
+    if (pending.length === 0) return NextResponse.json(result);
 
     const now = new Date();
-    await prisma.assignmentSubmission.updateMany({
-      where: {
-        id: { in: pending.map((s) => s.id) },
-      },
-      data: {
-        score: undefined, // set per-row below
-        teacherApproved: true,
-        approvedAt: now,
-        gradedAt: now,
-        gradedBy: user.id,
-      },
-    });
-
-    // Set score per submission (updateMany can't use per-row computed values)
     await Promise.all(
       pending.map((s) =>
         prisma.assignmentSubmission.update({
           where: { id: s.id },
           data: {
-            score: s.aiGrade!,
+            score: s.mark,
             feedback: s.aiFeedback ?? undefined,
             teacherApproved: true,
             approvedAt: now,
@@ -113,11 +107,11 @@ export async function POST(req: NextRequest) {
     });
 
     for (const sub of pending) {
-      const grade = sub.aiGrade!;
+      const grade = markOutOf(sub.mark, assignment.points);
 
       sendPushToUser(sub.Student.user.id, {
         title: "Assignment Graded",
-        body: `Your ${assignment.title} has been graded. Score: ${grade}/100`,
+        body: `Your ${assignment.title} has been graded. Score: ${grade}`,
         url: `/student/assignments/${sub.assignmentId}`,
       }).catch(() => null);
 
@@ -132,7 +126,7 @@ export async function POST(req: NextRequest) {
           guardianId,
           messageType: "custom",
           payload: {
-            message: `${sub.Student.user.name ?? "Your student"} received ${grade}/100 on ${assignment.title}. Log in to LiberiaLearn to see feedback.`,
+            message: `${sub.Student.user.name ?? "Your student"} received ${grade} on ${assignment.title}. Log in to LiberiaLearn to see feedback.`,
             studentName: sub.Student.user.name ?? "Student",
             assignmentTitle: assignment.title,
             schoolName: "",
@@ -143,7 +137,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, approved: pending.length });
+    return NextResponse.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to bulk approve grades";
     return NextResponse.json({ error: msg }, { status: 500 });

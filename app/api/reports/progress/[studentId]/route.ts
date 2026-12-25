@@ -8,6 +8,7 @@ import React from "react";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
 import { loadHomeworkMarks } from "@/lib/homework/termMarks";
 import { ProgressReportDocument, type ProgressReportData } from "@/lib/reports/progressReportPDF";
+import { markPercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -125,8 +126,10 @@ export async function GET(
       // As on the report card: only a score a teacher verified counts.
       if (legacyAssignmentScoreAuthority(sub) !== "TEACHER") continue;
       const subject = String(sub.Assignment.Class.subject);
+      const percent = markPercent(sub.score, sub.Assignment.points);
+      if (percent === null) continue;
       if (!subjectScoreMap.has(subject)) subjectScoreMap.set(subject, []);
-      subjectScoreMap.get(subject)!.push(sub.score!);
+      subjectScoreMap.get(subject)!.push(percent);
     }
 
     // --- Marked homework by subject. The Grade table is not read: it holds the homework average, not an exam. ---

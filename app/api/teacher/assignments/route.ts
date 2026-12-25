@@ -10,6 +10,7 @@ import { createInboxNotification } from "@/lib/notifications/inboxService";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { assignmentCreateSchema } from "@/lib/schemas/assignment";
 import { sendPushToMany } from "@/lib/push/sendPush";
+import { averagePercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -151,6 +152,7 @@ export async function GET() {
           .filter((submission) => legacyAssignmentScoreAuthority(submission) === "TEACHER")
           .map((submission) => submission.score)
           .filter((score): score is number => typeof score === "number");
+        const average = averagePercent(gradedScores.map((score) => ({ score, points: assignment.points })));
         const submittedStudentIds = new Set(
           assignment.submissions
             .filter((submission) => submission.turnedInAt)
@@ -174,12 +176,8 @@ export async function GET() {
           completionCount: submittedCount,
           gradedCount: gradedScores.length,
           studentCount: assignment.Class.enrollments.length,
-          averageScore:
-            gradedScores.length > 0
-              ? Math.round(
-                  gradedScores.reduce((sum, score) => sum + score, 0) / gradedScores.length
-                )
-              : null,
+          /** A percent. */
+          averageScore: average === null ? null : Math.round(average),
           pendingStudents,
         };
       }),

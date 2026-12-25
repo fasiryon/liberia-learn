@@ -143,7 +143,7 @@ describe("generateReportCard — subject grade aggregation", () => {
         teacherApproved: false,
         autoReleasedAt: null,
         aiGrade: null,
-        Assignment: { Class: { subject: "MATH" } },
+        Assignment: { points: 100, Class: { subject: "MATH" } },
       },
       {
         score: 90,
@@ -153,7 +153,7 @@ describe("generateReportCard — subject grade aggregation", () => {
         teacherApproved: false,
         autoReleasedAt: null,
         aiGrade: null,
-        Assignment: { Class: { subject: "MATH" } },
+        Assignment: { points: 100, Class: { subject: "MATH" } },
       },
     ]);
 
@@ -199,7 +199,7 @@ describe("generateReportCard — subject grade aggregation", () => {
         score: 70,
         gradedAt: new Date("2026-02-01"),
         turnedInAt: null,
-        Assignment: { Class: { subject: "MATH" } },
+        Assignment: { points: 100, Class: { subject: "MATH" } },
       },
     ]);
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { averagePercent, markOutOf, markPercent } from "@/lib/assignments/marks";
 
 type ClassOption = { id: string; name: string; subject: string };
 type StudentRow = { id: string; name: string };
@@ -98,13 +99,8 @@ export default function GradebookPage() {
   const studentAverages = useMemo(() => {
     const avgs = new Map<string, number | null>();
     for (const student of data?.students ?? []) {
-      const scores = visibleAssignments
-        .map((a) => cellMap.get(`${student.id}:${a.id}`)?.grade ?? null)
-        .filter((v) => v !== null) as number[];
-      avgs.set(
-        student.id,
-        scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
-      );
+      const average = averagePercent(visibleAssignments.map((a) => ({ score: cellMap.get(`${student.id}:${a.id}`)?.grade ?? null, points: a.points })));
+      avgs.set(student.id, average === null ? null : Math.round(average));
     }
     return avgs;
   }, [data?.students, visibleAssignments, cellMap]);
@@ -253,18 +249,18 @@ export default function GradebookPage() {
                         const score = cell?.grade ?? null;
                         const hasPendingAI = cell ? cell.aiGrade !== null && !cell.teacherApproved : false;
                         return (
-                          <td key={a.id} className={`px-3 py-3 text-center font-semibold ${scoreColor(score)}`}>
+                          <td key={a.id} className={`px-3 py-3 text-center font-semibold ${scoreColor(markPercent(score, a.points))}`}>
                             <span className="inline-flex items-center justify-center gap-1">
                               {hasPendingAI ? (
                                 <span className="inline-block h-2 w-2 rounded-full bg-amber-400" title="Pending AI grade approval" />
                               ) : null}
-                              {score !== null ? score : <span className="text-[var(--ll-text-faint)]">–</span>}
+                              {score !== null ? markOutOf(score, a.points) : <span className="text-[var(--ll-text-faint)]">–</span>}
                             </span>
                           </td>
                         );
                       })}
                       <td className={`px-3 py-3 text-center font-bold ${scoreColor(avg)}`}>
-                        {avg !== null ? avg : <span className="text-[var(--ll-text-faint)]">–</span>}
+                        {avg !== null ? `${avg}%` : <span className="text-[var(--ll-text-faint)]">–</span>}
                       </td>
                       {homework.map((hw) => {
                         const mark = homeworkMark.get(`${student.id}:${hw.id}`);
@@ -276,7 +272,7 @@ export default function GradebookPage() {
                       })}
                       {homework.length > 0 ? (
                         <td className={`px-3 py-3 text-center font-bold ${scoreColor(homeworkAvg)}`}>
-                          {homeworkAvg !== null ? homeworkAvg : <span className="text-[var(--ll-text-faint)]">–</span>}
+                          {homeworkAvg !== null ? `${homeworkAvg}%` : <span className="text-[var(--ll-text-faint)]">–</span>}
                         </td>
                       ) : null}
                     </tr>

@@ -65,6 +65,7 @@ const SUBMISSION = {
   Assignment: {
     id: "asgn-1",
     title: "Week 1 Assignment",
+    points: 100,
     Class: {
       schoolId: "school-1",
       teacherId: "teacher-1",
@@ -140,7 +141,8 @@ describe("Sprint 2 — Assignment Grading", () => {
       expect(mockLogAudit).toHaveBeenCalled();
     });
 
-    it("rejects grade > 100", async () => {
+    it("rejects a mark above the points", async () => {
+      mockSubmissionFindUnique.mockResolvedValue(SUBMISSION);
       const res = await callGradeRoute({ grade: 101, feedback: "Over limit" });
       expect(res.status).toBe(400);
     });

@@ -40,7 +40,7 @@ let rows: Row[] = [];
 const inside = (d: Date | null, r: any) => d !== null && (!r.gte || d >= r.gte) && (!r.lt || d < r.lt) && (!r.lte || d <= r.lte);
 const assignment = (score: number, over = {}) => ({
   score, gradedAt: new Date("2026-02-01"), turnedInAt: null, gradedBy: "t-1", teacherApproved: false, autoReleasedAt: null, aiGrade: null,
-  Assignment: { Class: { subject: "MATH" } }, ...over,
+  Assignment: { points: 100, Class: { subject: "MATH" } }, ...over,
 });
 
 beforeEach(() => {
@@ -111,6 +111,13 @@ describe.each([["report card", reportCard], ["progress report", async () => (awa
     const [math] = await read();
     expect(math.average ?? math.assignmentsAvg).toBe(90);
     expect(math.homeworkAverage).toBe(50);
+  });
+
+  it("averages each mark over what its work was worth, and leaves out one that cannot be right", async () => {
+    const worth = (points: number) => ({ Assignment: { points, Class: { subject: "MATH" } } });
+    db.assignmentSubmission.findMany.mockResolvedValue([assignment(18, worth(20)), assignment(5, worth(10)), assignment(85, worth(20))]);
+    const [math] = await read();
+    expect(math.average ?? math.assignmentsAvg).toBe(70);
   });
 
   it("gives a subject that has only homework its own row", async () => {

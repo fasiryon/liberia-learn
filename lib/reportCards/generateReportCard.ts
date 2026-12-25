@@ -3,6 +3,7 @@ import { logAudit } from "@/lib/audit";
 import type { ReportCard } from "@prisma/client";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
 import { loadHomeworkMarks } from "@/lib/homework/termMarks";
+import { markPercent } from "@/lib/assignments/marks";
 
 export type SubjectGrade = {
   subject: string;
@@ -81,8 +82,10 @@ export async function generateReportCard(
     // fix still sit in `score` and never count.
     if (legacyAssignmentScoreAuthority(sub) !== "TEACHER") continue;
     const subject = String(sub.Assignment.Class.subject);
+    const percent = markPercent(sub.score, sub.Assignment.points);
+    if (percent === null) continue; // Above the points: it needs the teacher's check before it can count.
     if (!subjectMap.has(subject)) subjectMap.set(subject, []);
-    subjectMap.get(subject)!.push(sub.score!);
+    subjectMap.get(subject)!.push(percent);
   }
 
   const primaryClass = await prisma.class.findFirst({

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { GuidedEmptyState } from "@/components/onboarding/GuidedEmptyState";
 import { useAssignmentPolling } from "@/lib/hooks/useAssignmentPolling";
+import { markOutOf } from "@/lib/assignments/marks";
 
 type AssignmentRow = {
   id: string;
@@ -160,7 +161,7 @@ export default function StudentAssignmentsPage() {
                         ) : null}
                         {done ? (
                           <span className="rounded-full bg-[var(--ll-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ll-accent)]">
-                            Done{assignment.submission?.score != null ? `: ${assignment.submission.score}/${assignment.points}` : ""}
+                            Done{assignment.submission?.score != null ? `: ${markOutOf(assignment.submission.score, assignment.points)}` : ""}
                           </span>
                         ) : null}
                       </div>

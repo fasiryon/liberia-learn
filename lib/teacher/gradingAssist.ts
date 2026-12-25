@@ -2,7 +2,8 @@ import { buildPrompt, getPromptMetadata } from "@/lib/ai/promptRegistry";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 
 export type GradingAssistance = {
-  suggestedScore: number;
+  /** A percent, or null when there is no suggestion. */
+  suggestedScore: number | null;
   feedback: string;
   strengths: string[];
   improvements: string[];
@@ -85,7 +86,7 @@ function toStringArray(value: unknown): string[] {
 
 function fallback(warning: string): GradingAssistance {
   return {
-    suggestedScore: 0,
+    suggestedScore: null,
     feedback: "Review the response against the lesson objectives, note evidence of understanding, and give one clear next step.",
     strengths: [],
     improvements: ["Use the lesson objectives to identify the most important correction."],

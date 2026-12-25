@@ -6,6 +6,7 @@ import { saveDraftOffline, getDraftOffline, removeDraftOffline } from "@/lib/off
 
 type GradeData = {
   score: number | null;
+  points: number;
   feedback: string | null;
   gradedAt: string | null;
   turnedInAt: string | null;
@@ -128,8 +129,9 @@ export default function AssignmentSubmissionClient(props: Props) {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Your Score</p>
           <p className="mt-2 text-5xl font-bold text-[var(--ll-text)]">
             {gradeData.score}
-            <span className="ml-1 text-2xl font-normal text-[var(--ll-text-muted)]">/ 100</span>
+            <span className="ml-1 text-2xl font-normal text-[var(--ll-text-muted)]">/ {gradeData.points}</span>
           </p>
+          {gradeData.score! > gradeData.points ? <p className="mt-2 text-sm text-[var(--ll-text)]">Ask your teacher to check this mark.</p> : null}
         </div>
 
         {gradeData.feedback ? (

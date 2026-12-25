@@ -146,12 +146,12 @@ describe("the gradebook", () => {
     const lines = (await (await EXPORT(new NextRequest(url))).text()).split("\n");
     const cells = (line: string) => line.split(",");
     const at = (name: string) => cells(lines[0]).indexOf(name);
-    expect(at("Assignment average")).toBe(2);
-    expect(cells(lines[1])[at("Assignment average")]).toBe("40");
+    expect(at("Assignment average (%)")).toBe(2);
+    expect(cells(lines[1])[at("Assignment average (%)")]).toBe("40");
     expect(cells(lines[1])[at('"Homework: marked"')]).toBe("0");
-    expect(cells(lines[1])[at("Homework average")]).toBe("25");
-    expect(cells(lines[2])[at("Assignment average")]).toBe("");
-    expect(cells(lines[2])[at("Homework average")]).toBe("80");
+    expect(cells(lines[1])[at("Homework average (%)")]).toBe("25");
+    expect(cells(lines[2])[at("Assignment average (%)")]).toBe("");
+    expect(cells(lines[2])[at("Homework average (%)")]).toBe("80");
   });
 
   it("shows both averages apart on the screen, and says what still needs marking", async () => {
@@ -163,8 +163,8 @@ describe("the gradebook", () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "mine"); select.dispatchEvent(new Event("change", { bubbles: true })); });
     const heads = [...box.querySelectorAll("th")].map((th) => th.textContent);
     const musu = [...box.querySelectorAll("tbody tr")][0].querySelectorAll("td");
-    expect(musu[heads.indexOf("Assignment avg")].textContent).toBe("40");
-    expect(musu[heads.indexOf("Homework avg")].textContent).toBe("25");
+    expect(musu[heads.indexOf("Assignment avg")].textContent).toBe("40%");
+    expect(musu[heads.indexOf("Homework avg")].textContent).toBe("25%");
     expect(musu[heads.findIndex((t) => t?.startsWith("handed"))].textContent).toBe("To mark");
   });
 });

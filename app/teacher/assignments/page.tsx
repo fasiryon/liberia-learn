@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AITrustBadge } from "@/components/ai/AITrustBadge";
+import { markFromShare, markOutOf, markProblem, typedMark } from "@/lib/assignments/marks";
 
 type AssignmentRow = {
   id: string;
@@ -49,7 +50,7 @@ type FormState = Record<
     assisting: boolean;
     message: string | null;
     aiSuggestion?: {
-      suggestedScore: number;
+      suggestedScore: number | null;
       feedback: string;
       strengths: string[];
       improvements: string[];
@@ -147,7 +148,7 @@ export default function TeacherAssignmentsPage() {
           submissionId: submission.id,
           studentAnswer: submission.content || "No response recorded.",
           objectives: [submission.assignmentTitle],
-          rubric: `Grade this assignment out of ${submission.points} point(s). Use the assignment title and response as the grounding source.`,
+          rubric: `Give suggestedScore as a percent from 0 to 100. Use the assignment title and response as the grounding source.`,
         }),
       });
       const data = await response.json().catch(() => null);
@@ -155,19 +156,21 @@ export default function TeacherAssignmentsPage() {
         throw new Error(data?.error ?? "AI grading assistance is unavailable.");
       }
 
+      // The suggestion is a percent. The teacher sees, and saves, its share of the points.
+      const suggested = typeof data.suggestedScore === "number" ? data.suggestedScore : null;
       setFormState((state) => ({
         ...state,
         [submission.id]: {
           ...state[submission.id],
           grade:
-            typeof data.suggestedScore === "number"
-              ? String(data.suggestedScore)
+            suggested !== null
+              ? String(markFromShare(suggested, 100, submission.points))
               : state[submission.id]?.grade ?? "",
           feedback: typeof data.feedback === "string" ? data.feedback : state[submission.id]?.feedback ?? "",
           assisting: false,
-          message: "AI suggestion added. Review before saving.",
+          message: suggested === null ? "There is no suggested mark. Type a mark." : "AI suggestion added. Review before saving.",
           aiSuggestion: {
-            suggestedScore: typeof data.suggestedScore === "number" ? data.suggestedScore : 0,
+            suggestedScore: suggested,
             feedback: typeof data.feedback === "string" ? data.feedback : "",
             strengths: Array.isArray(data.strengths) ? data.strengths : [],
             improvements: Array.isArray(data.improvements) ? data.improvements : [],
@@ -214,7 +217,14 @@ export default function TeacherAssignmentsPage() {
 
   async function saveGrade(id: string, aiGradingAssistAction?: "accepted" | "edited") {
     const current = formState[id];
-    if (!current) return;
+    const submission = submissions.find((row) => row.id === id);
+    if (!current || !submission) return;
+    const mark = typedMark(current.grade);
+    const problem = markProblem(mark, submission.points);
+    if (problem) {
+      setFormState((state) => ({ ...state, [id]: { ...state[id], message: problem } }));
+      return;
+    }
 
     setFormState((state) => ({
       ...state,
@@ -226,7 +236,7 @@ export default function TeacherAssignmentsPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          grade: Number(current.grade),
+          grade: mark,
           feedback: current.feedback,
           aiGradingAssistAction,
         }),
@@ -350,7 +360,7 @@ export default function TeacherAssignmentsPage() {
                         </span>
                         <span>{assignment.completionCount}/{assignment.studentCount} completed</span>
                         <span>{assignment.gradedCount} graded</span>
-                        <span>{assignment.averageScore == null ? "No score yet" : `Avg score ${assignment.averageScore}%`}</span>
+                        <span>{assignment.averageScore == null ? "No score yet" : `Average ${assignment.averageScore}%`}</span>
                       </div>
                       <div className="mt-4 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -432,7 +442,7 @@ export default function TeacherAssignmentsPage() {
                         </span>
                         <span>{assignment.completionCount}/{assignment.studentCount} completed</span>
                         <span>{assignment.gradedCount} graded</span>
-                        <span>{assignment.averageScore == null ? "No score yet" : `Avg score ${assignment.averageScore}%`}</span>
+                        <span>{assignment.averageScore == null ? "No score yet" : `Average ${assignment.averageScore}%`}</span>
                       </div>
                       <div className="mt-4 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -497,7 +507,7 @@ export default function TeacherAssignmentsPage() {
                     <span className="rounded-full border border-amber-400/20 bg-[var(--ll-yellow-soft)] px-3 py-1 text-xs font-semibold text-[var(--ll-yellow)]">
                       {submission.score == null
                         ? "Pending grading"
-                        : `Scored ${submission.score}/100`}
+                        : `Scored ${markOutOf(submission.score, submission.points)}`}
                     </span>
                   </div>
 
@@ -512,11 +522,11 @@ export default function TeacherAssignmentsPage() {
 
                   <div className="mt-4 grid gap-4 md:grid-cols-[160px,1fr]">
                     <label className="space-y-2 text-sm">
-                      <span className="text-[var(--ll-text)]">Grade (0-100)</span>
+                      <span className="text-[var(--ll-text)]">Mark (out of {submission.points})</span>
                       <input
                         type="number"
                         min={0}
-                        max={100}
+                        max={submission.points}
                         value={state.grade}
                         onChange={(event) =>
                           updateField(submission.id, "grade", event.target.value)
@@ -586,7 +596,7 @@ export default function TeacherAssignmentsPage() {
                         <div>
                           <p className="text-xs text-[var(--ll-text-muted)]">Suggested score</p>
                           <p className="mt-1 font-semibold">
-                            {state.aiSuggestion.suggestedScore}/100
+                            {state.aiSuggestion.suggestedScore === null ? "None" : `${state.aiSuggestion.suggestedScore}% = ${markOutOf(markFromShare(state.aiSuggestion.suggestedScore, 100, submission.points), submission.points)}`}
                           </p>
                         </div>
                         <div>
@@ -605,7 +615,7 @@ export default function TeacherAssignmentsPage() {
                         <button
                           type="button"
                           onClick={() => saveGrade(submission.id, "accepted")}
-                          disabled={state.saving}
+                          disabled={state.saving || state.aiSuggestion.suggestedScore === null}
                           className="rounded-full bg-[var(--ll-yellow-soft)] px-4 py-2 text-xs font-semibold text-[var(--ll-text-faint)] disabled:opacity-60"
                         >
                           Accept and save

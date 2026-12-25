@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
 
 import { loadClassHomework } from "@/lib/homework/classWork";
+import { averagePercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -67,10 +68,10 @@ export async function GET(req: NextRequest) {
 
     const headerRow = [
       "Student",
-      ...assignments.map((a) => `"${a.title.replace(/"/g, '""')}"`),
-      "Assignment average",
+      ...assignments.map((a) => `"${a.title.replace(/"/g, '""')} (out of ${a.points})"`),
+      "Assignment average (%)",
       // Homework is shown beside the assignments and never counted in their average.
-      ...(homework.length > 0 ? [...homework.map((hw) => `"Homework: ${hw.title.replace(/"/g, '""')}"`), "Homework average"] : []),
+      ...(homework.length > 0 ? [...homework.map((hw) => `"Homework: ${hw.title.replace(/"/g, '""')}"`), "Homework average (%)"] : []),
     ];
 
     const rows = enrollments.map((e) => {
@@ -78,11 +79,8 @@ export async function GET(req: NextRequest) {
         const s = submissionMap.get(`${e.Student.id}:${a.id}`);
         return s && legacyAssignmentScoreAuthority(s) === "TEACHER" ? s.score : null;
       });
-      const graded = scores.filter((s) => s !== null) as number[];
-      const avg =
-        graded.length > 0
-          ? Math.round(graded.reduce((a, b) => a + b, 0) / graded.length)
-          : null;
+      const average = averagePercent(scores.map((score, i) => ({ score, points: assignments[i].points })));
+      const avg = average === null ? null : Math.round(average);
       const name = `"${(e.Student.user.name ?? "Unknown").replace(/"/g, '""')}"`;
       const marks = homework.map((hw) => homeworkMark.get(`${e.Student.id}:${hw.id}`) ?? null);
       const marked = marks.filter((m): m is number => m !== null);
