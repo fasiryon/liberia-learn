@@ -59,7 +59,7 @@ export default function AdminParentsPage() {
       <label>Parent&apos;s email<input required type="email" value={form.guardianEmail} onChange={set("guardianEmail")} /></label>
       <label>Who they are to the child<input value={form.relation} placeholder="Mother, father, aunt" onChange={set("relation")} /></label>
       <label>Country code<input value={form.guardianCountryCode} onChange={set("guardianCountryCode")} /></label>
-      <label>Phone, if there is one<input type="tel" value={form.guardianPhone} onChange={set("guardianPhone")} /></label>
+      <label>Phone<input type="tel" value={form.guardianPhone} onChange={set("guardianPhone")} /><small>A parent who is new here cannot join without one.</small></label>
       <label>How to reach them<select value={form.preferredChannel} onChange={set("preferredChannel")}>{Object.entries(CHANNEL).map(([value, words]) => <option key={value} value={value}>{words}</option>)}</select></label>
       <label className="people-check"><input type="checkbox" checked={texts} onChange={(event) => setTexts(event.target.checked)} />The parent agreed to get text messages</label>
       <div className="people-actions"><InteractiveButton primary type="submit" disabled={busy}>{busy ? "Making the invite…" : "Make the invite"}</InteractiveButton></div></form>}

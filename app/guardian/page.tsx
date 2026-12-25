@@ -1,11 +1,6 @@
 import { redirect } from "next/navigation";
-import GuardianDashboardClient from "./GuardianDashboardClient";
-import { isDemoModeEnabled, isGuardianPortalEnabled } from "@/lib/serverFlags";
-import { getDemoHintGroup } from "@/lib/demoHints";
+import { isGuardianPortalEnabled } from "@/lib/serverFlags";
 
 export default function GuardianPage() {
-  if (!isGuardianPortalEnabled()) {
-    redirect("/login");
-  }
-  redirect("/guardian/dashboard");
+  redirect(isGuardianPortalEnabled() ? "/guardian/dashboard" : "/login");
 }

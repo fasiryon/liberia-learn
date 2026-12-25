@@ -1,109 +1,40 @@
 "use client";
 
-import { useEffect, useState, FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+
+/** Accepts the whole link the school sent, or only the code at its end. */
+const codeFrom = (pasted: string) => { const text = pasted.trim(); return /[?&]token=([^&#\s]+)/.exec(text)?.[1] ? decodeURIComponent(/[?&]token=([^&#\s]+)/.exec(text)![1]) : text; };
+const REASONS: Record<string, string> = {
+  "Token has already been used": "This link has been used already. Ask the school for a new one.",
+  "Token has expired": "This link is too old. Ask the school for a new one.",
+  "Invalid or expired token": "This link does not work. Check that you copied all of it, or ask the school for a new one.",
+  Forbidden: "This link is from a different school than your account. Ask the school for help.",
+};
 
 export default function GuardianLinkPage() {
   const router = useRouter();
-  const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { setText(new URLSearchParams(window.location.search).get("token") ?? ""); }, []);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      setToken(params.get("token"));
-    }
-  }, []);
-
-  const handleLink = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-
+  async function add(event: React.FormEvent) {
+    event.preventDefault(); setState("busy"); setProblem(null);
+    const token = codeFrom(text);
     try {
-      const res = await fetch("/api/guardian/link", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
-
-      if (res.status === 401 || res.status === 403) {
-        const next = token ? `/guardian/link?token=${encodeURIComponent(token)}` : "/guardian/link";
-        router.push(`/login?next=${encodeURIComponent(next)}`);
-        return;
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Link failed");
-      } else {
-        setSuccess(true);
-      }
-    } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!token) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--ll-bg)] px-4">
-        <p className="text-sm text-red-400">
-          Missing link token.{" "}
-          <Link href="/login" className="text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-            Sign in
-          </Link>
-        </p>
-      </main>
-    );
+      const res = await fetch("/api/guardian/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+      if (res.status === 401) { router.push(`/login?next=${encodeURIComponent(`/guardian/link?token=${encodeURIComponent(token)}`)}`); return; }
+      if (res.ok) { setState("done"); router.refresh(); return; }
+      setProblem(REASONS[(await res.json().catch(() => null))?.error] ?? "Your child was not added. Please try again.");
+    } catch { setProblem("Your child was not added. Please try again."); }
+    setState("idle");
   }
-
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--ll-bg)] px-4 py-8">
-      <div className="w-full max-w-md space-y-6 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 shadow-none backdrop-blur">
-        <div className="text-center">
-          <h1 className="text-lg font-semibold text-[var(--ll-text)]">
-            Link Student
-          </h1>
-          <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
-            Confirm to link this student to your guardian account.
-          </p>
-        </div>
-
-        {success ? (
-          <div className="space-y-4 text-center">
-            <p className="text-sm text-[var(--ll-yellow)]">
-              Student linked successfully.
-            </p>
-            <Link
-              href="/guardian"
-              className="text-xs text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]"
-            >
-              Go to guardian dashboard
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleLink} className="space-y-4 text-sm">
-            {error && (
-              <p className="text-xs text-red-400 bg-red-950/40 border border-red-800 rounded-lg px-3 py-2">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center rounded-xl bg-[var(--ll-yellow)] px-4 py-2.5 text-sm font-semibold text-[var(--ll-bg)] shadow-lg shadow-emerald-500/40 hover:opacity-90 disabled:opacity-60"
-            >
-              {loading ? "Linking..." : "Link Student"}
-            </button>
-          </form>
-        )}
-      </div>
-    </main>
-  );
+  return <div className="home"><header className="parent-top"><h1>Add a child</h1></header><section className="home-panel">
+    {state === "done" ? <><p role="status">Your child is added.</p><InteractiveButton primary href="/guardian/dashboard">See their day</InteractiveButton></>
+      : <form className="parent-write" onSubmit={add}><p>Ask the school for an invite link, then paste it here.</p>
+        <label>Invite link<input required value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" /></label>
+        <div className="parent-picks"><InteractiveButton primary type="submit" disabled={state === "busy" || !text.trim()}>{state === "busy" ? "Adding…" : "Add my child"}</InteractiveButton></div><p role="alert">{problem}</p></form>}
+  </section></div>;
 }

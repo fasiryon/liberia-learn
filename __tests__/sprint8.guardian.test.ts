@@ -141,10 +141,10 @@ describe("GET /api/guardian/attendance", () => {
 });
 
 // ===== Test 3: Absent streak warning =====
-describe("calcAbsentStreak", () => {
+describe("longestAway", () => {
   it("3. returns correct consecutive absent streak count", async () => {
-    // Import the exported function from the page (logic module)
-    const { calcAbsentStreak } = await import("@/app/guardian/attendance/page");
+    // Import the counting function
+    const { attendanceDays, longestAway } = await import("@/lib/guardian/childAttendance");
 
     const records = [
       { id: "a1", date: "2026-05-05T00:00:00.000Z", status: "ABSENT", classId: "c1" },
@@ -153,7 +153,7 @@ describe("calcAbsentStreak", () => {
       { id: "a4", date: "2026-05-08T00:00:00.000Z", status: "PRESENT", classId: "c1" },
     ];
 
-    const streak = calcAbsentStreak(records, 2026, 5);
+    const streak = longestAway(attendanceDays(records));
     expect(streak).toBe(3);
   });
 });

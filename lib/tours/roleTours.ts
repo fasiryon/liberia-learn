@@ -57,19 +57,19 @@ const GUARDIAN_STEPS: RoleTourStep[] = [
   {
     selector: "[data-tour='guardian-overview']",
     title: "Your child's week",
-    body: "This is your overview — attendance, recent grades, and messages for each child you're linked to.",
+    body: "What happened at school today, and anything that needs you.",
     side: "bottom",
   },
   {
-    selector: "[data-tour='guardian-grades']",
-    title: "Grades & feedback",
-    body: "See graded work and teacher feedback as it comes in.",
+    selector: "[data-tour='guardian-schoolwork']",
+    title: "Schoolwork",
+    body: "See work still to do and the marks the teacher gave.",
     side: "bottom",
   },
   {
-    selector: "[data-tour='guardian-assignments']",
-    title: "Assignments",
-    body: "Track what's assigned and what's still outstanding.",
+    selector: "[data-tour='guardian-attendance']",
+    title: "Attendance",
+    body: "See each school day, and tell the school why your child was away.",
     side: "bottom",
   },
   {
@@ -79,9 +79,9 @@ const GUARDIAN_STEPS: RoleTourStep[] = [
     side: "bottom",
   },
   {
-    selector: "[data-tour='guardian-settings']",
-    title: "Notifications",
-    body: "Choose how you're notified — including SMS digests. That's the tour!",
+    selector: "[data-tour='guardian-more']",
+    title: "More",
+    body: "School events, adding a child and your settings are here. That's the tour!",
     side: "bottom",
   },
 ];
