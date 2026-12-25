@@ -74,7 +74,7 @@ describe("moe placements route", () => {
   }, 15_000);
 
   it("returns district override patterns without PII", async () => {
-    mockPlacementFindMany.mockResolvedValue([
+    mockPlacementFindMany.mockResolvedValue([0, 1, 2].flatMap(() => [
       {
         band: "developing",
         teacherDecision: "confirmed",
@@ -89,7 +89,7 @@ describe("moe placements route", () => {
         details: { confidence: "medium" },
         student: { user: { schoolId: "school-cha" } },
       },
-    ]);
+    ]));
     mockSchoolFindMany.mockResolvedValue([
       {
         id: "school-cha",
@@ -104,12 +104,12 @@ describe("moe placements route", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.totalStudentsPlaced).toBe(2);
+    expect(payload.totalStudentsPlaced).toBe(6);
     expect(payload.mostCommonPlacementBand).toBe("developing");
     expect(payload.byDistrict[0]).toEqual(
       expect.objectContaining({
         districtName: "District 1",
-        studentsPlaced: 2,
+        studentsPlaced: 6,
         overrideRate: 50,
         avgAiConfidence: 80,
       })
@@ -119,5 +119,28 @@ describe("moe placements route", () => {
         action: "MOE_PLACEMENT_ANALYTICS_VIEW",
       })
     );
+  }, 15_000);
+
+  const placed = (schoolId: string, many: number, teacherDecision: string) => Array.from({ length: many }, () => ({ band: "emerging", teacherDecision, teacherReason: "Reads well", details: { confidence: "low" }, student: { user: { schoolId } } }));
+  const school = (id: string, name: string) => ({ id, districtId: id, district: name, District: { id, name } });
+
+  it("shows no figures for a district with fewer than five placed pupils, nor lets them be worked out", async () => {
+    mockPlacementFindMany.mockResolvedValue([...placed("big", 5, "confirmed"), ...placed("small", 4, "overridden")]);
+    mockSchoolFindMany.mockResolvedValue([school("big", "Big"), school("small", "Small")]);
+
+    const { GET } = await import("@/app/api/moe/placements/route");
+    const payload = await (await GET()).json();
+
+    expect(payload.byDistrict[1]).toEqual({ districtId: "small", districtName: "Small", suppressed: true, studentsPlaced: null, reviewedCount: null, overrideRate: null, avgAiConfidence: null, topOverrideReason: null, warning: null });
+    expect(payload.byDistrict[0]).toMatchObject({ suppressed: false, studentsPlaced: 5, overrideRate: 0 });
+    expect(payload.nationalOverrideRate).toBe(0);
+  }, 15_000);
+
+  it("shows no national figures while fewer than five pupils are placed", async () => {
+    mockPlacementFindMany.mockResolvedValue(placed("small", 1, "overridden"));
+    mockSchoolFindMany.mockResolvedValue([school("small", "Small")]);
+
+    const { GET } = await import("@/app/api/moe/placements/route");
+    expect(await (await GET()).json()).toMatchObject({ suppressed: true, totalStudentsPlaced: null, nationalOverrideRate: null, averageAiConfidence: null, mostCommonPlacementBand: null });
   }, 15_000);
 });
