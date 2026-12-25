@@ -1,0 +1,34 @@
+/* Teacher Schedule (approved 24 December 2026): one day at a time. On the shared Home styles. */
+.schedule-week { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 8px; margin-bottom: 18px; }
+.schedule-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 6px; }
+.schedule-days button { width: 100%; min-height: 60px; border-radius: 14px; border: 1px solid transparent; font-size: 14px; line-height: 1.25; }
+.schedule-days b { display: block; font-size: 18px; }
+.schedule-days button:hover { border-color: var(--st-mark); }
+.schedule-days button[data-today] { border-color: var(--st-control); }
+.schedule-days button[aria-pressed=true] { background: var(--st-school); color: var(--st-on); font-weight: 600; box-shadow: inset 0 0 0 1px var(--st-mark); }
+.schedule-list { display: grid; gap: 10px; }
+.schedule-slot { background: var(--ll-surface); border: 1px solid var(--ll-border); border-radius: 20px; padding: 14px 16px; display: grid; gap: 12px; }
+.schedule-slot[data-now] { border: 2px solid var(--st-mark); }
+.schedule-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.schedule-line > svg { width: 56px; height: 56px; border-radius: 13px; flex: none; }
+.schedule-line > .home-time { width: 92px; }
+.schedule-what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .schedule-what h3 { font-size: 18px; font-weight: 700; line-height: 1.3; }
+.schedule-what a { display: inline-block; padding: 11px 0; margin: -7px 0; text-decoration: underline; }
+.schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.schedule-break { display: flex; gap: 16px; padding: 8px 16px; color: var(--ll-text-muted); }
+.schedule-taught { font-weight: 700; }
+.pdv2-shell .schedule-slot details { margin: 0; padding: 0; border: 0; }
+.pdv2-shell .schedule-slot details > summary { margin: 0; padding: 0 4px; border: 0; min-height: 48px; display: inline-flex; align-items: center; cursor: pointer; text-decoration: underline; }
+.schedule-extra { display: grid; gap: 14px; padding-top: 6px; }
+.schedule-choose { display: grid; gap: 14px; padding-top: 12px; border-top: 1px solid var(--ll-border); }
+.schedule-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 12px; } .schedule-wide { grid-column: 1 / -1; }
+.schedule label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.schedule :is(select,input) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; font-weight: 400; }
+.schedule-choose a { text-decoration: underline; }
+.schedule > section { margin-top: 26px; display: grid; gap: 12px; }
+@media (max-width:560px) {
+  .schedule-week { grid-template-columns: 1fr 1fr; } .schedule-days { grid-column: 1 / -1; grid-row: 1; }
+  .schedule-line > .home-time { width: 100%; display: flex; gap: 6px; align-items: baseline; }
+  .schedule-what { flex-basis: 160px; }
+}
+@media (forced-colors:active) { .schedule-days button[aria-pressed=true], .schedule-slot[data-now] { border: 3px solid Highlight; } }

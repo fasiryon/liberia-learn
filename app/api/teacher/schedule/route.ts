@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { normalizeClassSubject } from "@/lib/authz/classAuthority";
+import { SCHEDULABLE_SELECT, scheduleRefusal } from "@/lib/teacher/schedulableLessons";
 import { maySupportLesson, NOT_ASSIGNED, subjectsToAdd } from "@/lib/teacher/scheduleAccess";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
@@ -159,10 +160,22 @@ async function _scheduleGET(req: NextRequest) {
       })(),
     }));
 
+    // Lessons a teacher set on "My timetable", so the two pages say the same thing.
+    const slots: any[] = teacherScope.timetable ?? [];
+    const timetableLessons = slots.length
+      ? await prisma.timetableAssignment.findMany({
+          where: { timetableId: { in: slots.map((slot) => slot.id) }, assignedDate: { gte: rangeStart, lte: rangeEnd } },
+          select: { timetableId: true, assignedDate: true, title: true, curriculumContentId: true },
+        })
+      : [];
+
     const response: Record<string, unknown> = {
       items,
       classes: classes.map((c) => ({ ...c, addSubjects: addSubjects.get(c.id) ?? null })),
-      timetable: (teacherScope.timetable ?? []).map((slot: any) => {
+      timetableLessons: timetableLessons.map((row) => ({ timetableId: row.timetableId, date: row.assignedDate.toISOString().slice(0, 10), title: row.title, contentId: row.curriculumContentId })),
+      timetable: slots.map((row: any) => {
+        // A class's timetable also holds its other teachers' periods.
+        const slot = { ...row, mine: user.role === "ADMIN" || row.teacherId === user.id };
         const plan = planByTimetable.get(slot.id);
         if (!plan) return slot;
         const metadata = (plan.metadata ?? {}) as Record<string, any>;
@@ -284,12 +297,14 @@ export async function POST(req: NextRequest) {
     // Load content for delivery profile and moe alignments
     const content = await prisma.curriculumContent.findUnique({
       where: { contentId },
-      select: { id: true, grade: true, subject: true, moeAlignments: true, payload: true, deliveryProfile: true },
+      select: { id: true, grade: true, subject: true, moeAlignments: true, deliveryProfile: true, ...SCHEDULABLE_SELECT },
     });
 
     if (!(await maySupportLesson(user, classId, content?.subject))) {
       return NextResponse.json(NOT_ASSIGNED, { status: 403 });
     }
+    const refusal = scheduleRefusal(user.schoolId, content);
+    if (refusal) return NextResponse.json(refusal.body, { status: refusal.status });
 
     // Part 3: A/B block pairing
     const deliveryProfile = content?.deliveryProfile as any;
@@ -430,7 +445,13 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json(NOT_ASSIGNED, { status: 403 });
     }
 
-    await prisma.scheduledWork.delete({ where: { id } });
+    try {
+      await prisma.scheduledWork.delete({ where: { id } });
+    } catch (err: any) {
+      // The database keeps a lesson that pupils have work on.
+      if (err?.code !== "P2003") throw err;
+      return NextResponse.json({ error: "Pupils have already started this lesson, so it stays on the schedule." }, { status: 409 });
+    }
 
     await logAudit({
       userId: user.id,

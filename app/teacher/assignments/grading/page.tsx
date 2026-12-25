@@ -391,7 +391,7 @@ export default function GradingInboxPage() {
                           </div>
                         ) : st.overriding ? (
                           <div className="mt-4 space-y-3">
-                            <div className="grid gap-3 md:grid-cols-[140px,1fr]">
+                            <div className="grid gap-3 md:grid-cols-[140px_1fr]">
                               <label className="space-y-1.5 text-sm">
                                 <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
                                 <input
@@ -454,7 +454,7 @@ export default function GradingInboxPage() {
                           </div>
                         ) : !isGraded ? (
                           <div className="mt-4 space-y-3">
-                            <div className="grid gap-3 md:grid-cols-[140px,1fr]">
+                            <div className="grid gap-3 md:grid-cols-[140px_1fr]">
                               <label className="space-y-1.5 text-sm">
                                 <span className="text-[var(--ll-text-muted)]">Grade (0–100)</span>
                                 <input

@@ -18,7 +18,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, box: HTMLElement;
 beforeEach(() => { box = document.body.appendChild(document.createElement("div")); root = createRoot(box); });
-afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+/** The page opens on today, so today is the Monday of these lessons. */
+const onMonday = () => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-01-11T12:00:00Z")); };
+const homeworkLinks = () => [...box.querySelectorAll("a")].filter((a) => /homework/.test(a.getAttribute("href")!)).map((a) => [a.textContent, a.getAttribute("href")]);
 
 describe("the lessons of a school day", () => {
   it("the server sends the saved class time", async () => {
@@ -44,31 +47,35 @@ describe("the lessons of a school day", () => {
 
   it("a lesson has only a short homework button, and homework stands on its due day", async () => {
     const lesson = (id: string, isDelivered: boolean, homework: unknown) => ({ id, classId: "c-1", className: "Grade 4 A", contentId: id, title: "Lesson " + id, subject: "MATH", scheduledDate: "2027-01-11T00:00:00.000Z", completedCount: 0, totalStudents: 1, isDelivered, homework });
+    onMonday();
     const fetcher = vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("meetings") ? { meetings: [] } : {
       items: [lesson("a", false, null), lesson("b", true, null), lesson("c", true, { id: "h1", dueAt: "2027-01-20T23:59:59.000Z" })], classes: [], timetable: [], weekStart: "2027-01-11T00:00:00.000Z",
       homeworkDue: [{ id: "h2", title: "Homework: Halves", className: "Grade 4 A", dueAt: "2027-01-15T23:59:59.000Z" }],
     } }));
     vi.stubGlobal("fetch", fetcher);
     await act(async () => root.render(<SchedulePage />));
-    const links = [...box.querySelectorAll("a")].filter((a) => /homework/.test(a.getAttribute("href")!)).map((a) => [a.textContent, a.getAttribute("href")]);
-    expect(links).toEqual([
-      ["Give homework", "/teacher/schedule/b/homework"], ["Homework due 20 Jan", "/teacher/homework/h1"],
-      ["Homework dueHomework: HalvesGrade 4 A", "/teacher/homework/h2"],
+    expect(homeworkLinks()).toEqual([
+      ["Give homework", "/teacher/schedule/b/homework"], ["Homework due 20 Jan for Lesson c", "/teacher/homework/h1"],
     ]);
-    expect(box.textContent!.indexOf("Fri 15")).toBeLessThan(box.textContent!.indexOf("Homework: Halves"));
+    expect(box.textContent).not.toContain("Homework: Halves");
+    await act(async () => box.querySelector<HTMLButtonElement>('[aria-label^="Friday 15 January"]')!.click());
+    expect(homeworkLinks()).toEqual([["Homework: HalvesGrade 4 A", "/teacher/homework/h2"]]);
     expect(fetcher.mock.calls.some(([url]) => url.includes("/homework"))).toBe(false);
   });
 
   it("the page shows each lesson's time, in the order of the day, and says when a time is missing", async () => {
     const lesson = (id: string, title: string, startTime: string | null, endTime: string | null, periodNumber: number | null) =>
       ({ id, classId: "c-1", className: "Grade 4 A", contentId: id, title, subject: "MATH", scheduledDate: "2027-01-11T00:00:00.000Z", completedCount: 0, totalStudents: 1, startTime, endTime, periodNumber });
+    onMonday();
     vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("meetings") ? { meetings: [] } : {
       items: [lesson("a", "Untimed", null, null, null), lesson("b", "Afternoon", "13:00", "13:45", null), lesson("c", "Morning", "08:00", "08:45", 1)],
       classes: [], timetable: [], weekStart: "2027-01-11T00:00:00.000Z",
     } })));
     await act(async () => root.render(<SchedulePage />));
     const text = box.textContent!;
-    expect(text).toContain("08:00 - 08:45"); expect(text).toContain("Period 1"); expect(text).toContain("13:00 - 13:45"); expect(text).toContain("No class time set");
+    const times = [...box.querySelectorAll(".schedule-list .home-time")].map((time) => time.textContent);
+    expect(times).toEqual(["8:00to 8:45", "1:00to 1:45", "No time set"]);
+    expect(text).toContain("Period 1");
     expect(text.indexOf("Morning")).toBeLessThan(text.indexOf("Afternoon"));
     expect(text.indexOf("Afternoon")).toBeLessThan(text.indexOf("Untimed"));
   });

@@ -1,5 +1,4 @@
 /* Teacher Home (approved 24 December 2026), on the shared Home styles in components/student/StudentHome.css. */
-.staff-shell .home { max-width: 1560px; }
 .staff-shell .home-panel { justify-items: stretch; align-content: start; }
 .staff-shell .home-panel > .pdv2-error { margin-top: 0; }
 .staff-shell .home-panel > .pdv2-action { justify-self: start; }
