@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => { const table = () => ({ findMany: vi.fn(), count: vi.fn() }); return { school: table(), student: table(), auditLog: table(), studentProgress: table(), examAttempt: table(), placementTest: table(), interventionRecommendation: table(), studentGuardian: table(), district: table() }; });
+const db = vi.hoisted(() => { const table = () => ({ findMany: vi.fn(), count: vi.fn() }); return { school: table(), student: table(), auditLog: table(), studentProgress: table(), examAttempt: table(), placementTest: table(), interventionRecommendation: table(), studentGuardian: table(), district: table(), user: table(), assignmentSubmission: table(), homeworkSubmission: table(), exportRecord: table(), guardianMessage: table(), aIInteraction: table() }; });
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireUser: async () => ({ id: "m", role: "MOE_OFFICIAL" }) }));
