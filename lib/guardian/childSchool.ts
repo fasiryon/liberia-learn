@@ -35,7 +35,8 @@ export async function childSchoolwork(child: Child, now = new Date()): Promise<S
     listAssignmentTargeting(assignments.map((row) => row.id), { failClosed: true }),
     markedHomework.length ? prisma.homeworkSubmission.findMany({ where: { studentId: child.id, homeworkId: { in: markedHomework }, teacherScore: { not: null } }, select: { homeworkId: true, teacherNotes: true } }) : [],
   ]);
-  const homeworkWords = new Map(notes.map((row) => [row.homeworkId, row.teacherNotes?.trim() || null]));
+  const homeworkWords = new Map<string, string | null>();
+  for (const row of notes) homeworkWords.set(row.homeworkId, row.teacherNotes?.trim() || null);
   const toDo: WorkToDo[] = [], marked: MarkedWork[] = [];
   let waiting = 0;
   for (const row of homework) {

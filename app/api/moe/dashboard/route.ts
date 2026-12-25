@@ -205,6 +205,7 @@ async function buildNationalAggregate() {
         ? GEO_COUNTIES.map((county) => ({
             county,
             hasData: false,
+            assessedPupils: 0,
             metrics: {
               masteryAvg: null,
               growthAvg: null,
