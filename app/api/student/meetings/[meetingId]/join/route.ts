@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { LIVE_CLASS_OFF, liveClassOn } from "@/lib/meetings/liveClass";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export async function POST(
 ) {
   try {
     const user = await requireRole("STUDENT");
+    if (!liveClassOn()) return NextResponse.json({ error: LIVE_CLASS_OFF }, { status: 404 });
     if (!user.schoolId) return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
     const { meetingId } = params;
 

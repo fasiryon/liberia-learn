@@ -3,6 +3,7 @@
  * attendee writes; only session and product-signal delivery are substituted.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+vi.stubEnv("NEXT_PUBLIC_ENABLE_LIVE_CLASS", "true"); // off for the pilot; these tests cover the feature when it is on
 import { NextRequest } from "next/server";
 import type { PrismaClient } from "@prisma/client";
 const h = vi.hoisted(() => ({ actor: { id: "", role: "STUDENT", schoolId: "" }, signal: vi.fn() }));

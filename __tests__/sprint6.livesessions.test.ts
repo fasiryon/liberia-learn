@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.stubEnv("NEXT_PUBLIC_ENABLE_LIVE_CLASS", "true"); // off for the pilot; these tests cover the feature when it is on
 import { generateJitsiRoomId, buildJoinUrl } from "@/lib/meetings/jitsiService";
 
 // ===== Jitsi service unit tests =====

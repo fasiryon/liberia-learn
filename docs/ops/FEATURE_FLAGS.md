@@ -205,3 +205,9 @@ Controls access to dropout risk scoring endpoints.
 |---------------------|------|---------|-------------|
 | `ENABLE_DROPOUT_RISK` | boolean | `false` | Master switch for dropout risk scoring routes. When false, risk endpoints return 404. |
 | `AI_DROPOUT_RISK_ENABLED` | boolean | `false` | Optional AI augmentation for dropout risk (advisory only). Requires explicit audit + telemetry if used. |
+
+## Live video class
+
+| Flag | Type | Default | Purpose |
+|---|---|---|---|
+| `NEXT_PUBLIC_ENABLE_LIVE_CLASS` | boolean | `false` | Only `"true"` shows the live video class. While off, the server also refuses to set up, start or join one. Hidden for the pilot (owner, 25 December 2026): turning it on is the owner's decision, after its own review. A class that is live when the setting is turned off can still be ended through `PATCH /api/teacher/meetings/:id/end`. |

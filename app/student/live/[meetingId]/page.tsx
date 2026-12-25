@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { LIVE_CLASS_OFF, liveClassOn } from "@/lib/meetings/liveClass";
 
 type LiveSession = {
   id: string;
@@ -18,6 +19,7 @@ export default function StudentLivePage({ params }: { params: { meetingId: strin
   const [status, setStatus] = useState<"loading" | "live" | "not_started" | "ended" | "error">("loading");
 
   useEffect(() => {
+    if (!liveClassOn()) return;
     async function init() {
       try {
         const res = await fetch(`/api/student/meetings/${meetingId}/join`, { method: "POST" });
@@ -50,6 +52,17 @@ export default function StudentLivePage({ params }: { params: { meetingId: strin
     }
     init();
   }, [meetingId]);
+
+  if (!liveClassOn()) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[var(--ll-bg)] text-[var(--ll-text)]">
+        <p className="text-lg font-semibold">{LIVE_CLASS_OFF}</p>
+        <Link href="/student/today" className="rounded-lg bg-[var(--ll-accent)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)]">
+          Back to Today
+        </Link>
+      </div>
+    );
+  }
 
   if (status === "loading") {
     return (

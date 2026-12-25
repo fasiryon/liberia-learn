@@ -9,6 +9,7 @@ import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { homeDay, SCHOOL_TIME, schoolClock, type HomeRow } from "@/lib/teacher/homeDay";
 import { clockRange } from "@/lib/timetable/periodDisplay";
+import { liveClassOn } from "@/lib/meetings/liveClass";
 import "@/components/student/StudentHome.css";
 import "@/components/staff/TeacherSchedule.css";
 
@@ -65,6 +66,7 @@ export default function TeacherSchedulePage() {
     } catch { if (asked.current === monday) setFailed(true); }
   }, []);
   const loadMeetings = useCallback(async () => {
+    if (!liveClassOn()) return;
     try { const res = await fetch(`/api/teacher/meetings?date=${schoolToday()}`); const body = await res.json(); if (res.ok && Array.isArray(body.meetings)) setMeetings(body.meetings); } catch { /* The last answer stays. */ }
   }, []);
   useEffect(() => { void load(start); }, [load, start]);
@@ -116,7 +118,7 @@ export default function TeacherSchedulePage() {
 
   /** Online classes are for today, and only for the class's own teacher. */
   function onlinePart(slot: Slot) {
-    if (day !== today || meetings === null || data?.classes.find((row) => row.id === slot.classId)?.addSubjects !== null) return null;
+    if (!liveClassOn() || day !== today || meetings === null || data?.classes.find((row) => row.id === slot.classId)?.addSubjects !== null) return null;
     const meeting = meetings.find((row) => row.classId === slot.classId && row.periodName === slot.periodLabel), key = `live-${slot.id}`, wait = busy === key;
     if (!meeting) return <InteractiveButton disabled={wait} onClick={() => void change(key, "/api/teacher/meetings", "POST", { classId: slot.classId, scheduledDate: today, periodName: slot.periodLabel, subject: slot.subject }, "The online class was not set up. Please try again.", () => void loadMeetings())}>Set up an online class</InteractiveButton>;
     if (meeting.liveStatus === "SCHEDULED") return <InteractiveButton disabled={wait} onClick={() => void change(key, `/api/teacher/meetings/${meeting.id}/start`, "POST", undefined, "The online class did not start. Please try again.", (body) => { if (body?.joinUrl) window.open(body.joinUrl, "_blank"); void loadMeetings(); })}>Start the online class</InteractiveButton>;

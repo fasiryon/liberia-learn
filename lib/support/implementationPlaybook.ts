@@ -94,7 +94,7 @@ export const MOE_HELP_ARTICLES: HelpArticle[] = [
 export const STUDENT_HELP_ARTICLES: HelpArticle[] = [
   {
     title: "1. Start on Today",
-    body: "Use the Today page to find scheduled lessons, assignments, live class notices, events, and next best actions.",
+    body: "Use the Today page to find scheduled lessons, assignments, events, and next best actions.",
   },
   {
     title: "2. Complete lessons and quizzes",
