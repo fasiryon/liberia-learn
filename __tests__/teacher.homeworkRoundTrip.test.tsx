@@ -131,8 +131,8 @@ describe("one homework, from the teacher to the student and back", () => {
   });
   it("keeps the draft when the server refuses it, and drops one that is older than the answers sent", async () => {
     world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] });
-    await openAsStudent(); await type(answers()[0], "mine"); const real = vi.mocked(screenFetch).getMockImplementation()!;
-    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => init?.method === "POST" ? new Response("{}", { status: 400 }) : real(input, init));
+    await openAsStudent(); await type(answers()[0], "mine");
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => init?.method === "POST" ? new Response("{}", { status: 400 }) : screenFetch(input, init));
     await act(async () => { sendButton()!.click(); }); await settle(); vi.stubGlobal("fetch", screenFetch);
     await openAsStudent(); expect(answers()[0].value).toBe("mine");
     world.sent.push({ id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["sent from another phone"], teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false });
