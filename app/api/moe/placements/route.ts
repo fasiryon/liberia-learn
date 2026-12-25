@@ -80,13 +80,11 @@ async function placementsGET() {
       overriddenCount: number;
       confidenceScores: number[];
       overrideReasons: string[];
+      bands: string[];
     }
   >();
-  const bandCounts = new Map<string, number>();
 
   for (const placement of placements) {
-    bandCounts.set(placement.band, (bandCounts.get(placement.band) ?? 0) + 1);
-
     const schoolId = placement.student.user.schoolId ?? "unassigned";
     const district = schoolMap.get(schoolId) ?? { districtId: "unassigned", districtName: "Unassigned" };
     const confidence = confidenceToScore((placement.details as Record<string, unknown> | null)?.confidence);
@@ -100,9 +98,11 @@ async function placementsGET() {
         overriddenCount: 0,
         confidenceScores: [],
         overrideReasons: [],
+        bands: [],
       };
 
     entry.studentsPlaced += 1;
+    entry.bands.push(placement.band);
     if (placement.teacherDecision) entry.reviewedCount += 1;
     if (placement.teacherDecision === "overridden") entry.overriddenCount += 1;
     if (typeof confidence === "number") entry.confidenceScores.push(confidence);
@@ -150,8 +150,11 @@ async function placementsGET() {
     };
   });
 
-  // The country's rates use only the districts shown, so a hidden district cannot be worked out from them.
+  // The country's figures use only the districts shown, so a hidden district cannot be worked out from them.
   const shown = Array.from(districtRollups.values()).filter((district) => district.studentsPlaced >= MIN_COHORT);
+  const totalPlaced = shown.reduce((sum, district) => sum + district.studentsPlaced, 0);
+  const bandCounts = new Map<string, number>();
+  for (const band of shown.flatMap((district) => district.bands)) bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
   const totalReviewed = shown.reduce((sum, district) => sum + district.reviewedCount, 0);
   const totalOverridden = shown.reduce((sum, district) => sum + district.overriddenCount, 0);
   const confidenceRows = byDistrict.filter((district) => typeof district.avgAiConfidence === "number");
@@ -162,7 +165,7 @@ async function placementsGET() {
         )
       : null;
   const mostCommonPlacementBand =
-    placements.length >= MIN_COHORT ? Array.from(bandCounts.entries()).sort((left, right) => right[1] - left[1])[0]?.[0] ?? null : null;
+    Array.from(bandCounts.entries()).sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
 
   await logAudit({
     userId: user.id,
@@ -171,8 +174,8 @@ async function placementsGET() {
   });
 
   return NextResponse.json({
-    suppressed: placements.length > 0 && placements.length < MIN_COHORT,
-    totalStudentsPlaced: placements.length > 0 && placements.length < MIN_COHORT ? null : placements.length,
+    suppressed: placements.length > 0 && shown.length === 0,
+    totalStudentsPlaced: placements.length > 0 && shown.length === 0 ? null : totalPlaced,
     averageAiConfidence,
     nationalOverrideRate: totalReviewed > 0 ? Math.round((totalOverridden / totalReviewed) * 100) : null,
     mostCommonPlacementBand,

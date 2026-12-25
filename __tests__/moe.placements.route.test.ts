@@ -134,6 +134,15 @@ describe("moe placements route", () => {
     expect(payload.byDistrict[1]).toEqual({ districtId: "small", districtName: "Small", suppressed: true, studentsPlaced: null, reviewedCount: null, overrideRate: null, avgAiConfidence: null, topOverrideReason: null, warning: null });
     expect(payload.byDistrict[0]).toMatchObject({ suppressed: false, studentsPlaced: 5, overrideRate: 0 });
     expect(payload.nationalOverrideRate).toBe(0);
+    expect(payload.totalStudentsPlaced).toBe(5);
+  }, 15_000);
+
+  it("names the most common level only from the districts shown", async () => {
+    mockPlacementFindMany.mockResolvedValue([...placed("big", 5, "confirmed"), ...["a", "b"].flatMap((id) => placed(id, 4, "confirmed").map((row) => ({ ...row, band: "advanced" })))]);
+    mockSchoolFindMany.mockResolvedValue([school("big", "Big"), school("a", "A"), school("b", "B")]);
+
+    const { GET } = await import("@/app/api/moe/placements/route");
+    expect(await (await GET()).json()).toMatchObject({ suppressed: false, totalStudentsPlaced: 5, mostCommonPlacementBand: "emerging" });
   }, 15_000);
 
   it("shows no national figures while fewer than five pupils are placed", async () => {

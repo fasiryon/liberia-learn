@@ -18,8 +18,8 @@ export type Schoolwork = { toDo: WorkToDo[]; marked: MarkedWork[]; waiting: numb
 const ownWords = (feedback: string | null, drafted: string | null) => { const words = feedback?.trim(); return words && words !== drafted?.trim() ? words : null; };
 
 /** One list of homework and assignments, as the child has them. Only a mark a teacher gave or approved is a mark. */
-export async function childSchoolwork(child: Child, now = new Date()): Promise<Schoolwork> {
-  if (!child.schoolId) return { toDo: [], marked: [], waiting: 0 };
+export async function childSchoolwork(child: Child, now = new Date()): Promise<Schoolwork | null> {
+  if (!child.schoolId) return null;
   const [homework, assignments] = await Promise.all([
     listStudentHomework({ id: child.id, schoolId: child.schoolId }),
     prisma.assignment.findMany({
@@ -30,14 +30,19 @@ export async function childSchoolwork(child: Child, now = new Date()): Promise<S
       },
     }),
   ]);
-  const targeting = await listAssignmentTargeting(assignments.map((row) => row.id), { failClosed: true });
+  const markedHomework = homework.filter((row) => typeof row.submission?.score === "number").map((row) => row.id);
+  const [targeting, notes] = await Promise.all([
+    listAssignmentTargeting(assignments.map((row) => row.id), { failClosed: true }),
+    markedHomework.length ? prisma.homeworkSubmission.findMany({ where: { studentId: child.id, homeworkId: { in: markedHomework }, teacherScore: { not: null } }, select: { homeworkId: true, teacherNotes: true } }) : [],
+  ]);
+  const homeworkWords = new Map(notes.map((row) => [row.homeworkId, row.teacherNotes?.trim() || null]));
   const toDo: WorkToDo[] = [], marked: MarkedWork[] = [];
   let waiting = 0;
   for (const row of homework) {
     const base = { key: `h:${row.id}`, title: row.title, subject: row.subject };
     if (!row.submission) toDo.push({ ...base, dueAt: row.dueAt, late: row.isOverdue });
     else if (row.submission.score === null) waiting += 1;
-    else marked.push({ ...base, mark: row.submission.score, points: 100, words: null, at: row.submission.turnedInAt });
+    else marked.push({ ...base, mark: row.submission.score, points: 100, words: homeworkWords.get(row.id) ?? null, at: row.submission.turnedInAt });
   }
   for (const row of assignments.filter((entry) => isAssignmentVisibleToStudent(entry.id, child.id, targeting))) {
     const base = { key: `a:${row.id}`, title: row.title, subject: String(row.Class.subject) }, sent = row.submissions[0];

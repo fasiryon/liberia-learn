@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => { const table = () => ({ findMany: vi.fn(), findFirst: vi.fn() }); return { studentGuardian: table(), homework: table(), assignment: table(), attendance: table(), studentProgress: table(), enrollment: table(), studentMasteryProfile: table(), guardianMessage: table() }; });
+const db = vi.hoisted(() => { const table = () => ({ findMany: vi.fn(), findFirst: vi.fn() }); return { studentGuardian: table(), homework: table(), homeworkSubmission: table(), assignment: table(), attendance: table(), studentProgress: table(), enrollment: table(), studentMasteryProfile: table(), guardianMessage: table() }; });
 const page = vi.hoisted(() => ({ user: null as any, cookie: undefined as string | undefined, targets: new Map<string, string[]>() }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({ getOptionalUser: async () => page.user }));
@@ -47,10 +47,17 @@ describe("schoolwork", () => {
   it("shows only a mark a teacher gave or approved", async () => {
     db.assignment.findMany.mockResolvedValue([work("ai", { score: 18, aiGrade: 90, autoReleasedAt: now }), work("ok", { score: 17, aiGrade: 85, teacherApproved: true, gradedBy: "t1", feedback: "Good work.", gradedAt: now }), work("todo", null)]);
     const found = await childSchoolwork(child, now);
-    expect(found.marked).toEqual([expect.objectContaining({ key: "a:ok", mark: 17, points: 20, words: "Good work." })]); expect(found.waiting).toBe(1); expect(found.toDo.map((row) => row.key)).toEqual(["a:todo"]);
+    expect(found!.marked).toEqual([expect.objectContaining({ key: "a:ok", mark: 17, points: 20, words: "Good work." })]); expect(found!.waiting).toBe(1); expect(found!.toDo.map((row) => row.key)).toEqual(["a:todo"]);
   });
-  it("does not show the software's words as the teacher's", async () => { db.assignment.findMany.mockResolvedValue([work("ok", { score: 17, teacherApproved: true, gradedBy: "t1", feedback: "Drafted.", aiFeedback: "Drafted." })]); expect((await childSchoolwork(child, now)).marked[0].words).toBeNull(); });
-  it("leaves out work given to other pupils only", async () => { db.assignment.findMany.mockResolvedValue([work("x", null)]); page.targets = new Map([["x", ["someone"]]]); expect((await childSchoolwork(child, now)).toDo).toEqual([]); });
+  it("does not show the software's words as the teacher's", async () => { db.assignment.findMany.mockResolvedValue([work("ok", { score: 17, teacherApproved: true, gradedBy: "t1", feedback: "Drafted.", aiFeedback: "Drafted." })]); expect((await childSchoolwork(child, now))!.marked[0].words).toBeNull(); });
+  it("shows the teacher's own words with a homework mark, and none before the mark", async () => {
+    const homework = (id: string, teacherScore: number | null) => ({ id, title: id, dueAt: null, createdAt: now, scheduledWorkId: null, contentId: null, Class: { id: "c1", name: "Grade 7", subject: "MATH" }, submissions: [{ id: `s-${id}`, submittedAt: now, teacherScore }] });
+    db.homework.findMany.mockResolvedValue([homework("marked", 80), homework("sent", null)]); db.homeworkSubmission.findMany.mockResolvedValue([{ homeworkId: "marked", teacherNotes: " Check the last one. " }]);
+    expect(await childSchoolwork(child, now)).toMatchObject({ waiting: 1, marked: [{ key: "h:marked", mark: 80, words: "Check the last one." }] });
+    expect(db.homeworkSubmission.findMany.mock.calls[0][0].where).toEqual({ studentId: "s1", homeworkId: { in: ["marked"] }, teacherScore: { not: null } });
+  });
+  it("a child with no school is unknown, not a child with nothing to do", async () => { expect(await childSchoolwork({ ...child, schoolId: null }, now)).toBeNull(); });
+  it("leaves out work given to other pupils only", async () => { db.assignment.findMany.mockResolvedValue([work("x", null)]); page.targets = new Map([["x", ["someone"]]]); expect((await childSchoolwork(child, now))!.toDo).toEqual([]); });
   it("says how a subject is going only from an assessed result in that subject", async () => {
     db.enrollment.findMany.mockResolvedValue(["MATH", "LITERACY", "SCIENCE"].map((subject) => ({ Class: { subject } })));
     db.studentMasteryProfile.findMany.mockResolvedValue([{ subject: "MATH", proficiencyState: "BELOW_PROFICIENT", masteryState: "DEVELOPING" }, { subject: "LITERACY", proficiencyState: "PROFICIENT", masteryState: "MASTERED" }]);
