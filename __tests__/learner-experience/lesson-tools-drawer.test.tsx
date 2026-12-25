@@ -22,6 +22,10 @@ const sheet = () => host.querySelector("[role=dialog]");
 const press = (name: string) => act(async () => [...sheet()!.querySelectorAll("button")].find((button) => button.textContent!.includes(name))!.click());
 
 it("closes when the tutor opens", async () => { await press("Ask the AI tutor"); expect(sheet()).toBeNull(); expect(document.body.style.overflow).toBe(""); });
+it("closes even when the tutor started listening after the sheet opened", async () => {
+  window.removeEventListener(OPEN_TUTOR_EVENT, tutor); window.addEventListener(OPEN_TUTOR_EVENT, tutor);
+  await press("Ask the AI tutor"); expect(sheet()).toBeNull();
+});
 it("stays open for a tool, and when no tutor answered", async () => {
   await press("Calculator"); expect(sheet()).not.toBeNull();
   answers = false; await press("Ask the AI tutor"); expect(sheet()).not.toBeNull();

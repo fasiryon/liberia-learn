@@ -48,8 +48,9 @@ export function ContentsDrawer({ label, summary, children, className = "", icon,
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     };
-    // The tutor opens beside the lesson, so a sheet left open would cover it.
-    const onTutor = (event: Event) => { if ((event as CustomEvent<{ handled?: boolean }>).detail?.handled) setOpen(false); };
+    // The tutor opens beside the lesson, so a sheet left open would cover it. The answer is read
+    // after every listener has run, because the tutor's may have been added after this one.
+    const onTutor = (event: Event) => queueMicrotask(() => { if ((event as CustomEvent<{ handled?: boolean }>).detail?.handled) setOpen(false); });
     document.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_TUTOR_EVENT, onTutor);
     return () => { document.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_TUTOR_EVENT, onTutor); document.body.style.overflow = previous; };
