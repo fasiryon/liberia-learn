@@ -55,6 +55,7 @@ export function MasteryBadge({
       <span
         title={masteredDate ? `Mastered on ${masteredDate}` : "Mastered"}
         className={`inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-700 ${font}`}
+        role="img"
         aria-label={`${label ? label + ": " : ""}Mastered${masteredDate ? " on " + masteredDate : ""}`}
       >
         <svg
@@ -83,6 +84,7 @@ export function MasteryBadge({
     <span
       className="inline-flex items-center gap-1.5"
       title={`Mastery: ${Math.round(pct * 100)}%`}
+      role="img"
       aria-label={`${label ? label + ": " : ""}Mastery ${Math.round(pct * 100)}%`}
     >
       <svg

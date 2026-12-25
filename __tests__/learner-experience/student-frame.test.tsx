@@ -37,7 +37,7 @@ describe("the seven tabs", () => {
     expect(nav.querySelector(":scope > ul > li > a[aria-current=page]")?.textContent).toBe("Progress");
     const more = nav.querySelector("details")!;
     expect(more.querySelector("summary")?.textContent).toBe("More");
-    expect([...more.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/student/labs", "/student/progress", "/student/ai-tutor"]);
+    expect([...more.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/student/labs", "/student/progress", "/student/help"]);
   });
 });
 

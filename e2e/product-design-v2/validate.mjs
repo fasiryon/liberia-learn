@@ -55,7 +55,7 @@ await page.goto("http://127.0.0.1:3191/student/today");
 for (const label of ["Labs", "Progress", "Help"]) {
   await page.locator("nav[aria-label=Student] summary").click();
   await page.getByRole("navigation", { name: "Student", exact: true }).getByRole("link", { name: new RegExp(label) }).click();
-  assert(page.url().includes(label === "Help" ? "ai-tutor" : label.toLowerCase()));
+  assert(page.url().includes(label.toLowerCase()));
   await page.getByRole("link", { name: "Back to Today", exact: true }).click();
 }
 for (const state of ["empty", "error", "stale", "loading"]) {

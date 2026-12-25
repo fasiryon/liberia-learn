@@ -31,6 +31,9 @@ const LINKS: Record<PrimaryDestination, Array<[string, string]>> = {
   HELP: [["Messages", "/student/messages"], ["Discussion", "/student/discussion"], ["Student guide", "/help/student"], ["Offline lessons", "/student/offline-lessons"], ["Downloads", "/student/packs"], ["Sync status", "/student/offline-status"]],
 };
 
+/** The Help page has its own buttons for these. */
+const ON_HELP = ["/student/messages", "/student/offline-lessons", "/student/offline-status"];
+
 /** Existing safe-logout page: syncs or warns about unsynced work before NextAuth sign-out. */
 export const SIGN_OUT_HREF = "/signout";
 
@@ -62,9 +65,9 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
         {children}
-        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
+        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/homework" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HOMEWORK" ? "Work to hand in" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
-          <div>{LINKS[active].map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
+          <div>{LINKS[active].filter(([, href]) => path !== "/student/help" || !ON_HELP.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
             {active === "LEARN" && identity.grade != null && identity.grade >= WAEC_MIN_GRADE && <InteractiveButton href="/student/waec">WAEC Prep →</InteractiveButton>}
           </div>
         </nav>}
