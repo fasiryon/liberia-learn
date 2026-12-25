@@ -65,6 +65,8 @@ export async function GET(
         schoolName: homework.Class?.School?.name ?? "",
       },
       submission,
+      // The page keeps a half-written answer on the device under this pupil's own id.
+      pupilId: student.id,
     });
   } catch (err: any) {
     if (err?.status === 401 || err?.status === 403) {
