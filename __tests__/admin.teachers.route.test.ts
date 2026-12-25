@@ -168,4 +168,21 @@ describe("PATCH /api/admin/teachers", () => {
       })
     );
   });
+
+  it("changes an open account and says nothing about it being open or closed", async () => {
+    const res = await PATCH(makeReq("PATCH", { id: "teacher-1", action: "edit", fullName: "Mary Toe", email: "mary@example.com", phone: "", subjectSpecialty: "Science" }));
+
+    expect(res.status).toBe(200);
+    expect(mockTeacherProfileUpdate.mock.calls[0][0].data).toMatchObject({ fullName: "Mary Toe", permissions: { active: true, subjectSpecialty: "Science" } });
+  });
+
+  it("does not change a closed account, so it cannot look open again", async () => {
+    mockUserFindFirst.mockResolvedValue({ id: "teacher-1", email: "mary@example.com", loginId: "tch-2026-mary", guardianPhoneE164: null, TeacherProfile: { fullName: "Mary Doe", phone: null, permissions: { active: false, subjectSpecialty: "Math" } } });
+    const res = await PATCH(makeReq("PATCH", { id: "teacher-1", action: "edit", fullName: "Mary Toe", email: "mary@example.com", phone: "", subjectSpecialty: "Math" }));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Open the account again first");
+    expect(mockUserUpdate).not.toHaveBeenCalled();
+    expect(mockTeacherProfileUpdate).not.toHaveBeenCalled();
+  });
 });
