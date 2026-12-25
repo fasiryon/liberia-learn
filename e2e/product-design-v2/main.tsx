@@ -17,6 +17,8 @@ import { InteractiveLabScreen } from "../../components/learner-experience/Intera
 import { labsTabFixture, showcaseFixture } from "./labFixtures";
 import LessonViewerClient from "../../app/student/lesson/[contentId]/LessonViewerClient";
 import LessonDeliveryClient from "../../app/student/lessons/[id]/LessonDeliveryClient";
+import StudentAssignmentsPage from "../../app/student/assignments/page";
+import AssignmentSubmissionClient from "../../app/student/assignments/[id]/AssignmentSubmissionClient";
 import StudentProgressDashboard from "../../components/student/StudentProgressDashboard";
 import { PlaceValueDemo } from "../../components/experience/demo/PlaceValueDemo";
 import { TeachingLessonPlayer } from "../../components/experience/teaching/TeachingLessonPlayer";
@@ -74,6 +76,9 @@ const renderFixture = () => fixtureRoot.render(v4Key ? <V4LessonFixture lessonKe
     : showcase && path === "/student/labs" ? <LabsHubView tab={labsTabFixture(grade)} requested={params.get("tab")} showcase={showcase.labs} aiLabsEnabled />
     : showcase && labPage ? <InteractiveLabScreen labId={decodeURIComponent(labPage)} access={showcase.ids.includes(decodeURIComponent(labPage)) ? "SHOWCASE" : "DENIED"} />
     : path === "/student/homework" && params.has("homework") ? <HomeworkList homework={homeworkFixture(params.get("homework") === "none")} />
+    : path === "/student/assignments" && params.has("list") ? <StudentAssignmentsPage />
+    : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><h1 id="assignment-heading">Fractions practice</h1><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}
+        gradeData={params.get("work") === "marked" ? { score: 8, points: 10, feedback: "Good work.", gradedAt: "2026-10-13T10:00:00Z", turnedInAt: "2026-10-12T14:00:00Z", teacherApproved: true } : null} /></main>
     : path === "/student/help" && params.has("help") ? <StudentHelp tutor={params.get("help") !== "off"} />
     : path === "/student/progress" && params.has("progress") ? <StudentProgressDashboard />
     : path === "/student/today" ? <TodayV2 /> : path === "/student/learn" ? <LearnV2 /> : path === "/student/lessons" ? <LessonCatalog />

@@ -15,8 +15,8 @@ const progress = { totalLessonsCompleted: 6, totalLessonsAssigned: 14, averageQu
   recentActivity: [{ id: "a1", type: "lesson_completed", title: "Comparing whole numbers", subject: "MATH", occurredAt: "2026-10-13T10:00:00Z" }, { id: "a2", type: "quiz_submitted", title: "Reading for meaning", subject: "ENGLISH", occurredAt: "2026-10-12T14:00:00Z", scorePercent: 80 }],
   badges: [], examReadiness: null, learningIntelligence: { generatedAt: "", weaknesses: [], masteryBySubject: [{ subject: "MATH", label: "Math", masteryPercent: 61, confidenceTier: "medium", evidenceCount: 7, weakConcepts: [{ conceptKey: "pv", label: "Place value", masteryPercent: 40 }] }],
     recommendedNextActions: [{ type: "review_weak_lesson", label: "Review: Place value in large numbers", reason: "Two recent quiz answers were wrong.", href: "/student/lesson/x", priority: 1 }] } };
-const work = (id, subject, score) => ({ id, title: id, subject, dueAt: null, isOverdue: false, submission: { turnedInAt: "2026-10-12T14:00:00Z", score } });
-const assignments = { assignments: [work("a", "MATH", 8), work("b", "ENGLISH", null)], homework: [work("c", "MATH", 0), work("d", "CIVICS", 7)] };
+const work = (id, subject, score) => ({ id, title: id, subject, dueAt: null, isOverdue: false, className: "Class 7A", points: 10, description: "", isNew: false, submission: { turnedInAt: "2026-10-12T14:00:00Z", score } });
+const assignments = { assignments: [work("a", "MATH", 8), work("b", "ENGLISH", null), { ...work("Fractions practice", "MATH", null), description: "Answer questions 1 to 5.", dueAt: "2026-10-12T14:00:00Z", isOverdue: true, isNew: true, submission: null }], homework: [work("c", "MATH", 0), work("d", "CIVICS", 7)] };
 let marks = "ready", loaded = true;
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -31,10 +31,12 @@ const errors = [];
 const open = async () => { const tab = await context.newPage(); tab.setDefaultTimeout(60000); tab.on("pageerror", (error) => errors.push(error.message)); return tab; };
 const page = await open();
 const row = (subject, tab = page) => tab.locator(`.pages-row[data-subject=${subject}]`);
-const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], homework: ["/student/homework?homework=1", "#homework-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
+const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
 const COLOURS = { gold: "", blue: "#123a7a", yellow: "#fff3b0", black: "#0c0c0c" };
 const problems = [];
-await Promise.all(Object.entries(PAGES).map(async ([name, [path, ready]]) => { const page = await open(); for (const mode of ["light", "dark"]) for (const [colour, value] of Object.entries(COLOURS)) {
+// PAGES_ONLY=labs,help looks at just those pages while working on them; a full run leaves it out.
+const only = process.env.PAGES_ONLY?.split(",");
+await Promise.all(Object.entries(PAGES).filter(([name]) => !only || only.includes(name)).map(async ([name, [path, ready]]) => { const page = await open(); for (const mode of ["light", "dark"]) for (const [colour, value] of Object.entries(COLOURS)) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${base}${path}&grade=7&mode=${mode}${value ? `&colour=${encodeURIComponent(value)}` : ""}`); await page.locator(ready).waitFor();
   if (name === "progress") await row("MATH", page).getByText("Your teacher has marked").waitFor();
@@ -63,4 +65,4 @@ assert.equal(await page.locator("section[aria-labelledby=homework-todo] li").cou
 await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework yet.").waitFor();
 await browser.close();
 assert.deepEqual({ problems, errors }, { problems: [], errors: [] });
-console.log("Labs, Progress, Help, Homework and Schedule passed: 2 modes, 4 school colours, 3 widths, contrast scans, and true counts.");
+console.log("Labs, Progress, Help, Homework, Assignments and Schedule passed: 2 modes, 4 school colours, 3 widths, contrast scans, and true counts.");
