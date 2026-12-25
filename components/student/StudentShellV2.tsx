@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { FrameMode } from "@/components/frame/FrameMode";
 import { ModeSwitch } from "@/components/frame/ModeSwitch";
 import { StudentPrimaryNav } from "@/components/learner-experience/StudentPrimaryNav";
 import { activeDestination, type PrimaryDestination } from "@/lib/learner-experience/studentNavigation";
@@ -12,6 +13,7 @@ import { WAEC_MIN_GRADE } from "@/lib/waec/eligibility";
 import { themeStyle, type StudentMode } from "@/lib/student/schoolTheme";
 import "./StudentDashboard.css";
 import "./StudentTheme.css";
+import "./StudentLesson.css";
 
 export type StudentIdentity = { name: string; grade: number | null; userId: string; schoolId: string | null };
 const Identity = createContext<StudentIdentity>({ name: "Learner", grade: null, userId: "", schoolId: null });
@@ -41,15 +43,20 @@ export function isFocusedStudentRoute(path: string) {
   return /^\/student\/(?:lesson|lessons|labs|interactive-labs)\/[^/]+/.test(path);
 }
 
+/** Lessons hide the tabs but keep the school's colour and the light or dark choice. Labs keep their dark screen. */
+export const isLessonRoute = (path: string) => /^\/student\/lessons?\/[^/]+/.test(path);
+
 /** `colour` is the signed-in pupil's own school's saved colour, or null. It is checked in themeStyle. */
 export function StudentShellV2({ identity, children, utilities, colour = null, initialMode = "light" }: { identity: StudentIdentity; children: ReactNode; utilities?: ReactNode; colour?: string | null; initialMode?: StudentMode }) {
   const [mode, setMode] = useState<StudentMode>(initialMode);
   const path = usePathname() ?? "";
   const active = activeDestination(path);
   const focused = isFocusedStudentRoute(path);
+  const lesson = isLessonRoute(path);
+  const themed = lesson || !focused;
   const age = identity.grade != null && identity.grade >= 1 && identity.grade <= 3 ? "young" : "middle";
   return <Identity.Provider value={identity}>
-    <div className={`pdv2 ${focused ? "pdv2-focused" : "pdv2-shell"}`} data-age-band={age} data-mode={focused ? undefined : mode} style={focused ? undefined : themeStyle(colour) as CSSProperties}>
+    <div className={`pdv2 ${focused ? "pdv2-focused" : "pdv2-shell"}${lesson ? " pdv2-lesson" : ""}`} data-age-band={age} data-mode={themed ? mode : undefined} style={themed ? themeStyle(colour) as CSSProperties : undefined}>
       {!focused && <>
         <a className="pdv2-skip" href="#student-content">Skip to learning</a>
         <aside className="pdv2-rail">
@@ -64,8 +71,8 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
         </aside>
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
-        {children}
-        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/homework" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
+        <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}>{children}</FrameMode.Provider>
+        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/homework" && path !== "/student/assignments" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HOMEWORK" ? "Work to hand in" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
           <div>{LINKS[active].filter(([, href]) => path !== "/student/help" || !ON_HELP.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
             {active === "LEARN" && identity.grade != null && identity.grade >= WAEC_MIN_GRADE && <InteractiveButton href="/student/waec">WAEC Prep →</InteractiveButton>}

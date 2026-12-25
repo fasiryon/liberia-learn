@@ -13,6 +13,7 @@ vi.mock("@/lib/auth/admittedSession", () => ({ enforceAdmittedSession: () => {} 
 vi.mock("@/lib/db", () => ({ prisma: { school: { findUnique: m.school }, user: { findUnique: async () => ({ privacyAcceptedAt: new Date(), tourCompletedAt: new Date() }) }, student: { findFirst: async () => ({ currentGrade: 7 }) } } }));
 for (const path of ["@/app/student/SyncManager", "@/app/student/OfflineBanner", "@/components/rag/GlobalAssistantMount"]) vi.doMock(path, () => ({ default: () => null }));
 import { StudentShellV2 } from "@/components/student/StudentShellV2";
+import { FocusedHeader } from "@/components/experience/FocusedLearning";
 import { activeDestination, STUDENT_PRIMARY_NAV } from "@/lib/learner-experience/studentNavigation";
 
 let root: Root; let host: HTMLDivElement;
@@ -20,9 +21,9 @@ beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { pathname = "/student/today"; document.cookie = "ll_student_mode=; max-age=0; path=/"; m.cookie.mockReturnValue(undefined); m.school.mockResolvedValue({ primaryHex: "#1F5FA8" }); m.user.mockResolvedValue({ id: "u1", name: "Fatu", role: "STUDENT", schoolId: "school-a" }); });
 afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); });
 const identity = { name: "Fatu", grade: 7, userId: "u1", schoolId: "school-a" };
-async function render(props: Record<string, unknown> = {}) {
+async function render(props: Record<string, unknown> = {}, page = <p>page</p>) {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-  await act(async () => { root.render(<StudentShellV2 identity={identity} {...props}><p>page</p></StudentShellV2>); });
+  await act(async () => { root.render(<StudentShellV2 identity={identity} {...props}>{page}</StudentShellV2>); });
   return host.querySelector<HTMLElement>(".pdv2")!;
 }
 const TABS = ["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"];
@@ -51,6 +52,24 @@ describe("light and dark", () => {
     expect(shell.querySelector("button[data-mode-switch]")!.getAttribute("aria-label")).toBe("Switch to light");
     await act(async () => { shell.querySelector<HTMLButtonElement>("button[data-mode-switch]")!.click(); });
     expect(document.cookie).toContain("ll_student_mode=light");
+  });
+});
+
+describe("a full-screen page, where the tabs are hidden", () => {
+  const header = <FocusedHeader backHref="/student/learn" backLabel="Back to Learn" title="Place value" />;
+  it.each(["/student/lesson/c1", "/student/lessons/w1"])("%s keeps the school's colour and offers light and dark in its own header", async (path) => {
+    pathname = path; const shell = await render({ colour: "#1F5FA8" }, header);
+    expect(shell.querySelector("nav[aria-label=Student]")).toBeNull();
+    expect(shell.dataset.mode).toBe("light"); expect(shell.style.getPropertyValue("--st-l-school")).toBe("#1f5fa8");
+    await act(async () => { shell.querySelector<HTMLButtonElement>("header button[data-mode-switch]")!.click(); });
+    expect(shell.dataset.mode).toBe("dark"); expect(document.cookie).toContain("ll_student_mode=dark");
+  });
+  it("a lab keeps its dark screen and has no such button", async () => {
+    pathname = "/student/labs/circuit"; const shell = await render({ colour: "#1F5FA8" }, header);
+    expect(shell.dataset.mode).toBeUndefined(); expect(shell.querySelector("button[data-mode-switch]")).toBeNull();
+  });
+  it("the lesson list is an ordinary page with tabs", async () => {
+    pathname = "/student/lessons"; expect((await render()).querySelector("nav[aria-label=Student]")).not.toBeNull();
   });
 });
 

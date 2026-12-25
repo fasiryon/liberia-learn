@@ -36,6 +36,7 @@ import type { PseudoLab, SimulationDefinition } from "@/lib/schemas/labSimulatio
 import { looksLikeHtml } from "@/lib/lessons";
 import { parseLessonBlocks, slideBlocks, splitLessonSections } from "@/lib/learner-experience/lessonText";
 import { FocusedHeader, LearningStage } from "@/components/experience/FocusedLearning";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
 import { LegacyReading, LegacySlides } from "@/components/experience/LegacyLesson";
 import { StateNotice } from "@/components/experience/StateNotice";
 import { Chip } from "@/components/experience/Frame";
@@ -1033,7 +1034,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     <div className="space-y-6 pb-28">
         <section ref={registerSection("overview")} data-section-id="overview" className="grid gap-4">
           <div className="flex flex-wrap items-start gap-3">
-            <h1 id="lesson-title" className="ll3-title min-w-0 flex-1">{lesson.title}</h1>
+            <div className="lesson-head min-w-0 flex-1"><SubjectPicture subject={lesson.subject} /><h1 id="lesson-title" className="ll3-title">{lesson.title}</h1></div>
             <button
               type="button"
               aria-label="Flag this lesson for teacher help"
