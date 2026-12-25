@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { withRequestLogging } from "@/lib/logging/requestLogger";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { getProductMetricsDashboard } from "@/lib/reporting/productMetrics";
+import { dueOrTaught } from "@/lib/moe/plannedLessons";
 import { requireMoeActor } from "@/lib/moe/authority";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { withRedisCache } from "@/lib/cache/redisCache";
@@ -115,8 +116,8 @@ async function buildNationalAggregate() {
     prisma.school.count({ where: excludeSyntheticSchoolWhere }).catch(() => 0),
     prisma.district.count().catch(() => 0),
     prisma.student.count({ where: { deletedAt: null, user: excludeSyntheticUserWhere } }).catch(() => 0),
-    prisma.scheduledWork.count().catch(() => 0),
-    prisma.scheduledWork.count({ where: { isDelivered: true } }).catch(() => 0),
+    prisma.scheduledWork.count({ where: dueOrTaught() }).catch(() => null),
+    prisma.scheduledWork.count({ where: { isDelivered: true } }).catch(() => null),
     prisma.interventionLog.count({ where: { generatedAt: { gte: thirtyDaysAgo } } }).catch(() => 0),
     getExamStats(),
     getProductMetricsDashboard({ period: "30d", schoolId: null }).catch(() => ({ nationalOutcomes: null })),
@@ -226,7 +227,7 @@ async function buildNationalAggregate() {
   });
 
   const deliveryRate =
-    scheduledWorkTotal > 0
+    scheduledWorkTotal && scheduledWorkDelivered !== null
       ? Math.round((scheduledWorkDelivered / scheduledWorkTotal) * 10000) / 100
       : null;
 
