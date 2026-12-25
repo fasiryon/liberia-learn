@@ -9,6 +9,7 @@ import StudentProgressDashboard from "../../components/student/StudentProgressDa
 import { LabsHubView } from "../../components/learner-experience/LabsHub";
 import GlobalAssistantShell from "../../components/rag/GlobalAssistantShell";
 import { StudentTutorPageContent } from "../../components/student/StudentTutorPageContent";
+import { StudentHelp } from "../../components/student/StudentHelp";
 import { getAssistantRoleConfig } from "../../lib/ai/rag/assistantAccess";
 import { labsTabFixture, showcaseFixture } from "../product-design-v2/labFixtures";
 import LessonViewerClient from "../../app/student/lesson/[contentId]/LessonViewerClient";
@@ -30,7 +31,7 @@ function App() {
   const contentId = path.match(/^\/student\/lesson\/([^/]+)$/)?.[1];
   const assignedId = path.match(/^\/student\/lessons\/([^/]+)$/)?.[1];
   return <StudentShellV2 identity={{ name: "Synthetic integration fixture", grade: 7, userId: "fixture-student", schoolId: "fixture-school" }} utilities={<StudentOptionalPrompts><GlobalAssistantShell roleConfig={getAssistantRoleConfig("STUDENT")!} initialGrade={7} suggestedSubjects={["MATH"]} positionClassName="bottom-40 right-4" /></StudentOptionalPrompts>}>
-    {contentId ? <LessonViewerClient key={contentId} enabledToolIds={[]} /> : assignedId ? <LessonDeliveryClient key={assignedId} lessonId={assignedId} enabledToolIds={[]} /> : path === "/student/lessons" ? <LessonCatalog /> : path.startsWith("/student/textbooks/") ? <TextbookReader book={book} persistenceScope="fixture-school:fixture-student" /> : path === "/student/textbooks" ? <Hub /> : path === "/student/today" ? <TodayV2 /> : path === "/student/learn" ? <LearnV2 /> : path === "/student/progress" ? <StudentProgressDashboard /> : path === "/student/labs" ? <LabsHubView tab={labsTabFixture(7)} requested={null} showcase={showcaseFixture("all").labs} aiLabsEnabled /> : <StudentTutorPageContent available />}
+    {contentId ? <LessonViewerClient key={contentId} enabledToolIds={[]} /> : assignedId ? <LessonDeliveryClient key={assignedId} lessonId={assignedId} enabledToolIds={[]} /> : path === "/student/lessons" ? <LessonCatalog /> : path.startsWith("/student/textbooks/") ? <TextbookReader book={book} persistenceScope="fixture-school:fixture-student" /> : path === "/student/textbooks" ? <Hub /> : path === "/student/today" ? <TodayV2 /> : path === "/student/learn" ? <LearnV2 /> : path === "/student/progress" ? <StudentProgressDashboard /> : path === "/student/labs" ? <LabsHubView tab={labsTabFixture(7)} requested={null} showcase={showcaseFixture("all").labs} aiLabsEnabled /> : path === "/student/help" ? <StudentHelp tutor /> : <StudentTutorPageContent available />}
   </StudentShellV2>;
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -37,15 +37,28 @@ await context.route("**/api/**", async (route) => {
 const page = await context.newPage();
 page.setDefaultTimeout(180000); page.setDefaultNavigationTimeout(180000);
 const errors = []; page.on("pageerror", (error) => { errors.push(error.message); console.error(error.message); });
+// On a phone, Labs, Progress and Help sit under "More".
+const openTab = async (name) => {
+  const nav = page.getByRole("navigation", { name: "Student", exact: true });
+  const link = nav.getByRole("link", { name: new RegExp(`^${name}`) });
+  if (!await link.count()) await nav.locator(".pdv2-nav-more summary").click();
+  await link.first().click();
+  // The new page closes the list.
+  await nav.locator("details[open]").waitFor({ state: "detached", timeout: 15000 });
+};
+const openTutor = async () => {
+  await openTab("Help"); await page.locator("#help-heading").waitFor();
+  await page.getByRole("link", { name: "Ask a question" }).click(); await page.locator("textarea").waitFor();
+};
 const metrics = [];
 const navigationResults = [];
 const accessibility = [];
 try {
   for (const width of flowOnly ? [] : [390, 768, 1440, 1920]) {
     await page.setViewportSize({ width, height: width < 768 ? 844 : 1000 });
-    for (const [id, path, active] of [["today", "/student/today", "Today"], ["learn", "/student/learn", "Learn"], ["labs", "/student/labs", "Labs"], ["progress", "/student/progress", "Progress"], ["help", "/student/ai-tutor", "Help"]]) {
+    for (const [id, path, active] of [["today", "/student/today", "Home"], ["learn", "/student/learn", "Learn"], ["labs", "/student/labs", "Labs"], ["progress", "/student/progress", "Progress"], ["help", "/student/help", "Help"], ["tutor", "/student/ai-tutor", "Help"]]) {
       await page.goto(`http://127.0.0.1:3195${path}`, { waitUntil: "domcontentloaded" }); await page.locator("h1").first().waitFor();
-      if (id === "help") await page.locator("textarea").waitFor();
+      if (id === "tutor") await page.locator("textarea").waitFor();
       await page.waitForTimeout(300);
       const m = await page.evaluate(() => {
         const body = document.querySelector(".pdv2-body").getBoundingClientRect();
@@ -54,11 +67,11 @@ try {
         const box = getComputedStyle(element);
         const left = frame.left - body.left + parseFloat(box.paddingLeft);
         const right = body.right - frame.right + parseFloat(box.paddingRight);
-        const nav = [...document.querySelectorAll('.pdv2-nav a')].map((link) => { const r = link.getBoundingClientRect(); return { label: link.textContent.trim().replace(/→$/, "").trim(), active: link.getAttribute("aria-current"), visible: r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("a") === link }; });
+        const nav = [...document.querySelectorAll('.pdv2-nav a, .pdv2-nav-more > details > summary')].filter((link) => link.checkVisibility()).map((link) => { const r = link.getBoundingClientRect(); return { label: link.textContent.trim().replace(/→$/, "").trim(), active: link.getAttribute("aria-current") ?? (link.dataset.active ? "page" : null), visible: r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("a, summary") === link }; });
         return { bodyLeft: body.left, bodyWidth: body.width, frameWidth: frame.width, leftWhitespace: Math.round(left), rightWhitespace: Math.round(right), contentUtilization: Math.round((body.width - left - right) / body.width * 100), overflow: document.documentElement.scrollWidth > innerWidth + 1, nav };
       });
       metrics.push({ page: id, width, ...m });
-      if (verify) { assert(!m.overflow, `${id}/${width} overflow`); assert(Math.abs(m.leftWhitespace - m.rightWhitespace) <= 2, `${id}/${width} unbalanced margins: ${JSON.stringify(m)}`); assert(m.nav.every((link) => link.visible), `${id}/${width} navigation obscured`); assert(m.nav.some((link) => link.label === active && link.active === "page"), `${id}/${width} active navigation`); }
+      if (verify) { assert(!m.overflow, `${id}/${width} overflow`); assert(Math.abs(m.leftWhitespace - m.rightWhitespace) <= 2, `${id}/${width} unbalanced margins: ${JSON.stringify(m)}`); assert(m.nav.every((link) => link.visible), `${id}/${width} navigation obscured`); assert(m.nav.some((link) => link.label === (width < 768 && ["Labs", "Progress", "Help"].includes(active) ? "More" : active) && link.active === "page"), `${id}/${width} active navigation`); }
       await page.screenshot({ path: `${out}/${id}-${width}.png`, fullPage: true });
     }
   }
@@ -66,15 +79,14 @@ try {
     for (const width of [390, 768, 1440, 1920]) {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 1000 });
       await page.goto("http://127.0.0.1:3195/student/today", { waitUntil: "domcontentloaded" }); await page.locator("h1").waitFor();
-      const nav = page.getByRole("navigation", { name: "Student", exact: true });
-      await nav.getByRole("link", { name: /^Help/ }).click(); await page.locator("textarea").waitFor();
+      await openTutor();
       await page.locator("textarea").fill("Explain place value without giving an answer.");
       assert.equal(await page.locator("[data-assistant-presentation=page]").evaluate((node) => getComputedStyle(node).position), "static");
       if (width === 390 || width === 1440) {
         await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
         const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } })).violations.map(({ id, impact, nodes }) => ({ id, impact, nodes: nodes.length })));
-        accessibility.push({ page: "help", width, violations });
-        assert.equal(violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).length, 0, `Help/${width}: ${JSON.stringify(violations)}`);
+        accessibility.push({ page: "tutor", width, violations });
+        assert.equal(violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).length, 0, `Tutor/${width}: ${JSON.stringify(violations)}`);
       }
       await page.locator("textarea").focus();
       let reachedLearn = false;
@@ -82,17 +94,17 @@ try {
         await page.keyboard.press("Shift+Tab");
         if (await page.evaluate(() => document.activeElement?.getAttribute("href") === "/student/learn")) { reachedLearn = true; break; }
       }
-      assert(reachedLearn, `Help/${width}: keyboard focus cannot reach Learn`);
+      assert(reachedLearn, `Tutor/${width}: keyboard focus cannot reach Learn`);
       await page.keyboard.press("Enter");
       await page.waitForURL("**/student/learn"); assert.equal(await page.locator("[data-assistant-presentation=page]").count(), 0);
-      await nav.getByRole("link", { name: /^Help/ }).focus(); await page.keyboard.press("Enter"); await page.locator("textarea").waitFor();
+      await openTutor();
       await page.locator("textarea").focus();
       let reachedToday = false;
       for (let tab = 0; tab < 30; tab++) {
         await page.keyboard.press("Shift+Tab");
         if (await page.evaluate(() => document.activeElement?.getAttribute("href") === "/student/today")) { reachedToday = true; break; }
       }
-      assert(reachedToday, `Help/${width}: keyboard focus cannot reach Today`);
+      assert(reachedToday, `Tutor/${width}: keyboard focus cannot reach Home`);
       await page.keyboard.press("Enter"); await page.waitForURL("**/student/today");
       const floating = page.locator("[data-assistant-presentation=floating]");
       if (await floating.locator("textarea").count()) {
@@ -100,9 +112,9 @@ try {
         assert.equal(await floating.locator("textarea").count(), 0, "Escape closes the non-modal assistant");
         assert(await floating.getByRole("button", { name: /Assistant/ }).evaluate((node) => document.activeElement === node), "Escape returns focus to launcher");
       }
-      await nav.getByRole("link", { name: /^Labs/ }).click(); await page.waitForURL("**/student/labs");
-      await nav.getByRole("link", { name: /^Progress/ }).click(); await page.waitForURL("**/student/progress");
-      navigationResults.push({ width, todayToHelpToLearn: "pass", helpToToday: "pass", keyboardTabReachesNavigation: "pass", labsAndProgressReachable: "pass" });
+      await openTab("Labs"); await page.waitForURL("**/student/labs");
+      await openTab("Progress"); await page.waitForURL("**/student/progress");
+      navigationResults.push({ width, homeToHelpToTutorToLearn: "pass", tutorToHome: "pass", keyboardTabReachesNavigation: "pass", labsAndProgressReachable: "pass" });
     }
     assert.deepEqual(errors, []);
   }

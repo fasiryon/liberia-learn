@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ListOrdered, X } from "lucide-react";
+import { OPEN_TUTOR_EVENT } from "./AskTutorButton";
 
 /**
  * Phone/tablet lesson contents: a button that opens an accessible, scrollable bottom sheet. Choosing any
@@ -47,8 +48,11 @@ export function ContentsDrawer({ label, summary, children, className = "", icon,
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     };
+    // The tutor opens beside the lesson, so a sheet left open would cover it.
+    const onTutor = (event: Event) => { if ((event as CustomEvent<{ handled?: boolean }>).detail?.handled) setOpen(false); };
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = previous; };
+    window.addEventListener(OPEN_TUTOR_EVENT, onTutor);
+    return () => { document.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_TUTOR_EVENT, onTutor); document.body.style.overflow = previous; };
   }, [open]);
   return <div className={`ll4-drawer ${className}`.trim()}>
     <button ref={triggerRef} type="button" className="ll4-drawer-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>

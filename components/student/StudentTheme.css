@@ -86,6 +86,8 @@ html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) b
     position: absolute; right: 8px; bottom: calc(100% + 8px); width: 220px; padding: 8px; display: grid; grid-template-columns: 1fr; gap: 4px;
     background: var(--st-page-rail); border: 1px solid #77716a; border-radius: 18px;
   }
+  /* The open list sits above the floating assistant, so every tab in it can be tapped. */
+  .pdv2-shell[data-mode] :is(.pdv2-rail,.pdv2-nav):has(.pdv2-nav-more details[open]) { z-index: 55; }
   .pdv2-shell[data-mode] .pdv2-nav-more details ul a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 8px 14px; font-size: 16px; }
   .pdv2-shell[data-mode] .pdv2-mode { margin-left: auto; margin-right: 10px; }
   .pdv2-account-menu > div, .pdv2-shell[data-mode] .pdv2-rail .pdv2-account-menu > div .pdv2-action-quiet { color: var(--st-page-ink); }
