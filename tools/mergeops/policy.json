@@ -19,6 +19,23 @@
     { "name": "safety", "appId": 15368 },
     { "name": "GitGuardian Security Checks", "appId": 46505 }
   ],
+  "merge": {
+    "enabled": false,
+    "rulesDigest": "dd89bcc456e86dea23d6c7017a5cb96cbe89a43fd55589f7bae53fd94ea1d377",
+    "authorEmail": "13170309+fasiryon@users.noreply.github.com",
+    "reviewers": ["T1", "T2", "COS", "ATLAS"],
+    "checks": [
+      ["node", "scripts/audit-api-route-policies.mjs"],
+      ["node", "--test", "os-vault/daemon/context.node-test.mjs"],
+      ["node", "node_modules/prisma/build/index.js", "generate"],
+      ["node", "--max-old-space-size=5120", "node_modules/typescript/bin/tsc", "--noEmit", "--incremental", "false", "--pretty", "false"],
+      ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=dot", "--maxWorkers=2", "--shard=1/4"],
+      ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=dot", "--maxWorkers=2", "--shard=2/4"],
+      ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=dot", "--maxWorkers=2", "--shard=3/4"],
+      ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=dot", "--maxWorkers=2", "--shard=4/4"]
+    ]
+  },
+  "advisoryReview": { "model": "sonnet", "maxUsdPerSpecialist": 1, "maxDiffBytes": 400000, "timeoutMinutes": 10 },
   "adapters": { "pstack": false, "ponytail": false, "thermos": false },
   "budget": { "monthlyCpuMinutes": 0, "monthlyBuilds": 0, "alertFractions": [0.5, 0.8, 1] }
 }

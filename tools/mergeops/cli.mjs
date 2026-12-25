@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GitHub } from './github.mjs';
 import { FileLedger } from './ledger.mjs';
 import { lifecycle, eventTargets } from './controller.mjs';
@@ -9,6 +9,10 @@ import { digest, redact } from './core.mjs';
 import { mergePlan } from './plan.mjs';
 import { readiness, recordProposals, markdown } from './report.mjs';
 import { hygieneReport } from './hygiene.mjs';
+import { cleanup, cleanupList } from './cleanup.mjs';
+import { review } from './review.mjs';
+import { scanTo, tally } from './scan.mjs';
+import { ghClient, mergePullRequest, resolveMerge, verifyCombination } from './merge.mjs';
 import { historicalSnapshots, freshness } from './history.mjs';
 import { collectLocal, relations, git } from './localgit.mjs';
 
@@ -52,6 +56,13 @@ export async function main(args = process.argv.slice(2)) {
     console.log(JSON.stringify(usage, null, 2));
     return usage;
   }
+  if (args[0] === 'scan') {
+    // Every local branch, from local data only. It proposes; nothing is merged or deleted.
+    const mailbox = resolve(option(args, 'mailbox') ?? 'artifacts/v4-coordination'), dir = resolve(option(args, 'out') ?? 'artifacts/v4-coordination/mergeops-scan');
+    const result = await scanTo({ cwd: process.cwd(), dir, mailbox, reviewers: policy.merge.reviewers });
+    console.log(JSON.stringify({ at: result.at, main: result.baseSha.slice(0, 8), branches: tally(result), ready: result.branches.filter(b => b.step === 'merge').map(b => `${b.name} ${b.sha.slice(0, 8)}`), changeCount: result.changes.length, changes: result.changes.slice(0, 40), page: resolve(dir, 'scan.md') }, null, 1));
+    return result;
+  }
   if (args[0] === 'history') {
     // Offline replay of captured merged-PR evidence. No network access.
     const fixture = JSON.parse(readFileSync(args[1], 'utf8'));
@@ -70,9 +81,11 @@ export async function main(args = process.argv.slice(2)) {
     const staleDays = Number(option(args, 'stale-days') ?? 14);
     if (!Number.isInteger(staleDays) || staleDays < 1) throw Error('--stale-days must be a positive integer');
     if (args[0] === 'hygiene') {
+      const hygiene = localHygiene(policy, open, staleDays), dir = resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/hygiene');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(resolve(dir, 'cleanup-list.json'), JSON.stringify(cleanupList(hygiene), null, 2) + '\n');
       return publish({ mode: 'hygiene', repository: policy.repository, generatedAt: new Date().toISOString(), automation: { autoMerge: policy.autoMerge, autoRepair: policy.autoRepair },
-        readiness: [], plan: mergePlan([]), hygiene: localHygiene(policy, open, staleDays), notes, inputs: { open: open.map(p => [p.number, p.head.sha]) } },
-        resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/hygiene'));
+        readiness: [], plan: mergePlan([]), hygiene, notes, inputs: { open: open.map(p => [p.number, p.head.sha]) } }, dir);
     }
     const wanted = option(args, 'pr')?.split(',').map(Number);
     const snapshots = [];
@@ -106,7 +119,50 @@ export async function main(args = process.argv.slice(2)) {
     report.discovered = open.map(p => ({ number: p.number, head: p.head.sha, headRef: p.head.ref, base: p.base.ref, draft: p.draft, updatedAt: p.updated_at, evaluated: snapshots.some(s => s.pr.number === p.number) }));
     return publish(report, resolve(option(args, 'out') ?? 'artifacts/mergeops-demo-v1/live'));
   }
-  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | budget <export.json> <YYYY-MM>');
+  if (args[0] === 'cleanup') {
+    // The only command here that changes anything, and only with --execute and a list the owner approved.
+    const approval = JSON.parse(readFileSync(option(args, 'approval'), 'utf8')), dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/cleanup');
+    mkdirSync(dir, { recursive: true });
+    const openPrs = () => new GitHub(policy.repository, process.env.GH_TOKEN || undefined).pages('/pulls?state=open');
+    const report = await cleanup({ cwd: process.cwd(), approval, backup: option(args, 'backup'), ledgerPath: resolve(dir, 'cleanup.jsonl'), openPrs, repository: policy.repository, execute: args.includes('--execute') });
+    writeFileSync(resolve(dir, 'cleanup-result.json'), JSON.stringify(report, null, 2) + '\n');
+    for (const r of report.results) console.log(`${r.done ? 'DONE' : r.reason === 'would-do' ? 'WOULD DO' : 'KEPT'}\t${r.kind}\t${r.target}\t${r.reason}`);
+    return report;
+  }
+  if (args[0] === 'review') {
+    // Advisory. Without --run it only says which specialists it would start and the most that could cost.
+    const dir = resolve(option(args, 'out') ?? 'artifacts/mergeops/review'), exact = ref => git(process.cwd(), ['rev-list', '-n', '1', ref]).trim();
+    const report = await review({ cwd: process.cwd(), base: exact(option(args, 'base') ?? `origin/${policy.base}`), head: exact(option(args, 'head') ?? 'HEAD'), limits: policy.advisoryReview, out: dir,
+      run: args.includes('--run'), program: option(args, 'claude') ?? 'claude' });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, `${report.head.slice(0, 12)}.json`), JSON.stringify(report, null, 2) + '\n');
+    console.log(`Advisory review of ${report.head.slice(0, 12)} (${report.files} files)${report.refused ? `: NOT REVIEWED, ${report.refused}` : args.includes('--run') ? report.complete ? '' : ': INCOMPLETE' : `: plan only, at most $${report.maxUsd}`}`);
+    if (report.notShown.length) console.log(`Not shown to anyone: ${report.notShown.length} file(s), such as ${report.notShown[0]}`);
+    for (const s of report.specialists) {
+      console.log(`${s.name}: ${s.status}${s.reason ? ` (${s.reason})` : ''}${s.findings ? `, ${s.findings.length} finding(s), ${s.unconfirmed.length} without a confirmed place${s.mayHaveMore ? ', and there may be more' : ''}` : ''}`);
+      for (const f of s.findings ?? []) console.log(`  [${f.severity}] ${f.file}:${f.line} ${f.problem}`);
+      for (const f of s.unconfirmed ?? []) console.log(`  [${f.severity}, place not confirmed] ${f.file}:${f.line} ${f.problem}`);
+    }
+    return report;
+  }
+  if (args[0] === 'verify') {
+    // Runs the full checks on base + head in a clean worktree that already holds that combination.
+    const result = await verifyCombination({ cwd: process.cwd(), worktree: resolve(option(args, 'worktree')), head: option(args, 'head'), policy, print: console.log });
+    console.log(`${result.passed ? 'PASSED' : 'FAILED'}: ${result.head.slice(0, 12)} with ${policy.base} ${result.base.slice(0, 12)}`);
+    if (!result.passed) process.exitCode = 1;
+    return result;
+  }
+  if (args[0] === 'merge') {
+    // Without --execute it only says what it would do. The switch is policy.merge.enabled in the base branch.
+    if (option(args, 'resolved')) return resolveMerge({ cwd: process.cwd(), reason: option(args, 'resolved') });
+    const github = ghClient({ cwd: process.cwd(), repository: policy.repository, base: policy.base, email: policy.merge.authorEmail });
+    const report = await mergePullRequest({ cwd: process.cwd(), number: Number(option(args, 'pr')), head: option(args, 'head'), policy, github, toolDir: dirname(fileURLToPath(import.meta.url)), execute: args.includes('--execute') });
+    console.log(`#${report.number} ${report.head.slice(0, 12)}: ${report.status}${report.problem ? ` (${report.problem})` : ''}${report.blocks.length ? `\n  stopped by: ${report.blocks.join(', ')}` : ''}`);
+    for (const reason of [...new Set(report.owner.map(o => o.reason))]) { const paths = report.owner.filter(o => o.reason === reason).map(o => o.path); console.log(`  owner decides, ${reason}: ${paths.length} file(s), such as ${paths[0]}`); }
+    if (args.includes('--execute') && report.status !== 'merged') process.exitCode = 1;
+    return report;
+  }
+  if (args[0] !== 'observe') throw Error('usage: node tools/mergeops/cli.mjs observe | report [--pr 1,2] [--hygiene] | history <fixture.json> | hygiene | cleanup --approval <list.json> --backup <file.bundle> [--execute] | review [--base <ref>] [--head <ref>] [--run] | verify --worktree <folder> --head <sha> | merge --pr <n> --head <sha> [--execute] | budget <export.json> <YYYY-MM>');
   // This entry point is permanently read-only, even if a PR changes an env var.
   const github = new GitHub(policy.repository, process.env.GH_TOKEN);
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -132,4 +188,4 @@ export async function main(args = process.argv.slice(2)) {
   return results;
 }
 // Fail closed with a redacted reason so permission failures are diagnosable without leaking credentials.
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => { console.error(`MergeOps failed closed (${redact(String(error?.message ?? error))}); no write authority is available in this mode.`); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => { console.error(`MergeOps failed closed (${redact(String(error?.message ?? error))}); ${process.argv[2] === 'cleanup' ? 'see cleanup.jsonl for anything already done' : 'no write authority is available in this mode'}.`); process.exitCode = 1; });
