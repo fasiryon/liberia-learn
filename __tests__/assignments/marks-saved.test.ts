@@ -34,7 +34,7 @@ const row = (extra: object = {}) => ({
   Student: { id: "pupil", user: { id: "pupil-user", name: "Pupil", email: null }, guardians: [{ guardianId: "guardian" }] }, ...extra,
 });
 const post = (body: unknown) => new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) });
-const saved = () => db.update.mock.calls.map(([call]) => call.data.score);
+const saved = () => [...db.update.mock.calls, ...db.updateMany.mock.calls].map(([call]) => call.data.score);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -102,11 +102,36 @@ describe("approving the software's suggestion", () => {
   it("in bulk, saves each shown mark, and leaves placeholders and changed ones waiting", async () => {
     db.many.mockResolvedValue([row(), row({ id: "blocked", aiGrade: 50 }), row({ id: "changed", aiGrade: 40 }), row({ id: "late", aiGrade: 90 })]);
     const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, blocked: 10, changed: 9 } }));
-    expect(await response.json()).toEqual({ ok: true, approved: 1, approvedIds: ["sub"], waiting: 3 });
+    expect(await response.json()).toEqual({ ok: true, approved: 1, approvedIds: ["sub"], waiting: 3, changed: 0 });
     const writes = [...db.update.mock.calls, ...db.updateMany.mock.calls].map(([call]) => call);
     expect(JSON.stringify(writes)).not.toMatch(/blocked|changed|late/);
     expect(writes.map((call) => call.data.score)).toEqual([17]);
     expect(JSON.stringify(sent.sms.mock.calls)).toContain("17/20");
+  });
+});
+
+/** The table as another teacher left it: a write only lands on work that still matches. */
+const marked = (id: string) => db.updateMany.mockImplementation(async ({ where }) => ({ count: where.teacherApproved === false && typeof where.aiGrade === "number" && where.id !== id ? 1 : 0 }));
+
+describe("work marked by hand while a suggestion is being approved", () => {
+  it.each([["the suggestion", { expectedMark: 17 }], ["a changed mark", { overrideGrade: 12 }]])("keeps the mark given by hand: %s", async (_name, body) => {
+    marked("sub");
+    const response = await approve(post(body), { params: { submissionId: "sub" } });
+    expect(response.status).toBe(409);
+    expect(db.update).not.toHaveBeenCalled();
+    expect(sent.push).not.toHaveBeenCalled();
+    expect(sent.sms).not.toHaveBeenCalled();
+  });
+
+  it("in bulk, counts and messages only the work that changed", async () => {
+    const other = { id: "pupil-2", user: { id: "pupil-user-2", name: "Second", email: null }, guardians: [{ guardianId: "guardian-2" }] };
+    db.many.mockResolvedValue([row(), row({ id: "typed", Student: other })]);
+    marked("typed");
+    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, typed: 17 } }));
+    expect(await response.json()).toEqual({ ok: true, approved: 1, approvedIds: ["sub"], waiting: 0, changed: 1 });
+    expect(db.update).not.toHaveBeenCalled();
+    expect(sent.push).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([sent.push.mock.calls, sent.sms.mock.calls])).not.toMatch(/pupil-user-2|guardian-2/);
   });
 });
 

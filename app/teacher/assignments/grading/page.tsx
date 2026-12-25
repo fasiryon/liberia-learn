@@ -186,6 +186,7 @@ export default function GradingInboxPage() {
             : r
         )
       );
+      if (data.changed > 0) alert(`${data.changed} had been marked already, so nothing was changed there. Reload the page to see the marks.`);
       if (data.waiting > 0) alert(`${data.approved} approved. ${data.waiting} still need a mark from you.`);
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : "The marks were not approved.");

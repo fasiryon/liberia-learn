@@ -87,8 +87,9 @@ export async function POST(
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     const now = new Date();
 
-    const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.submissionId },
+    // Only while the work still waits with the same suggestion, so a mark given meanwhile is never replaced.
+    const changed = await prisma.assignmentSubmission.updateMany({
+      where: { id: params.submissionId, teacherApproved: false, aiGrade: submission.aiGrade },
       data: {
         score: finalGrade,
         feedback: submission.aiFeedback ?? undefined,
@@ -98,13 +99,16 @@ export async function POST(
         approvedAt: now,
       },
     });
+    if (changed.count !== 1) {
+      return NextResponse.json({ error: "This work has been marked, or its suggestion has changed. Reload the page and check it." }, { status: 409 });
+    }
 
     logAudit({
       userId: user.id,
       schoolId: user.schoolId,
       action: "homework.ai_grade_approved",
       resourceType: "assignment_submission",
-      resourceId: updated.id,
+      resourceId: submission.id,
       details: {
         assignmentId: submission.Assignment.id,
         aiGrade: submission.aiGrade,
@@ -145,10 +149,10 @@ export async function POST(
     return NextResponse.json({
       ok: true,
       submission: {
-        id: updated.id,
-        grade: updated.score,
-        teacherApproved: updated.teacherApproved,
-        approvedAt: updated.approvedAt?.toISOString() ?? null,
+        id: submission.id,
+        grade: finalGrade,
+        teacherApproved: true,
+        approvedAt: now.toISOString(),
       },
     });
   } catch (err: unknown) {

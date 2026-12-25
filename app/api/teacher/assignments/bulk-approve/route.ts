@@ -73,18 +73,17 @@ export async function POST(req: NextRequest) {
     });
 
     // Work with no real suggestion, or whose mark is not the one shown, stays for the teacher to mark.
-    const pending = waiting.flatMap((row) => {
+    const shown = waiting.flatMap((row) => {
       const mark = approvableMark(row, assignment.points);
       return mark !== null && parsed.data.marks[row.id] === mark ? [{ ...row, mark }] : [];
     });
-    const result = { ok: true, approved: pending.length, approvedIds: pending.map((row) => row.id), waiting: waiting.length - pending.length };
-    if (pending.length === 0) return NextResponse.json(result);
 
     const now = new Date();
-    await Promise.all(
-      pending.map((s) =>
-        prisma.assignmentSubmission.update({
-          where: { id: s.id },
+    // Each only while it still waits with the same suggestion, so a mark given meanwhile is never replaced.
+    const written = await Promise.all(
+      shown.map((s) =>
+        prisma.assignmentSubmission.updateMany({
+          where: { id: s.id, teacherApproved: false, aiGrade: s.aiGrade },
           data: {
             score: s.mark,
             feedback: s.aiFeedback ?? undefined,
@@ -96,6 +95,14 @@ export async function POST(req: NextRequest) {
         }),
       ),
     );
+    const pending = shown.filter((_, index) => written[index].count === 1);
+    const result = {
+      ok: true, approved: pending.length, approvedIds: pending.map((row) => row.id),
+      waiting: waiting.length - shown.length,
+      /** Marked by someone, or given another suggestion, while these were being approved. */
+      changed: shown.length - pending.length,
+    };
+    if (pending.length === 0) return NextResponse.json(result);
 
     logAudit({
       userId: user.id,
