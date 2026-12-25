@@ -76,8 +76,18 @@ describe("the classes of a school", () => {
     m.rows.studentMasteryProfile = [{ studentId: "p1", subject: "MATH", currentScore: 0.4, masteryState: "DECAYING", proficiencyState: "PROFICIENT" }, { studentId: "p1", subject: "SCIENCE", currentScore: 0.8, masteryState: "STABLE", proficiencyState: "PROFICIENT" }];
     m.rows["attendance.groupBy"] = [mark("a", "LATE", 3, new Date("2026-12-01T00:00:00Z")), mark("a", "ABSENT", 1, new Date("2026-12-01T00:00:00Z"))];
     const work = await schoolClasses("s1", NOW);
-    expect(work.classes.map((row) => [row.average, row.attendance30, row.markedToday])).toEqual([[60, 75, 0], [null, null, 0]]);
+    expect(work.classes.map((row) => [row.average, row.attendance30, row.markedToday])).toEqual([[40, 75, 0], [null, null, 0]]);
     expect(work.assessed).toBe(1); expect(work.findingItHard).toEqual([expect.objectContaining({ name: "Pupil p1", why: "Results are going down" })]);
+  });
+  it("keeps a pupil's results in two subjects apart", async () => {
+    m.rows.class = [cls("maths", "Mary Pewee", ["p1"]), { ...cls("english", "John Toe", ["p1"]), subject: "LITERACY" }, { ...cls("civics", "Ann Kollie", ["p1"]), subject: "CIVICS" }];
+    m.rows.studentMasteryProfile = [{ studentId: "p1", subject: "MATH", currentScore: 0.9, masteryState: "MASTERED", proficiencyState: "PROFICIENT" }, { studentId: "p1", subject: "LITERACY", currentScore: 0.3, masteryState: "DEVELOPING", proficiencyState: "BELOW_PROFICIENT" }];
+    const work = await schoolClasses("s1", NOW);
+    expect(work.classes.map((row) => row.average)).toEqual([90, 30, null]); expect(work.findingItHard).toEqual([expect.objectContaining({ className: "Class english", subject: "LITERACY" })]);
+  });
+  it("names no class for a result in a subject the pupil has no class in", async () => {
+    m.rows.studentMasteryProfile = [{ studentId: "p1", subject: "SCIENCE", currentScore: 0.3, masteryState: "DEVELOPING", proficiencyState: "BELOW_PROFICIENT" }];
+    expect((await schoolClasses("s1", NOW)).findingItHard).toEqual([expect.objectContaining({ name: "Pupil p1", className: null, subject: "SCIENCE" })]); expect(await words()).not.toContain("null");
   });
   it("shows a teacher given through the assignments page", async () => { m.rows.class = [{ ...cls("a", null, []), teacherAssignments: [{ teacher: { name: "Ann Kollie", email: "a@x" } }] }]; expect((await schoolClasses("s1", NOW)).classes[0].teacher).toBe("Ann Kollie"); });
 });

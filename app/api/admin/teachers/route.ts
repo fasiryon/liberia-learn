@@ -199,7 +199,6 @@ export async function POST(req: Request) {
             fullName: fullName.trim(),
             phone: phoneE164,
             permissions: mergeTeacherSettings(null, {
-              active: true,
               subjectSpecialty: subjectSpecialty?.trim() || null,
             }),
             gradesTaught: [],
@@ -307,6 +306,10 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "edit") {
+      // Only a new PIN opens a closed account. An edit must not make it look open again.
+      if (readTeacherSettings(teacher.TeacherProfile?.permissions).active === false) {
+        return NextResponse.json({ error: "Open the account again first" }, { status: 409 });
+      }
       const trimmedName = fullName?.trim();
       const trimmedPhone = phone?.trim() || null;
       const normalizedPhone = trimmedPhone ? normalizeCredentialPhone(trimmedPhone) : null;

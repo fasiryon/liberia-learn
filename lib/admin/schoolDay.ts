@@ -2,7 +2,7 @@ import type { SchoolClass } from "@/lib/admin/classNeeds";
 import { prisma } from "@/lib/db";
 
 /** Null always means "not known": it could not be read. A 0 is a real 0. */
-export type Finding = { studentId: string; name: string; className: string; subject: string; why: string };
+export type Finding = { studentId: string; name: string; /** Null when the pupil is in no class for this subject. */ className: string | null; subject: string; why: string };
 export type SchoolClasses = { classes: SchoolClass[]; assessed: number | null; findingItHard: Finding[] };
 export type SchoolToday = { here: number; away: number; excused: number; marked: number } | null;
 export type SchoolHome = {
@@ -38,22 +38,24 @@ export async function schoolClasses(schoolId: string, now = new Date()): Promise
     // A profile that was never assessed says nothing about the pupil.
     known(async () => pupils.length === 0 ? [] : await prisma.studentMasteryProfile.findMany({ where: { studentId: { in: pupils }, lastAssessedAt: { not: null } }, select: { studentId: true, subject: true, currentScore: true, masteryState: true, proficiencyState: true } })),
   ]);
-  const scores = new Map<string, number[]>();
-  for (const row of profiles ?? []) scores.set(row.studentId, [...(scores.get(row.studentId) ?? []), row.currentScore]);
+  // Kept for each subject, so a class shows results in its own subject only.
+  const scores = new Map<string, number[]>(), scoreKey = (studentId: string, subject: unknown) => `${studentId}:${String(subject)}`;
+  for (const row of profiles ?? []) { const key = scoreKey(row.studentId, row.subject); scores.set(key, [...(scores.get(key) ?? []), row.currentScore]); }
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
   const findings = new Map<string, Finding>();
   for (const row of profiles ?? []) {
     const falling = row.masteryState === "DECAYING";
     if (findings.has(row.studentId) || (!falling && row.proficiencyState !== "BELOW_PROFICIENT")) continue;
-    const cls = rows.find((entry) => entry.enrollments.some((pupil) => pupil.studentId === row.studentId));
-    if (cls) findings.set(row.studentId, { studentId: row.studentId, className: cls.name, subject: String(row.subject), why: falling ? "Results are going down" : "Below the level for the grade",
-      name: cls.enrollments.find((pupil) => pupil.studentId === row.studentId)!.Student.user.name?.trim() || "Name not set" });
+    const own = rows.filter((entry) => entry.enrollments.some((pupil) => pupil.studentId === row.studentId));
+    const cls = own.find((entry) => String(entry.subject) === String(row.subject)) ?? null;
+    if (own.length) findings.set(row.studentId, { studentId: row.studentId, className: cls && cls.name, subject: String(row.subject), why: falling ? "Results are going down" : "Below the level for the grade",
+      name: own[0].enrollments.find((pupil) => pupil.studentId === row.studentId)!.Student.user.name?.trim() || "Name not set" });
   }
   return {
-    assessed: profiles && scores.size, findingItHard: [...findings.values()],
+    assessed: profiles && new Set(profiles.map((row) => row.studentId)).size, findingItHard: [...findings.values()],
     classes: rows.map((row) => {
-      const own = (attendance ?? []).filter((entry) => entry.classId === row.id), results = row.enrollments.flatMap((pupil) => scores.has(pupil.studentId) ? [mean(scores.get(pupil.studentId)!)] : []);
+      const own = (attendance ?? []).filter((entry) => entry.classId === row.id), results = row.enrollments.flatMap((pupil) => { const found = scores.get(scoreKey(pupil.studentId, row.subject)); return found ? [mean(found)] : []; });
       const teacher = row.Teacher ?? row.teacherAssignments?.[0]?.teacher ?? null;
       return {
         id: row.id, name: row.name, subject: String(row.subject), teacher: teacher && (teacher.name?.trim() || teacher.email), pupils: row.enrollments.length, lessonsThisMonth: row._count.scheduledWork,
