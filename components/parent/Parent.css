@@ -27,3 +27,5 @@
 @media (max-width:767px) { .pdv2-shell[data-mode] .pdv2-nav a[data-near] { background: var(--st-rail); color: var(--st-rail-on); font-weight: 700; } }
 @media (min-width:700px) { .pdv2-shell.parent-shell .home-next { grid-template-columns: minmax(0,1fr) 260px; } .parent-shell .home-art svg { max-height: 260px; } }
 @media (min-width:900px) { .parent-two { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+/* Five long words fit one line each on a small phone. */
+@media (max-width:767px) { .pdv2-shell.parent-shell .pdv2-nav a { padding-inline: 0; font-size: 12.5px; letter-spacing: -.02em; white-space: nowrap; } }
