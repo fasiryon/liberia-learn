@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=class-teacher-or-school-admin; rationale=the class teacher or own-school administrator exports one assignment
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";

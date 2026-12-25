@@ -1,3 +1,4 @@
+// route-policy: auth=cron; scope=none; authority=cron-secret; rationale=scheduled job builds each school's term snapshot and returns no pupil records
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { excludeSyntheticSchoolWhere } from "@/lib/loadTest/syntheticIdentity";
