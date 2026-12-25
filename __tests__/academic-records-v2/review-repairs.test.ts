@@ -40,7 +40,7 @@ const LATER = new Date("2026-02-05T00:00:00.000Z");
 function submission(overrides: Record<string, unknown>) {
   return {
     score: 90, gradedAt: T0, turnedInAt: T0, teacherApproved: false, autoReleasedAt: null, aiGrade: null, gradedBy: "teacher-1",
-    Assignment: { Class: { subject: "MATH", schoolId: SCHOOL } },
+    Assignment: { points: 100, Class: { subject: "MATH", schoolId: SCHOOL } },
     ...overrides,
   };
 }
@@ -87,6 +87,14 @@ describe("R1 legacy report card counts only teacher-verified scores from the stu
     await generateReportCard("stu-1", "term-1", "class-1", "admin-1");
     const grades = db.reportCard.upsert.mock.calls[0][0].create.subjectGrades;
     expect(grades).toEqual([expect.objectContaining({ average: 75, assignmentCount: 2 })]);
+  });
+
+  it("counts each mark out of its own points: 15 of 20 is 75", async () => {
+    const outOf20 = { Assignment: { points: 20, Class: { subject: "MATH", schoolId: SCHOOL } } };
+    db.assignmentSubmission.findMany.mockResolvedValue([submission({ score: 15, teacherApproved: true, ...outOf20 })]);
+    await generateReportCard("stu-1", "term-1", "class-1", "admin-1");
+    const grades = db.reportCard.upsert.mock.calls[0][0].create.subjectGrades;
+    expect(grades).toEqual([expect.objectContaining({ average: 75, assignmentCount: 1 })]);
   });
 });
 
