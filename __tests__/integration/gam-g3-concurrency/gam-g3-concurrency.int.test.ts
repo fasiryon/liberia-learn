@@ -73,7 +73,7 @@ describe.skipIf(!enabled)("G-3 official marks on real PostgreSQL", () => {
     (await loadOfficialHead(prisma, ids.school, submissionId))?.id ?? null;
   let loadOfficialHead: (db: any, schoolId: string, submissionId: string) => Promise<{ id: string; seq: number } | null>;
   const grade = (submissionId: string, teacherScore: number, expectedTeacherScore: number | null, expectedRevision: string | null = null) =>
-    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore, expectedRevision }) }));
+    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore, expectedRevision, seenTurnedInAt: "2026-11-05T10:00:00.000Z" }) }));
   const audits = (submissionId: string) =>
     prisma.auditLog.count({ where: { action: "homework.grade.official", details: { path: ["submissionId"], equals: submissionId } } });
 
@@ -88,7 +88,7 @@ describe.skipIf(!enabled)("G-3 official marks on real PostgreSQL", () => {
     await prisma.class.create({ data: { id: ids.cls, schoolId: ids.school, name: "Synthetic Grade 4", subject: "MATH", teacherId: ids.teacher } });
     for (const [hw, sub] of [[ids.hw1, ids.sub1], [ids.hw2, ids.sub2], [ids.hw3, ids.sub3], [ids.hw4, ids.sub4], [ids.hw5, ids.sub5]]) {
       await prisma.homework.create({ data: { id: hw, classId: ids.cls, title: `Synthetic ${hw}`, createdById: ids.teacher } });
-      await prisma.homeworkSubmission.create({ data: { id: sub, homeworkId: hw, studentId: ids.student, aiScore: 90 } });
+      await prisma.homeworkSubmission.create({ data: { submittedAt: new Date("2026-11-05T10:00:00.000Z"), id: sub, homeworkId: hw, studentId: ids.student, aiScore: 90 } });
     }
     h.actor = { id: ids.teacher, role: "TEACHER", schoolId: ids.school };
   });

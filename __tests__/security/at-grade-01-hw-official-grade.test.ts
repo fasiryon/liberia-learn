@@ -72,7 +72,7 @@ const T = (id: string, schoolId: string | null = "school-A"): Actor => ({ id, ro
 const ADMIN: Actor = { id: "admin-A", role: "ADMIN", schoolId: "school-A" };
 const grade = async (actor: Actor, body: Record<string, unknown> = { submissionId: "sub-1", teacherScore: 95, teacherNotes: "Good", expectedTeacherScore: null, expectedRevision: null }) => {
   m.actor = actor;
-  const res = await POST({ json: async () => body } as never);
+  const res = await POST({ json: async () => ({ seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...body }) } as never);
   return res.status;
 };
 const noWrites = () => {
@@ -93,7 +93,7 @@ beforeEach(() => {
 describe("who may write the official grade", () => {
   it("the class teacher: one transaction writes the submission, the Grade (formula unchanged) and the audit", async () => {
     expect(await grade(T("teacher-A"))).toBe(200);
-    expect(m.txSubmissionUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sub-1", teacherScore: null }, data: { teacherScore: 95, teacherNotes: "Good" } }));
+    expect(m.txSubmissionUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sub-1", teacherScore: null, submittedAt: new Date("2026-11-05T10:00:00.000Z") }, data: { teacherScore: 95, teacherNotes: "Good" } }));
     // mean(80, 95) = 87.5 -> 88, letter B: the existing formula
     expect(m.txGradeCreate).toHaveBeenCalledWith({ data: { classId: "class-A", studentId: "stu-A", percent: 88, letter: "B" } });
     expect(m.audit).toHaveBeenCalledTimes(1);

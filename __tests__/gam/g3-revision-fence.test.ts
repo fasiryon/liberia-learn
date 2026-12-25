@@ -44,6 +44,7 @@ vi.mock("@/lib/db", async () => {
     $executeRaw: async () => 1,
     auditLog,
     homeworkSubmission: {
+      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }),
       updateMany: async ({ where, data }: any) => {
         if (where.id !== st.sub.id || (where.teacherScore !== undefined && where.teacherScore !== st.sub.teacherScore)) return { count: 0 };
         Object.assign(st.sub, data);
@@ -76,7 +77,7 @@ import { GET } from "@/app/api/teacher/classes/[classId]/homework-review/route";
 import { approveAiSuggestionRequest, overrideRequest } from "@/lib/gam/teacherReview";
 
 const post = async (body: Record<string, unknown>) => {
-  const res = await POST({ json: async () => body } as never);
+  const res = await POST({ json: async () => ({ seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...(body as object) }) } as never);
   return { status: res.status, body: await res.json() };
 };
 const latest = () => st.audits.at(-1)?.id ?? null;

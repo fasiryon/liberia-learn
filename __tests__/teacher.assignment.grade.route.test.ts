@@ -71,6 +71,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
+          seenTurnedInAt: null,
         }),
       }) as any,
       { params: { id: "submission-1" } }
@@ -86,7 +87,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
     });
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "submission-1" },
+        where: { id: "submission-1", turnedInAt: null },
         data: expect.objectContaining({
           score: 88,
           feedback: "Strong effort with clear reasoning.",
@@ -127,6 +128,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
+          seenTurnedInAt: null,
         }),
       }) as any,
       { params: { id: "submission-1" } }
@@ -148,6 +150,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
+          seenTurnedInAt: null,
         }),
       }) as any,
       { params: { id: "submission-1" } }

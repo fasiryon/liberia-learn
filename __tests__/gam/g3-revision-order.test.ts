@@ -50,6 +50,7 @@ vi.mock("@/lib/db", async () => {
     $executeRaw: async () => 1,
     auditLog,
     homeworkSubmission: {
+      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }),
       updateMany: async ({ where, data }: any) => {
         if (where.teacherScore !== undefined && where.teacherScore !== st.score) return { count: 0 };
         st.score = data.teacherScore;
@@ -82,7 +83,7 @@ import { GET } from "@/app/api/teacher/classes/[classId]/homework-review/route";
 import { officialHead } from "@/lib/gam/officialRevision";
 
 const mark = async (teacherScore: number, expectedTeacherScore: number | null, expectedRevision: string | null) => {
-  const res = await POST({ json: async () => ({ submissionId: "sub-1", teacherScore, expectedTeacherScore, expectedRevision }) } as never);
+  const res = await POST({ json: async () => ({ submissionId: "sub-1", teacherScore, expectedTeacherScore, expectedRevision, seenTurnedInAt: "2026-11-05T10:00:00.000Z" }) } as never);
   return res.status;
 };
 const listedRevision = async () =>

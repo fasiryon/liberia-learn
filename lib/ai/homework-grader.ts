@@ -1,6 +1,7 @@
 // lib/ai/homework-grader.ts
 import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
+import { workChangedError } from "@/lib/gam/seenWork";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
@@ -229,13 +230,16 @@ const started = Date.now();try {
       }
 
       // Save back to DB
-      const updated = await prisma.homeworkSubmission.update({
-        where: { id: submissionId },
+      // Grading takes a while. The suggestion belongs only to the answers that were read above.
+      const saved = await prisma.homeworkSubmission.updateMany({
+        where: { id: submissionId, submittedAt: submission.submittedAt },
         data: {
           aiScore: parsed.overallScore,
           aiFeedback: parsed,
         },
       });
+
+      if (saved.count !== 1) throw workChangedError();
 
       const durationMs = Date.now() - started;
 

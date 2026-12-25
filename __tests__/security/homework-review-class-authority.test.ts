@@ -39,7 +39,11 @@ vi.mock("@/lib/db", () => {
     teacherAssignment: { findMany: async () => [] },
     homeworkSubmission: {
       findUnique: async () => { m.log.push(`${tx ? "tx" : "app"}:submission.findUnique`); return m.submission; },
-      update: async ({ data }: { data: Row }) => { m.log.push(`${tx ? "tx" : "app"}:submission.update`); return { ...m.submission, ...data }; },
+      updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+        const wanted = where.submittedAt as Date | { not: Date }, stored = m.submission!.submittedAt as Date;
+        if (wanted instanceof Date ? wanted.getTime() !== stored.getTime() : wanted.not.getTime() === stored.getTime()) return { count: 0 };
+        m.log.push(`${tx ? "tx" : "app"}:submission.update`); Object.assign(m.submission!, data); return { count: 1 };
+      },
     },
   });
   const prisma = { ...client(false), $transaction: async (fn: (tx: unknown) => unknown) => { m.inTx++; m.log.push("$transaction"); return fn(client(true)); } };
@@ -47,10 +51,10 @@ vi.mock("@/lib/db", () => {
 });
 
 const submission = (graded: boolean): Row => ({ id: "sub-1", homeworkId: "hw-1", studentId: "st-1", aiScore: graded ? 80 : null, aiFeedback: graded ? { text: "ok" } : null,
-  aiReviewed: false, Homework: { classId: "class-1" }, Student: { user: { schoolId: "school-real" } } });
-const post = async () => {
+  aiReviewed: false, submittedAt: new Date("2026-11-05T10:00:00.000Z"), Homework: { classId: "class-1" }, Student: { user: { schoolId: "school-real" } } });
+const post = async (extra: Row = {}) => {
   const { POST } = await import("@/app/api/homework/review/route");
-  return POST(new Request("http://localhost/api/homework/review", { method: "POST", body: JSON.stringify({ submissionId: "sub-1" }) }));
+  return POST(new Request("http://localhost/api/homework/review", { method: "POST", body: JSON.stringify({ submissionId: "sub-1", seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...extra }) }));
 };
 
 beforeEach(() => {
@@ -106,6 +110,30 @@ describe("homework/review authorises on class authority, not same school", () =>
     expect((await post()).status).toBe(403);
     expect(m.grade).toHaveBeenCalledTimes(1);
     expect(m.log.filter((e) => e.endsWith("submission.update"))).toEqual([]);
+  });
+  it("answers replaced after the page was opened are not marked reviewed, and nothing is graded", async () => {
+    as("t-class");
+    for (const graded of [true, false]) {
+      m.submission = { ...submission(graded), submittedAt: new Date("2026-11-05T11:00:00.000Z") };
+      const res = await post();
+      expect([res.status, (await res.json()).code]).toEqual([409, "WORK_CHANGED"]);
+      expect(m.submission.aiReviewed).toBe(false);
+    }
+    expect(m.grade).not.toHaveBeenCalled();
+    as("t-other");
+    expect((await post()).status).toBe(403);
+  });
+  it("answers replaced during the grading are not marked reviewed, and the older suggestion does not wait beside them", async () => {
+    as("t-class");
+    m.submission = submission(false);
+    m.grade.mockImplementation(async () => { Object.assign(m.submission!, { aiScore: 90, aiFeedback: { text: "old" }, submittedAt: new Date("2026-11-05T11:00:00.000Z") }); });
+    expect((await post()).status).toBe(409);
+    expect(m.submission).toMatchObject({ aiReviewed: false, aiScore: null });
+  });
+  it("asks for a reload when the page does not say which answers it showed", async () => {
+    as("t-class");
+    const res = await post({ seenTurnedInAt: undefined });
+    expect([res.status, (await res.json()).error]).toEqual([400, "Reload the page, read the work and mark it again."]);
   });
   it("declares the class authority in its route policy", () => {
     const src = readFileSync("app/api/homework/review/route.ts", "utf8");

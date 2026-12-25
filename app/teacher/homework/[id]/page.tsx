@@ -259,10 +259,12 @@ export default async function TeacherHomeworkDetail({
                               }
                               initialNotes={submission.teacherNotes || null}
                               initialRevision={revisions.get(submission.id) ?? null}
+                              seenTurnedInAt={submission.submittedAt.toISOString()}
                             />
                           </div>
                           <AiReviewButton
                             submissionId={submission.id}
+                            seenTurnedInAt={submission.submittedAt.toISOString()}
                             alreadyReviewed={submission.aiReviewed}
                           />
                         </div>

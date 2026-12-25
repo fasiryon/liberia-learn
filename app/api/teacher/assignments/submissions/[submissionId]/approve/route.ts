@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { RELOAD_TO_MARK, SeenTurnedInAt, WORK_CHANGED, isWorkSeen, seenTime } from "@/lib/gam/seenWork";
 import { approvableMark, markOutOf, markProblem } from "@/lib/assignments/marks";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
@@ -15,6 +16,8 @@ const ApproveBodySchema = z.object({
   overrideGrade: z.number().int().min(0).optional(),
   /** The converted mark the teacher was shown. What is saved is what they saw. */
   expectedMark: z.number().int().min(0).optional(),
+  /** The hand-in time of the work the teacher was shown. The mark is saved only for that work. */
+  seenTurnedInAt: SeenTurnedInAt,
 });
 
 export async function POST(
@@ -30,7 +33,7 @@ export async function POST(
     const body = await req.json().catch(() => ({}));
     const parsed = ApproveBodySchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+      return NextResponse.json({ error: RELOAD_TO_MARK }, { status: 400 });
     }
 
     const submission = await prisma.assignmentSubmission.findUnique({
@@ -70,6 +73,8 @@ export async function POST(
     if (user.role !== "ADMIN" && submission.Assignment.Class.teacherId !== user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const { seenTurnedInAt } = parsed.data;
+    if (!isWorkSeen(submission.turnedInAt, seenTurnedInAt)) return NextResponse.json(WORK_CHANGED, { status: 409 });
     if (submission.aiGrade === null) {
       return NextResponse.json({ error: "No AI grade to approve" }, { status: 400 });
     }
@@ -89,7 +94,7 @@ export async function POST(
 
     // Only while the work still waits with the same suggestion, so a mark given meanwhile is never replaced.
     const changed = await prisma.assignmentSubmission.updateMany({
-      where: { id: params.submissionId, teacherApproved: false, aiGrade: submission.aiGrade },
+      where: { id: params.submissionId, teacherApproved: false, aiGrade: submission.aiGrade, turnedInAt: seenTime(seenTurnedInAt) },
       data: {
         score: finalGrade,
         feedback: submission.aiFeedback ?? undefined,
@@ -100,7 +105,7 @@ export async function POST(
       },
     });
     if (changed.count !== 1) {
-      return NextResponse.json({ error: "This work has been marked, or its suggestion has changed. Reload the page and check it." }, { status: 409 });
+      return NextResponse.json({ error: "This work has been marked, or the work or its suggestion has changed. Reload the page and check it." }, { status: 409 });
     }
 
     logAudit({

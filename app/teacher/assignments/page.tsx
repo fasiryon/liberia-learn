@@ -239,6 +239,7 @@ export default function TeacherAssignmentsPage() {
           grade: mark,
           feedback: current.feedback,
           aiGradingAssistAction,
+          seenTurnedInAt: submission.submittedAt,
         }),
       });
       const data = await response.json();

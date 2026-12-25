@@ -31,7 +31,7 @@ vi.mock("@/lib/db", async () => {
     homeworkSubmission: {
       findUnique: async ({ where }: Row) => { const s = world.sent.find((x) => x.id === where.id); return s ? { ...s, Homework: { classId: world.homework.find((h) => h.id === s.homeworkId)!.classId } } : null; },
       findMany: async ({ where }: Row) => world.sent.filter((s) => !where.teacherScore || s.teacherScore !== null).map((s) => ({ ...s, Homework: world.homework.find((h) => h.id === s.homeworkId), Student: PUPIL })),
-      updateMany: async ({ where, data }: Row) => { const s = world.sent.find((x) => x.id === where.id && x.teacherScore === where.teacherScore); if (s) Object.assign(s, data); return { count: s ? 1 : 0 }; },
+      updateMany: async ({ where, data }: Row) => { const s = world.sent.find((x) => x.id === where.id && x.teacherScore === where.teacherScore && x.submittedAt.getTime() === where.submittedAt.getTime()); if (s) Object.assign(s, data); return { count: s ? 1 : 0 }; },
       upsert: async ({ create, update }: Row) => { const old = world.sent.find((s) => s.homeworkId === create.homeworkId); if (old) return Object.assign(old, update); const row = { id: "sub-1", teacherScore: null, teacherNotes: null, aiReviewed: false, ...create }; world.sent.push(row); return row; } },
   };
   return { prisma };
@@ -172,18 +172,18 @@ describe("the same homework in GAM", () => {
   });
   it("tells the teacher in plain words that the mark changed, and leaves the form usable", async () => {
     await marked(null); world.sent[0].teacherScore = 90; world.user = TEACHER;
-    await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} />);
+    await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} seenTurnedInAt={world.sent[0].submittedAt.toISOString()} />);
     await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(box.querySelector('[role="alert"]')?.textContent).toBe("This mark changed after you opened the page. Reload the page to see the current mark.");
     expect(world.sent[0].teacherScore).toBe(90); expect(official()).toHaveLength(0); expect(box.querySelector("button")!.disabled).toBe(false);
   });
   it("lets the teacher correct a mark that was just saved", async () => {
-    await marked(null); world.user = TEACHER; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={null} initialNotes={null} initialRevision={null} />);
+    await marked(null); world.user = TEACHER; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={null} initialNotes={null} initialRevision={null} seenTurnedInAt={world.sent[0].submittedAt.toISOString()} />);
     await type(box.querySelector('input[type="number"]')!, "60"); await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(world.sent[0].teacherScore).toBe(60); expect(box.querySelector("button")!.disabled).toBe(false);
   });
   it.each([["a demo school", "school-cha", "This is a demo school. Homework cannot be marked here yet."]])("explains a refusal in %s", async (_name, demoSchool, message) => {
-    await marked(null); world.user = { ...TEACHER, schoolId: demoSchool }; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} />);
+    await marked(null); world.user = { ...TEACHER, schoolId: demoSchool }; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} seenTurnedInAt={world.sent[0].submittedAt.toISOString()} />);
     await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(box.querySelector('[role="alert"]')?.textContent).toBe(message); expect(world.sent[0].teacherScore).toBeNull();
   });

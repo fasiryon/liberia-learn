@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { RELOAD_TO_MARK, SeenTurnedInAt, WORK_CHANGED, isWorkSeen, seenTime } from "@/lib/gam/seenWork";
 import { markOutOf, markProblem } from "@/lib/assignments/marks";
 import { notifyAssignmentGraded } from "@/lib/assignment-notifications";
 import { createInboxNotification } from "@/lib/notifications/inboxService";
@@ -14,6 +15,8 @@ const GradeSchema = z.object({
   grade: z.number().int().min(0),
   feedback: z.string().trim().min(3).max(2000),
   aiGradingAssistAction: z.enum(["accepted", "edited"]).optional(),
+  /** The hand-in time of the work the page showed. The mark is saved only for that work. */
+  seenTurnedInAt: SeenTurnedInAt,
 });
 
 export async function PATCH(
@@ -26,7 +29,9 @@ export async function PATCH(
       return NextResponse.json({ error: "School context required" }, { status: 400 });
     }
 
-    const parsed = GradeSchema.parse(await req.json());
+    const body = await req.json();
+    if (!SeenTurnedInAt.safeParse(body?.seenTurnedInAt).success) return NextResponse.json({ error: RELOAD_TO_MARK }, { status: 400 });
+    const parsed = GradeSchema.parse(body);
     const submission = await prisma.assignmentSubmission.findUnique({
       where: { id: params.id },
       include: {
@@ -70,12 +75,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    if (!isWorkSeen(submission.turnedInAt, parsed.seenTurnedInAt)) return NextResponse.json(WORK_CHANGED, { status: 409 });
+
     const { points } = submission.Assignment;
     const problem = markProblem(parsed.grade, points);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.id },
+      where: { id: params.id, turnedInAt: seenTime(parsed.seenTurnedInAt) },
       data: {
         score: parsed.grade,
         feedback: parsed.feedback,
@@ -84,7 +91,8 @@ export async function PATCH(
         // The teacher entered this score, so it is teacher-verified (LL-AEP-001) and leaves the AI review queue.
         teacherApproved: true,
       },
-    });
+    }).catch((err: { code?: string }) => { if (err?.code === "P2025") return null; throw err; });
+    if (!updated) return NextResponse.json(WORK_CHANGED, { status: 409 });
 
     await logAudit({
       userId: user.id,

@@ -64,8 +64,8 @@ export default function MarkingPage() {
     setBusy(true); setSaid(null);
     try {
       const answer = open.kind === "assignment"
-        ? await post(`/api/teacher/assignments/submissions/${encodeURIComponent(open.id)}/grade`, { grade: mark, feedback: draft.comment.trim(), expectedScore: open.saved.score })
-        : await post("/api/homework/grade", { submissionId: open.id, teacherScore: mark, teacherNotes: draft.comment.trim() || null, expectedTeacherScore: open.saved.score, expectedRevision: open.saved.revision ?? null });
+        ? await post(`/api/teacher/assignments/submissions/${encodeURIComponent(open.id)}/grade`, { grade: mark, feedback: draft.comment.trim(), expectedScore: open.saved.score, seenTurnedInAt: open.handedInAt })
+        : await post("/api/homework/grade", { submissionId: open.id, teacherScore: mark, teacherNotes: draft.comment.trim() || null, expectedTeacherScore: open.saved.score, expectedRevision: open.saved.revision ?? null, seenTurnedInAt: open.handedInAt });
       if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, NOT_SAVED), problem: true }); return; }
       const next = work[work.indexOf(open) + 1] ?? work[work.indexOf(open) - 1];
       setDrafts(({ [open.key]: _saved, ...rest }) => rest);
@@ -80,7 +80,7 @@ export default function MarkingPage() {
   async function saveTogether(rows: MarkingRow[]) {
     setBusy(true); setSaid(null);
     try {
-      const answer = await post("/api/teacher/assignments/bulk-approve", { assignmentId: rows[0].workId, marks: Object.fromEntries(rows.map((row) => [row.id, row.suggestion!.mark])) });
+      const answer = await post("/api/teacher/assignments/bulk-approve", { assignmentId: rows[0].workId, marks: Object.fromEntries(rows.map((row) => [row.id, row.suggestion!.mark])), seenTurnedInAt: Object.fromEntries(rows.map((row) => [row.id, row.handedInAt])) });
       if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, "The marks were not saved. Please try again."), problem: true }); return; }
       const left = rows.length - answer.body.approved;
       setSaid({ words: `${answer.body.approved} ${answer.body.approved === 1 ? "mark is" : "marks are"} saved.${left > 0 ? ` ${left} had changed, so nothing was saved there.` : ""}` });

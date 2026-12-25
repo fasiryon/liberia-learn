@@ -87,7 +87,7 @@ async function callGradeRoute(
   );
   const req = new NextRequest("http://localhost/api/teacher/assignments/submissions/sub-1/grade", {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({ seenTurnedInAt: null, ...body }),
     headers: { "Content-Type": "application/json" },
   });
   return POST(req, { params: { submissionId } });
@@ -129,7 +129,7 @@ describe("Sprint 2 — Assignment Grading", () => {
       expect(data.submission.grade).toBe(85);
       expect(mockSubmissionUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "sub-1" },
+          where: { id: "sub-1", turnedInAt: null },
           data: expect.objectContaining({
             score: 85,
             feedback: "Good work",

@@ -43,7 +43,7 @@ vi.mock("@/lib/db", () => {
     class: { findUnique: async () => m.txClass },
     teacherAssignment: { findMany: async () => [] },
     auditLog: { findFirst: async () => null, findMany: async () => [] },
-    homeworkSubmission: { updateMany: m.txUpdateMany, findMany: async () => [{ teacherScore: 70 }] },
+    homeworkSubmission: { findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }), updateMany: m.txUpdateMany, findMany: async () => [{ teacherScore: 70 }] },
     grade: { findFirst: async () => null, create: m.gradeCreate, update: m.gradeUpdate },
   };
   return {
@@ -58,7 +58,7 @@ vi.mock("@/lib/db", () => {
 
 import { POST } from "@/app/api/homework/grade/route";
 
-const body = { submissionId: "sub-1", teacherScore: 80, teacherNotes: "ok", expectedTeacherScore: null, expectedRevision: null };
+const body = { submissionId: "sub-1", teacherScore: 80, teacherNotes: "ok", expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2026-11-05T10:00:00.000Z" };
 const post = async () => { const res = await POST({ json: async () => body } as never); return { status: res.status, body: await res.json() }; };
 const officialWrites = () => m.txUpdateMany.mock.calls.length + m.gradeCreate.mock.calls.length + m.gradeUpdate.mock.calls.length;
 const officialAudits = () => m.audit.mock.calls.filter(([e]) => e?.action === "homework.grade.official").length;

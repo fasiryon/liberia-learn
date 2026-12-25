@@ -50,7 +50,7 @@ describe("the mark box", () => {
     await click(button("Use this mark")[0]);
     expect([mark().value, box.querySelector("textarea")!.value]).toEqual(["17", ""]);
     await save();
-    expect(sent).toEqual([{ url: "/api/teacher/assignments/submissions/Real/grade", body: { grade: 17, feedback: "", expectedScore: null } }]);
+    expect(sent).toEqual([{ url: "/api/teacher/assignments/submissions/Real/grade", body: { grade: 17, feedback: "", expectedScore: null, seenTurnedInAt: "2027-01-12T09:00:00.000Z" } }]);
   });
 
   it("offers no mark for a possible placeholder", async () => {
@@ -83,7 +83,7 @@ describe("saving", () => {
     await start([homework]);
     expect(box.textContent).toContain("Half of 24?No answer");
     await type(mark(), "82.5"); await type(box.querySelector("textarea")!, " Check b "); await save();
-    expect(sent).toEqual([{ url: "/api/homework/grade", body: { submissionId: "h-1", teacherScore: 82.5, teacherNotes: "Check b", expectedTeacherScore: null, expectedRevision: null } }]);
+    expect(sent).toEqual([{ url: "/api/homework/grade", body: { submissionId: "h-1", teacherScore: 82.5, teacherNotes: "Check b", expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2027-01-12T09:00:00.000Z" } }]);
     expect(box.textContent).toContain("Nothing to mark");
   });
 
@@ -106,7 +106,7 @@ describe("suggestions for several pupils", () => {
     expect(list.textContent).toContain("One: 17 out of 20Well done"); expect(list.textContent).not.toContain("Placeholder");
     reply = () => Response.json({ ok: true, approved: 1, approvedIds: ["One"], waiting: 0, changed: 1 });
     await click(button("Save these 2 marks")[0]);
-    expect(sent).toEqual([{ url: "/api/teacher/assignments/bulk-approve", body: { assignmentId: "work", marks: { One: 17, Two: 14 } } }]);
+    expect(sent).toEqual([{ url: "/api/teacher/assignments/bulk-approve", body: { assignmentId: "work", marks: { One: 17, Two: 14 }, seenTurnedInAt: { One: "2027-01-12T09:00:00.000Z", Two: "2027-01-12T09:00:00.000Z" } } }]);
     expect(box.textContent).toContain("1 mark is saved. 1 had changed, so nothing was saved there.");
   });
 });

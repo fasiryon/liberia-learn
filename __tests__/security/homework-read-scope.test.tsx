@@ -29,7 +29,7 @@ vi.mock("@/lib/db", async () => {
     homeworkSubmission: {
       findUnique: vi.fn(async ({ where }: any) => {
         const Class = classes.find((c) => `sub-${c.id}` === where.id);
-        return Class ? { id: where.id, studentId: "stu-1", answers: ["private"], aiScore: 0.5, aiFeedback: {}, Homework: { classId: Class.id, Class }, Student: { user: { schoolId: Class.schoolId } } } : null;
+        return Class ? { id: where.id, studentId: "stu-1", submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["private"], aiScore: 0.5, aiFeedback: {}, Homework: { classId: Class.id, Class }, Student: { user: { schoolId: Class.schoolId } } } : null;
       }),
       findMany: vi.fn(async () => []),
       update: (args: any) => h.update(args),
@@ -105,7 +105,7 @@ describe.each([["review", review, {}], ["grade", grade, { teacherScore: 80, expe
     ["the class teacher after a move to another school", "TEACHER", "zoe", "s-1", "sub-c-9", 403],
   ] as const)("%s", async (_who, role, id, schoolId, submissionId, status) => {
     as(role, id, schoolId);
-    const res = await send(route, { submissionId, ...extra });
+    const res = await send(route, { submissionId, seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...extra });
     expect(res.status).toBe(status);
     if (status === 403) {
       expect(JSON.stringify(await res.json())).not.toContain("private");

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { SeenTurnedInAt, WORK_CHANGED, isWorkSeen, seenTime } from "@/lib/gam/seenWork";
 import { markOutOf, markPercent, markProblem } from "@/lib/assignments/marks";
 import { notifyAssignmentGraded } from "@/lib/assignment-notifications";
 import { sendPushToUser } from "@/lib/push/sendPush";
@@ -17,6 +18,8 @@ const GradeBodySchema = z.object({
   rubricScore: z.record(z.string(), z.number()).optional(),
   /** The mark the page showed as stored. When it is sent, a mark changed meanwhile is not replaced. */
   expectedScore: z.number().nullable().optional(),
+  /** The hand-in time of the work the page showed. The mark is saved only for that work. */
+  seenTurnedInAt: SeenTurnedInAt,
 });
 
 export async function POST(
@@ -77,7 +80,8 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const { expectedScore } = parsed.data;
+    const { expectedScore, seenTurnedInAt } = parsed.data;
+    if (!isWorkSeen(submission.turnedInAt, seenTurnedInAt)) return NextResponse.json(WORK_CHANGED, { status: 409 });
     const changed = () => NextResponse.json({ error: "MARK_CHANGED", code: "MARK_CHANGED" }, { status: 409 });
     if (expectedScore !== undefined && submission.score !== expectedScore) return changed();
 
@@ -87,7 +91,7 @@ export async function POST(
     const percent = markPercent(parsed.data.grade, points) ?? 0;
 
     const updated = await prisma.assignmentSubmission.update({
-      where: { id: params.submissionId, ...(expectedScore === undefined ? {} : { score: expectedScore }) },
+      where: { id: params.submissionId, turnedInAt: seenTime(seenTurnedInAt), ...(expectedScore === undefined ? {} : { score: expectedScore }) },
       data: {
         score: parsed.data.grade,
         feedback: parsed.data.feedback,
@@ -97,8 +101,11 @@ export async function POST(
         teacherApproved: true,
         rubricScore: parsed.data.rubricScore ? JSON.parse(JSON.stringify(parsed.data.rubricScore)) : null,
       },
-    }).catch((err: { code?: string }) => { if (expectedScore !== undefined && err?.code === "P2025") return null; throw err; });
-    if (!updated) return changed();
+    }).catch((err: { code?: string }) => { if (err?.code === "P2025") return null; throw err; });
+    if (!updated) {
+      const current = await prisma.assignmentSubmission.findUnique({ where: { id: params.submissionId }, select: { turnedInAt: true } });
+      return isWorkSeen(current?.turnedInAt, seenTurnedInAt) ? changed() : NextResponse.json(WORK_CHANGED, { status: 409 });
+    }
 
     logAudit({
       userId: user.id,

@@ -59,7 +59,7 @@ describe("P2-1: the legacy guard fails closed", () => {
 
 describe("RELEASE BLOCKER until settled: DEMO_MODE=true without DEMO_SCHOOL_IDS stops homework marking in every school", () => {
   const post = (body: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
-  const mark = { submissionId: "s1", teacherScore: 80, expectedTeacherScore: null, expectedRevision: null };
+  const mark = { submissionId: "s1", teacherScore: 80, expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2026-11-05T10:00:00.000Z" };
 
   it.each(["grade", "review"])("the %s route answers a real school 503 and touches no record", async (name) => {
     vi.stubEnv("DEMO_MODE", "true");
