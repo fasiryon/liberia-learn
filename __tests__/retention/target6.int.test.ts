@@ -135,12 +135,12 @@ describe.skipIf(!admitted)("D-RET target 6: controlled clock, real routes (nativ
       const created = await createCurriculumContent({ contentId: lesson.contentId, title: lesson.title, grade: lesson.grade, subject: lesson.subject,
         contentType: lesson.contentType, status: "draft", version: lesson.version, payload: lesson.payload, learningObjectives: lesson.payload.objectives,
         moeAlignments: [{ code: lesson.standardCode, source: "LiberiaLearn curriculum authority" }], schoolId: null, visibility: "public",
-      } as never, { revisionKind: "HUMAN_CREATE", originKind: "HUMAN_AUTHORED", actorUserId: reviewerId, authorUserId: reviewerId,
-        actorLabel: "Synthetic target-6 reviewer", requestedCompleteness: "VERIFIED", auditAction: "t1.target6.synthetic_create", idempotencyKey: `${p}-${lesson.contentId}-create` } as never);
+      } as never, { revisionKind: "HUMAN_CREATE", originKind: "HUMAN_AUTHORED", actorUserId: teacherId, authorUserId: teacherId,
+        actorLabel: "Synthetic target-6 author", requestedCompleteness: "VERIFIED", auditAction: "t1.target6.synthetic_create", idempotencyKey: `${p}-${lesson.contentId}-create` } as never);
       const revisionId = (created as { revision: { id: string } | null }).revision?.id;
       if (!revisionId) throw new Error("target6_seed: governed lesson was created without a revision (provenance writers off?)");
-      await appendCurriculumGovernanceEvent({ contentId: lesson.contentId, revisionId, eventType: "SUBMITTED", actorType: "USER", actorUserId: reviewerId,
-        actorLabel: "Synthetic target-6 reviewer", reason: "Synthetic disposable-database submission.", idempotencyKey: `${p}-${lesson.contentId}-sub` } as never);
+      await appendCurriculumGovernanceEvent({ contentId: lesson.contentId, revisionId, eventType: "SUBMITTED", actorType: "USER", actorUserId: teacherId,
+        actorLabel: "Synthetic target-6 author", reason: "Synthetic disposable-database submission.", idempotencyKey: `${p}-${lesson.contentId}-sub` } as never);
       await appendCurriculumGovernanceEvent({ contentId: lesson.contentId, revisionId, eventType: "APPROVED", actorType: "USER", actorUserId: reviewerId,
         actorLabel: "Synthetic target-6 reviewer", approvalBasis: "HUMAN_REVIEW", reviewAuthority: "PLATFORM", reviewerRoleSnapshot: "FOUNDER_CURRICULUM_REVIEWER",
         reviewerQualificationRef: `synthetic-reviewer:${reviewerId}`, reviewerQualificationSnapshot: { schemaVersion: 1, basis: "LIBERIALEARN_FOUNDER_REVIEW", userId: reviewerId },
