@@ -27,8 +27,8 @@ export default async function ClassRetentionPage({ params }: { params: { id: str
   if (overview.state === "FORBIDDEN") redirect("/teacher");
   const pending = await pendingOfflineRetentionForClass(user, params.id);
   const pendingIds = new Set(pending.map(p => p.receipt.retentionItemId));
-  const waiting = overview.learners.flatMap(l => l.items).filter(i => pendingIds.has(i.id) && i.state !== "DONE" && i.state !== "EXCUSED");
-  const presentedCount = (objectiveId: string, state: ItemState, count: number) => count - waiting.filter(i => i.objectiveId === objectiveId && i.state === state).length;
+  const waiting = overview.learners.flatMap(l => l.items).filter(i => pendingIds.has(i.id) && EXCUSABLE.has(i.state));
+  const presentedCount = (objectiveId: string, state: TeacherItemState, count: number) => count - waiting.filter(i => i.objectiveId === objectiveId && i.state === state).length;
   return <main id="main-content" className="pdv2-page" data-retention-class={overview.classId}>
     <h1>Reviews for this class</h1>
     <p>Reviews come back 7 or more days after a lesson, on a school day. &quot;Late&quot; means no retention evidence yet, not failure.</p>
