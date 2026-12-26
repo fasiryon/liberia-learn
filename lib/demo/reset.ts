@@ -49,7 +49,7 @@ export async function resetDemoSchools(params: {
   prisma: PrismaClient;
   schoolIds: string[];
   /** The platform administrator running the reset; the database requires their audit row to delete D-RET records. */
-  actorId?: string;
+  actorId: string;
 }): Promise<void> {
   const { prisma, schoolIds, actorId } = params;
 
@@ -126,7 +126,7 @@ export async function resetDemoSchools(params: {
     // DEMO_RESET, transaction-local to this batch.
     prisma.$executeRaw`SELECT set_config('liberialearn.retention_delete_basis', 'DEMO_RESET', true)`,
     // founder gate-3 R2: one platform-admin audit row per school, in this transaction, before D-RET records are deleted
-    prisma.auditLog.createMany({ data: schoolIds.map((schoolId) => ({ userId: actorId ?? null, schoolId, action: "demo.reset.retention",
+    prisma.auditLog.createMany({ data: schoolIds.map((schoolId) => ({ userId: actorId, schoolId, action: "demo.reset.retention",
       resourceType: "School", resourceId: schoolId, details: { basis: "DEMO_RESET" } })) }),
     prisma.retentionScheduleItem.deleteMany({
       where: {

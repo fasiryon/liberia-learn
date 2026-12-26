@@ -39,6 +39,7 @@ export async function POST() {
     await resetDemoSchools({
       prisma,
       schoolIds,
+      actorId: actor.id,
     });
 
     return NextResponse.json({
