@@ -56,7 +56,7 @@ export async function learnerRetentionItems(
   const enrolled = new Set((await db.enrollment.findMany({ where: { studentId: scope.studentId }, select: { classId: true } })).map((e) => e.classId));
   const out: LearnerRetentionItem[] = [];
   for (const r of rows) {
-    if (!enrolled.has(r.classId)) continue;
+    if (!enrolled.has(r.classId) || r.completedAt || r.excusedAt) continue;
     const v = calendar ? itemView(stored(r), calendar, now) : null;
     const awaiting = pending.has(r.id);
     if (!awaiting && v?.state !== "DUE" && v?.state !== "MISSED") continue;

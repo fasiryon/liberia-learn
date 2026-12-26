@@ -84,6 +84,9 @@ describe("learnerRetentionItems", () => {
       dueOnAtCompletion: "2026-11-02", lastGraceDayAtCompletion: "2026-11-05", timeliness: "ON_TIME" });
     const excused = item({ minDueDate: "2026-11-02", excusedAt: at("2026-11-04"), excusedById: "t-1", excuseReason: "ill" });
     const out = await learnerRetentionItems(fakeDb([missed, done, excused]) as never, learner, at("2026-11-16"), { enabled: true });
+    const stale = await learnerRetentionItems(fakeDb([done, excused]) as never, learner, at("2026-11-16"),
+      { enabled: true, pendingVerificationIds: new Set([done.id, excused.id]) });
+    expect(stale).toEqual([]);
     expect(out.map((x) => x.id)).toEqual([missed.id]);
     expect(out[0]).toMatchObject({ state: "MISSED", late: true, earnsRetentionCredit: false, missedSince: "2026-11-06" });
 

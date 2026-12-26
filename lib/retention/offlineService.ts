@@ -282,6 +282,14 @@ export async function pendingOfflineRetentionForClass(viewer: OfflineViewer, cla
     const rows = await tx.learningEvent.findMany({ where: { schoolId: user.schoolId, classId, source: OFFLINE_RETENTION_SOURCE,
       eventType: OFFLINE_SUBMISSION_EVENT, actorType: "system", actorId: OFFLINE_RETENTION_AUTHORITY,
       actorRole: "SYSTEM", status: "PENDING_VERIFICATION" }, orderBy: [{ occurredAt: "asc" }, { id: "asc" }] });
+    // A receipt remains in the journal after a transfer or a final decision.
+    // Only open items for current class members belong in the teacher queue.
+    const open = await tx.retentionScheduleItem.findMany({
+      where: { schoolId: user.schoolId, classId, completedAt: null, excusedAt: null,
+        student: { deletedAt: null, user: { schoolId: user.schoolId }, enrollments: { some: { classId } } } },
+      select: { id: true, studentId: true },
+    });
+    const current = new Map(open.map(item => [item.id, item.studentId]));
     const pending = [];
     for (const row of rows) {
       const record = object(object(row.metadata)?.record) as unknown as OfflineSubmissionRecord;
@@ -290,6 +298,7 @@ export async function pendingOfflineRetentionForClass(viewer: OfflineViewer, cla
         packageId: record.receipt.packageId, packageIdentity: record.receipt.packageIdentity, deviceId: record.deviceId,
         answerIndex: record.answerIndex, clientClaimedCompletedAt: record.receipt.clientClaimedCompletedAt };
       const receipt = submissionFrom(row, { id: record.userId, role: "STUDENT", schoolId: record.schoolId }, request);
+      if (current.get(receipt.retentionItemId) !== record.studentId) continue;
       if (decision.basis === "SUBJECT_ASSIGNMENT") {
         const pkg = packageFrom(await tx.learningEvent.findUnique({ where: { id: receipt.packageId } }),
           { id: record.userId, role: "STUDENT", schoolId: record.schoolId }, record.deviceId);

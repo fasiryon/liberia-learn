@@ -113,6 +113,10 @@ describe.skipIf(!admitted)("D-RET Phase1 actual journal, authority and audit tra
     expect((await learnerRetentionItems(db, { schoolId, studentId: a.studentId }, new Date("2026-12-01"))).find(i => i.id === a.items[0]))
       .toMatchObject({ state: "PENDING_VERIFICATION", late: false, earnsRetentionCredit: false });
     expect((await db.retentionScheduleItem.findUniqueOrThrow({ where: { id: a.items[0] } })).completedAt).toBeNull();
+    await db.enrollment.delete({ where: { studentId_classId: { studentId: a.studentId, classId } } });
+    const pending = await teacherPending({ id: teacherId, role: "TEACHER", schoolId }, classId, db);
+    expect(pending.map(x => x.receipt.receiptId)).not.toContain(receipt.receiptId);
+    expect(await db.learningEvent.count({ where: { id: receipt.receiptId } })).toBe(1);
   });
   it("native audit failure rolls the submission journal back, then the exact original can be retried", async () => {
     const a = await learner("rollback"), pkg = await provision(a.viewer, a.items[0]), sent = response(pkg);
