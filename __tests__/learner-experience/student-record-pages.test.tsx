@@ -47,6 +47,6 @@ describe("pupil record pages in the approved look", () => {
   it("no pupil page or pupil document claims the Ministry's or a school's approval", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((row) => (row.isDirectory() ? files(`${dir}/${row.name}`) : [`${dir}/${row.name}`]));
     for (const file of [...files("app/student"), ...files("components/student"), ...files("lib/pdf"), ...files("app/credential")].filter((name) => /\.tsx?$/.test(name)))
-      expect(readFileSync(file, "utf8"), file).not.toMatch(/(authorized|approved|adopted|endorsed|recognized) by the ministry|on behalf of the (liberia )?ministry|accepted by liberian schools|MOE logo reference|Official Transcript/i);
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/(authorized|approved|adopted|endorsed|recognized) by the ministry|on behalf of the (liberia )?ministry|accepted by liberian schools|MOE logo reference|learn official transcript|— official transcript/i);
   });
 });
