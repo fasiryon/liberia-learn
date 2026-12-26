@@ -127,6 +127,32 @@ describe.skipIf(!admitted)("D-RET completion claim: native races (pool-1)", () =
     expect(a.claimed && b.claimed).toBe(true);
   });
 
+  it("keeps enrollment until claim commit and refuses a claim after transfer", async () => {
+    const objectiveId = p + "-transfer";
+    const evidenceId = p + "-transfer-event";
+    const first = await newItem(objectiveId);
+    const key = { studentId: student, classId: cls };
+    await db.$transaction(async (tx) => {
+      await tx.learningEvent.create({ data: { id: evidenceId, eventType: "t1.fixture.evidence", schoolId: school, studentId: student } });
+      expect(await claim(tx as never, { schoolId: school, studentId: student, objectiveId, evidenceId, occurredAt: DUE_AT }, DUE_AT))
+        .toMatchObject({ claimed: true, itemId: first });
+      // The second connection attempts a real transfer before the first commits.
+      await expect(other.$transaction(async (peer) => {
+        await peer.$executeRawUnsafe("SET LOCAL lock_timeout = '500ms'");
+        await peer.$executeRaw`DELETE FROM "Enrollment" WHERE "studentId" = ${student} AND "classId" = ${cls}`;
+      })).rejects.toMatchObject({ code: "P2010", meta: { code: "55P03" } });
+    }, { timeout: 20_000 });
+    const next = await newItem(objectiveId);
+    await other.enrollment.delete({ where: { studentId_classId: key } });
+    try {
+      expect(await claimOn(db, objectiveId, p + "-after-transfer", DUE_AT)).toEqual({ claimed: false, reason: "NO_OPEN_ITEM" });
+      expect((await row(first)).completedEvidenceId).toBe(evidenceId);
+      expect((await row(next)).completedAt).toBeNull();
+    } finally {
+      await other.enrollment.create({ data: { ...key, id: p + "-enr" } });
+    }
+  });
+
   it("DB trigger: frozen completion facts cannot be rewritten (a closure added later never flips LATE <-> ON_TIME)", async () => {
     const id = await newItem("obj-frozen");
     await claimOn(db, "obj-frozen", `${p}-ev-frozen`, DUE_AT);

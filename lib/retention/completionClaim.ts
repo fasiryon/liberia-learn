@@ -46,7 +46,12 @@ export async function claimRetentionItem(tx: ClaimTx, input: ClaimInput, now: Da
     WHERE "schoolId" = ${input.schoolId} AND "studentId" = ${input.studentId} AND "objectiveId" = ${input.objectiveId}
       AND "completedAt" IS NULL AND "excusedAt" IS NULL
       -- founder gate-3 R2 ("stay as history"): a class the learner has left keeps its records as history; never claimed
-      AND EXISTS (SELECT 1 FROM "Enrollment" e WHERE e."studentId" = "RetentionScheduleItem"."studentId" AND e."classId" = "RetentionScheduleItem"."classId")
+      -- A transfer that starts after this check must wait for the evidence transaction.
+      AND EXISTS (
+        SELECT 1 FROM "Enrollment" e
+        WHERE e."studentId" = "RetentionScheduleItem"."studentId" AND e."classId" = "RetentionScheduleItem"."classId"
+        FOR SHARE
+      )
     ORDER BY "minDueDate", "taskId", "id"
     FOR UPDATE`);
   if (rows.length === 0) return { claimed: false, reason: "NO_OPEN_ITEM" };
