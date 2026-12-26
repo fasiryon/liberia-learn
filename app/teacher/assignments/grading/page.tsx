@@ -7,6 +7,7 @@ import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { markProblem, typedMark } from "@/lib/assignments/marks";
 import { markRefusalMessage } from "@/lib/gam/markMessages";
 import type { MarkingRow } from "@/lib/teacher/marking";
+import { LabRuns } from "@/components/teacher/LabRuns";
 import "@/components/student/StudentHome.css";
 import "@/components/staff/TeacherMarking.css";
 
@@ -115,6 +116,7 @@ export default function MarkingPage() {
           {open.unreadable ? <p>These answers are kept in an older form that cannot be shown here. They are not lost. Please tell your administrator before you mark this work.</p>
             : open.answers.length === 0 ? <p>No questions are stored for this homework, so there are no answers to show.</p>
             : <dl>{open.answers.map((row, index) => <div key={index}><dt>{row.question === null ? "Answer" : `${index + 1}. ${row.question}`}</dt><dd className="marking-answer">{row.answer || "No answer"}</dd></div>)}</dl>}
+          <LabRuns runs={open.labRuns} className="marking-idea" />
           {open.suggestion && <div className="marking-idea"><p><b>The computer suggests {open.suggestion.mark === null ? "no mark for this work" : `${outOf(open.suggestion.mark, open.points)} (${open.suggestion.percent}%)`}.</b> You decide the mark.</p>
             {open.suggestion.reason && <p>Its reason: {open.suggestion.reason}</p>}{open.suggestion.comment && <p>Its comment: {open.suggestion.comment}</p>}
             <div className="marking-buttons">{open.suggestion.mark !== null && <InteractiveButton onClick={() => write({ mark: String(open.suggestion!.mark) })}>Use this mark</InteractiveButton>}{open.suggestion.comment && <InteractiveButton onClick={() => write({ comment: open.suggestion!.comment! })}>Use this comment</InteractiveButton>}</div></div>}

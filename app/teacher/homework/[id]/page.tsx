@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { GradeSubmissionForm } from "@/components/GradeSubmissionForm";
 import { AiReviewButton } from "@/components/AiReviewButton";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
+import { LabRuns } from "@/components/teacher/LabRuns";
+import { loadLabRuns } from "@/lib/teacher/labRuns";
 import { homeworkWork } from "@/lib/gam/seenWork";
 import { answerTexts, questionTexts } from "@/lib/homework/questions";
 
@@ -90,6 +92,7 @@ export default async function TeacherHomeworkDetail({
   const submissions = homework.submissions;
   // Each form states the official revision it was rendered with; the grade route refuses a stale one (409).
   const revisions = await loadOfficialRevisions(prisma as any, homework.Class.schoolId, submissions.map((s) => s.id));
+  const labRuns = await loadLabRuns(prisma, homework.Class.schoolId, submissions.map((s) => ({ submissionId: s.id, classId: homework.classId, scheduledWorkId: homework.scheduledWorkId, pupilUserId: s.Student.userId })));
   const submittedCount = submissions.length;
   const gradedCount = submissions.filter((s) => s.teacherScore !== null).length;
 
@@ -250,6 +253,7 @@ export default async function TeacherHomeworkDetail({
                               </div>
                             ))}
                           </dl>
+                          <LabRuns runs={labRuns.get(submission.id)} className="space-y-2 rounded-lg border border-[var(--ll-border)] p-3 text-sm" />
                           <div className="flex items-center gap-3">
                             <GradeSubmissionForm
                               submissionId={submission.id}

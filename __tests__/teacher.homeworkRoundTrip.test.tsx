@@ -19,7 +19,7 @@ const PUPIL = { id: "student-1", userId: "pupil", user: { name: "Musu", email: n
 vi.mock("@/lib/db", async () => {
   const { lockedAuthorityReads } = await import("./helpers/lockedAuthorityTx");
   const fits = (row: Row, where: Row = {}) => ["id", "schoolId", "teacherId"].every((key) => where[key] === undefined || row[key] === where[key]);
-  const whole = (hw?: Row) => hw ? { ...hw, submissions: world.sent.filter((s) => s.homeworkId === hw.id), Class: { ...CLASSES.find((c) => c.id === hw.classId), School: { name: "School" }, enrollments: hw.classId === "class-1" ? [{ Student: PUPIL }] : [] } } : null;
+  const whole = (hw?: Row) => hw ? { ...hw, submissions: world.sent.filter((s) => s.homeworkId === hw.id).map((s) => ({ ...s, Student: PUPIL })), Class: { ...CLASSES.find((c) => c.id === hw.classId), School: { name: "School" }, enrollments: hw.classId === "class-1" ? [{ Student: PUPIL }] : [] } } : null;
   const classOf = async ({ where }: Row) => CLASSES.find((c) => fits(c, where)) ?? null, coTeaches = async ({ where }: Row) => world.coTeaches.filter((a) => a.teacherId === where.teacherId && a.classId === where.classId);
   const prisma: Row = {
     ...lockedAuthorityReads({ user: () => world.user, cls: classOf, assignments: coTeaches }), $executeRaw: async () => 0, $transaction: async (work: (tx: Row) => unknown) => work(prisma),

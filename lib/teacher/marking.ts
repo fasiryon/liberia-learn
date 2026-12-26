@@ -9,6 +9,8 @@ export type MarkingRow = {
   instructions: string; answers: { question: string | null; answer: string }[];
   /** The answers are stored in a form this page cannot show. That is not the same as no answer. */
   unreadable: boolean;
+  /** What the pupil did in the labs of the same lesson. */
+  labRuns?: LabRun[];
   /** Assignment.points, or 100 for homework. */
   points: number;
   /** The teacher's mark. Never the software's. */
@@ -17,4 +19,13 @@ export type MarkingRow = {
   saved: { score: number | null; revision?: string | null };
   /** The software's idea. mark is null when it may only be a placeholder. */
   suggestion: { percent: number; mark: number | null; reason: string | null; comment: string | null } | null;
+};
+
+/** What the pupil did in one lab of the homework's own lesson. For reading only: a lab never gives points. */
+export type LabRun = {
+  title: string;
+  state: "not_started" | "started" | "finished" | "unreadable";
+  lastWorkedAt: string | null;
+  checks: { prompt: string; done: boolean }[];
+  wrongTries: number;
 };
