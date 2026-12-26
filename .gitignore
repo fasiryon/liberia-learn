@@ -151,3 +151,6 @@ scripts/finetune/data/
 
 # MergeOps hygiene output contains local absolute paths; never commit it.
 /artifacts/mergeops-demo-v1/hygiene/
+
+# MergeOps local run records (name local folders)
+/artifacts/mergeops/
