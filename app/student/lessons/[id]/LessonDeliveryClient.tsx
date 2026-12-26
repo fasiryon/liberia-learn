@@ -36,6 +36,7 @@ import type { PseudoLab, SimulationDefinition } from "@/lib/schemas/labSimulatio
 import { looksLikeHtml } from "@/lib/lessons";
 import { parseLessonBlocks, slideBlocks, splitLessonSections } from "@/lib/learner-experience/lessonText";
 import { FocusedHeader, LearningStage } from "@/components/experience/FocusedLearning";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
 import { LegacyReading, LegacySlides } from "@/components/experience/LegacyLesson";
 import { StateNotice } from "@/components/experience/StateNotice";
 import { Chip } from "@/components/experience/Frame";
@@ -1033,7 +1034,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     <div className="space-y-6 pb-28">
         <section ref={registerSection("overview")} data-section-id="overview" className="grid gap-4">
           <div className="flex flex-wrap items-start gap-3">
-            <h1 id="lesson-title" className="ll3-title min-w-0 flex-1">{lesson.title}</h1>
+            <div className="lesson-head min-w-0 flex-1"><SubjectPicture subject={lesson.subject} /><h1 id="lesson-title" className="ll3-title">{lesson.title}</h1></div>
             <button
               type="button"
               aria-label="Flag this lesson for teacher help"
@@ -1336,7 +1337,11 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
             ))}
           </div>
 
-          {submitMessage ? <p className="mt-3 text-sm text-[var(--ll-text)]">{submitMessage}</p> : null}
+          {/* Under the questions, so it never depends on how far the page has scrolled. */}
+          <button type="button" onClick={handleSubmitExitTicket} disabled={submitting || lesson.status === "completed"} className="ll3-btn mt-5" data-primary="">
+            {lesson.status === "completed" ? "Lesson already completed" : submitting ? "Submitting..." : "Submit Assessment"}
+          </button>
+          {submitMessage ? <p role="status" className="mt-3 text-sm text-[var(--ll-text)]">{submitMessage}</p> : null}
         </section>
 
         <div id="lesson-quiz">
@@ -1361,8 +1366,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
         </div>
 
         <div className="sticky bottom-3 z-10" data-section-navigation>
-          <nav aria-label="Lesson sections" className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--ll-border-strong)] bg-[var(--ll-bg)] p-2">
-            <p className="mr-auto px-2 text-sm font-semibold text-[var(--ll-text-muted)]">Section {currentSectionIndex + 1} of {sectionOrder.length}</p>
+          <nav aria-label="Lesson steps" className="flex items-center gap-2 rounded-2xl border border-[var(--ll-border-strong)] bg-[var(--ll-bg)] p-2">
+            <p className="mr-auto min-w-0 px-2 text-sm font-semibold text-[var(--ll-text-muted)]">Step {currentSectionIndex + 1} of {sectionOrder.length}</p>
             <button
               type="button"
               onClick={() => {
@@ -1384,15 +1389,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
               className="ll3-btn"
             >
               Next <ChevronRight size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmitExitTicket}
-              disabled={submitting || lesson.status === "completed"}
-              className="ll3-btn"
-              data-primary=""
-            >
-              {lesson.status === "completed" ? "Lesson already completed" : submitting ? "Submitting..." : "Submit Assessment"}
             </button>
           </nav>
         </div>

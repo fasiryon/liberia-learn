@@ -23,6 +23,7 @@ import { loadLessonDelivery } from "@/lib/learner-experience/lessonRuntimeClient
 import { parseToSlides } from "@/lib/lessons/parseToSlides";
 import { parseLessonBlocks, slideBlocks, splitLessonSections, type LessonBlock } from "@/lib/learner-experience/lessonText";
 import { FocusedHeader, LearningStage } from "@/components/experience/FocusedLearning";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
 import { LegacyReading, LegacySlides, type LegacySlide } from "@/components/experience/LegacyLesson";
 import { AskTutorButton } from "@/components/experience/AskTutorButton";
 import { StateNotice } from "@/components/experience/StateNotice";
@@ -280,7 +281,7 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
       <LearningStage support={support} supportLabel="Lesson tools" mainLabelledBy="lesson-title">
         <div className="mb-6 grid gap-4">
           <div>
-            <h1 id="lesson-title" className="ll3-title">{title}</h1>
+            <div className="lesson-head"><SubjectPicture subject={metadata?.subject} /><h1 id="lesson-title" className="ll3-title">{title}</h1></div>
             <div className="mt-3 flex flex-wrap gap-2">
               {grade != null && <Chip>Grade {grade}</Chip>}
               {subjectLabel && <Chip>{subjectLabel}</Chip>}

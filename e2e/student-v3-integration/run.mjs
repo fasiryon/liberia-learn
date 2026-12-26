@@ -42,14 +42,16 @@ page.on('pageerror', e => errors.push(e.message));
 page.on('request', req => { if (req.method() === 'POST') { writes.push(new URL(req.url()).pathname); if (req.url().includes('/api/rag/query')) tutorRequests.push(req.postDataJSON()); } });
 const base = 'http://127.0.0.1:3197';
 const nav = () => page.getByRole('navigation', { name: 'Student', exact: true });
-const openNav = async name => { await nav().getByRole('link', { name: new RegExp(`^${name}`) }).click(); };
+// On a phone, Labs, Progress and Help sit under "More".
+const openNav = async name => { const link = nav().getByRole('link', { name: new RegExp(`^${name}`) }); if (!await link.count()) await nav().locator('.pdv2-nav-more summary').click(); await link.first().click(); await nav().locator('details[open]').waitFor({ state: 'detached', timeout: 15000 }); };
+const openTutor = async () => { await openNav('Help'); await page.locator('#help-heading').waitFor(); await page.getByRole('link', { name: 'Ask a question' }).click(); await page.getByRole('textbox', { name: 'Your question' }).waitFor(); };
 const go = async path => { await page.goto(base + path, { waitUntil: 'domcontentloaded' }); await page.locator('h1').first().waitFor(); };
 const screenshot = async name => { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: `${out}/${name}.png`, fullPage: false }); };
 async function check(name, width, dashboard = false) {
   const m = await page.evaluate(dashboard => {
     const body = document.querySelector('.pdv2-body').getBoundingClientRect(); const main = document.querySelector('.pdv2-body main'); const r = main.getBoundingClientRect(), c = getComputedStyle(main);
-    const links = [...document.querySelectorAll('.pdv2-nav a')];
-    return { overflow: document.documentElement.scrollWidth > innerWidth + 1, left: Math.round(r.left-body.left+parseFloat(c.paddingLeft)), right: Math.round(body.right-r.right+parseFloat(c.paddingRight)), navVisible: !dashboard || links.every(a => { const b=a.getBoundingClientRect(); return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('a')===a; }) };
+    const links = [...document.querySelectorAll('.pdv2-nav a, .pdv2-nav-more > details > summary')].filter(a => a.checkVisibility());
+    return { overflow: document.documentElement.scrollWidth > innerWidth + 1, left: Math.round(r.left-body.left+parseFloat(c.paddingLeft)), right: Math.round(body.right-r.right+parseFloat(c.paddingRight)), navVisible: !dashboard || links.every(a => { const b=a.getBoundingClientRect(); return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('a, summary')===a; }) };
   }, dashboard);
   assert(!m.overflow, `${name}/${width} overflow`); assert(m.navVisible, `${name}/${width} nav blocked`);
   if (dashboard) assert(Math.abs(m.left-m.right)<=2, `${name}/${width} margins ${JSON.stringify(m)}`);
@@ -72,7 +74,9 @@ for (const width of [390,768,1440,1920]) {
   await check('lesson-read',width); await axe('lesson-read',width);
   await page.getByRole('group',{name:'How to use this lesson'}).getByRole('button',{name:'Slides',exact:true}).click();
   await page.locator('[data-legacy-slides]').waitFor(); await check('lesson-slides',width);
-  await page.getByRole('button',{name:/Ask the AI tutor about this lesson/}).first().click();
+  // Below 1280 px the tutor button is inside the Lesson tools drawer.
+  const tools=page.getByRole('button',{name:'Lesson tools'}); if(await tools.isVisible()) await tools.click();
+  await page.getByRole('button',{name:/Ask the AI tutor about this lesson/}).filter({visible:true}).first().click();
   await page.getByRole('region',{name:'AI assistant',exact:true}).waitFor();
   assert.equal(await page.locator('textarea[aria-label="Your question"]').count(),1,'one tutor');
   await page.getByRole('textbox',{name:'Your question'}).fill('Explain the value of the digit.');
@@ -81,9 +85,9 @@ for (const width of [390,768,1440,1920]) {
   assert.equal(tutorRequests.at(-1)?.tutorContext?.contentId,legacy.LEGACY_CONTENT_ID,'lesson context preserved');
   await screenshot(`lesson-tutor-${width}`); await page.getByRole('textbox',{name:'Your question'}).focus(); await page.keyboard.press('Escape');
   await page.getByRole('region',{name:'AI assistant',exact:true}).waitFor({state:'detached'});
-  await page.getByRole('link',{name:'Back to Learn',exact:true}).click(); await openNav('Today');
-  await openNav('Help'); await page.getByRole('textbox',{name:'Your question'}).waitFor(); await check('help',width,true); await axe('help',width);
-  await openNav('Today'); await page.getByRole('heading',{name:/Good|Today|Hello|Your day/i}).first().waitFor(); await openNav('Help'); await page.getByRole('textbox',{name:'Your question'}).waitFor();
+  await page.getByRole('link',{name:'Back to Learn',exact:true}).click(); await openNav('Home');
+  await openTutor(); await check('help',width,true); await axe('help',width);
+  await openNav('Home'); await page.getByRole('heading',{name:/Good|Today|Hello|Your day/i}).first().waitFor(); await openTutor();
   await page.getByRole('textbox',{name:'Your question'}).fill('Keep my question while I use navigation.');
   await page.getByRole('textbox',{name:'Your question'}).focus();
   for(let i=0;i<70;i++){ const focused=await page.evaluate(()=>document.activeElement?.getAttribute('href')); if(focused==='/student/learn') break; await page.keyboard.press('Shift+Tab'); }
@@ -96,7 +100,7 @@ for (const width of [390,768,1440,1920]) {
   await page.getByRole('button',{name:'Increase font size'}).click(); await page.getByRole('combobox',{name:'Layout'}).selectOption('single');
   assert(await page.getByText('Offline reopening is not supported',{exact:false}).isVisible());
   await page.reload({waitUntil:'domcontentloaded'}); await page.getByRole('combobox',{name:'Layout'}).waitFor(); assert.equal(await page.getByRole('combobox',{name:'Layout'}).inputValue(),'single');
-  await openNav('Labs'); await check('labs',width,true); await axe('labs',width); await openNav('Progress'); await page.waitForTimeout(300); await check('progress',width,true); await axe('progress',width); await openNav('Today');
+  await openNav('Labs'); await check('labs',width,true); await axe('labs',width); await openNav('Progress'); await page.waitForTimeout(300); await check('progress',width,true); await axe('progress',width); await openNav('Home');
   results.push({width,flow:'Today > Learn > Lesson Read/Slides > contextual Tutor > Today; Today > Help > Learn > Textbooks > Reader; Labs > Progress > Today',status:'pass'});
 }
 assert.deepEqual(writes.filter(p=>!['/api/rag/query','/api/track'].includes(p)),[], 'no completion/evidence/mastery writes');

@@ -2,10 +2,14 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { ClipboardList } from "lucide-react";
-import { GuidedEmptyState } from "@/components/onboarding/GuidedEmptyState";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
 import { useAssignmentPolling } from "@/lib/hooks/useAssignmentPolling";
 import { markOutOf } from "@/lib/assignments/marks";
+import { dueText } from "@/lib/learner-experience/todayPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type AssignmentRow = {
   id: string;
@@ -37,12 +41,13 @@ export default function StudentAssignmentsPage() {
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showNewBanner, setShowNewBanner] = useState(false);
   const lastCountRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const fetchAssignments = useCallback(async (source: "poll" | "manual" = "poll") => {
+  const readAssignments = useCallback(async (source: "poll" | "manual" = "poll") => {
     const previousCount = lastCountRef.current;
     const query = new URLSearchParams({ source });
     if (previousCount !== null) query.set("previousCount", String(previousCount));
@@ -60,8 +65,12 @@ export default function StudentAssignmentsPage() {
     lastCountRef.current = data.count;
     setAssignments(data.assignments ?? []);
     setLastUpdatedAt(data.serverTime ?? new Date().toISOString());
+    setFailed(false);
     setLoading(false);
   }, []);
+
+  // A failed read must not leave the pupil waiting, or look like "no work".
+  const fetchAssignments = useCallback((source: "poll" | "manual" = "poll") => readAssignments(source).catch((error) => { setFailed(true); setLoading(false); throw error; }), [readAssignments]);
 
   const { manualRefresh } = useAssignmentPolling(() => fetchAssignments("poll"));
 
@@ -77,111 +86,54 @@ export default function StudentAssignmentsPage() {
   function scrollToNew() {
     setShowNewBanner(false);
     document.querySelector("[data-new-assignment='true']")?.scrollIntoView({
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "center",
     });
   }
 
-  return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <Link href="/dashboard" className="text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-              &larr; Back to Dashboard
-            </Link>
-            <h1 className="mt-2 text-3xl font-semibold">Assignments</h1>
-            <p className="mt-1 text-sm text-[var(--ll-text-muted)]">Work assigned by your teachers.</p>
-          </div>
-          <div className="flex min-w-0 flex-col items-start gap-2 sm:items-end">
-            <p className="max-w-full truncate text-xs text-[var(--ll-text-muted)]">
-              Last updated at {formatTime(lastUpdatedAt)}
-            </p>
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--ll-border)] bg-[var(--ll-surface)] px-5 text-sm font-semibold text-[var(--ll-text)] disabled:opacity-60"
-            >
-              {refreshing ? "Refreshing..." : "Refresh"}
-            </button>
-          </div>
+  const handedIn = (assignment: AssignmentRow) => Boolean(assignment.submission?.turnedInAt);
+  const todo = assignments.filter((assignment) => !handedIn(assignment));
+  const sent = assignments.filter(handedIn);
+  const row = (assignment: AssignmentRow) => {
+    const score = assignment.submission?.score ?? null;
+    return <li key={assignment.id} data-new-assignment={assignment.isNew ? "true" : undefined}>
+      <Link className="pages-row" href={`/student/assignments/${assignment.id}`}>
+        <SubjectPicture subject={assignment.subject} />
+        <div>
+          <b>{assignment.title}</b>
+          <small>{[assignment.isNew ? "New" : null, subjectLabel(assignment.subject), assignment.className].filter(Boolean).join(" · ")}</small>
+          {assignment.description ? <p className="line-clamp-2">{assignment.description}</p> : null}
         </div>
+        <p className={`pages-marked${assignment.isOverdue && !handedIn(assignment) ? " home-late" : ""}`}>
+          {!handedIn(assignment) ? dueText(assignment) : score === null ? "Not marked yet" : `Mark: ${markOutOf(score, assignment.points)}`}
+        </p>
+      </Link>
+    </li>;
+  };
 
-        {showNewBanner ? (
-          <div className="ll-notice ll-notice-warning flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>New assignment available</span>
-            <button
-              type="button"
-              onClick={scrollToNew}
-              className="min-h-11 rounded-full border border-[var(--ll-border-strong)] px-4 text-sm font-semibold"
-            >
-              View
-            </button>
-          </div>
-        ) : null}
+  return (
+    <main className="home" aria-labelledby="assignments-heading">
+      <header className="home-top">
+        <div>
+          <h1 id="assignments-heading">Assignments</h1>
+          <p>Work your teachers gave you. Last updated: {formatTime(lastUpdatedAt)}</p>
+        </div>
+        <div className="pages-links">
+          <InteractiveButton href="/student/homework">Homework</InteractiveButton>
+          <InteractiveButton onClick={handleRefresh} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh"}</InteractiveButton>
+        </div>
+      </header>
 
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="h-28 animate-pulse rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)]" />
-            ))}
-          </div>
-        ) : assignments.length === 0 ? (
-          <GuidedEmptyState
-            Icon={ClipboardList}
-            heading="No assignments yet"
-            body="Your teacher will assign work here."
-            actions={[]}
-          />
-        ) : (
-          <section className="space-y-3">
-            {assignments.map((assignment) => {
-              const done = Boolean(assignment.submission?.turnedInAt);
-              return (
-                <Link
-                  key={assignment.id}
-                  href={`/student/assignments/${assignment.id}`}
-                  data-new-assignment={assignment.isNew ? "true" : undefined}
-                  className="ll-card ll-focus block transition-colors hover:border-[var(--ll-border-strong)]"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-semibold text-[var(--ll-text)]">{assignment.title}</h2>
-                        {assignment.isNew ? (
-                          <span className="rounded-full bg-[var(--ll-yellow-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ll-yellow)]">
-                            New
-                          </span>
-                        ) : null}
-                        {assignment.isOverdue ? (
-                          <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-red-300">
-                            Overdue
-                          </span>
-                        ) : null}
-                        {done ? (
-                          <span className="rounded-full bg-[var(--ll-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ll-accent)]">
-                            Done{assignment.submission?.score != null ? `: ${markOutOf(assignment.submission.score, assignment.points)}` : ""}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-                        {assignment.className} &middot; {assignment.subject.replace(/_/g, " ")}
-                      </p>
-                      {assignment.description ? (
-                        <p className="mt-2 line-clamp-2 text-sm text-[var(--ll-text)]">{assignment.description}</p>
-                      ) : null}
-                    </div>
-                    <p className="shrink-0 text-xs text-[var(--ll-text-muted)]">
-                      Due {assignment.dueAt ? new Date(assignment.dueAt).toLocaleString("en-LR") : "not set"}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </section>
-        )}
-      </div>
+      {showNewBanner ? <div className="home-panel mb-4" role="status"><p>New assignment available</p><InteractiveButton onClick={scrollToNew}>View</InteractiveButton></div> : null}
+      {failed ? <div className="home-panel mb-4" role="alert"><p>{assignments.length ? "This list could not be updated, so it may be out of date." : "Your assignments could not be loaded. This does not mean you have none."}</p></div> : null}
+
+      {loading ? <p role="status">Loading your assignments…</p> : failed && assignments.length === 0 ? null : <>
+        <section aria-labelledby="assignments-todo">
+          <h2 id="assignments-todo">To do</h2>
+          {todo.length === 0 ? <div className="home-panel mt-3"><p>{assignments.length === 0 ? "No assignments yet. Your teacher will put work here." : "Nothing to do. You handed everything in."}</p></div> : <ul className="pages-list mt-3">{todo.map(row)}</ul>}
+        </section>
+        {sent.length > 0 && <section className="mt-7" aria-labelledby="assignments-sent"><h2 id="assignments-sent">Handed in</h2><ul className="pages-list mt-3">{sent.map(row)}</ul></section>}
+      </>}
     </main>
   );
 }

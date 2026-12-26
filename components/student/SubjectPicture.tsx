@@ -36,3 +36,7 @@ export function SubjectScene({ subject }: { subject: string | null | undefined }
     <circle cx="200" cy="158" r="104" fill="#fffdf9" /><circle cx="200" cy="158" r="94" fill={BACK[name]} />
     <g transform="translate(122 80) scale(1.5)"><Drawing name={name} /></g></svg></div>;
 }
+
+/** For a picture of another shape: the subject's drawing on a 104 by 104 square, and its background. */
+export const pictureBack = (subject: string | null | undefined) => BACK[pictureFor(subject)];
+export function SubjectDrawing({ subject }: { subject: string | null | undefined }) { return <Drawing name={pictureFor(subject)} />; }
