@@ -1000,7 +1000,7 @@ model Homework {
   createdById      String
   rubricJson       Json?
   // Part 5: lesson linkage
-  scheduledWorkId  String?
+  scheduledWorkId  String?              @unique
   contentId        String?
   moeStandardCodes String[]             @default([])
   generationMethod String?
