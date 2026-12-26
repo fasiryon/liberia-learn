@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const db = vi.hoisted(() => ({
   curriculumContent: { findUnique: vi.fn() },
-  studentProgress: { upsert: vi.fn(), findUnique: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
+  studentProgress: { findUnique: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   scheduledWork: { findUnique: vi.fn(), findFirst: vi.fn() }, student: { findUnique: vi.fn() }, enrollment: { findUnique: vi.fn() },
   learningEvent: { findFirst: vi.fn() },
 }));
@@ -52,10 +52,23 @@ beforeEach(async () => {
   await clear();
   vi.resetAllMocks();
   db.learningEvent.findFirst.mockResolvedValue(null);
-  db.studentProgress.findUnique.mockResolvedValue(null);
+  // Offline replay now goes through the same conditional completion claim as online.
+  let saved: Date | null = null;
+  db.scheduledWork.findUnique.mockResolvedValue(work("published", "a".repeat(64)));
+  db.enrollment.findUnique.mockResolvedValue({ id: "hash-enrollment" });
+  db.studentProgress.createMany.mockResolvedValue({ count: 1 });
+  db.studentProgress.updateMany.mockImplementation(async ({ where, data }) => {
+    if (saved || where.completedAt !== null || where.studentId !== "hash-learner" ||
+        where.scheduledWorkId !== "hash-work" || !(data.completedAt instanceof Date)) return { count: 0 };
+    saved = data.completedAt;
+    return { count: 1 };
+  });
+  db.studentProgress.findUnique.mockImplementation(async () => saved ? {
+    id: "hash-progress", completedAt: saved, exitTicketScore: null,
+    masteryEffectAt: saved, progressionEffectAt: saved, streakEffectAt: saved, guardianNotifiedAt: saved,
+  } : null);
   db.student.findUnique.mockResolvedValue({ id: "hash-student" });
   db.scheduledWork.findFirst.mockResolvedValue({ id: "hash-work", contentId: "hash-content" });
-  db.studentProgress.upsert.mockResolvedValue({ id: "hash-progress" });
   // Reset the local signing doubles, which are outside this compatibility boundary.
   const signing = await import("@/lib/media/blobStorage");
   vi.mocked(signing.signHero).mockResolvedValue(null);
@@ -74,9 +87,9 @@ it("equal short tokens on two content IDs cannot substitute the ScheduledWork bi
     status: "rejected", resolutionHint: "scheduled_work_tenant_or_content_mismatch",
   });
   expect(db.curriculumContent.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { contentId: "second-content" } }));
-  expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+  expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
   expect(await send(token)).toMatchObject({ status: "synced" });
-  expect(db.studentProgress.upsert).toHaveBeenCalledTimes(1);
+  expect(db.studentProgress.updateMany).toHaveBeenCalledTimes(1);
 });
 
 function work(status: string, hash: string) {
@@ -153,20 +166,20 @@ it.each(["b".repeat(40), "a".repeat(64), "c".repeat(16), "synthetic-legacy-hash"
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).items[0]).toMatchObject({ operationId: queued.operationId, contentHash });
   if ([16, 40, 64].includes(contentHash.length)) {
-    expect(await getQueue(partition)).toHaveLength(0); expect(db.studentProgress.upsert).toHaveBeenCalledTimes(1);
+    expect(await getQueue(partition)).toHaveLength(0); expect(db.studentProgress.updateMany).toHaveBeenCalledTimes(1);
   } else {
     expect((await getQueue(partition))[0]).toMatchObject({ operationId: queued.operationId, contentHash, status: "failed", syncState: "TERMINAL_FAILURE", lastError: "malformed_offline_operation" });
-    expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+    expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
   }
 });
 it.each(["C".repeat(16), "g".repeat(16), "synthetic-legacy-hash"])("direct malformed hash request is refused before writes: %s", async hash => {
   expect(await send(hash)).toMatchObject({ status: "rejected", resolutionHint: "malformed_offline_operation" });
   expect(db.curriculumContent.findUnique).not.toHaveBeenCalled();
-  expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+  expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
 });
 it("keeps exact hash comparison for same-version content", async () => {
   expect(await send("b".repeat(64))).toMatchObject({ status: "conflict", resolutionHint: "content_hash_mismatch" });
-  expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+  expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
 });
 it("keeps content-version comparison", async () => {
   expect(await send("a".repeat(64), "old")).toMatchObject({ status: "conflict", resolutionHint: "content_version_changed" });
@@ -178,13 +191,13 @@ it.each([16, 40, 64])("requires exact authoritative equality for %s-hex", async 
   const hash = "d".repeat(length);
   db.curriculumContent.findUnique.mockResolvedValue({ contentId: "hash-content", hash, version: "1", status: "published" });
   expect(await send(hash)).toMatchObject({ status: "synced" });
-  expect(db.studentProgress.upsert).toHaveBeenCalledTimes(1);
-  db.studentProgress.upsert.mockClear();
+  expect(db.studentProgress.updateMany).toHaveBeenCalledTimes(1);
+  db.studentProgress.updateMany.mockClear();
   expect(await send("e".repeat(length))).toMatchObject({ status: "conflict", resolutionHint: "content_hash_mismatch" });
   expect(await send(hash, "old")).toMatchObject({ status: "conflict", resolutionHint: "content_version_changed" });
   db.curriculumContent.findUnique.mockResolvedValue({ contentId: "hash-content", hash: null, version: "1", status: "published" });
   expect(await send(hash)).toMatchObject({ status: "conflict", resolutionHint: "content_hash_mismatch" });
-  expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+  expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
 });
 it.each([16, 40])("refuses cross-learner, foreign-tenant, substituted content and governed work for %s-hex", async length => {
   const hash = "d".repeat(length);
@@ -197,7 +210,7 @@ it.each([16, 40])("refuses cross-learner, foreign-tenant, substituted content an
   expect(await send(hash)).toMatchObject({ status: "rejected", resolutionHint: "scheduled_work_tenant_or_content_mismatch" });
   db.scheduledWork.findFirst.mockResolvedValue({ id: "hash-work", contentId: "hash-content", bundleId: "governed-bundle" });
   expect(await send(hash)).toMatchObject({ status: "rejected", resolutionHint: "governed_student_state_references_unavailable" });
-  expect(db.studentProgress.upsert).not.toHaveBeenCalled();
+  expect(db.studentProgress.updateMany).not.toHaveBeenCalled();
 });
 it.each([16, 40])("explicit retry recovers the original failed %s-hex op and a lost-response replay writes only once", async length => {
   const partition = { userId: "hash-learner", schoolId: "hash-school", deviceId: "hash-device" };
@@ -224,7 +237,7 @@ it.each([16, 40])("explicit retry recovers the original failed %s-hex op and a l
   expect((await flushSubmissionQueue(partition)).deferred).toBe(1);
   expect((await getQueue(partition))[0]).toMatchObject({ operationId: queued.operationId, contentHash: hash, payload: queued.payload });
   expect((await flushSubmissionQueue(partition)).flushed).toBe(1);
-  expect(db.studentProgress.upsert).toHaveBeenCalledTimes(1);
+  expect(db.studentProgress.updateMany).toHaveBeenCalledTimes(1);
   expect(await getQueue(partition)).toHaveLength(0);
   expect(JSON.parse(String(fetchMock.mock.calls[1][1].body)).items[0].operationId).toBe(queued.operationId);
 });
