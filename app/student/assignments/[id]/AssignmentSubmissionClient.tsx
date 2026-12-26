@@ -98,53 +98,53 @@ export default function AssignmentSubmissionClient(props: Props) {
     return (
       <div className="space-y-5">
         {props.instructions ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm text-[var(--ll-text)]">
+          <section className="home-panel whitespace-pre-wrap">
             {props.instructions}
           </section>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-3">
           {gradeData.autoReleasedAt && !gradeData.teacherApproved ? (
-            <span className="rounded-full border border-gray-500/20 bg-gray-500/10 px-3 py-1 text-xs font-semibold text-gray-300">
+            <span className="ll3-chip">
               AI score — not confirmed by your teacher
             </span>
           ) : (
-            <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+            <span className="ll3-chip">
               Graded by Teacher
             </span>
           )}
           {gradeData.gradedAt ? (
-            <span className="text-xs text-[var(--ll-text-muted)]">
+            <span className="text-sm text-[var(--ll-text-muted)]">
               {new Date(gradeData.gradedAt).toLocaleDateString("en-LR", { year: "numeric", month: "long", day: "numeric" })}
             </span>
           ) : null}
         </div>
         {gradeData.autoReleasedAt && !gradeData.teacherApproved ? (
-          <p className="text-xs text-[var(--ll-text-muted)]">
+          <p className="text-sm text-[var(--ll-text-muted)]">
             This score came from AI and is not an official grade until your teacher confirms it.
           </p>
         ) : null}
 
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Your Score</p>
+        <div className="home-panel">
+          <p className="text-base font-bold">Your Score</p>
           <p className="mt-2 text-5xl font-bold text-[var(--ll-text)]">
             {gradeData.score}
             <span className="ml-1 text-2xl font-normal text-[var(--ll-text-muted)]">/ {gradeData.points}</span>
           </p>
-          {gradeData.score! > gradeData.points ? <p className="mt-2 text-sm text-[var(--ll-text)]">Ask your teacher to check this mark.</p> : null}
+          {gradeData.score! > gradeData.points ? <p className="mt-2 text-base text-[var(--ll-text)]">Ask your teacher to check this mark.</p> : null}
         </div>
 
         {gradeData.feedback ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Feedback</p>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--ll-text)]">{gradeData.feedback}</p>
+          <div className="home-panel">
+            <p className="text-base font-bold">Feedback</p>
+            <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{gradeData.feedback}</p>
           </div>
         ) : null}
 
         {props.existingContent ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Your Submission</p>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--ll-text)]">{props.existingContent}</p>
+          <div className="home-panel">
+            <p className="text-base font-bold">Your Submission</p>
+            <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{props.existingContent}</p>
           </div>
         ) : null}
       </div>
@@ -155,33 +155,33 @@ export default function AssignmentSubmissionClient(props: Props) {
     return (
       <div className="space-y-5">
         {props.instructions ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm text-[var(--ll-text)]">
+          <section className="home-panel whitespace-pre-wrap">
             {props.instructions}
           </section>
         ) : null}
 
         <div className="flex items-center gap-3">
-          <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
+          <span className="ll3-chip">
             Submitted — awaiting grade
           </span>
         </div>
 
         {gradeData?.feedback && gradeData.autoReleasedAt && !gradeData.teacherApproved ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">
+          <div className="home-panel">
+            <p className="text-base font-bold">
               AI feedback (provisional)
             </p>
-            <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
+            <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
               This is not a grade. Your teacher will review your work and confirm your official score.
             </p>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--ll-text)]">{gradeData.feedback}</p>
+            <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{gradeData.feedback}</p>
           </div>
         ) : null}
 
         {props.existingContent ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">Your Submission</p>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--ll-text)]">{props.existingContent}</p>
+          <div className="home-panel">
+            <p className="text-base font-bold">Your Submission</p>
+            <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{props.existingContent}</p>
           </div>
         ) : null}
       </div>
@@ -191,40 +191,40 @@ export default function AssignmentSubmissionClient(props: Props) {
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
       {props.instructions ? (
-        <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-4 text-sm text-[var(--ll-text)]">
+        <section className="home-panel whitespace-pre-wrap">
           {props.instructions}
         </section>
       ) : null}
 
       {draftBanner ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+        <div className="home-panel" role="status">
           {draftBanner}
         </div>
       ) : null}
 
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-[var(--ll-text)]">Your response</span>
+        <span className="mb-2 block text-base font-medium text-[var(--ll-text)]">Your response</span>
         <textarea
           value={content}
           onChange={(event) => handleContentChange(event.target.value)}
-          className="min-h-56 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 px-4 py-3 text-sm text-[var(--ll-text)] outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/60"
+          className="min-h-56 w-full rounded-xl border border-[var(--ll-border-strong)] bg-[var(--ll-surface)] px-4 py-3 text-base text-[var(--ll-text)]"
           placeholder="Write your assignment response here..."
           required
         />
       </label>
 
-      <div className="flex items-center justify-between text-xs text-[var(--ll-text-muted)]">
+      <div className="flex items-center justify-between text-sm text-[var(--ll-text-muted)]">
         <span>Word count: {wordCount}</span>
         <button
           type="submit"
           disabled={submitting || !content.trim()}
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--ll-yellow-soft)] px-5 text-sm font-semibold text-[var(--ll-text-faint)] disabled:cursor-not-allowed disabled:bg-[var(--ll-surface-muted)] disabled:text-[var(--ll-text-muted)]"
+          className="pdv2-action pdv2-action-primary"
         >
-          {submitting ? "Submitting..." : "Submit Assignment"}
+          {submitting ? "Submitting…" : "Submit Assignment"}
         </button>
       </div>
 
-      {status ? <p className="text-sm text-[var(--ll-text)]">{status}</p> : null}
+      {status ? <p role="status" className="text-[var(--ll-text)]">{status}</p> : null}
     </form>
   );
 }

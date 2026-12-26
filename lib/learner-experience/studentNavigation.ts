@@ -11,7 +11,7 @@ export const STUDENT_PRIMARY_NAV: readonly Readonly<{ id: PrimaryDestination; la
   { id: "HOMEWORK", label: "Homework", href: "/student/homework", matches: ["/student/homework", "/student/assignments", "/assignments"] },
   { id: "LABS", label: "Labs", href: "/student/labs", matches: ["/student/labs", "/student/interactive-labs"] },
   { id: "PROGRESS", label: "Progress", href: "/student/progress", matches: ["/student/progress", "/student/passport", "/student/portfolio", "/student/certificates", "/student/certifications", "/student/report-cards", "/student/transcript", "/student/leaderboard"] },
-  { id: "HELP", label: "Help", href: "/student/ai-tutor", matches: ["/student/ai-tutor", "/student/offline-status", "/student/offline-lessons", "/student/messages", "/student/discussion", "/student/packs"] },
+  { id: "HELP", label: "Help", href: "/student/help", matches: ["/student/help", "/student/ai-tutor", "/student/offline-status", "/student/offline-lessons", "/student/messages", "/student/discussion", "/student/packs"] },
 ]);
 
 export const PHONE_MORE: readonly PrimaryDestination[] = Object.freeze(["LABS", "PROGRESS", "HELP"]);

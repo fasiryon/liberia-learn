@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
 
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -92,18 +93,14 @@ export default async function StudentAssignmentPage({ params }: { params: { id: 
   }).catch(() => null);
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header>
-          <Link
-            href="/student/assignments"
-            className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-          >
-            ← Back to Assignments
-          </Link>
-          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--ll-yellow)]">LiberiaLearn</p>
-          <h1 className="mt-2 text-3xl font-semibold text-[var(--ll-text)]">{assignment.title}</h1>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">{assignment.Class.name}</p>
+    <main className="home" aria-labelledby="assignment-heading">
+      <div className="max-w-4xl space-y-5">
+        <header className="home-top">
+          <div>
+            <h1 id="assignment-heading">{assignment.title}</h1>
+            <p>{assignment.Class.name}</p>
+          </div>
+          <InteractiveButton href="/student/assignments">Back to Assignments</InteractiveButton>
         </header>
 
         <AssignmentSubmissionClient

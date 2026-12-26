@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import type { ScheduleDay, ScheduleReadModel } from "@/lib/student/classes.server";
+import { SubjectPicture } from "../SubjectPicture";
+import "../StudentHome.css";
+import "../StudentPages.css";
 import { classTarget, PERIOD_STATE_LABEL, subjectLabel } from "./classesPresentation";
 
 const shortDate = (date: string, weekday: boolean) =>
@@ -17,8 +20,9 @@ function Day({ day }: { day: ScheduleDay }) {
   return <section className="pdv2-schedule-day" aria-labelledby={`day-${day.date}`} data-today={day.isToday || undefined}>
     <h2 id={`day-${day.date}`}>{day.isToday ? "Today" : day.dayName} <span className="pdv2-meta">{shortDate(day.date, day.isToday)}</span></h2>
     {empty && <p className="pdv2-learn-empty">No classes are on the timetable today.</p>}
-    {day.periods.length > 0 && <ol className="pdv2-period-list">{day.periods.map((period) => <li key={period.id} data-state={period.state}>
+    {day.periods.length > 0 && <ol className="pdv2-period-list">{day.periods.map((period) => <li key={period.id} data-state={period.state} data-break={!period.subject || undefined}>
       <span className="pdv2-period-time">{period.timeRange ?? "Time not set"}</span>
+      {period.subject && <SubjectPicture subject={period.subject} />}
       <div>
         {period.subject ? <>
           <p className="pdv2-row-title"><Link href={`/student/classes/${encodeURIComponent(period.classId)}`}>{subjectLabel(period.subject)}</Link></p>
@@ -32,6 +36,7 @@ function Day({ day }: { day: ScheduleDay }) {
       <h3 className="pdv2-subhead">{day.periods.length ? "Other scheduled work" : "Scheduled work"}</h3>
       <ul className="pdv2-period-list">{day.otherWork.map((row) => <li key={row.scheduledWorkId} data-state={row.state}>
         <span className="pdv2-period-time">{row.timeRange ?? (row.periodNumber ? `Period ${row.periodNumber}` : "Time not set")}</span>
+        <SubjectPicture subject={row.subject} />
         <div><p className="pdv2-row-title">{subjectLabel(row.subject)}</p><Links links={row.links} /></div>
         <span className={`pdv2-period-state pdv2-period-${row.state}`}>{PERIOD_STATE_LABEL[row.state]}</span>
       </li>)}</ul>
@@ -47,16 +52,16 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
   const ready = typeof model === "object" && model.availability === "current" ? model : null;
   const todayDay = ready?.days.find((day) => day.isToday);
   const weekHasMore = !!ready && ready.days.some((day) => !day.isToday);
-  return <main className="pdv2-today pdv2-learn" aria-labelledby="schedule-heading">
-    <header className="pdv2-topbar">
-      <div><p className="pdv2-eyebrow">Today · School day</p><h1 id="schedule-heading">Class schedule</h1>
+  return <main className="home schedule-page" aria-labelledby="schedule-heading">
+    <header className="home-top">
+      <div><h1 id="schedule-heading">My schedule</h1>
         {ready && <p className="pdv2-meta">{new Date(`${ready.today}T00:00:00Z`).toLocaleDateString("en-LR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} · School time ({ready.timeZone})</p>}</div>
       <div className="pdv2-top-actions">
         <nav aria-label="Schedule view" className="pdv2-segmented">
           <Link href="/student/schedule" aria-current={view === "today" ? "page" : undefined}>Today</Link>
           <Link href="/student/schedule?view=week" aria-current={view === "week" ? "page" : undefined}>Week</Link>
         </nav>
-        <InteractiveButton href="/student/classes">My classes →</InteractiveButton>
+        <InteractiveButton href="/student/classes">My classes</InteractiveButton>
       </div>
     </header>
     {model === "unavailable" && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Unavailable</span> Your schedule could not load. This does not mean you have no classes. Try again.</p>}
@@ -65,7 +70,7 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
     {ready?.truncated && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Partial</span> Your timetable has more entries than can be shown here. Ask your teacher for the full timetable.</p>}
     {ready && ready.enrolled && (view === "today"
       ? todayDay && <div className="pdv2-plan"><Day day={todayDay} />
-        {weekHasMore && <InteractiveButton href="/student/schedule?view=week">See this week →</InteractiveButton>}</div>
+        {weekHasMore && <InteractiveButton href="/student/schedule?view=week">See this week</InteractiveButton>}</div>
       : <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} /></div>)}</div>)}
   </main>;
 }

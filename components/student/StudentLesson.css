@@ -1,0 +1,42 @@
+/* The lesson page in the approved look (24 December 2026). The colours come from StudentTheme.css and
+   reach the lesson styles through their own variables, so labs, previews and review pages do not change. */
+.pdv2-lesson .pdv2-mode { flex: none; color: var(--st-page-ink); border-color: var(--st-control); }
+.pdv2-lesson .ll3-btn, .pdv2-lesson .ll3-back, .pdv2-lesson .ll3-support-toggle { border-radius: 14px; }
+.pdv2-lesson .ll3-btn:not([data-primary]) { background: var(--st-page-card); }
+/* Every button in a lesson is big enough for a thumb. */
+.pdv2-lesson :where(button), .pdv2-lesson .ll5-rail-toggle { min-height: 44px; }
+/* A brighter fill on hover could make a school's colour too pale for its words. */
+@media (hover:hover) { .pdv2-lesson .ll3-btn:not(:disabled):hover { filter: none; box-shadow: inset 0 0 0 1px var(--st-mark); } }
+.pdv2-lesson .ll3-task, .pdv2-lesson .ll3-notice { border-radius: 18px; }
+
+.lesson-head { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 16px; align-items: center; }
+.lesson-head > svg { width: 88px; height: 88px; border-radius: 18px; }
+
+/* Where the pupil is in the lesson: a position, never a mark. */
+.ll4-parts { display: flex; gap: 6px; margin-bottom: 18px; }
+.ll4-parts > i { flex: 1 1 0; min-width: 0; height: 8px; border-radius: 9px; background: var(--ll-border); }
+.ll4-parts > i[data-on] { background: var(--st-school, var(--ll-accent)); box-shadow: inset 0 0 0 1px var(--st-mark, transparent); }
+
+.pdv2-lesson .ll4-read-stage, .pdv2-lesson .ll3-read-main { padding: clamp(18px,3vw,36px); border-radius: 22px; background: var(--st-page-card); }
+.pdv2-lesson .ll4-read-rail { border: 0; border-radius: 22px; }
+.pdv2-lesson .ll4-read-pager { background: var(--st-page-card); }
+.pdv2-lesson .ll3-section:is([data-role=EXAMPLE],[data-role=PRACTICE]) { background: var(--st-page-muted); }
+.pdv2-lesson .ll3-outline-list :is(button,a)[aria-current] { background: var(--st-soft); }
+.pdv2-lesson .ll3-slide { border: 0; border-radius: 22px; }
+
+/* A new-format scene is one white card; the boxes inside it take the next shade so they still show. */
+.pdv2-lesson .ll3-stage-main > .ll3-scene { padding: clamp(18px,3vw,36px); border-radius: 22px; background: var(--st-page-card); --ll-surface: var(--st-page-muted); --ll-surface-muted: var(--st-page-bg); }
+
+/* The class lesson's later parts were written as see-through boxes on a dark page. */
+.pdv2-lesson :is(section,article,div,li)[class*="rounded-xl"][class*="bg-[var(--ll-bg)]/"] { background: var(--st-page-card); }
+.pdv2-lesson [class*="rounded-xl"] [class*="rounded-xl"][class*="bg-[var(--ll-bg)]/"] { background: var(--st-page-muted); }
+
+@media (max-width:639px) {
+  /* The labels go under the title, so the light and dark button does not take a row of its own. */
+  .pdv2-lesson .ll3-focus-bar { row-gap: 2px; }
+  .pdv2-lesson .ll3-focus-title { flex: 1 1 0; } .pdv2-lesson .ll3-focus-title > p + p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdv2-lesson .ll3-focus-extra { order: 1; flex: 1 0 100%; gap: 4px 12px; } .pdv2-lesson .ll3-focus-extra > * { padding: 0; border: 0; background: none; min-height: 0; }
+  .lesson-head { gap: 12px; } .lesson-head > svg { width: 56px; height: 56px; border-radius: 14px; }
+  .ll4-parts { gap: 3px; }
+}
+@media (forced-colors:active) { .ll4-parts > i { border: 1px solid CanvasText; } .ll4-parts > i[data-on] { background: Highlight; } }

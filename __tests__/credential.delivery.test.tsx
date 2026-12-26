@@ -9,9 +9,9 @@ vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     user: { findFirst: mockUserFindFirst },
-    curriculumContent: { count: vi.fn().mockResolvedValue(5832) },
   },
 }));
+vi.mock("next/headers", () => ({ cookies: () => ({ get: () => undefined }) }));
 vi.mock("@/lib/credentials", () => ({ sendCredentialSms: mockSendCredentialSms }));
 
 import { POST as sendCredentialPOST } from "@/app/api/admin/credentials/send/route";
@@ -81,7 +81,7 @@ describe("credential card page + homepage", () => {
   });
 
   it("homepage exposes the MOE login link", async () => {
-    const element = await HomePage();
+    const element = HomePage();
     const html = renderToStaticMarkup(element);
     expect(html).toContain("Ministry Officials");
     expect(html).toContain("/moe/login");

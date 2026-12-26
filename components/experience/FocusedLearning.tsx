@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, LifeBuoy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { FrameModeSwitch } from "@/components/frame/FrameMode";
 import { ContentsDrawer } from "./ContentsDrawer";
 import "./lesson.css";
 
@@ -26,6 +27,7 @@ export function FocusedHeader({ backHref, backLabel, title, context, extra, prog
       <Link href={backHref} className="ll3-back" aria-label={backLabel}><ChevronLeft size={20} aria-hidden="true" /><span className="ll3-back-label" aria-hidden="true">{backLabel.replace(/^Back to /, "")}</span></Link>
       <div className="ll3-focus-title"><p>{title}</p>{context && <p>{context}</p>}</div>
       {extra && <div className="ll3-focus-extra">{extra}</div>}
+      <FrameModeSwitch />
     </div>
     {progress && <div className="ll3-progress" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.value)}><span style={{ width: `${Math.max(0, Math.min(100, progress.value))}%` }} /></div>}
   </header>;

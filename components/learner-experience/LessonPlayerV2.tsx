@@ -22,6 +22,7 @@ import { GeographicCountyMap } from "@/components/experience/geography/Geographi
 import type { GeoSceneAttachment } from "@/lib/learner-experience/geography/draft6Binding";
 import { LabScene, type LabSceneView } from "./LabScene";
 import { LearningStage, StageFooter } from "@/components/experience/FocusedLearning";
+import { FrameModeSwitch } from "@/components/frame/FrameMode";
 import { AskTutorButton } from "@/components/experience/AskTutorButton";
 import { sceneAllowsTutor } from "@/lib/learner-experience/assistancePolicy";
 import type { TutorIdentity } from "@/lib/ai/tutor/contextContract";
@@ -358,9 +359,10 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
           </div>
           {readOnly && <span className="shrink-0 rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text-muted)]">Saved copy</span>}
           {!runtime && experience.authority.status !== "APPROVED_RELEASE" && <span className="hidden shrink-0 rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text-muted)] sm:inline">Internal prototype</span>}
+          <FrameModeSwitch />
         </div>
         <div role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentComplete(experience, progress)} className="h-1 w-full bg-[var(--ll-border)]">
-          <div className="h-1 bg-[var(--ll-accent)] motion-safe:transition-[width]" style={{ width: `${percentComplete(experience, progress)}%` }} />
+          <div className="h-1 bg-[var(--st-school,var(--ll-accent))] motion-safe:transition-[width]" style={{ width: `${percentComplete(experience, progress)}%` }} />
         </div>
       </header>
 

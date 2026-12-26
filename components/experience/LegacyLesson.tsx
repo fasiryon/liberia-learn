@@ -141,6 +141,7 @@ export function LegacyReading({ sections, objectives, tools, after, html, title,
     </nav>}
     <article ref={stageRef} className="ll4-read-stage" aria-label={`${title}: reading`}>
       {!railOpen && <div className="ll5-read-show"><button type="button" className="ll3-support-toggle" aria-expanded={false} onClick={() => setRail(true)}><PanelLeftOpen size={18} aria-hidden="true" /> Show contents ({current + 1} / {sections.length})</button></div>}
+      <div className="ll4-parts" role="img" aria-label={`Part ${current + 1} of ${sections.length}`}>{sections.map((part, index) => <i key={part.id} data-on={index <= current ? "" : undefined} />)}</div>
       {sections.map((candidate, index) => {
         const role = sectionRole(candidate.title, index);
         return <section key={candidate.id} id={candidate.id} hidden={index !== current} className="ll3-section ll4-read-section" data-role={role} data-read-section={candidate.id} aria-labelledby={`${candidate.id}-h`}>

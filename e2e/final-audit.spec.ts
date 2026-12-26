@@ -30,8 +30,8 @@ test("homepage loads and all role links work", async ({ page }) => {
   await page.goto(BASE);
   await expect(page.locator("h1").first()).toBeVisible();
 
-  const studentLink = page.getByRole("link", { name: /student sign.?in/i }).first();
-  const teacherLink = page.getByRole("link", { name: /teacher sign.?in/i }).first();
+  const studentLink = page.locator("a[href='/login?role=student']");
+  const teacherLink = page.locator("a[href='/login?role=teacher']");
   await expect(studentLink).toBeVisible();
   await expect(teacherLink).toBeVisible();
 

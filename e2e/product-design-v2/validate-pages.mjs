@@ -1,0 +1,68 @@
+import { chromium } from "@playwright/test";
+import { createRequire } from "node:module";
+import fs from "node:fs/promises";
+import assert from "node:assert/strict";
+/**
+ * Labs, Progress and Help in the approved look: light and dark, four school colours, phone and laptop.
+ * Production components with made-up answers from the server; not sign-in, real records or device proof.
+ */
+const base = process.env.PAGES_BASE ?? "http://127.0.0.1:3191";
+const out = process.env.PAGES_OUT ?? "artifacts/student-pages";
+await fs.mkdir(out, { recursive: true });
+const axeSource = await fs.readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const progress = { totalLessonsCompleted: 6, totalLessonsAssigned: 14, averageQuizScorePercent: 72, currentStreakDays: 3, overallCurriculumCompletionPercent: 43,
+  subjectProgress: [{ subject: "MATH", label: "MATH", completedLessons: 4, totalLessons: 8 }, { subject: "ENGLISH", label: "ENGLISH", completedLessons: 2, totalLessons: 6 }, { subject: "SCIENCE", label: "SCIENCE", completedLessons: 0, totalLessons: 5 }],
+  recentActivity: [{ id: "a1", type: "lesson_completed", title: "Comparing whole numbers", subject: "MATH", occurredAt: "2026-10-13T10:00:00Z" }, { id: "a2", type: "quiz_submitted", title: "Reading for meaning", subject: "ENGLISH", occurredAt: "2026-10-12T14:00:00Z", scorePercent: 80 }],
+  badges: [], examReadiness: null, learningIntelligence: { generatedAt: "", weaknesses: [], masteryBySubject: [{ subject: "MATH", label: "Math", masteryPercent: 61, confidenceTier: "medium", evidenceCount: 7, weakConcepts: [{ conceptKey: "pv", label: "Place value", masteryPercent: 40 }] }],
+    recommendedNextActions: [{ type: "review_weak_lesson", label: "Review: Place value in large numbers", reason: "Two recent quiz answers were wrong.", href: "/student/lesson/x", priority: 1 }] } };
+const work = (id, subject, score) => ({ id, title: id, subject, dueAt: null, isOverdue: false, className: "Class 7A", points: 10, description: "", isNew: false, submission: { turnedInAt: "2026-10-12T14:00:00Z", score } });
+const assignments = { assignments: [work("a", "MATH", 8), work("b", "ENGLISH", null), { ...work("Fractions practice", "MATH", null), description: "Answer questions 1 to 5.", dueAt: "2026-10-12T14:00:00Z", isOverdue: true, isNew: true, submission: null }], homework: [work("c", "MATH", 0), work("d", "CIVICS", 7)] };
+let marks = "ready", loaded = true;
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ reducedMotion: "reduce" });
+await context.route("**/api/**", (route) => {
+  const path = new URL(route.request().url()).pathname;
+  if (path === "/api/student/progress") return loaded ? route.fulfill({ json: progress }) : route.fulfill({ status: 503, json: { error: "Progress is unavailable." } });
+  if (path === "/api/student/assignments") return marks === "ready" ? route.fulfill({ json: assignments }) : route.fulfill({ status: 503, json: {} });
+  if (path === "/api/adaptive/mastery") return route.fulfill({ json: { records: [{ skillKey: "MATH:G7:u1", score: 0.6, consecutiveCorrect: 2, masteredAt: null }] } });
+  return route.fulfill({ json: {} });
+});
+const errors = [];
+const open = async () => { const tab = await context.newPage(); tab.setDefaultTimeout(60000); tab.on("pageerror", (error) => errors.push(error.message)); return tab; };
+const page = await open();
+const row = (subject, tab = page) => tab.locator(`.pages-row[data-subject=${subject}]`);
+const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
+const COLOURS = { gold: "", blue: "#123a7a", yellow: "#fff3b0", black: "#0c0c0c" };
+const problems = [];
+// PAGES_ONLY=labs,help looks at just those pages while working on them; a full run leaves it out.
+const only = process.env.PAGES_ONLY?.split(",");
+await Promise.all(Object.entries(PAGES).filter(([name]) => !only || only.includes(name)).map(async ([name, [path, ready]]) => { const page = await open(); for (const mode of ["light", "dark"]) for (const [colour, value] of Object.entries(COLOURS)) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${base}${path}&grade=7&mode=${mode}${value ? `&colour=${encodeURIComponent(value)}` : ""}`); await page.locator(ready).waitFor();
+  if (name === "progress") await row("MATH", page).getByText("Your teacher has marked").waitFor();
+  await page.evaluate(axeSource);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: width > 700 ? 800 : 844 }); await page.waitForTimeout(80);
+    const bad = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll("main :is(a,button)")].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.textContent) }));
+    if (bad.wide || bad.small.length) problems.push({ name, mode, colour, width, ...bad });
+    if (width === 320) continue;
+    const scan = await page.evaluate(() => window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa"] }));
+    for (const v of scan.violations.filter((v) => ["serious", "critical"].includes(v.impact))) problems.push({ name, mode, colour, width, rule: v.id, nodes: v.nodes.slice(0, 3).map((n) => `${n.html.slice(0, 110)} | ${n.any[0]?.message ?? ""}`) });
+    await page.screenshot({ path: `${out}/${name}-${mode}-${colour}-${width}.png`, fullPage: true });
+  }
+} await page.close(); }));
+// Finished and marked are two facts. A mark of 0 is a mark; unmarked work is not; a subject with only marked work still shows.
+await page.goto(`${base}${PAGES.progress[0]}&grade=7`);
+await row("MATH").getByText("Your teacher has marked 2 pieces of work").waitFor(); await row("MATH").getByText("4 of 8 lessons finished").waitFor();
+await row("ENGLISH").getByText("Nothing marked yet").waitFor(); await row("CIVICS").getByText("No lessons set yet").waitFor();
+marks = "failed"; await page.reload(); await row("MATH").getByText("Marked work is not known right now").waitFor();
+assert.equal(await page.getByText("Nothing marked yet").count(), 0, "a failed read is not 'nothing marked'");
+loaded = false; await page.reload(); await page.getByText("This does not mean you have no progress.").waitFor(); assert.equal(await page.locator(".pages-row").count(), 0);
+await page.goto(`${base}/student/help?help=off`); await page.getByText("The tutor is not available right now. Ask your teacher.").waitFor();
+assert.deepEqual(await page.locator("main a").evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/student/messages", "/student/offline-lessons", "/student/offline-status"]);
+await page.goto(`${base}/student/homework?homework=1`); await page.getByText("Not marked yet").waitFor(); await page.getByText("Teacher's mark: 0").waitFor();
+assert.equal(await page.locator("section[aria-labelledby=homework-todo] li").count(), 2);
+await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework yet.").waitFor();
+await browser.close();
+assert.deepEqual({ problems, errors }, { problems: [], errors: [] });
+console.log("Labs, Progress, Help, Homework, Assignments and Schedule passed: 2 modes, 4 school colours, 3 widths, contrast scans, and true counts.");

@@ -1,7 +1,7 @@
 /* The approved student look (24 December 2026): light first, dark by choice, the school's own colour.
-   Values come from lib/student/schoolTheme.ts on the shell element. Focused lesson and lab players
-   carry no data-mode and keep their present dark look. */
-.pdv2-shell[data-mode=light] {
+   Values come from lib/student/schoolTheme.ts on the shell element. Lessons take
+   the same colours (.pdv2-lesson); lab players carry no data-mode and keep their dark screen. */
+:is(.pdv2-shell,.pdv2-lesson)[data-mode=light] {
   --st-school: var(--st-l-school);
   --st-on: var(--st-l-on);
   --st-mark: var(--st-l-mark);
@@ -26,7 +26,7 @@
   --color-sky-300: #1d4577; --color-sky-400: #1d4577; --color-blue-300: #1d4577; --color-cyan-400: #1d4577; --color-purple-300: #5b3a92; --color-gray-300: #5f5850;
   color-scheme: light;
 }
-.pdv2-shell[data-mode=dark] {
+:is(.pdv2-shell,.pdv2-lesson)[data-mode=dark] {
   --st-school: var(--st-d-school);
   --st-on: var(--st-d-on);
   --st-mark: var(--st-d-mark);
@@ -46,7 +46,7 @@
   --st-line: #3a3a36; --st-control: #85807a; --st-info: #8fb8ff; --st-info-ink: #c7dbff; --st-info-soft: #17233a;
   color-scheme: dark;
 }
-.pdv2-shell[data-mode], .pdv2-shell[data-mode] .ll3-scope {
+:is(.pdv2-shell,.pdv2-lesson)[data-mode], :is(.pdv2-shell,.pdv2-lesson)[data-mode] :is(.ll3-scope,.ll-lesson-v2) {
   --ll-bg: var(--st-page-bg); --ll-surface: var(--st-page-card); --ll-surface-muted: var(--st-page-muted); --ll-raised: var(--st-page-muted);
   --ll-text: var(--st-page-ink); --ll-text-muted: var(--st-page-quiet); --ll-text-faint: var(--st-page-quiet);
   --ll-accent: var(--st-text); --ll-accent-soft: var(--st-soft); --ll-yellow: var(--st-text); --ll-yellow-soft: var(--st-soft);
@@ -54,14 +54,14 @@
   --ll-border: var(--st-line); --ll-border-strong: var(--st-control); --pdv2-control-border: var(--st-control);
   --ll-focus: 0 0 0 3px var(--st-mark); --st-raised: var(--st-page-card); --st-edge: transparent;
 }
-html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) body { background: #f5f0e8; }
+html:has(:is(.pdv2-shell,.pdv2-lesson)[data-mode=light]), html:has(:is(.pdv2-shell,.pdv2-lesson)[data-mode=light]) body { background: #f5f0e8; }
 
 /* Areas filled with the school's colour carry the word colour worked out for it. The outline keeps
    the shape visible when the colour is close to the page. */
-.pdv2-shell[data-mode] :is(.bg-\[var\(--ll-yellow\)\],.bg-\[var\(--ll-accent\)\]) { background-color: var(--st-school); color: var(--st-on); }
+:is(.pdv2-shell,.pdv2-lesson)[data-mode] :is(.bg-\[var\(--ll-yellow\)\],.bg-\[var\(--ll-accent\)\]) { background-color: var(--st-school); color: var(--st-on); }
 .pdv2-shell[data-mode] .pdv2-action-primary { border-color: var(--st-mark); }
-.pdv2-shell[data-mode] .text-amber-100 { color: var(--st-page-warning); }
-.pdv2-shell[data-mode] .text-red-100 { color: var(--st-page-danger); }
+:is(.pdv2-shell,.pdv2-lesson)[data-mode] .text-amber-100 { color: var(--st-page-warning); }
+:is(.pdv2-shell,.pdv2-lesson)[data-mode] .text-red-100 { color: var(--st-page-danger); }
 .pdv2-shell[data-mode] .pdv2-action { border-radius: 14px; }
 .pdv2-shell[data-mode] :is(.pdv2-plan,.pdv2-hero,.pdv2-context-column > section) { border-radius: 22px; }
 
@@ -86,6 +86,8 @@ html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) b
     position: absolute; right: 8px; bottom: calc(100% + 8px); width: 220px; padding: 8px; display: grid; grid-template-columns: 1fr; gap: 4px;
     background: var(--st-page-rail); border: 1px solid #77716a; border-radius: 18px;
   }
+  /* The open list sits above the floating assistant, so every tab in it can be tapped. */
+  .pdv2-shell[data-mode] :is(.pdv2-rail,.pdv2-nav):has(.pdv2-nav-more details[open]) { z-index: 55; }
   .pdv2-shell[data-mode] .pdv2-nav-more details ul a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 8px 14px; font-size: 16px; }
   .pdv2-shell[data-mode] .pdv2-mode { margin-left: auto; margin-right: 10px; }
   .pdv2-account-menu > div, .pdv2-shell[data-mode] .pdv2-rail .pdv2-account-menu > div .pdv2-action-quiet { color: var(--st-page-ink); }
@@ -103,7 +105,7 @@ html:has(.pdv2-shell[data-mode=light]), html:has(.pdv2-shell[data-mode=light]) b
 @media (forced-colors:active) { .pdv2-nav a[aria-current=page], .pdv2-nav summary[data-active] { border: 2px solid Highlight; } }
 
 .pdv2-shell[data-mode] .pdv2-period-list > li[data-state=current] { border-radius: 14px; padding-right: 10px; }
-.pdv2-shell[data-mode] [data-assistant-header] { background: var(--st-page-muted); }
+:is(.pdv2-shell,.pdv2-lesson)[data-mode] [data-assistant-header] { background: var(--st-page-muted); }
 /* Words and background must change together when the mode is switched, and a brighter fill on hover
    could make a school's colour too pale for its words. */
 .pdv2-shell[data-mode] :is(.pdv2-action,.pdv2-nav a) { transition-property: transform; }
