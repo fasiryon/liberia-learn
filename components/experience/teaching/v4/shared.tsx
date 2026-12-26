@@ -18,8 +18,18 @@ export function useReportDone(id: string, done: boolean, onDone: BlockDone) {
   }, [id, done, onDone]);
 }
 
-/** Lesson-level facts some blocks need: reading passages by block id (for quotation checks). */
-export const BlockLessonContext = createContext<Readonly<{ sources: Readonly<Record<string, string>> }>>({ sources: {} });
+/** One recorded sentence. A file may hold several; `start` and `end` are seconds within it. */
+export type NarrationClip = Readonly<{ src: string; start?: number; end?: number }>;
+export type BlockLesson = Readonly<{
+  /** Reading passages by block id, for quotation checks. */
+  sources: Readonly<Record<string, string>>;
+  /** Labs this learner can open from this scene now. A narrated picture names its lab only when it is listed here. */
+  labIds?: readonly string[];
+  /** Approved recordings by the exact sentence they say, so a recording of other words can never play. */
+  narration?: Readonly<Record<string, NarrationClip>>;
+}>;
+/** Lesson-level facts some blocks need. */
+export const BlockLessonContext = createContext<BlockLesson>({ sources: {} });
 export const useBlockLesson = () => useContext(BlockLessonContext);
 
 export function Feedback({ result, children }: { result: "right" | "retry" | "pending" | null; children: ReactNode }) {

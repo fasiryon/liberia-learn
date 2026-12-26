@@ -9,7 +9,7 @@ const ICON: Record<TeachingLesson["subject"], typeof Sigma> = { MATHEMATICS: Sig
 const BLOCK_LABEL: Record<string, string> = {
   GROUPED_NUMBER: "Grouped number", PLACE_VALUE_CHART: "Place-value chart", TEN_TIMES: "×10 shift", NUMBER_BUILDER: "Number builder",
   DIGIT_CARDS: "Digit cards", STEP_REVEAL: "Worked steps", CHOICE_CHECK: "Feedback questions", PROCESS_CYCLE: "Process cycle",
-  SORT: "Sort", SEQUENCE: "Sequence + timeline", CALLOUT: "Tip / mistake callout",
+  SORT: "Sort", SEQUENCE: "Sequence + timeline", CALLOUT: "Tip / mistake callout", NARRATED_PICTURE: "Narrated picture",
 };
 
 /**

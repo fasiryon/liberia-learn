@@ -226,7 +226,8 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
   const attachments = sceneAttachments[scene.id] ?? [];
   const hasVisual = (scene.media ?? []).some((media) => (media.kind === "IMAGE" || media.kind === "DIAGRAM") && media.ref.startsWith("/") && !media.ref.startsWith("//")) || Boolean(scene.teaching?.visual) || attachments.length > 0;
   // V4 visual teaching blocks: reading passages are offered to writing blocks for quotation checks.
-  const blockLesson = useMemo(() => ({ sources: teachingSources(experience) }), [experience]);
+  const openLabId = lab?.launchable ? lab.labId : null;
+  const blockLesson = useMemo(() => ({ sources: teachingSources(experience), labIds: openLabId ? [openLabId] : [] }), [experience, openLabId]);
 
   // Move focus to the heading only when the scene changes (never on an answer or keystroke), so keyboard and
   // screen-reader users land on the new scene. The first scene keeps normal page focus unless it is a lab return.
