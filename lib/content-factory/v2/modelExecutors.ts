@@ -208,13 +208,13 @@ export function withoutFormativeKeys(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([k]) => k !== "formativeKey").map(([k, v]) => [k, withoutFormativeKeys(v)]));
 }
-/** One derivation of a run's identity, shared by the executors (section receipts) and the proof (runId). */
 /** Two attempts, or the owner-approved practice number; anything outside 2 to 5 is refused. */
 const lessonAttempts = (input: Pick<ModelFactoryInput, "lessonPractice">): number => {
   const attempts = input.lessonPractice ? input.lessonPractice.attempts : 2;
   if (!Number.isInteger(attempts) || attempts < 2 || attempts > 5) throw new Error("factory_lesson_practice_invalid");
   return attempts;
 };
+/** One derivation of a run's identity, shared by the executors (section receipts) and the proof (runId). */
 export const executionIdFor = (input: Pick<ModelFactoryInput, "runId" | "recordedAt">, blueprint: UnitBlueprint) =>
   input.runId ?? `model-${blueprint.contentHash.slice(0, 16)}-${responseHash(input.recordedAt).slice(0, 12)}`;
 

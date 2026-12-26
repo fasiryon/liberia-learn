@@ -45,6 +45,22 @@ describe("per-run cap ($25) includes retries", () => {
   });
 });
 
+describe("lesson practice buys the lesson prompt only", () => {
+  it("any other prompt is refused before the ledger and the provider; the lesson still goes through", async () => {
+    const p = ledger(1), transport = vi.fn(async (o: { provider: string }) => ok(o.provider as "openai"));
+    const complete = createLiveCompletion({ ledgerPath: p, requestId: "ALLOC-1", orderId: "GO-X", sourceCommit: SHA, requestHash: HASH, transport: transport as never, lessonPractice: true });
+    const ask = (promptKey?: string) => complete({ ...(req("openai", 1000) as object), ...(promptKey ? { aiUsage: { promptKey } } : {}) } as never);
+    for (const key of ["factory.v2.assessment", undefined]) await expect(ask(key)).rejects.toThrow("factory_live_practice_prompt_not_allowed");
+    expect(transport).not.toHaveBeenCalled(); expect(readSpendLedger(p).calls).toEqual({});
+    await ask("curriculum.v2.lesson"); expect(transport).toHaveBeenCalledTimes(1);
+  });
+  it("the launcher passes the practice scope to the balance and to the gate", async () => {
+    const src = (await import("node:fs")).readFileSync("scripts/content-factory-v4/liveRunCli.ts", "utf8");
+    expect(src).toContain('...(options.lessonPractice ? { scope: "LESSON_PRACTICE" as const } : {})');
+    expect(src).toContain("lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id");
+  });
+});
+
 describe("failures", () => {
   it("a provider failure poisons the ledger: the reservation stays counted, every later call is refused, and finish() refuses to mark the run complete", async () => {
     const p = ledger(1);

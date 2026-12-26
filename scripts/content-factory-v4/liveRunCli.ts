@@ -208,12 +208,15 @@ export function assertNoKeyMaterial(files: Record<string, string>, keys: Record<
 
 type Transport = (options: RouterOptions & { provider: PinnedProvider }, network: undefined, call: { timeoutMs: number }) => Promise<RouterResult>;
 
+const LESSON_PROMPT_KEY = "curriculum.v2.lesson";
 /** The only live transport: OpenAI-only, through the spend-stop ledger. Any deviation stops the run. */
-export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string }) {
+export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string; lessonPractice?: boolean }) {
   const spending = createSpendStoppedCompletion({ ledgerPath: input.ledgerPath, requestId: input.requestId, orderId: input.orderId,
     sourceCommit: input.sourceCommit, requestHash: input.requestHash, ownerToken: input.ownerToken, complete: input.transport });
   const complete: ModelComplete = async (options) => {
     if (!LIVE_ALLOWED_PROVIDERS.includes(options.provider as PinnedProvider)) throw new Error(`factory_live_provider_not_allowed:${String(options.provider)}`);
+    // A practice budget buys the lesson prompt only, whatever the rest of the run asks for. Refused before the ledger and the call.
+    if (input.lessonPractice && options.aiUsage?.promptKey !== LESSON_PROMPT_KEY) throw new Error(`factory_live_practice_prompt_not_allowed:${String(options.aiUsage?.promptKey)}`);
     const result = await spending.complete(options);
     // Atlas #3: the call is SETTLED in the ledger by now; persist its usage before the run continues (the accepted spending
     // stop is unchanged, so usage lives in a sidecar journal next to the ledger).
@@ -265,7 +268,7 @@ export async function authorizeLiveRun(options: LiveOptions, injected: LiveInjec
   // Atlas #4: claim against the cumulative pilot balance BEFORE any key is read; a failure before any provider call
   // settles the claim at $0 (never silently released, never left counting a phantom spend).
   if (injected.pilotBalanceFile) claimPilotBudget(injected.pilotBalanceFile, { allocationId: allocation.id, approvalId: allocation.approvalId,
-    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd });
+    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd, ...(options.lessonPractice ? { scope: "LESSON_PRACTICE" as const } : {}) });
   let keys: Record<string, string>;
   try {
     keys = (injected.loadKeys ?? loadProviderKeys)(options.envFile, [options.author, options.evaluate, options.critique]);
@@ -322,7 +325,7 @@ export async function runLiveCli(args: string[]) {
     allocations: [{ requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, maxUsd: options.usd, maxCalls: options.maxCalls }] });
     ownerToken = acquireSpendOwnership(ledgerPath).token;
   } catch (error) { settlePilotClaim(pilotBalanceFile, auth.allocation.id, { status: "SETTLED", actualUsd: 0 }); throw error; }
-  const complete = createLiveCompletion({ ledgerPath, requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
+  const complete = createLiveCompletion({ ledgerPath, lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
     transport: (request, _network, call) => {
       const apiKey = auth.keys[PINNED_MODELS[request.provider].key];
       if (!apiKey) throw new Error(`provider_key_missing:${request.provider}`); // never fall back to an ambient key

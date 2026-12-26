@@ -35,11 +35,13 @@ const filled = (value: any, node: Node, root: Node): any => {
   if (node.type === "object") return Object.fromEntries(node.required.map((k: string) => [k, filled(value[k], node.properties[k], root)]));
   return value;
 };
-const walk = (node: Node, visit: (n: Node, depth: number) => void, depth = 0): void => {
+/** Follows references, so a block counts at the depth where the lesson uses it. Blocks never hold blocks, so this ends. */
+const walk = (node: Node, visit: (n: Node, depth: number) => void, depth = 0, defs: Node = node.$defs ?? {}): void => {
+  if (node.$ref) return walk(defs[node.$ref.replace("#/$defs/", "")], visit, depth, defs);
   visit(node, depth);
-  for (const child of Object.values(node.properties ?? {})) walk(child as Node, visit, depth + 1);
-  if (node.items) walk(node.items, visit, depth + 1);
-  for (const child of [...(node.anyOf ?? []), ...Object.values(node.$defs ?? {})]) walk(child as Node, visit, depth);
+  for (const child of Object.values(node.properties ?? {})) walk(child as Node, visit, depth + 1, defs);
+  if (node.items) walk(node.items, visit, depth + 1, defs);
+  for (const child of node.anyOf ?? []) walk(child as Node, visit, depth, defs);
 };
 
 describe("the provider enforces the lesson's shape", () => {
@@ -64,7 +66,7 @@ describe("the provider enforces the lesson's shape", () => {
       if (n.type === "object") { expect(n.additionalProperties).toBe(false); expect(n.required).toEqual(Object.keys(n.properties)); }
       expect(Object.keys(n).filter((k) => !["type", "description", "enum", "anyOf", "$ref", "$defs", "properties", "required", "additionalProperties", "items"].includes(k))).toEqual([]);
     });
-    expect(schema.type).toBe("object"); expect(labels).toBeLessThan(1000); expect(properties).toBeLessThan(5000); expect(deepest).toBeLessThanOrEqual(10);
+    expect(schema.type).toBe("object"); expect(labels).toBeLessThan(1000); expect(properties).toBeLessThan(5000); expect(deepest).toBe(10); // exactly the limit: one more level inside a block would be refused by the provider
   });
   it("is asked for only where it is honoured, and refuses a schema it cannot express", async () => {
     expect((await request({ enforceFormat: false })).sent.responseSchema).toBeUndefined();

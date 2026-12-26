@@ -58,6 +58,35 @@ describe("cumulative cap", () => {
   });
 });
 
+describe("an approval with its own ceiling (Atlas REVISE of 63c307dd)", () => {
+  const ORDER = "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1";
+  const practise = (f: string, id: string, usd: number, extra: object = {}) =>
+    claimPilotBudget(f, { allocationId: id, approvalId: "OWNER-PRACTICE-20261225", orderId: ORDER, sourceCommit: SHA, maxUsd: usd, scope: "LESSON_PRACTICE", ...extra });
+  it("two files of $0.60 under one $1 approval cannot reserve $1.20", () => {
+    const f = fresh(); practise(f, "P1", 0.6);
+    expect(() => practise(f, "P2-from-another-file", 0.6, { sourceCommit: "b".repeat(40) })).toThrow("factory_pilot_approval_exhausted");
+    practise(f, "P3", 0.4); // exactly $1
+    expect(() => practise(f, "P4", 0.01)).toThrow("factory_pilot_approval_exhausted");
+    expect(readPilotBalance(f).claims.map((c) => c.allocationId)).toEqual(["P1", "P3"]);
+  });
+  it("one row above $1 is refused, whatever its file declares", () => {
+    expect(() => practise(fresh(), "P1", 1.01)).toThrow("factory_pilot_approval_exhausted");
+  });
+  it("a settled run counts its real cost; an unknown one keeps its full reservation", () => {
+    const f = fresh(); practise(f, "P1", 0.5); practise(f, "P2", 0.5);
+    settlePilotClaim(f, "P1", { status: "SETTLED", actualUsd: 0.1 }); settlePilotClaim(f, "P2", { status: "UNKNOWN" });
+    expect(() => practise(f, "P3", 0.41)).toThrow("factory_pilot_approval_exhausted"); practise(f, "P4", 0.4);
+  });
+  it("it buys this order's lesson practice and nothing else, and practice needs a listed approval", () => {
+    const f = fresh();
+    expect(() => practise(f, "P1", 0.2, { orderId: "GO-OTHER" })).toThrow("factory_pilot_approval_scope_mismatch");
+    expect(() => practise(f, "P1", 0.2, { scope: undefined })).toThrow("factory_pilot_approval_scope_mismatch");
+    for (const approvalId of ["OWNER-PRACTICE-20261226", "toString"]) expect(() => practise(f, "P1", 0.2, { approvalId })).toThrow("factory_pilot_practice_approval_unknown");
+    expect(readPilotBalance(f).claims).toEqual([]);
+  });
+  it("other approvals keep the $50 total only", () => { const f = fresh(); claim(f, "A1", 25); practise(f, "P1", 1); claim(f, "A2", 24); expect(() => claim(f, "A3", 1)).toThrow("factory_pilot_budget_exhausted"); });
+});
+
 describe("restart and unknown charges", () => {
   it("claims survive a restart (re-read from disk) and keep counting", () => {
     const f = fresh();
@@ -84,6 +113,16 @@ describe("restart and unknown charges", () => {
 });
 
 describe("cross-process contention (two real processes, as two checkouts would be)", () => {
+  it("two processes racing for $0.60 each against the $1 practice approval: exactly one wins", async () => {
+    const f = fresh(), worker = path.join(mkdtempSync(path.join(tmpdir(), "t1-pilot-p-")), "claim.ts");
+    writeFileSync(worker, `import { claimPilotBudget } from ${JSON.stringify(path.resolve("lib/content-factory/v2/pilotBalance.ts").replace(/\\/g, "/"))};
+try { claimPilotBudget(process.argv[2], { allocationId: process.argv[3], approvalId: "OWNER-PRACTICE-20261225", orderId: "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1", sourceCommit: "${SHA}", maxUsd: 0.6, scope: "LESSON_PRACTICE" }); console.log("WON"); }
+catch (e) { console.log("LOST:" + (e as Error).message); }`);
+    const tsx = path.join(path.dirname(createRequire(path.resolve("package.json")).resolve("tsx/package.json")), "dist", "cli.mjs");
+    const run = (id: string) => new Promise<string>((resolve) => { let out = ""; const child = spawn(process.execPath, [tsx, worker, f, id]); child.stdout.on("data", (d) => (out += d)); child.on("close", () => resolve(out.trim())); });
+    expect((await Promise.all([run("P1"), run("P2")])).sort()).toEqual(["LOST:factory_pilot_approval_exhausted", "WON"]);
+    expect(committedUsd(readPilotBalance(f))).toBeCloseTo(0.6);
+  }, 60_000);
   it("two processes racing for $30 each against $50: exactly one wins", async () => {
     const f = fresh();
     const worker = path.join(mkdtempSync(path.join(tmpdir(), "t1-pilot-w-")), "claim.ts");
