@@ -107,5 +107,9 @@
 .msg-back { min-height: 44px; padding: 0 8px; font-size: 14px; text-decoration: underline; }
 .msg-ask { margin-top: 8px; } .msg-ask .pages-links { justify-content: flex-end; margin-top: 8px; }
 .msg-form > label { display: grid; gap: 6px; width: 100%; font-weight: 600; }
-.msg-form :is(select,textarea) { width: 100%; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border-radius: 14px; border: 1px solid var(--ll-border-strong); background: var(--ll-bg); color: var(--ll-text); }
+.msg-form :is(select,textarea,input:not([type=file])) { width: 100%; min-height: 48px; padding: 10px 14px; font-size: 16px; font-weight: 400; border-radius: 14px; border: 1px solid var(--ll-border-strong); background: var(--ll-bg); color: var(--ll-text); }
 @media (forced-colors:active) { .msg-person[aria-current], .msg-talk li[data-mine] .msg-words { border: 2px solid Highlight; } }
+
+.pages-narrow { max-width: 760px; margin-inline: auto; }
+.pages-tag { width: auto; padding: 8px 14px; }
+.pages-check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; cursor: pointer; } .pages-check input { width: 24px; height: 24px; flex: none; accent-color: var(--st-school); }
