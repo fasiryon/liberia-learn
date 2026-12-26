@@ -62,6 +62,8 @@ export interface RouterOptions {
   aiUsage?: AiUsageContext;
   /** When set to "json", instructs the model to return only valid JSON (JSON mode). */
   responseFormat?: "json" | "text";
+  /** Pinned OpenAI calls only: the provider itself refuses any field or label outside this schema. Counted in every cost bound. */
+  responseSchema?: { name: string; schema: Record<string, unknown> };
   /** Tried first. Ignored unless the registry lists it as VALIDATED and open. */
   modelOverride?: string;
 }

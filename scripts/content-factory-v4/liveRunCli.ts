@@ -102,10 +102,12 @@ const provider = z.enum(["anthropic", "openai", "grok"]);
 const liveOptions = z.strictObject({ mode: z.literal("LIVE"), order: z.string().regex(/^GO-[A-Z0-9-]+$/), allocation: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/),
   author: provider, evaluate: provider, critique: provider, usd: z.number().positive().max(LIVE_MAX_RUN_USD),
   maxOutputTokens: z.number().int().min(1).max(8000), maxCalls: z.number().int().min(1).max(HARD_CALL_CEILING),
-  callTimeoutMs: z.number().int().min(DEFAULT_CALL_TIMEOUT_MS).max(MAX_CALL_TIMEOUT_MS), envFile: z.string().min(1), out: z.string().min(1) });
+  callTimeoutMs: z.number().int().min(DEFAULT_CALL_TIMEOUT_MS).max(MAX_CALL_TIMEOUT_MS), envFile: z.string().min(1), out: z.string().min(1),
+  /** Owner 12-25: the lesson step only, with this many tries. Must match an allocation scoped LESSON_PRACTICE. */
+  lessonPractice: z.number().int().min(2).max(5).optional() });
 export type LiveOptions = z.infer<typeof liveOptions>;
 
-const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out"];
+const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out", "--lesson-practice"];
 
 export function parseLiveArguments(args: string[]): LiveOptions {
   if (args[0] !== "--live") throw new Error("factory_live_flag_required");
@@ -125,7 +127,8 @@ export function parseLiveArguments(args: string[]): LiveOptions {
     usd: Number(values.get("--budget-usd")), maxOutputTokens: Number(values.get("--max-output-tokens") ?? 8000),
     maxCalls: Number(values.get("--max-calls") ?? 30),
     // T2 ruling 2026-12-22 #2: 30 s unless this order pins its own deadline, never above 90 s. The value is part of requestHash.
-    callTimeoutMs: Number(values.get("--call-timeout-ms") ?? DEFAULT_CALL_TIMEOUT_MS), envFile: values.get("--env-file"), out: values.get("--out") });
+    callTimeoutMs: Number(values.get("--call-timeout-ms") ?? DEFAULT_CALL_TIMEOUT_MS), envFile: values.get("--env-file"), out: values.get("--out"),
+    ...(values.has("--lesson-practice") ? { lessonPractice: Number(values.get("--lesson-practice")) } : {}) });
 }
 
 /** The factory's own independence rule, unchanged: a reviewer must not share the author's model family. */
@@ -136,10 +139,10 @@ export function assertLiveRouting(options: LiveOptions): void {
 const allocationFile = z.strictObject({ schemaVersion: z.literal(LIVE_ALLOCATIONS_SCHEMA_VERSION), approvalId: z.string().regex(/^[A-Za-z0-9._:-]{1,160}$/),
   capUsd: z.number().positive(), validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   allocations: z.array(z.strictObject({ id: z.string(), orderId: z.string(), sourceCommit: z.string().regex(/^[a-f0-9]{40}$/), usd: z.number().positive(),
-    status: z.enum(["AVAILABLE", "CLAIMED", "COMPLETED", "STOPPED"]) })) });
+    scope: z.literal("LESSON_PRACTICE").optional(), status: z.enum(["AVAILABLE", "CLAIMED", "COMPLETED", "STOPPED"]) })) });
 export type LiveAllocationFile = z.infer<typeof allocationFile>;
 
-export function checkLiveAllocation(file: unknown, input: { orderId: string; allocationId: string; budgetUsd: number; sourceCommit: string; today: string }) {
+export function checkLiveAllocation(file: unknown, input: { orderId: string; allocationId: string; budgetUsd: number; sourceCommit: string; today: string; lessonPractice?: number }) {
   const refuse = (why: string): never => { throw new Error(`factory_live_allocation_refused:${why}`); };
   const parsed = allocationFile.safeParse(file);
   if (!parsed.success) return refuse("file_invalid");
@@ -153,6 +156,8 @@ export function checkLiveAllocation(file: unknown, input: { orderId: string; all
   if (row.status !== "AVAILABLE") refuse("allocation_not_available");
   if (row.orderId !== input.orderId) refuse("order_mismatch");
   if (row.sourceCommit !== input.sourceCommit) refuse("source_commit_mismatch");
+  // A practice allocation pays for the lesson step only, and a full run is never bought by one (or the reverse).
+  if ((row.scope === "LESSON_PRACTICE") !== (input.lessonPractice !== undefined)) refuse("scope_mismatch");
   if (row.usd > LIVE_MAX_RUN_USD || input.budgetUsd > row.usd) refuse("budget_over_allocation");
   return { ...row, approvalId: f.approvalId };
 }
@@ -256,7 +261,7 @@ export async function authorizeLiveRun(options: LiveOptions, injected: LiveInjec
   const approvedSource = named.length === 1 && typeof named[0].sourceCommit === "string" && /^[a-f0-9]{40}$/.test(named[0].sourceCommit) ? named[0].sourceCommit : injected.repositoryCommit;
   const executionPin = resolveExecutionPin(injected.repositoryCommit, approvedSource, injected.executionAncestry ?? gitExecutionAncestry);
   const allocation = checkLiveAllocation(injected.allocations, { orderId: options.order, allocationId: options.allocation, budgetUsd: options.usd,
-    sourceCommit: executionPin, today: injected.today });
+    sourceCommit: executionPin, today: injected.today, lessonPractice: options.lessonPractice });
   // Atlas #4: claim against the cumulative pilot balance BEFORE any key is read; a failure before any provider call
   // settles the claim at $0 (never silently released, never left counting a phantom spend).
   if (injected.pilotBalanceFile) claimPilotBudget(injected.pilotBalanceFile, { allocationId: allocation.id, approvalId: allocation.approvalId,
@@ -326,7 +331,7 @@ export async function runLiveCli(args: string[]) {
   const roleProviders = Object.fromEntries(FACTORY_ROLES.map((role) => [role, role === "INDEPENDENT_QUALITY_REVIEWER" ? options.evaluate : options.author])) as Parameters<typeof runModelFactory>[0]["roleProviders"];
   let factory: Awaited<ReturnType<typeof runModelFactory>> | null = null, failure: string | null = null;
   try {
-    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
+    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, ...(options.lessonPractice ? { lessonPractice: { attempts: options.lessonPractice } } : {}), blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
       budget: { usd: options.usd, calls: options.maxCalls, tokens: 6_000_000, maxOutputTokens: options.maxOutputTokens, lessonMaxOutputTokens: LESSON_MAX_OUTPUT_TOKENS }, recordedAt: new Date().toISOString() });
     complete.finish();
   } catch (error) {

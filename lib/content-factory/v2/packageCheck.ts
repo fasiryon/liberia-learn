@@ -243,6 +243,7 @@ export type PackageRunInput = {
   solver: { actor: AgentIdentity; solve: (input: ReturnType<typeof blindSolverInput>) => Promise<unknown> };
   rubricReviewer: { actor: AgentIdentity; review: (input: ReturnType<typeof rubricReviewInput>) => Promise<unknown> };
   maxAttempts?: number;
+  maxAttemptsByRole?: Partial<Record<FactoryRole, number>>;
   /** Draft signal policies for a keyless proof only; recorded in the evidence and the report; never live. */
   draftPolicies?: readonly DraftSignalPolicy[];
 };
@@ -275,7 +276,7 @@ export async function runPackageV2(input: PackageRunInput): Promise<{ result: Fa
     return drafts;
   }])) as FactoryExecutors;
   const actors = Object.fromEntries(FACTORY_ROLES.map((role) => [role, input.actors[role] ?? { kind: "AUTOMATED" as const, agentId: `package-run:${role}`, modelFamily: null, sessionId: role }]));
-  const result = await runFactory({ blueprint, executors: wrapped, actors, authoringOnly: true, appendAudit: async () => {}, maxAttempts: input.maxAttempts ?? 1 });
+  const result = await runFactory({ blueprint, executors: wrapped, actors, authoringOnly: true, appendAudit: async () => {}, maxAttempts: input.maxAttempts ?? 1, maxAttemptsByRole: input.maxAttemptsByRole });
   const artifacts = result.artifacts;
 
   const ref = blueprintRef(blueprint);
