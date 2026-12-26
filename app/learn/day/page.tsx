@@ -9,6 +9,9 @@ import { schoolDayForGrade } from "@/lib/learner-experience/day/loadSchoolDay";
 import { GRADES, type SchoolDay } from "@/lib/learner-experience/day/schoolDay";
 import { cosDayForPilot, parseRehearsalClock, returnBlock, schoolDayFromPilot } from "@/lib/learner-experience/day/pilotSchoolDay";
 import { daySessionKey } from "@/lib/learner-experience/day/daySessionKey";
+import { learnerRetentionItems } from "@/lib/retention/reads";
+import { toDueReviewCards, type DueReviewCard } from "@/lib/retention/learnerSurface";
+import { DueReviews } from "@/components/student/learn/DueReviews";
 
 // The student's pilot school day. Same gate and admission as /learn/preview: T2's resolvePilotDay decides which
 // periods exist and which open (each in /learn/preview); the CoS resolved days only add planning context. Any
@@ -24,22 +27,34 @@ function cosDays(): SchoolDay[] {
   try { return GRADES.map(schoolDayForGrade); } catch { return []; }
 }
 
+/** D-RET (spec §2 Learner): the learner's own DUE/MISSED reviews; empty when DRET is off or on any failure (display only). */
+async function dueReviewCards(userId: string | null, schoolId: string | null): Promise<DueReviewCard[]> {
+  if (!userId || !schoolId) return [];
+  try {
+    const student = await prisma.student.findFirst({ where: { userId, user: { schoolId } }, select: { id: true } });
+    if (!student) return [];
+    return toDueReviewCards(await learnerRetentionItems(prisma, { schoolId, studentId: student.id }, new Date()));
+  } catch { return []; }
+}
+
 export default async function LearnDayPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> } = {}) {
   noStore();
   if (!isLearningPreviewEnabled()) notFound();
   const resolved = await (async () => {
     try {
       const user = await requireRole("STUDENT");
-      return { userId: user.id, pilot: await resolvePilotDay(prisma, user, new Date()) };
+      return { userId: user.id, schoolId: user.schoolId ?? null, pilot: await resolvePilotDay(prisma, user, new Date()) };
     } catch { return null; }
   })();
   const pilot = resolved?.pilot ?? null;
   const userId = resolved?.userId ?? null;
   if (!pilot || pilot.canonicalRecordWrites !== false) notFound();
+  const reviews = await dueReviewCards(userId, resolved?.schoolId ?? null);
   if (!pilot.periods.length) {
     return <main className="ll7-day ll3-scope" data-day-source="PILOT_TIMETABLE" data-day-empty="">
       <h1 className="ll7-day-title">My school day</h1>
       <p className="ll7-day-note">There are no classes on your timetable today.</p>
+      <DueReviews cards={reviews} />
     </main>;
   }
   const { day, lessons } = schoolDayFromPilot(pilot, cosDayForPilot(pilot, cosDays()));
@@ -47,6 +62,6 @@ export default async function LearnDayPage({ searchParams }: { searchParams?: Re
   const back = returnBlock(day, lessons, { after: searchParams?.after, at: searchParams?.at });
   // Display-only browser-session state is keyed by the plan, a digest of its full definition (Atlas R1) and a hash of the signed-in user (never the raw id).
   const sessionKey = userId ? daySessionKey(day, lessons, userId) : null;
-  return <SchoolDayJourney day={day} lessons={lessons} attendance={ATTENDANCE} initialBlockId={back?.blockId ?? null} initialAnnouncement={back?.announcement ?? null}
-    returnedFromBlockId={back?.fromBlockId ?? null} sessionKey={sessionKey} clockAt={parseRehearsalClock(searchParams?.clock)} />;
+  return <><DueReviews cards={reviews} /><SchoolDayJourney day={day} lessons={lessons} attendance={ATTENDANCE} initialBlockId={back?.blockId ?? null} initialAnnouncement={back?.announcement ?? null}
+    returnedFromBlockId={back?.fromBlockId ?? null} sessionKey={sessionKey} clockAt={parseRehearsalClock(searchParams?.clock)} /></>;
 }

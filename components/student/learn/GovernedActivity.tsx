@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useStudentIdentity } from "@/components/student/StudentShellV2";
 import { ageBand, subjectName, validGovernedAction, type GovernedLearningAction } from "./learnPresentation";
+import { governedActionUrl, governedCacheKey, governedSubmitBody, retentionReviewOf, type RetentionReviewLabel } from "./governedReview";
 
 const FractionVisualizer = dynamic(() => import("@/components/toolkit/tools/FractionVisualizer"));
 const NumberLine = dynamic(() => import("@/components/toolkit/tools/NumberLine"));
@@ -39,11 +40,14 @@ function cache(key: string | null, op: "get" | "set" | "remove", value?: string)
  * The existing governed DIAGNOSTIC/PRACTICE activity, unchanged in authority:
  * the server chooses the action and item, the learner answers it here, and
  * submission carries the exact decision/session/item identity it was issued.
+ * D-RET (founder 2026-11-14): with retentionItemId this is the learner's targeted review of one due item; the server
+ * resolves and restricts it, and labels it (retentionReview). Without it, nothing changes.
  */
-export function GovernedActivity() {
+export function GovernedActivity({ retentionItemId }: { retentionItemId?: string } = {}) {
   const identity = useStudentIdentity();
   const young = ageBand(identity.grade) === "young";
-  const key = identity.userId && identity.schoolId ? `${legacyCacheKey}:${identity.schoolId}:${identity.userId}` : null;
+  const key = governedCacheKey(identity.userId && identity.schoolId ? `${legacyCacheKey}:${identity.schoolId}:${identity.userId}` : null, retentionItemId);
+  const [review, setReview] = useState<RetentionReviewLabel | null>(null);
   const [action, setAction] = useState<GovernedLearningAction | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [cached, setCached] = useState(false);
@@ -61,21 +65,24 @@ export function GovernedActivity() {
     setStatus({ kind: "loading" });
     const reset = () => { setSelected(null); setResult(null); setTool(null); setToolsUsed([]); };
     try {
-      const response = await fetch("/api/student/learning-authority/next-action", { cache: "no-store" });
+      const response = await fetch(governedActionUrl(retentionItemId), { cache: "no-store" });
       if (response.status === 401 || response.status === 403 || response.status === 404) {
-        setAction(null); setCached(false); reset();
-        setStatus(response.status === 401 ? { kind: "signed-out" } : response.status === 403 ? { kind: "restricted" } : { kind: "error", message: "Your learning activity is not available right now." });
+        setAction(null); setCached(false); reset(); setReview(null);
+        setStatus(response.status === 401 ? { kind: "signed-out" } : response.status === 403 ? { kind: "restricted" } : { kind: "error", message: retentionItemId
+          ? "This review isn't available now. It may be finished, excused or not due yet."
+          : "Your learning activity is not available right now." });
         return;
       }
       if (!response.ok) throw new Error("unavailable");
       const data = await response.json();
       if (data?.available === false) {
         setAction(null); setCached(false); reset(); cache(key, "remove");
-        setStatus(data.status === "NO_VALID_RESOURCE" ? { kind: "no-valid-resource" } : { kind: "none" });
+        setReview(null);
+        setStatus(data.status === "NO_VALID_RESOURCE" || data.status === "RETENTION_REVIEW_NO_RESOURCE" ? { kind: "no-valid-resource" } : { kind: "none" });
         return;
       }
       if (!validGovernedAction(data)) throw new Error("malformed");
-      setAction(data); setCached(false); reset(); setStatus({ kind: "ready" });
+      setAction(data); setCached(false); reset(); setReview(retentionItemId ? retentionReviewOf(data) : null); setStatus({ kind: "ready" });
       cache(key, "set", JSON.stringify(data));
     } catch {
       // Network or server failure only: show the learner's own last activity
@@ -87,7 +94,7 @@ export function GovernedActivity() {
         ? "The learning service can't be reached. This is your last saved activity to review; reconnect to answer it."
         : "The learning service can't be reached, so your activity could not load." });
     } finally { setBusy(false); }
-  }, [key]);
+  }, [key, retentionItemId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -96,10 +103,9 @@ export function GovernedActivity() {
     setBusy(true);
     setSubmitError(null);
     try {
-      const response = await fetch("/api/student/learning-authority/next-action", {
+      const response = await fetch(governedActionUrl(), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decisionId: action.decisionId, sessionId: action.sessionId,
-          itemId: action.item.id, itemVersion: action.item.version, answerIndex: selected, toolsUsed }),
+        body: JSON.stringify(governedSubmitBody(action, selected, toolsUsed, retentionItemId)),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(response.status === 409 ? "This attempt was already saved or the activity changed. Get your next activity to continue." :
@@ -116,8 +122,11 @@ export function GovernedActivity() {
 
   return <section className="pdv2-hero pdv2-learn-current" aria-labelledby="current-learning-heading" aria-busy={status.kind === "loading"} data-state={action ? (cached ? "cached" : "ready") : status.kind}>
     <div className="pdv2-learn-current-main">
-      <p className="pdv2-eyebrow">Current learning</p>
+      <p className="pdv2-eyebrow">{retentionItemId ? "Review" : "Current learning"}</p>
       <h2 id="current-learning-heading">{heading}</h2>
+      {review && <p data-retention-review={review.state}>{review.state === "DUE"
+        ? "This review is due now. Finishing it counts as a check that you still remember."
+        : "This review is late. You can still practise it, but it no longer counts as a check that you remember."}</p>}
       {status.kind === "loading" && <p role="status">Loading your learning activity…</p>}
       {status.kind === "none" && <p>Your school has no ready activity for you here yet. Pick a unit or one of your classes below, or ask your teacher.</p>}
       {status.kind === "no-valid-resource" && <p>Your next activity can&apos;t be shown right now. Ask your teacher for your next step. Your assigned work is listed below.</p>}

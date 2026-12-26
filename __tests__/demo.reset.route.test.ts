@@ -4,6 +4,7 @@ const mockRequireUser = vi.hoisted(() => vi.fn());
 const mockStudentFindMany = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
 const mockDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
+const mockRetentionDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 const mockSeedNationalDemo = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({
@@ -12,6 +13,8 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    // The reset batch declares the D-RET delete basis (founder REVISE 2026-11-15); harness stub only.
+    $executeRaw: vi.fn(() => ({ mocked: true })),
     student: {
       findMany: mockStudentFindMany,
     },
@@ -23,7 +26,8 @@ vi.mock("@/lib/db", () => ({
     guardianMessage: { deleteMany: mockDeleteMany },
     sMSDeliveryLog: { deleteMany: mockDeleteMany },
     notificationLog: { deleteMany: mockDeleteMany },
-    auditLog: { deleteMany: mockDeleteMany },
+    auditLog: { deleteMany: mockDeleteMany, createMany: vi.fn(() => ({ mocked: true })) }, // reset now audits D-RET deletion (harness stub)
+    retentionScheduleItem: { deleteMany: mockRetentionDeleteMany },
     scheduledWork: { deleteMany: mockDeleteMany },
     $transaction: mockTransaction,
   },
@@ -103,6 +107,7 @@ describe("POST /api/demo/reset", () => {
         },
       })
     );
+    expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(mockSeedNationalDemo).toHaveBeenCalledWith(
       expect.objectContaining({

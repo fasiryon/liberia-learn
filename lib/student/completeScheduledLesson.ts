@@ -10,6 +10,8 @@ import { updateMasteryProfile } from "@/lib/mastery/masteryService";
 import { logProductSignal } from "@/lib/autonomous/signals/productSignalService";
 import { updateStreak } from "@/lib/gamification/streakService";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
+import { productionPlanResolver, type PlanResolver } from "@/lib/retention/planResolver";
+import { buildRetentionItems, isDretEnabled } from "@/lib/retention/scheduleItems";
 
 type SessionUserLike = {
   id: string;
@@ -61,7 +63,13 @@ function scoreExitTicket(questions: any[], answers: ExitTicketAnswer[]) {
   return Math.round((correctCount / scoreableCount) * 100);
 }
 
-export async function completeScheduledLesson(input: CompleteLessonInput) {
+/**
+ * `deps.planResolver` exists for tests only (the fixture resolver lives under __tests__ and runtime code never imports
+ * it); runtime callers pass nothing and get the hash-pinned production registry, which is empty today.
+ */
+type CompleteLessonDeps = { planResolver?: PlanResolver };
+
+export async function completeScheduledLesson(input: CompleteLessonInput, deps: CompleteLessonDeps = {}) {
   const sw = await prisma.scheduledWork.findUnique({
     where: { id: input.scheduledWorkId },
     include: {
@@ -153,11 +161,38 @@ export async function completeScheduledLesson(input: CompleteLessonInput) {
   if (!progress?.completedAt) {
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });
-    const claimed = await prisma.studentProgress.updateMany({
-      where: { ...progressKey, completedAt: null },
-      data: { completedAt: now, exitTicketResponses: normalizedAnswers, exitTicketScore },
-    });
-    firstCompletion = claimed.count === 1;
+    // D-RET (flag DRET_ENABLED, default off): when the lesson has a hash-pinned retention plan, the completion claim and
+    // the learner's timed-task rows commit in ONE transaction, so a completion never exists without its items. With the
+    // flag off, or no pinned plan (the production registry is empty today), the original claim below runs unchanged.
+    const retentionPlan = isDretEnabled() ? (deps.planResolver ?? productionPlanResolver)(sw.contentId) : null;
+    // CoS B3: this legacy completion path carries no quiz part A attempt, so a plan anchored on that attempt refuses the
+    // completion here (a completion never exists without its items, and items are never anchored by guesswork).
+    if (retentionPlan?.anchor === "QUIZ_PART_A_ATTEMPT") throw Object.assign(new Error("quiz_part_a_required"), { status: 409 });
+    if (retentionPlan) {
+      firstCompletion = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.studentProgress.updateMany({
+          where: { ...progressKey, completedAt: null },
+          data: { completedAt: now, exitTicketResponses: normalizedAnswers, exitTicketScore },
+        });
+        if (claimed.count !== 1) return false;
+        const school = await tx.school.findUnique({ where: { id: sw.class.schoolId }, select: { timezone: true } });
+        if (!school) throw new Error("retention_school_missing");
+        await tx.retentionScheduleItem.createMany({
+          data: buildRetentionItems({
+            plan: retentionPlan, schoolId: sw.class.schoolId, studentId: student.id, classId: sw.class.id,
+            scheduledWorkId: input.scheduledWorkId, anchorAt: now, timezone: school.timezone,
+          }),
+          skipDuplicates: true,
+        });
+        return true;
+      });
+    } else {
+      const claimed = await prisma.studentProgress.updateMany({
+        where: { ...progressKey, completedAt: null },
+        data: { completedAt: now, exitTicketResponses: normalizedAnswers, exitTicketScore },
+      });
+      firstCompletion = claimed.count === 1;
+    }
     progress = await loadProgress();
   }
   if (!progress?.completedAt) {
