@@ -52,7 +52,7 @@ export async function POST(req: Request, { params }: Context) {
     const result = await prisma.$transaction(async (tx) => {
       // Two people closing one lesson wait for each other here, so the second one sees the first one's homework.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lesson-homework:${params.id}`}))`;
-      const { work, homework, questions, refusal } = await readForTeacher(tx, user, params.id);
+      const { work, homework, questions, items, refusal } = await readForTeacher(tx, user, params.id);
       if (homework) return { homework, already: true };
       if (refusal) throw refusal;
       if (!parsed.success) throw refuse(422, parsed.error.issues[0].message);
@@ -62,7 +62,7 @@ export async function POST(req: Request, { params }: Context) {
         data: {
           title: `Homework: ${work.content.title?.trim() || "lesson"}`.slice(0, 200), classId: work.classId, createdById: user.id,
           scheduledWorkId: work.id, contentId: work.contentId, generationMethod: "lesson", moeStandardCodes: readMoeAlignmentCodes(work.content.moeAlignments),
-          questions: questions.map((prompt, index) => ({ id: `q${index + 1}`, prompt, type: "FR", points: 5 })),
+          questions: items.map((item, index) => ({ id: `q${index + 1}`, type: "FR", points: 5, ...item })),
           dueAt: new Date(`${dueOn}T23:59:59.000Z`),
         },
         select: { id: true, title: true, dueAt: true },
