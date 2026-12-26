@@ -36,6 +36,7 @@ function item(over: Record<string, unknown> = {}) {
 
 function fakeDb(items: unknown[], cal: { closures?: string[]; year?: unknown; leftClass?: boolean } = {}) {
   return {
+    learningEvent: { findMany: vi.fn(async () => []) },
     school: { findUnique: vi.fn(async () => ({ timezone: "Africa/Monrovia" })) },
     academicYear: { findFirst: vi.fn(async () => ("year" in cal ? cal.year : { terms: [{ startDate: d("2026-09-07"), endDate: d("2026-12-18") }] })) },
     schoolClosure: { findMany: vi.fn(async () => (cal.closures ?? []).map((date) => ({ date }))) },
@@ -48,6 +49,13 @@ function fakeDb(items: unknown[], cal: { closures?: string[]; year?: unknown; le
 const learner = { schoolId: "school-1", studentId: "stu-1" };
 
 describe("learnerRetentionItems", () => {
+  it("pending verification is distinct from derived missed/late and never grants credit", async () => {
+    const row = item();
+    const db = fakeDb([row]);
+    const result = await learnerRetentionItems(db as never, learner, at("2026-11-30"),
+      { enabled: true, pendingVerificationIds: new Set([row.id]) });
+    expect(result[0]).toMatchObject({ state: "PENDING_VERIFICATION", late: false, earnsRetentionCredit: false, missedSince: null });
+  });
   it("is empty and reads nothing when DRET is disabled", async () => {
     const db = fakeDb([item()]);
     expect(await learnerRetentionItems(db as never, learner, at("2026-11-16"), { enabled: false })).toEqual([]);

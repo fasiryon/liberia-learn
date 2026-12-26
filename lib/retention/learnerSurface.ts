@@ -4,11 +4,14 @@
  * MISSED is late with no credit, never "failed" (founder 2026-11-13). Extension work is optional, never required.
  */
 import type { LearnerRetentionItem } from "./reads";
+import { RETENTION_OFFLINE_COPY } from "./offlineCopy";
 
 export type DueReviewCard = Readonly<{ id: string; href: string; title: string; note: string; optional: boolean; late: boolean }>;
 
 export function toDueReviewCards(items: readonly LearnerRetentionItem[]): DueReviewCard[] {
   const cards = items.map((item) => {
+    if (item.state === "PENDING_VERIFICATION") return Object.freeze({ id: item.id, href: "/student/offline-status",
+      title: RETENTION_OFFLINE_COPY.pending, note: RETENTION_OFFLINE_COPY.pendingBody, optional: item.optional, late: false });
     const late = item.state === "MISSED";
     const note = late
       ? "This review is late. You can still practise it, but it no longer counts as a check that you remember."

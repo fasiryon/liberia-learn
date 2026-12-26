@@ -12,8 +12,9 @@ import { loadSchoolCalendar } from "./calendar";
 import { isDretEnabled } from "./scheduleItems";
 import { canEarnRetention, itemView, type ItemState, type LocalDate, type SchoolCalendar, type StoredItem, type Timeliness } from "./schedulePolicy";
 import type { ClassAuthorityDecision } from "@/lib/authz/classAuthority";
+import { pendingVerificationItemIds } from "./offlinePending";
 
-type ReadsDb = Pick<PrismaClient, "school" | "academicYear" | "schoolClosure" | "retentionScheduleItem" | "enrollment">;
+type ReadsDb = Pick<PrismaClient, "school" | "academicYear" | "schoolClosure" | "retentionScheduleItem" | "enrollment" | "learningEvent">;
 type Viewer = Readonly<{ id: string; role: string; schoolId: string | null | undefined }>;
 type Authorize = (user: { id: string; role: string; schoolId: string }, request: { classId: string; fn: "class.read.learning" }) => Promise<ClassAuthorityDecision>;
 type Row = {
@@ -38,28 +39,31 @@ const byDueThenTask = (a: { dueOn: LocalDate | null; taskId: string }, b: { dueO
 
 export type LearnerRetentionItem = Readonly<{
   id: string; contentId: string; taskId: string; objectiveId: string; component: string; optional: boolean;
-  state: "DUE" | "MISSED"; dueOn: LocalDate | null; missedSince: LocalDate | null; late: boolean; earnsRetentionCredit: boolean;
+  state: "DUE" | "MISSED" | "PENDING_VERIFICATION"; dueOn: LocalDate | null; missedSince: LocalDate | null; late: boolean; earnsRetentionCredit: boolean;
 }>;
 
 export async function learnerRetentionItems(
   db: ReadsDb, scope: Readonly<{ schoolId: string; studentId: string }>, now: Date,
-  opts: Readonly<{ enabled?: boolean }> = {},
+  opts: Readonly<{ enabled?: boolean; pendingVerificationIds?: ReadonlySet<string> }> = {},
 ): Promise<LearnerRetentionItem[]> {
   if (!(opts.enabled ?? isDretEnabled())) return [];
   if (!scope.schoolId || !scope.studentId) return [];
+  const pending = opts.pendingVerificationIds ?? await pendingVerificationItemIds(db, scope);
   const calendar = await loadSchoolCalendar(db, scope.schoolId);
-  if (!calendar) return [];
+  if (!calendar && pending.size === 0) return [];
   const rows = (await db.retentionScheduleItem.findMany({ where: { schoolId: scope.schoolId, studentId: scope.studentId } })) as unknown as Row[];
   // founder gate-3 R2 ("stay as history"): only classes the learner is currently enrolled in; records of a class they left stay as history
   const enrolled = new Set((await db.enrollment.findMany({ where: { studentId: scope.studentId }, select: { classId: true } })).map((e) => e.classId));
   const out: LearnerRetentionItem[] = [];
   for (const r of rows) {
     if (!enrolled.has(r.classId)) continue;
-    const v = itemView(stored(r), calendar, now);
-    if (v.state !== "DUE" && v.state !== "MISSED") continue;
+    const v = calendar ? itemView(stored(r), calendar, now) : null;
+    const awaiting = pending.has(r.id);
+    if (!awaiting && v?.state !== "DUE" && v?.state !== "MISSED") continue;
     out.push({ id: r.id, contentId: r.contentId, taskId: r.taskId, objectiveId: r.objectiveId, component: r.component,
-      optional: !r.required || r.component === "EXTENSION", state: v.state, dueOn: v.dueOn, missedSince: v.missedSince,
-      late: v.state === "MISSED", earnsRetentionCredit: canEarnRetention(v.state) });
+      optional: !r.required || r.component === "EXTENSION", state: awaiting ? "PENDING_VERIFICATION" : v!.state as "DUE" | "MISSED",
+      dueOn: v?.dueOn ?? null, missedSince: awaiting ? null : v?.missedSince ?? null,
+      late: !awaiting && v?.state === "MISSED", earnsRetentionCredit: !awaiting && Boolean(v && canEarnRetention(v.state)) });
   }
   return out.sort(byDueThenTask);
 }

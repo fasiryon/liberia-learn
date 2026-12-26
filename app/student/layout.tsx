@@ -2,6 +2,9 @@ import { cookies } from "next/headers";
 import { getSchoolColour } from "@/lib/branding";
 import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
 import SyncManager from "./SyncManager";
+import RetentionOfflineManager from "./RetentionOfflineManager";
+import { isDretEnabled } from "@/lib/retention/scheduleItems";
+import { RetentionOfflineProvider } from "@/lib/retention/offlineContext";
 import OfflineBanner from "./OfflineBanner";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
 import { LegalFooter } from "@/components/LegalFooter";
@@ -47,10 +50,12 @@ export default async function StudentLayout({
   const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
 
   return (
+    <RetentionOfflineProvider enabled={user?.role === "STUDENT" && isDretEnabled()} userId={user?.id ?? null} schoolId={user?.schoolId ?? null}>
     <StudentShellV2 colour={colour} initialMode={initialMode} identity={{ name: user?.name ?? "Learner", grade, userId: user?.id ?? "", schoolId: user?.schoolId ?? null }} utilities={<>
       <LegalFooter variant="portal" />
       <StudentOptionalPrompts><GlobalAssistantMount positionClassName="bottom-40 right-4" /></StudentOptionalPrompts>
       <SyncManager isPlatformAdmin={isPlatformAdmin} />
+      <RetentionOfflineManager enabled={user?.role === "STUDENT" && isDretEnabled()} />
       <StudentOptionalPrompts><PushPermissionPrompt /><PwaInstallPrompt /></StudentOptionalPrompts>
       <PrivacyGateMount showGate={showPrivacyGate} />
       <StudentOptionalPrompts><StudentTourMount showTour={showTour} /></StudentOptionalPrompts>
@@ -59,5 +64,6 @@ export default async function StudentLayout({
       <OfflineBanner />
       {children}
     </StudentShellV2>
+    </RetentionOfflineProvider>
   );
 }

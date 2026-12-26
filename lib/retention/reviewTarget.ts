@@ -34,6 +34,11 @@ export type RetentionReviewTarget =
 
 const iso = (v: Date | null) => (v ? v.toISOString() : null);
 
+export function retentionReviewIdempotencyKey(scope: Readonly<{ schoolId: string; studentId: string }>, itemId: string): string {
+  const digest = createHash("sha256").update(`${scope.schoolId}\u0000${scope.studentId}\u0000${itemId}`).digest("hex").slice(0, 32);
+  return `${RETENTION_REVIEW_IDEMPOTENCY_PREFIX}${digest}`;
+}
+
 export async function resolveRetentionReviewTarget(
   db: TargetDb, scope: Readonly<{ schoolId: string; studentId: string }>, itemId: string, now: Date,
   release: CurriculumOntologyRelease, opts: Readonly<{ enabled?: boolean }> = {},
@@ -60,7 +65,6 @@ export async function resolveRetentionReviewTarget(
   const resolution = resolveObjective(governedInventoryForRelease(release), found.objectiveId);
   if (resolution.status !== "GOVERNED" || resolution.activities.length === 0) return { ok: false, code: "NO_RESOURCE" };
   const candidateIds = Object.freeze([...new Set(resolution.activities.map((a) => `${a.bindingId}:${a.evidenceType.toLowerCase()}`))].sort());
-  const digest = createHash("sha256").update(`${scope.schoolId}\u0000${scope.studentId}\u0000${found.id}`).digest("hex").slice(0, 32);
   return Object.freeze({ ok: true, itemId: found.id, objectiveId: found.objectiveId, state: view.state,
-    earnsRetentionCredit: canEarnRetention(view.state), candidateIds, idempotencyKey: `${RETENTION_REVIEW_IDEMPOTENCY_PREFIX}${digest}` });
+    earnsRetentionCredit: canEarnRetention(view.state), candidateIds, idempotencyKey: retentionReviewIdempotencyKey(scope, found.id) });
 }

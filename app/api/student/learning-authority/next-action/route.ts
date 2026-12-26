@@ -182,7 +182,8 @@ export async function POST(request: NextRequest) {
     });
     const mastery = await appendCanonicalMasteryUpdate({ release, schoolId: user.schoolId!, studentId: student.id,
       studentUserId: user.id, sessionId: session.sessionId, itemId: item.id, itemVersion: item.version,
-      selectedAnswerIndex: body.answerIndex as number, occurredAt, admission, governedEvidence });
+      selectedAnswerIndex: body.answerIndex as number, occurredAt, admission, governedEvidence,
+      serverTimeProof: { source: "/api/student/learning-authority/next-action", observedAt: occurredAt, decisionId: session.sessionId } });
     // A replayed decision keeps its first sealed attempt; scoring the replay
     // would let a learner probe the answer key without generating evidence.
     if (mastery.duplicate) return NextResponse.json({ error: "attempt_already_recorded" }, { status: 409 });

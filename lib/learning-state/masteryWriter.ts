@@ -41,6 +41,8 @@ type AppendGovernedMasteryInput = Readonly<{
   occurredAt: string;
   admission: EvidenceAdmissionResult;
   governedEvidence?: GovernedEvidence;
+  /** Minted by the online gateway from its server clock; never copied from a client observation. */
+  serverTimeProof?: Readonly<{ source: "/api/student/learning-authority/next-action"; observedAt: string; decisionId: string }>;
 }>;
 
 export type CanonicalMasteryWriteResult = Readonly<{
@@ -263,6 +265,9 @@ async function loadConceptEvents(scope: LearnerStateScope, asOf: string): Promis
 
 /** The canonical LearningEvent row for one governed evidence event (shared by the DRET-off and DRET-on paths). */
 function canonicalLearningEventData(evidence: GovernedMasteryEvidence, input: AppendGovernedMasteryInput) {
+  if (input.serverTimeProof && (input.serverTimeProof.observedAt !== evidence.occurredAt ||
+    input.serverTimeProof.decisionId !== evidence.independenceKey || input.governedEvidence?.provenance.source !== "ONLINE" ||
+    input.governedEvidence.offline.isOffline !== false)) throw new Error("canonical_server_time_proof_invalid");
   return {
     id: evidence.evidenceId,
     schoolId: evidence.scope.schoolId,
@@ -283,7 +288,7 @@ function canonicalLearningEventData(evidence: GovernedMasteryEvidence, input: Ap
     curriculumVersion: (input.release ?? compatibilityRelease()).version,
     assessmentVersion: evidence.itemVersion,
     calculationVersion: MASTERY_REDUCER_VERSION,
-    metadata: { canonicalEvent: evidence },
+    metadata: { canonicalEvent: evidence, ...(input.serverTimeProof ? { serverTimeProof: input.serverTimeProof } : {}) },
   };
 }
 

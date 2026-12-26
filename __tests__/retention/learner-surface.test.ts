@@ -33,4 +33,10 @@ describe("toDueReviewCards", () => {
   });
 
   it("an empty list stays empty (nothing rendered)", () => { expect(toDueReviewCards([])).toEqual([]); });
+  it("a preserved pending-verification submission is never presented as late, practice or promised credit", () => {
+    const card = toDueReviewCards([{ ...base, id: "pending", state: "PENDING_VERIFICATION", late: false, earnsRetentionCredit: false }])[0];
+    expect(card).toMatchObject({ title: "Pending verification", href: "/student/offline-status", late: false });
+    expect(card.note).not.toMatch(/late|practice|counts as/i);
+    expect(card.note).toMatch(/verification/i);
+  });
 });
