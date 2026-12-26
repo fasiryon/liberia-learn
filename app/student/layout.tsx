@@ -50,7 +50,6 @@ export default async function StudentLayout({
   const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
 
   return (
-    <RetentionOfflineProvider enabled={user?.role === "STUDENT" && isDretEnabled()} userId={user?.id ?? null} schoolId={user?.schoolId ?? null}>
     <StudentShellV2 colour={colour} initialMode={initialMode} identity={{ name: user?.name ?? "Learner", grade, userId: user?.id ?? "", schoolId: user?.schoolId ?? null }} utilities={<>
       <LegalFooter variant="portal" />
       <StudentOptionalPrompts><GlobalAssistantMount positionClassName="bottom-40 right-4" /></StudentOptionalPrompts>
@@ -62,8 +61,9 @@ export default async function StudentLayout({
       {A11Y_ENABLED && <StudentAccessibilityControl />}
     </>}>
       <OfflineBanner />
-      {children}
+      <RetentionOfflineProvider enabled={user?.role === "STUDENT" && isDretEnabled()} userId={user?.id ?? null} schoolId={user?.schoolId ?? null}>
+        {children}
+      </RetentionOfflineProvider>
     </StudentShellV2>
-    </RetentionOfflineProvider>
   );
 }
