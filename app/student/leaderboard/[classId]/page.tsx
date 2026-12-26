@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type LeaderboardEntry = {
   studentId: string;
@@ -18,8 +20,6 @@ type LeaderboardData = {
   entries: LeaderboardEntry[];
   currentStudentId: string;
 };
-
-const MEDALS = ["🥇", "🥈", "🥉"];
 
 export default function LeaderboardPage({ params }: { params: { classId: string } }) {
   const [data, setData] = useState<LeaderboardData | null>(null);
@@ -39,7 +39,7 @@ export default function LeaderboardPage({ params }: { params: { classId: string 
   }, [params.classId]);
 
   async function handleOptOut() {
-    if (!confirm("Are you sure you want to opt out of the leaderboard? You can re-enable it later.")) return;
+    if (!confirm("Take your name off the leaderboard? You can put it back later.")) return;
     setOptingOut(true);
     try {
       await fetch("/api/student/streak", {
@@ -53,107 +53,27 @@ export default function LeaderboardPage({ params }: { params: { classId: string 
     }
   }
 
-  const top3 = data?.entries.slice(0, 3) ?? [];
-  const rest = data?.entries.slice(3) ?? [];
   const weekLabel = data?.weekStart
     ? `Week of ${new Date(data.weekStart).toLocaleDateString("en-LR", { month: "short", day: "numeric" })}`
-    : "This Week";
+    : "This week";
+  const me = (entry: LeaderboardEntry) => (entry.studentId === data?.currentStudentId ? true : undefined);
 
   return (
-    <main className="ll-dashboard-shell">
-      <div className="ll-page-enter mx-auto max-w-3xl space-y-5 px-4 py-5">
-        <Link href="/student/today" className="text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-          &larr; Back to Today
-        </Link>
-
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--ll-yellow)]">
-            {weekLabel}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-[var(--ll-text)]">Class Leaderboard</h1>
-        </div>
-
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 animate-pulse rounded-xl bg-[var(--ll-surface-muted)]" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
-        ) : data ? (
-          <>
-            {/* Podium */}
-            {top3.length > 0 ? (
-              <section className="grid gap-3 sm:grid-cols-3">
-                {top3.map((entry, i) => (
-                  <div
-                    key={entry.studentId}
-                    className={`rounded-2xl border p-4 text-center ${
-                      entry.studentId === data.currentStudentId
-                        ? "border-amber-400/40 bg-amber-400/10"
-                        : "border-[var(--ll-border)] bg-[var(--ll-surface-muted)]"
-                    }`}
-                  >
-                    <p className="text-3xl">{MEDALS[i]}</p>
-                    <p className="mt-1 text-base font-semibold text-[var(--ll-text)]">{entry.firstName}</p>
-                    <p className="mt-0.5 text-lg font-bold text-[var(--ll-yellow)]">{entry.score} pts</p>
-                  </div>
-                ))}
-              </section>
-            ) : null}
-
-            {/* Full table */}
-            {data.entries.length > 0 ? (
-              <section className="ll-section overflow-x-auto p-4">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--ll-border)] text-xs text-[var(--ll-text-faint)]">
-                      <th className="pb-2 text-left w-8">#</th>
-                      <th className="pb-2 text-left">Name</th>
-                      <th className="pb-2 text-right">Lessons</th>
-                      <th className="pb-2 text-right">Quiz Avg</th>
-                      <th className="pb-2 text-right">Score</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--ll-border)]">
-                    {data.entries.map((entry) => (
-                      <tr
-                        key={entry.studentId}
-                        className={entry.studentId === data.currentStudentId ? "border border-amber-400/30 rounded-xl" : ""}
-                      >
-                        <td className="py-2 text-[var(--ll-text-faint)]">{entry.rank}</td>
-                        <td className={`py-2 font-semibold ${entry.studentId === data.currentStudentId ? "text-amber-400" : "text-[var(--ll-text)]"}`}>
-                          {entry.firstName}
-                          {entry.studentId === data.currentStudentId ? " (you)" : ""}
-                        </td>
-                        <td className="py-2 text-right text-[var(--ll-text-muted)]">{entry.lessonsCompleted}</td>
-                        <td className="py-2 text-right text-[var(--ll-text-muted)]">{entry.quizAvg}%</td>
-                        <td className="py-2 text-right font-semibold text-[var(--ll-yellow)]">{entry.score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-            ) : (
-              <div className="rounded-xl border border-[var(--ll-border)] p-6 text-center text-sm text-[var(--ll-text-muted)]">
-                No leaderboard data yet for this week.
-              </div>
-            )}
-
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={handleOptOut}
-                disabled={optingOut}
-                className="text-xs text-[var(--ll-text-faint)] underline underline-offset-2 hover:text-[var(--ll-text-muted)]"
-              >
-                {optingOut ? "Opting out..." : "Opt out of leaderboard"}
-              </button>
-            </div>
-          </>
-        ) : null}
-      </div>
+    <main className="home" aria-labelledby="board-heading">
+      <header className="home-top"><h1 id="board-heading">Class Leaderboard</h1><p>{weekLabel}</p></header>
+      {loading ? <p className="home-panel" role="status">Loading the leaderboard…</p>
+        : error ? <p className="home-panel home-late" role="alert">{error}</p>
+        : data && <>
+          {data.entries.length === 0 ? <p className="home-panel">No leaderboard data yet for this week.</p> : <>
+            <ol className="pages-podium">{data.entries.slice(0, 3).map((entry) => <li key={entry.studentId} data-me={me(entry)}>
+              <span className="pages-place">{entry.rank}</span><b>{entry.firstName}{me(entry) ? " (you)" : ""}</b><small>{entry.score} points</small></li>)}</ol>
+            <section className="home-panel" aria-label="Everyone in the class"><div className="pages-table" tabIndex={0} role="region" aria-label="Full table"><table>
+              <thead><tr><th scope="col">Place</th><th scope="col" className="pages-name">Name</th><th scope="col">Lessons</th><th scope="col">Quiz average</th><th scope="col">Points</th></tr></thead>
+              <tbody>{data.entries.map((entry) => <tr key={entry.studentId} data-me={me(entry)}>
+                <td>{entry.rank}</td><th scope="row" className="pages-name">{entry.firstName}{me(entry) ? " (you)" : ""}</th><td>{entry.lessonsCompleted}</td><td>{entry.quizAvg}%</td><td><b>{entry.score}</b></td></tr>)}</tbody>
+            </table></div></section></>}
+          <div className="pages-links mt-4"><InteractiveButton onClick={handleOptOut} disabled={optingOut}>{optingOut ? "Taking your name off…" : "Take my name off the leaderboard"}</InteractiveButton></div>
+        </>}
     </main>
   );
 }

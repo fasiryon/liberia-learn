@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { RefusedWorkText } from "@/components/student/RefusedWorkText";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 import { getQueue } from "@/lib/offline-queue";
 import { studentConflictMessage } from "@/lib/offline/conflictCopy";
 
@@ -33,44 +35,26 @@ export default function StudentOfflineStatusPage() {
   const waiting = items.filter((item) => item.status !== "conflict");
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--ll-yellow)]">LiberiaLearn</p>
-          <h1 className="mt-3 text-3xl font-semibold text-[var(--ll-text)]">Offline Status</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">{online ? "Online" : "Offline"}</p>
-        </header>
-
+    <main className="home" aria-labelledby="sync-heading">
+      <header className="home-top"><h1 id="sync-heading">Was my work sent?</h1><p role="status">{online ? "You are online" : "You are offline"}</p></header>
+      <div className="pages-stack">
         {conflicts.length > 0 && (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6" data-offline-conflicts="">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Kept for your teacher</h2>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ll-text)]">
-              {conflicts.map((item) => (
-                <li key={item.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3" data-conflict-hint={item.conflict?.resolutionHint}>
-                  <span className="font-semibold">{itemName(item)}</span>: {studentConflictMessage(item.conflict?.resolutionHint)}
-                  <RefusedWorkText item={item} />
-                </li>
-              ))}
-            </ul>
+          <section className="home-panel" aria-labelledby="sync-kept" data-offline-conflicts="">
+            <h2 id="sync-kept">Kept for your teacher</h2>
+            <ul className="home-list">{conflicts.map((item) => (
+              <li key={item.id} className="pages-note" data-conflict-hint={item.conflict?.resolutionHint}>
+                <b>{itemName(item)}</b>: {studentConflictMessage(item.conflict?.resolutionHint)}
+                <RefusedWorkText item={item} />
+              </li>))}</ul>
           </section>
         )}
-
         {waiting.length > 0 ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6">
-            <p className="text-sm text-[var(--ll-text)]">{waiting.length} items waiting to sync</p>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ll-text)]">
-              {waiting.map((item) => (
-                <li key={item.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3">
-                  {itemName(item)} - {item.status}
-                </li>
-              ))}
-            </ul>
+          <section className="home-panel" aria-labelledby="sync-waiting">
+            <h2 id="sync-waiting">Waiting to be sent: {waiting.length}</h2>
+            <p>This work is safe on this device. It is sent when you are online.</p>
+            <ul className="home-list">{waiting.map((item) => <li key={item.id} className="pages-note"><b>{itemName(item)}</b>: {item.status}</li>)}</ul>
           </section>
-        ) : conflicts.length === 0 ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6 text-sm text-[var(--ll-text)]">
-            All activity synced
-          </section>
-        ) : null}
+        ) : conflicts.length === 0 ? <p className="home-panel">All your work was sent.</p> : null}
       </div>
     </main>
   );
