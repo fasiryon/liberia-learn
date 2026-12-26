@@ -57,6 +57,7 @@ vi.mock("@/lib/db", async () => {
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { GET } from "@/app/api/teacher/classes/[classId]/homework-review/route";
 import { POST as gradePOST } from "@/app/api/homework/grade/route";
 import {
@@ -147,6 +148,7 @@ describe("GET /api/teacher/classes/[classId]/homework-review", () => {
     expect(s).toMatchObject({ submissionId: "sub1", homeworkTitle: "Fractions practice", studentName: "Ada K." });
     expect(s.ai).toEqual({ score: 82.6, feedback: "Good work on fractions.", status: "PROVISIONAL" });
     expect(s.official).toBeNull();
+    expect(s.seenWork).toBe(homeworkWork(row() as never));
   });
 
   it("reports the teacher score as the official mark once the teacher has acted", async () => {
@@ -167,16 +169,16 @@ describe("GET /api/teacher/classes/[classId]/homework-review", () => {
 });
 
 describe("approve / override requests (through POST /api/homework/grade)", () => {
-  const ai = { submissionId: "sub1", submittedAt: "2026-11-05T10:00:00.000Z", ai: { score: 82.6, feedback: "x", status: "PROVISIONAL" as const }, official: null } as HomeworkReviewRow;
+  const ai = { submissionId: "sub1", seenWork: "the-work-shown", ai: { score: 82.6, feedback: "x", status: "PROVISIONAL" as const }, official: null } as HomeworkReviewRow;
 
   it("approve sends the teacher's adoption of the AI suggestion as the teacher score", () => {
-    expect(approveAiSuggestionRequest(ai)).toEqual({ url: "/api/homework/grade", body: { submissionId: "sub1", teacherScore: 83, teacherNotes: null, expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2026-11-05T10:00:00.000Z" } });
+    expect(approveAiSuggestionRequest(ai)).toEqual({ url: "/api/homework/grade", body: { submissionId: "sub1", teacherScore: 83, teacherNotes: null, expectedTeacherScore: null, expectedRevision: null, seenWork: "the-work-shown" } });
   });
   it("approve is unavailable without an AI suggestion", () => {
     expect(() => approveAiSuggestionRequest({ ...ai, ai: null })).toThrow();
   });
   it("override validates 0..100 and carries the teacher's notes", () => {
-    expect(overrideRequest(ai, "64", " Check step 2 ")).toEqual({ url: "/api/homework/grade", body: { submissionId: "sub1", teacherScore: 64, teacherNotes: "Check step 2", expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2026-11-05T10:00:00.000Z" } });
+    expect(overrideRequest(ai, "64", " Check step 2 ")).toEqual({ url: "/api/homework/grade", body: { submissionId: "sub1", teacherScore: 64, teacherNotes: "Check step 2", expectedTeacherScore: null, expectedRevision: null, seenWork: "the-work-shown" } });
     expect(() => overrideRequest(ai, "101", "")).toThrow();
     expect(() => overrideRequest(ai, "abc", "")).toThrow();
   });
@@ -184,7 +186,7 @@ describe("approve / override requests (through POST /api/homework/grade)", () =>
 
 describe("only the teacher action is official: the AI score never reaches Grade", () => {
   it("POST /api/homework/grade computes the official Grade from teacher scores only", async () => {
-    m.findUnique.mockResolvedValue({ id: "sub1", teacherScore: null, Homework: { classId: "c1" } });
+    m.findUnique.mockResolvedValue({ id: "sub1", submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"], teacherScore: null, Homework: { classId: "c1" } });
     m.tx.homeworkSubmission.update.mockResolvedValue({ studentId: "st1", Homework: { classId: "c1" } });
     // Another submission carries a high AI score but no teacher score: it must not count.
     m.tx.homeworkSubmission.findMany.mockImplementation(async (args: any) => {
@@ -193,7 +195,7 @@ describe("only the teacher action is official: the AI score never reaches Grade"
     });
     m.tx.grade.findFirst.mockResolvedValue(null);
     m.tx.grade.create.mockResolvedValue({ id: "g1" });
-    const res = await gradePOST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId: "sub1", teacherScore: 64, expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2026-11-05T10:00:00.000Z" }) }));
+    const res = await gradePOST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId: "sub1", teacherScore: 64, expectedTeacherScore: null, expectedRevision: null, seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }) }) }));
     expect(res.status).toBe(200);
     expect(m.tx.grade.create).toHaveBeenCalledWith({ data: expect.objectContaining({ percent: 64 }) });
     const call = m.tx.homeworkSubmission.updateMany.mock.calls[0];

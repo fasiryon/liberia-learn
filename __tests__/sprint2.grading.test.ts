@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { assignmentWork } from "@/lib/gam/seenWork";
 
 // ── Hoisted mocks ─────────────────────────────────────────────────────────────
 const mockLogAudit = vi.hoisted(() => vi.fn());
@@ -58,6 +59,7 @@ const SUBMISSION = {
   studentId: "student-1",
   assignmentId: "asgn-1",
   content: "My answer to the assignment",
+  turnedInAt: null,
   score: null,
   feedback: null,
   gradedAt: null,
@@ -87,7 +89,7 @@ async function callGradeRoute(
   );
   const req = new NextRequest("http://localhost/api/teacher/assignments/submissions/sub-1/grade", {
     method: "POST",
-    body: JSON.stringify({ seenTurnedInAt: null, ...body }),
+    body: JSON.stringify({ seenWork: assignmentWork(SUBMISSION), ...body }),
     headers: { "Content-Type": "application/json" },
   });
   return POST(req, { params: { submissionId } });
@@ -129,7 +131,7 @@ describe("Sprint 2 — Assignment Grading", () => {
       expect(data.submission.grade).toBe(85);
       expect(mockSubmissionUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "sub-1", turnedInAt: null },
+          where: { id: "sub-1", turnedInAt: null, content: SUBMISSION.content },
           data: expect.objectContaining({
             score: 85,
             feedback: "Good work",

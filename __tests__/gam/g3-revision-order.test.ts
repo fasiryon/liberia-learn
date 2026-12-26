@@ -50,7 +50,7 @@ vi.mock("@/lib/db", async () => {
     $executeRaw: async () => 1,
     auditLog,
     homeworkSubmission: {
-      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }),
+      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }),
       updateMany: async ({ where, data }: any) => {
         if (where.teacherScore !== undefined && where.teacherScore !== st.score) return { count: 0 };
         st.score = data.teacherScore;
@@ -70,7 +70,7 @@ vi.mock("@/lib/db", async () => {
       teacherAssignment: { findMany: async () => [] },
       auditLog,
       homeworkSubmission: {
-        findUnique: async () => ({ id: "sub-1", studentId: "stu-A", teacherScore: st.score, Homework: { classId: "class-A" } }),
+        findUnique: async () => ({ id: "sub-1", submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"], studentId: "stu-A", teacherScore: st.score, Homework: { classId: "class-A" } }),
         findMany: async () => [{ id: "sub-1", homeworkId: "hw-1", studentId: "stu-A", submittedAt: new Date(), aiScore: 80, aiFeedback: null, teacherScore: st.score, teacherNotes: null, Homework: { title: "HW" }, Student: { user: { name: "S" } } }],
       },
       $transaction: async (fn: (client: unknown) => Promise<unknown>) => fn(tx),
@@ -78,12 +78,13 @@ vi.mock("@/lib/db", async () => {
   };
 });
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { POST } from "@/app/api/homework/grade/route";
 import { GET } from "@/app/api/teacher/classes/[classId]/homework-review/route";
 import { officialHead } from "@/lib/gam/officialRevision";
 
 const mark = async (teacherScore: number, expectedTeacherScore: number | null, expectedRevision: string | null) => {
-  const res = await POST({ json: async () => ({ submissionId: "sub-1", teacherScore, expectedTeacherScore, expectedRevision, seenTurnedInAt: "2026-11-05T10:00:00.000Z" }) } as never);
+  const res = await POST({ json: async () => ({ submissionId: "sub-1", teacherScore, expectedTeacherScore, expectedRevision, seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }) }) } as never);
   return res.status;
 };
 const listedRevision = async () =>

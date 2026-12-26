@@ -35,6 +35,8 @@ export type SubmissionType =
 export type SubmitResult =
   | { status: "submitted"; data: unknown }
   | { status: "queued"; clientSubmissionId: string }
+  /** The server will never take this work, so it is not kept for later. */
+  | { status: "refused"; message: string }
   | { status: "storage_error"; clientSubmissionId: string; error: string }
   | { status: "unsupported_offline"; clientSubmissionId: string };
 
@@ -72,6 +74,10 @@ export async function submitWithQueue(params: {
 
       if (res.ok) {
         return { status: "submitted", data: await res.json() };
+      }
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        if (data?.code === "HOMEWORK_MARKED") return { status: "refused", message: String(data.error) };
       }
       // Non-OK (5xx, server blip) → fall through to queue so the student
       // doesn't lose their work.

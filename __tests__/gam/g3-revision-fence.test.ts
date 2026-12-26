@@ -44,7 +44,7 @@ vi.mock("@/lib/db", async () => {
     $executeRaw: async () => 1,
     auditLog,
     homeworkSubmission: {
-      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }),
+      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }),
       updateMany: async ({ where, data }: any) => {
         if (where.id !== st.sub.id || (where.teacherScore !== undefined && where.teacherScore !== st.sub.teacherScore)) return { count: 0 };
         Object.assign(st.sub, data);
@@ -64,20 +64,21 @@ vi.mock("@/lib/db", async () => {
       teacherAssignment: { findMany: async () => [] },
       auditLog,
       homeworkSubmission: {
-        findUnique: async () => ({ ...st.sub, Homework: { classId: "class-A" } }),
-        findMany: async () => [{ ...st.sub, homeworkId: "hw-1", submittedAt: new Date(), aiFeedback: null, Homework: { title: "HW" }, Student: { user: { name: "S" } } }],
+        findUnique: async () => ({ ...st.sub, submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"], Homework: { classId: "class-A" } }),
+        findMany: async () => [{ ...st.sub, homeworkId: "hw-1", submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"], aiFeedback: null, Homework: { title: "HW" }, Student: { user: { name: "S" } } }],
       },
       $transaction: async (fn: (client: unknown) => Promise<unknown>) => fn(tx),
     },
   };
 });
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { POST } from "@/app/api/homework/grade/route";
 import { GET } from "@/app/api/teacher/classes/[classId]/homework-review/route";
 import { approveAiSuggestionRequest, overrideRequest } from "@/lib/gam/teacherReview";
 
 const post = async (body: Record<string, unknown>) => {
-  const res = await POST({ json: async () => ({ seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...(body as object) }) } as never);
+  const res = await POST({ json: async () => ({ seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }), ...(body as object) }) } as never);
   return { status: res.status, body: await res.json() };
 };
 const latest = () => st.audits.at(-1)?.id ?? null;

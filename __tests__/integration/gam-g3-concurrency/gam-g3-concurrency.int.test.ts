@@ -10,6 +10,7 @@
  * failure; the admission test below reports why it would skip.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { homeworkWork } from "@/lib/gam/seenWork";
 
 const url = process.env.DATABASE_URL ?? "";
 const loopback = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
@@ -73,7 +74,7 @@ describe.skipIf(!enabled)("G-3 official marks on real PostgreSQL", () => {
     (await loadOfficialHead(prisma, ids.school, submissionId))?.id ?? null;
   let loadOfficialHead: (db: any, schoolId: string, submissionId: string) => Promise<{ id: string; seq: number } | null>;
   const grade = (submissionId: string, teacherScore: number, expectedTeacherScore: number | null, expectedRevision: string | null = null) =>
-    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore, expectedRevision, seenTurnedInAt: "2026-11-05T10:00:00.000Z" }) }));
+    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore, expectedRevision, seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: null }) }) }));
   const audits = (submissionId: string) =>
     prisma.auditLog.count({ where: { action: "homework.grade.official", details: { path: ["submissionId"], equals: submissionId } } });
 

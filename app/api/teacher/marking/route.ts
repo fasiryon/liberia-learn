@@ -5,6 +5,7 @@ import { approvableMark, suggestedPercent } from "@/lib/assignments/marks";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
+import { assignmentWork, homeworkWork } from "@/lib/gam/seenWork";
 import { answerTexts, questionTexts } from "@/lib/homework/questions";
 import type { MarkingRow } from "@/lib/teacher/marking";
 
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
     });
     const work: MarkingRow[] = [
       ...assignments.filter((row) => (legacyAssignmentScoreAuthority(row) === "TEACHER") === marked).map((row) => ({
-        ...common(row, "assignment", row.Assignment, row.turnedInAt!), instructions: row.Assignment.description ?? "", points: row.Assignment.points,
+        ...common(row, "assignment", row.Assignment, row.turnedInAt!), seenWork: assignmentWork(row), instructions: row.Assignment.description ?? "", points: row.Assignment.points,
         answers: [{ question: null, answer: row.content ?? "" }], unreadable: false,
         mark: marked ? row.score : null, comment: marked ? row.feedback ?? "" : "", saved: { score: row.score }, href: null,
         suggestion: marked ? null : suggestion(row, row.Assignment.points, row.aiFeedback || null),
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
       ...homework.map((row) => {
         const questions = questionTexts(row.Homework.questions), answers = answerTexts(row.answers, questions.length);
         return {
-          ...common(row, "homework", row.Homework, row.submittedAt), instructions: row.Homework.instructions ?? "", points: 100,
+          ...common(row, "homework", row.Homework, row.submittedAt), seenWork: homeworkWork(row), instructions: row.Homework.instructions ?? "", points: 100,
           answers: questions.map((question, index) => ({ question, answer: answers[index] })), unreadable: row.answers !== null && !Array.isArray(row.answers),
           mark: row.teacherScore, comment: row.teacherNotes ?? "", saved: { score: row.teacherScore, revision: revisions.get(row.id) ?? null },
           href: user.role === "TEACHER" ? `/teacher/homework/${row.Homework.id}` : null,

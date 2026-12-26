@@ -50,8 +50,9 @@ vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn(async (...roles: string[]) => { if (!roles.includes(h.user.role)) throw Object.assign(new Error("Forbidden"), { status: 403 }); return h.user; }),
 }));
 vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => ({ schoolId: h.user.schoolId })) }));
-vi.mock("@/lib/ai/homework-grader", () => ({ HomeworkGrader: { gradeSubmission: h.grader } }));
+vi.mock("@/lib/ai/homework-grader", () => ({ HomeworkGrader: { suggest: h.grader } }));
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { GET as openHomework } from "@/app/api/homework/[id]/route";
 import { POST as grade } from "@/app/api/homework/grade/route";
 import { POST as review } from "@/app/api/homework/review/route";
@@ -105,7 +106,7 @@ describe.each([["review", review, {}], ["grade", grade, { teacherScore: 80, expe
     ["the class teacher after a move to another school", "TEACHER", "zoe", "s-1", "sub-c-9", 403],
   ] as const)("%s", async (_who, role, id, schoolId, submissionId, status) => {
     as(role, id, schoolId);
-    const res = await send(route, { submissionId, seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...extra });
+    const res = await send(route, { submissionId, seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["private"] }), ...extra });
     expect(res.status).toBe(status);
     if (status === 403) {
       expect(JSON.stringify(await res.json())).not.toContain("private");

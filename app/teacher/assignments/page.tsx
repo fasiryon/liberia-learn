@@ -36,6 +36,7 @@ type AssignmentSubmissionRow = {
   studentId: string;
   studentName: string;
   submittedAt: string | null;
+  seenWork: string;
   score: number | null;
   feedback: string;
   content: string;
@@ -239,7 +240,7 @@ export default function TeacherAssignmentsPage() {
           grade: mark,
           feedback: current.feedback,
           aiGradingAssistAction,
-          seenTurnedInAt: submission.submittedAt,
+          seenWork: submission.seenWork,
         }),
       });
       const data = await response.json();

@@ -9,7 +9,7 @@ import type { MarkingRow } from "@/lib/teacher/marking";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const row = (id: string, extra: Partial<MarkingRow> = {}): MarkingRow => ({
   key: `assignment:${id}`, kind: "assignment", id, workId: "work", title: "Fractions", classId: "c-1", className: "Grade 7", subject: "MATH", pupil: id, handedInAt: "2027-01-12T09:00:00.000Z", late: false,
-  href: null, instructions: "Show your steps.", answers: [{ question: null, answer: `Answer of ${id}` }], unreadable: false, points: 20, mark: null, comment: "", saved: { score: null }, suggestion: null, ...extra,
+  href: null, instructions: "Show your steps.", answers: [{ question: null, answer: `Answer of ${id}` }], unreadable: false, points: 20, mark: null, comment: "", saved: { score: null }, suggestion: null, seenWork: `shown-${extra.id ?? id}`, ...extra,
 });
 const idea = (percent: number, mark: number | null) => ({ percent, mark, reason: "Clear steps", comment: "Well done" });
 const homework = row("Hawa", { key: "homework:h-1", kind: "homework", id: "h-1", workId: "hw", title: "Halves", points: 100, saved: { score: null, revision: null }, href: "/teacher/homework/hw", answers: [{ question: "Half of 24?", answer: "" }] });
@@ -50,7 +50,7 @@ describe("the mark box", () => {
     await click(button("Use this mark")[0]);
     expect([mark().value, box.querySelector("textarea")!.value]).toEqual(["17", ""]);
     await save();
-    expect(sent).toEqual([{ url: "/api/teacher/assignments/submissions/Real/grade", body: { grade: 17, feedback: "", expectedScore: null, seenTurnedInAt: "2027-01-12T09:00:00.000Z" } }]);
+    expect(sent).toEqual([{ url: "/api/teacher/assignments/submissions/Real/grade", body: { grade: 17, feedback: "", expectedScore: null, seenWork: "shown-Real" } }]);
   });
 
   it("offers no mark for a possible placeholder", async () => {
@@ -83,7 +83,7 @@ describe("saving", () => {
     await start([homework]);
     expect(box.textContent).toContain("Half of 24?No answer");
     await type(mark(), "82.5"); await type(box.querySelector("textarea")!, " Check b "); await save();
-    expect(sent).toEqual([{ url: "/api/homework/grade", body: { submissionId: "h-1", teacherScore: 82.5, teacherNotes: "Check b", expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt: "2027-01-12T09:00:00.000Z" } }]);
+    expect(sent).toEqual([{ url: "/api/homework/grade", body: { submissionId: "h-1", teacherScore: 82.5, teacherNotes: "Check b", expectedTeacherScore: null, expectedRevision: null, seenWork: "shown-h-1" } }]);
     expect(box.textContent).toContain("Nothing to mark");
   });
 
@@ -106,7 +106,7 @@ describe("suggestions for several pupils", () => {
     expect(list.textContent).toContain("One: 17 out of 20Well done"); expect(list.textContent).not.toContain("Placeholder");
     reply = () => Response.json({ ok: true, approved: 1, approvedIds: ["One"], waiting: 0, changed: 1 });
     await click(button("Save these 2 marks")[0]);
-    expect(sent).toEqual([{ url: "/api/teacher/assignments/bulk-approve", body: { assignmentId: "work", marks: { One: 17, Two: 14 }, seenTurnedInAt: { One: "2027-01-12T09:00:00.000Z", Two: "2027-01-12T09:00:00.000Z" } } }]);
+    expect(sent).toEqual([{ url: "/api/teacher/assignments/bulk-approve", body: { assignmentId: "work", marks: { One: 17, Two: 14 }, seenWork: { One: "shown-One", Two: "shown-Two" } } }]);
     expect(box.textContent).toContain("1 mark is saved. 1 had changed, so nothing was saved there.");
   });
 });

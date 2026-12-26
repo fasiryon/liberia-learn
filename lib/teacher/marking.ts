@@ -2,6 +2,8 @@
 export type MarkingRow = {
   key: string; kind: "assignment" | "homework"; id: string; workId: string; title: string;
   classId: string; className: string; subject: string; pupil: string; handedInAt: string; late: boolean;
+  /** The name of this exact work. It goes back with the mark, so the mark is saved only for it. */
+  seenWork: string;
   /** The page of the whole homework, for its own teacher. */
   href: string | null;
   instructions: string; answers: { question: string | null; answer: string }[];

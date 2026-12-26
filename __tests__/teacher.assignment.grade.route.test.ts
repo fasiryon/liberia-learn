@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assignmentWork } from "@/lib/gam/seenWork";
 
 const mockRequireRole = vi.hoisted(() => vi.fn());
 const mockFindUnique = vi.hoisted(() => vi.fn());
@@ -31,6 +32,8 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
     });
     mockFindUnique.mockResolvedValue({
       id: "submission-1",
+      turnedInAt: null,
+      content: "My essay",
       assignmentId: "assignment-1",
       studentId: "student-1",
       Assignment: {
@@ -71,7 +74,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
-          seenTurnedInAt: null,
+          seenWork: assignmentWork({ turnedInAt: null, content: "My essay" }),
         }),
       }) as any,
       { params: { id: "submission-1" } }
@@ -87,7 +90,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
     });
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "submission-1", turnedInAt: null },
+        where: { id: "submission-1", turnedInAt: null, content: "My essay" },
         data: expect.objectContaining({
           score: 88,
           feedback: "Strong effort with clear reasoning.",
@@ -128,7 +131,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
-          seenTurnedInAt: null,
+          seenWork: assignmentWork({ turnedInAt: null, content: "My essay" }),
         }),
       }) as any,
       { params: { id: "submission-1" } }
@@ -150,7 +153,7 @@ describe("PATCH /api/teacher/assignments/[id]/grade", () => {
         body: JSON.stringify({
           grade: 88,
           feedback: "Strong effort with clear reasoning.",
-          seenTurnedInAt: null,
+          seenWork: assignmentWork({ turnedInAt: null, content: "My essay" }),
         }),
       }) as any,
       { params: { id: "submission-1" } }

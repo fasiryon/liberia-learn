@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
-import { SeenTurnedInAt, isWorkSeen } from "@/lib/gam/seenWork";
+import { SeenWork, assignmentStillHolds, assignmentWork } from "@/lib/gam/seenWork";
 import { approvableMark, markOutOf } from "@/lib/assignments/marks";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
@@ -15,8 +15,8 @@ const BulkApproveSchema = z.object({
   assignmentId: z.string().min(1),
   /** The converted mark the teacher was shown for each piece of work. Only these are approved. */
   marks: z.record(z.string(), z.number().int().min(0)),
-  /** The hand-in time of each piece of work the teacher was shown. */
-  seenTurnedInAt: z.record(z.string(), SeenTurnedInAt),
+  /** The name of each piece of work the teacher was shown. */
+  seenWork: z.record(z.string(), SeenWork),
 });
 
 export async function POST(req: NextRequest) {
@@ -78,8 +78,7 @@ export async function POST(req: NextRequest) {
     // Work with no real suggestion, or that is not the work and the mark that were shown, stays for the teacher to mark.
     const shown = waiting.flatMap((row) => {
       const mark = approvableMark(row, assignment.points);
-      const seen = parsed.data.seenTurnedInAt[row.id];
-      return mark !== null && parsed.data.marks[row.id] === mark && seen !== undefined && isWorkSeen(row.turnedInAt, seen) ? [{ ...row, mark }] : [];
+      return mark !== null && parsed.data.marks[row.id] === mark && parsed.data.seenWork[row.id] === assignmentWork(row) ? [{ ...row, mark }] : [];
     });
 
     const now = new Date();
@@ -87,7 +86,7 @@ export async function POST(req: NextRequest) {
     const written = await Promise.all(
       shown.map((s) =>
         prisma.assignmentSubmission.updateMany({
-          where: { id: s.id, teacherApproved: false, aiGrade: s.aiGrade, turnedInAt: s.turnedInAt },
+          where: { id: s.id, teacherApproved: false, aiGrade: s.aiGrade, ...assignmentStillHolds(s) },
           data: {
             score: s.mark,
             feedback: s.aiFeedback ?? undefined,

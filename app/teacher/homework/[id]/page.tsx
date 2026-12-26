@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { GradeSubmissionForm } from "@/components/GradeSubmissionForm";
 import { AiReviewButton } from "@/components/AiReviewButton";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { answerTexts, questionTexts } from "@/lib/homework/questions";
 
 export const dynamic = "force-dynamic";
@@ -259,12 +260,12 @@ export default async function TeacherHomeworkDetail({
                               }
                               initialNotes={submission.teacherNotes || null}
                               initialRevision={revisions.get(submission.id) ?? null}
-                              seenTurnedInAt={submission.submittedAt.toISOString()}
+                              seenWork={homeworkWork(submission)}
                             />
                           </div>
                           <AiReviewButton
                             submissionId={submission.id}
-                            seenTurnedInAt={submission.submittedAt.toISOString()}
+                            seenWork={homeworkWork(submission)}
                             alreadyReviewed={submission.aiReviewed}
                           />
                         </div>

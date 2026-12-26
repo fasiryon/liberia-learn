@@ -58,7 +58,7 @@ vi.mock("@/lib/db", async () => {
     class: { findUnique: async ({ where }: { where: { id: string } }) => m.classes[where.id] ?? null },
     teacherAssignment: { findMany: async ({ where }: { where: Record<string, unknown> }) => m.assignments.filter((r) => Object.entries(where).every(([k, v]) => (r as Record<string, unknown>)[k] === v)) },
     homeworkSubmission: {
-      findUnique: async ({ where }: { where: { id: string } }) => (m.submission && m.submission.id === where.id ? m.submission : null),
+      findUnique: async ({ where }: { where: { id: string } }) => (m.submission && m.submission.id === where.id ? { ...m.submission, submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] } : null),
       update: m.outerWrite, findMany: async () => [],
     },
     grade: { findFirst: async () => m.existingGrade, update: m.outerWrite, create: m.outerWrite },
@@ -66,13 +66,14 @@ vi.mock("@/lib/db", async () => {
   } };
 });
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { POST } from "@/app/api/homework/grade/route";
 
 const T = (id: string, schoolId: string | null = "school-A"): Actor => ({ id, role: "TEACHER", schoolId });
 const ADMIN: Actor = { id: "admin-A", role: "ADMIN", schoolId: "school-A" };
 const grade = async (actor: Actor, body: Record<string, unknown> = { submissionId: "sub-1", teacherScore: 95, teacherNotes: "Good", expectedTeacherScore: null, expectedRevision: null }) => {
   m.actor = actor;
-  const res = await POST({ json: async () => ({ seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...body }) } as never);
+  const res = await POST({ json: async () => ({ seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }), ...body }) } as never);
   return res.status;
 };
 const noWrites = () => {
@@ -93,7 +94,7 @@ beforeEach(() => {
 describe("who may write the official grade", () => {
   it("the class teacher: one transaction writes the submission, the Grade (formula unchanged) and the audit", async () => {
     expect(await grade(T("teacher-A"))).toBe(200);
-    expect(m.txSubmissionUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sub-1", teacherScore: null, submittedAt: new Date("2026-11-05T10:00:00.000Z") }, data: { teacherScore: 95, teacherNotes: "Good" } }));
+    expect(m.txSubmissionUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sub-1", teacherScore: null, submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: { equals: ["Read"] } }, data: { teacherScore: 95, teacherNotes: "Good" } }));
     // mean(80, 95) = 87.5 -> 88, letter B: the existing formula
     expect(m.txGradeCreate).toHaveBeenCalledWith({ data: { classId: "class-A", studentId: "stu-A", percent: 88, letter: "B" } });
     expect(m.audit).toHaveBeenCalledTimes(1);

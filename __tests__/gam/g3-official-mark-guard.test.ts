@@ -36,7 +36,7 @@ vi.mock("@/lib/db", async () => {
     auditLog: { findFirst: async () => null, findMany: async () => [] }, // revision fence: no prior official audit in these cases
     homeworkSubmission: {
       update: m.txUpdate,
-      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z") }),
+      findUnique: async () => ({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }),
       updateMany: m.txUpdateMany,
       findMany: async () => { m.calls.push("findMany"); return [{ teacherScore: 70 }]; },
     },
@@ -47,17 +47,18 @@ vi.mock("@/lib/db", async () => {
       class: { findUnique: async () => ({ schoolId: "school-A", teacherId: "teacher-A" }) },
       teacherAssignment: { findMany: async () => [] },
       homeworkSubmission: {
-        findUnique: async () => ({ id: "sub-1", studentId: "stu-A", teacherScore: m.storedScore, Homework: { classId: "class-A" } }),
+        findUnique: async () => ({ id: "sub-1", submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"], studentId: "stu-A", teacherScore: m.storedScore, Homework: { classId: "class-A" } }),
       },
       $transaction: async (fn: (client: unknown) => Promise<unknown>) => fn(tx),
     },
   };
 });
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { POST } from "@/app/api/homework/grade/route";
 
 const post = async (body: Record<string, unknown>) => {
-  const res = await POST({ json: async () => ({ seenTurnedInAt: "2026-11-05T10:00:00.000Z", ...(body as object) }) } as never);
+  const res = await POST({ json: async () => ({ seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: ["Read"] }), ...(body as object) }) } as never);
   return { status: res.status, body: await res.json() };
 };
 const noOfficialWrite = () => {
@@ -83,8 +84,8 @@ describe("POST /api/homework/grade: duplicate and concurrent official-mark prote
   it("requires expectedTeacherScore (null or a number) before any write", async () => {
     expect((await post({ submissionId: "sub-1", teacherScore: 70 })).status).toBe(400);
     expect((await post({ submissionId: "sub-1", teacherScore: 70, expectedTeacherScore: "70" })).status).toBe(400);
-    for (const seenTurnedInAt of [undefined, null, "yesterday"]) {
-      expect((await post({ submissionId: "sub-1", teacherScore: 70, expectedTeacherScore: null, expectedRevision: null, seenTurnedInAt })).status).toBe(400);
+    for (const seenWork of [undefined, null, "2026-11-05T10:00:00.000Z"]) {
+      expect((await post({ submissionId: "sub-1", teacherScore: 70, expectedTeacherScore: null, expectedRevision: null, seenWork })).status).toBe(400);
     }
     expect(m.txUpdateMany).not.toHaveBeenCalled();
     noOfficialWrite();
@@ -93,7 +94,7 @@ describe("POST /api/homework/grade: duplicate and concurrent official-mark prote
   it("first mark: compare-and-set on the unmarked state, then Grade and audit in the same transaction", async () => {
     const res = await post({ submissionId: "sub-1", teacherScore: 70, expectedTeacherScore: null, expectedRevision: null });
     expect(res.status).toBe(200);
-    expect(m.txUpdateMany).toHaveBeenCalledWith({ where: { id: "sub-1", teacherScore: null, submittedAt: new Date("2026-11-05T10:00:00.000Z") }, data: { teacherScore: 70, teacherNotes: undefined } });
+    expect(m.txUpdateMany).toHaveBeenCalledWith({ where: { id: "sub-1", teacherScore: null, submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: { equals: ["Read"] } }, data: { teacherScore: 70, teacherNotes: undefined } });
     expect(m.gradeCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ classId: "class-A", studentId: "stu-A", percent: 70 }) });
     expect(m.audit).toHaveBeenCalledTimes(1);
   });
