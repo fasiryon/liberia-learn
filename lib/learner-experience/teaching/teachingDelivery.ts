@@ -3,8 +3,8 @@
  * the pupil's own projection. A reason names the step and the block only, never what the block says or its answer.
  */
 import { classifyActivity, localKeyBlocks } from "./answerBoundary";
-import { validateBlock } from "./registry";
-import { isInstructionPhase_1_1_only } from "./stemBlocks";
+import { isKnownRegistryVersion, validateBlockFor } from "./registries";
+import { isGatedCodeBlock, isKnownInstructionStandard, phasesForInstructionStandard } from "./stemBlocks";
 
 export type TeachingBlockProblem = Readonly<{ step: string; block: string; why: string }>;
 
@@ -14,8 +14,12 @@ type StepLike = Readonly<{ id?: unknown; type?: unknown; purpose?: unknown; teac
 const name = (value: unknown) => (typeof value === "string" && /^[\w.:-]{1,80}$/.test(value) ? value : "unnamed");
 const label = (block: any) => (block && typeof block === "object" && "id" in block ? `${name(block.type)} ${name(block.id)}` : name(block?.type));
 
-export function teachingBlockProblems(steps: unknown): TeachingBlockProblem[] {
+/** `versions` are the ones stored with the lesson; without them the first registry and standard apply. */
+export function teachingBlockProblems(steps: unknown, versions?: unknown): TeachingBlockProblem[] {
   if (!Array.isArray(steps)) return [];
+  const { registryVersion = "teaching-blocks/1.1.0", instructionStandard = "liberialearn-v4-instruction/1.0.0" } = (versions ?? {}) as { registryVersion?: unknown; instructionStandard?: unknown };
+  if (!isKnownRegistryVersion(registryVersion) || typeof instructionStandard !== "string" || !isKnownInstructionStandard(instructionStandard)) return [{ step: "all steps", block: "all blocks", why: "the app does not know the version of these blocks" }];
+  const phases = phasesForInstructionStandard(instructionStandard);
   return steps.flatMap((step: StepLike): TeachingBlockProblem[] => {
     const teaching = step?.teaching;
     if (teaching === undefined || teaching === null) return [];
@@ -24,12 +28,12 @@ export function teachingBlockProblems(steps: unknown): TeachingBlockProblem[] {
     const blocks = [...teaching.blocks, ...(teaching.visual ? [teaching.visual] : [])];
     if (step.type === "MASTERY_CHECK") return blocks.map((block) => ({ step: at, block: label(block), why: "a mastery check cannot hold teaching blocks" }));
     const activity = classifyActivity(step);
-    const unknownPhase = isInstructionPhase_1_1_only(teaching.phase) || (activity.kind === "AMBIGUOUS" && activity.reason !== "purpose_phase_conflict");
+    const unknownPhase = !phases.includes(teaching.phase) || (activity.kind === "AMBIGUOUS" && activity.reason !== "purpose_phase_conflict");
     const withAnswer = new Set<unknown>(localKeyBlocks(step));
     return [
       ...(unknownPhase ? [{ step: at, block: "all blocks", why: "the app cannot show this kind of step yet" }] : []),
       ...blocks.flatMap((block) => {
-        if (validateBlock(block).problems.length) return [{ step: at, block: label(block), why: "the app cannot show this block" }];
+        if (validateBlockFor(registryVersion, block).problems.length || isGatedCodeBlock(block as { type: string })) return [{ step: at, block: label(block), why: "the app cannot show this block" }];
         if (!withAnswer.has(block) || activity.kind === "TEACHING") return [];
         return [{ step: at, block: label(block), why: activity.kind === "INDEPENDENT" ? "it holds its answer in a step that pupils do on their own" : "it holds its answer and the step is not clearly a teaching step" }];
       }),

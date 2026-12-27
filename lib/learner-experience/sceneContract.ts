@@ -31,7 +31,7 @@ export function wordCount(text: string): number {
 
 /**
  * `registryVersion` is the Visual Teaching Block Registry the package was sealed under (its visual-teaching sidecar).
- * Omitted, blocks are checked exactly as before (1.1.0, context-free), so existing callers and draft.6 packages are
+ * Omitted, the versions stored with the lesson apply. With neither, blocks are checked exactly as before (1.1.0, context-free), so existing callers and draft.6 packages are
  * unchanged. Given, an unknown version fails closed, and 1.2.0+ blocks are checked by that registry with subject/grade
  * fit and same-package references, plus the student rules: no code blocks, STEM blocks in `blocks` only, and activity
  * links (GRAPH_BUILDER.sourceBlockId, DESIGN_CYCLE.measurement.tableId) inside one scene, because each scene is one
@@ -43,9 +43,9 @@ export function wordCount(text: string): number {
  */
 export function validateLessonExperience(experience: LessonExperience, options: Readonly<{ registryVersion?: string; instructionStandard?: string }> = {}): void {
   const fail = (code: string) => { throw new SceneContractError(code); };
-  const version = options.registryVersion;
+  const version = options.registryVersion ?? experience.teachingVersions?.registryVersion;
   if (version !== undefined && !isKnownRegistryVersion(version)) fail(`teaching_block_registry_unknown:${version}`);
-  const standard = options.instructionStandard;
+  const standard = options.instructionStandard ?? experience.teachingVersions?.instructionStandard;
   if (standard !== undefined && !isKnownInstructionStandard(standard)) fail(`instruction_standard_unknown:${standard}`);
   const versioned = version !== undefined && version !== "teaching-blocks/1.1.0";
   if (experience.contractVersion !== LESSON_EXPERIENCE_CONTRACT_VERSION) fail("experience_contract_unsupported");
