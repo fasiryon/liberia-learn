@@ -131,10 +131,25 @@ describe("runAgent — cross-cutting wiring", () => {
     expect(routedCompletion).not.toHaveBeenCalled();
   });
 
-  it("still lets a staff answer through when the check failed for another reason", async () => {
-    routedCompletion.mockResolvedValue(final("answer"));
-    moderateText.mockResolvedValue({ verdict: "UNCERTAIN", reason: "moderation_error" });
-    expect(await runAgent("cc-agent", "hi", ctx)).toMatchObject({ status: "SUCCESS", response: "answer" });
+  it("holds a staff answer back when the check failed for another reason, and says so", async () => {
+    const failed = { verdict: "UNCERTAIN", reason: "moderation_error", notChecked: true };
+    routedCompletion.mockResolvedValue(final("unchecked answer"));
+    moderateText.mockResolvedValueOnce({ verdict: "SAFE" }).mockResolvedValue(failed);
+    expect(await runAgent("cc-agent", "hi", ctx)).toMatchObject({ status: "ESCALATED", response: expect.stringMatching(/could not be checked.*try again/) });
+    expect(JSON.stringify(persistInvocation.mock.calls)).not.toContain("unchecked answer");
+    expect(routedCompletion).toHaveBeenCalledTimes(1);
+    expect(enqueueEscalation).toHaveBeenCalledWith(expect.objectContaining({ priority: "MEDIUM", reason: expect.stringContaining("not a safety finding") }));
+    routedCompletion.mockClear();
+    expect(await runAgent("cc-agent", "hi", ctx)).toMatchObject({ status: "FAILURE", response: expect.stringMatching(/could not be checked.*try again/) });
+    expect(routedCompletion).not.toHaveBeenCalled();
+  });
+
+  it("does not release a staff answer that the check is unsure about twice", async () => {
+    routedCompletion.mockResolvedValue(final("doubtful answer"));
+    moderateText.mockResolvedValueOnce({ verdict: "SAFE" }).mockResolvedValue({ verdict: "UNCERTAIN", reason: "borderline" });
+    const r = await runAgent("cc-agent", "hi", ctx);
+    expect(r).toMatchObject({ status: "ESCALATED", response: expect.stringMatching(/ask in another way, or try again/) });
+    expect(enqueueEscalation).toHaveBeenCalledWith(expect.objectContaining({ priority: "HIGH" }));
   });
 
   it("regenerates once when output is UNSAFE, then succeeds if the retry is SAFE", async () => {
@@ -160,7 +175,8 @@ describe("runAgent — cross-cutting wiring", () => {
       .mockResolvedValueOnce({ verdict: "UNSAFE", reason: "x" }); // output pass 2
     const r = await runAgent("cc-agent", "hi", ctx);
     expect(r.status).toBe("ESCALATED");
-    expect(r.response).toBeNull();
+    expect(r.response).toMatch(/did not clear this.*ask in another way/);
+    expect(JSON.stringify(persistInvocation.mock.calls)).not.toContain("still bad");
     expect(enqueueEscalation).toHaveBeenCalledTimes(1);
     expect(enqueueEscalation.mock.calls[0][0]).toMatchObject({
       agentName: "cc-agent",
@@ -183,5 +199,20 @@ describe("runAgent — cross-cutting wiring", () => {
       (m: { role: string }) => m.role === "user"
     );
     expect(firstUserMsg.content).toBe("english question");
+  });
+
+  it.each([
+    ["unsafe", { verdict: "UNSAFE", reason: "x" }],
+    ["unsure", { verdict: "UNCERTAIN", reason: "borderline" }],
+    ["not run", { verdict: "UNCERTAIN", reason: "moderation_error", notChecked: true }],
+  ])("shows staff the checked English answer when the check of the translation is %s", async (_label, verdict) => {
+    detectLanguage.mockResolvedValue("fr");
+    translateToEnglish.mockResolvedValue("english question");
+    translateFromEnglish.mockResolvedValue("uncleared translation");
+    routedCompletion.mockResolvedValue(final("english answer"));
+    moderateText.mockImplementation(async (text: string) => text === "uncleared translation" ? verdict : { verdict: "SAFE" });
+    const r = await runAgent("cc-agent", "question française", ctx);
+    expect(r).toMatchObject({ status: "SUCCESS", response: "english answer" });
+    expect(JSON.stringify(persistInvocation.mock.calls)).not.toContain("uncleared translation");
   });
 });

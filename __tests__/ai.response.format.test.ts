@@ -12,6 +12,9 @@ vi.mock("@/lib/ai/routedCompletion", () => ({
   routedCompletion: mockRoutedCompletion,
 }));
 
+// A working safety check that clears the text. What happens when it does not is tested in groundedAnswerService.test.ts.
+vi.mock("@/lib/agents/moderation", () => ({ moderateText: async () => ({ verdict: "SAFE" }) }));
+
 import { answerGroundedQuestion } from "@/lib/ai/rag/groundedAnswerService";
 
 describe("AI trust response format", () => {
