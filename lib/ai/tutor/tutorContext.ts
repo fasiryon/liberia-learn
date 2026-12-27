@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { learnerRowAllowed, learnerScopeAllows, learnerVisibilityWhere } from "@/lib/curriculum/learnerEligibility";
+import { learnerRowAllowed, learnerScopeAllows } from "@/lib/curriculum/learnerEligibility";
 import { buildCurriculumContentSnapshotV1 } from "@/lib/curriculum/provenance/snapshot";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { getCanonicalSubjectCode } from "@/lib/curriculum/subjectTaxonomy";
@@ -78,11 +78,6 @@ function eligible(row: LessonRow, scope: Scope): boolean {
   return true;
 }
 
-function learnerBody(projected: Record<string, unknown>): string {
-  const body = text(projected.body_standard) || text(projected.body);
-  return hasRestrictedTutorText(body) ? "" : body;
-}
-
 export function tutorStrength(sources: RetrievedChunk[]): TutorGroundingStrength {
   const tiers = sources.filter((source) => source.content.trim()).map((source) => source.tutorTier ?? 3);
   return tiers.some((tier) => tier <= 1) ? "STRONG" : tiers.includes(2) ? "MEDIUM" : "WEAK";
@@ -151,8 +146,12 @@ export async function resolveTutorContext(
     const mayRead = (candidate: LessonRow) => learnerScopeAllows(tx, candidate, scope);
     if (!await mayRead(row)) denied();
     const projected = projectStudentLessonPayload(row.payload);
+    // An older-format lesson has no steps, so nothing says which part is a question. The helper stays closed for all of it.
+    if (!projected.lessonExperience) {
+      throw Object.assign(new Error("The AI helper does not cover this lesson. Ask your teacher for help."), { status: 403 });
+    }
     let experience: LessonExperience | null = null;
-    if (projected.lessonExperience) {
+    {
       experience = projected.lessonExperience as LessonExperience;
       try { validateLessonExperience(experience); } catch { denied(); }
       const release = experience.authority.releaseId ? publishedRelease(experience.authority.releaseId) : null;
@@ -183,42 +182,9 @@ export async function resolveTutorContext(
       sources.push(chunk(row, `${title}: ${scene.title}`, scene.content.body, 0, "Current scene", `scene:${scene.id}`));
     }
     const body = experience ? experience.scenes.filter((candidate) => sceneAllowsTutor(candidate) && (!objectiveIds.length || candidate.objectiveIds.some((id) => objectiveIds.includes(id))))
-      .map((candidate) => candidate.content.body).filter((value) => !hasRestrictedTutorText(value)).join("\n\n") : learnerBody(projected);
+      .map((candidate) => candidate.content.body).filter((value) => !hasRestrictedTutorText(value)).join("\n\n") : "";
     if (body) sources.push(chunk(row, title, body, 0, "Current lesson"));
     const relatedBindings = bindingValid ? release!.contentBindings.filter((candidate) => candidate.contentType === "LESSON" && candidate.contentId !== row.contentId && (candidate.conceptId === binding.conceptId || release!.prerequisites.some((edge) => edge.toConceptId === binding.conceptId && edge.fromConceptId === candidate.conceptId))) : [];
-    // Do not query broad grade/subject until exact and explicitly linked scopes are exhausted.
-    if (!sources.length) {
-      const linkedIds = relatedBindings.map((candidate) => candidate.contentId);
-      await collectRelated({ OR: [...(linkedIds.length ? [{ contentId: { in: linkedIds } }] : []), ...(row.unitId ? [{ unitId: row.unitId }] : [])] }, false);
-    }
-    if (!sources.length) await collectRelated({}, true);
-    async function collectRelated(placement: Prisma.CurriculumContentWhereInput, broad: boolean) {
-      let cursor: string | undefined;
-      for (let page = 0; page < 5 && sources.length < 5; page++) {
-        const candidates = await tx.curriculumContent.findMany({
-          where: { ...placement, id: { not: row!.id }, grade: row!.grade, subject: row!.subject, versionId: row!.versionId,
-            contentType: { equals: "lesson", mode: "insensitive" }, status: { in: ["published", "approved"], mode: "insensitive" },
-            AND: [
-              { OR: [{ lessonType: null }, { lessonType: { not: "assessment", mode: "insensitive" } }] },
-              learnerVisibilityWhere(scope),
-            ],
-          }, include, orderBy: { contentId: "asc" }, take: 20,
-          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        });
-        for (const candidate of candidates) {
-          if (!eligible(candidate, scope) || !await mayRead(candidate) || candidate.versionId !== row!.versionId) continue;
-          const link = relatedBindings.find((item) => item.contentId === candidate.contentId);
-          if (link && (link.contentVersion !== candidate.version || (link.contentSha256 && link.contentSha256 !== lessonPayloadSha256(candidate.payload)))) continue;
-          const safe = projectStudentLessonPayload(candidate.payload);
-          const relatedBody = learnerBody(safe);
-          if (relatedBody) sources.push(chunk(candidate, text(safe.title) || candidate.title || candidate.contentId, relatedBody,
-            broad ? 3 : link && link.conceptId === binding?.conceptId ? 1 : 2, broad ? "Other lesson in this subject" : "Supporting lesson"));
-          if (sources.length >= 5) break;
-        }
-        if (candidates.length < 20) break;
-        cursor = candidates.at(-1)!.id;
-      }
-    }
     const releaseId = experience?.authority.releaseId ?? (bindingValid ? release!.id : row.versionId);
     if (identity.releaseId && identity.releaseId !== releaseId) stale();
     return finish({ ...empty, subject: row.subject, lesson: { id: row.id, contentId: row.contentId, title, version: row.version, revisionId: row.provenance?.currentRevisionId ?? null },

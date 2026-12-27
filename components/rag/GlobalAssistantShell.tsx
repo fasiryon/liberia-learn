@@ -647,8 +647,10 @@ export default function GlobalAssistantShell({
     }
   }
 
-  // Lesson pages own the lesson-help panel; avoid two competing tutors.
-  if (nativeHelpBlocked || pathname === "/student/learn" || (/^\/student\/lessons\//.test(pathname) && assignedNativeTutorPath !== pathname)) return null;
+  // Beside a lesson, the box shows only where the lesson player has named the step that is open.
+  // An older-format lesson names none, and the server refuses it too.
+  const lessonWithoutStep = /^\/student\/lessons?\//.test(pathname) && nativeHelpPolicy?.pathname !== pathname;
+  if (nativeHelpBlocked || lessonWithoutStep || pathname === "/student/learn" || (/^\/student\/lessons\//.test(pathname) && assignedNativeTutorPath !== pathname)) return null;
 
   const assistant = (
     <div

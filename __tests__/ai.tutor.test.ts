@@ -20,6 +20,7 @@ const mockAiInteractionLogAggregate = vi.hoisted(() => vi.fn());
 const mockAiInteractionLogCreate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
+vi.mock("@/lib/flags", () => ({ isAiTutorFlagEnabled: async () => true }));
 vi.mock("@/lib/serverFlags", () => ({
   isAiTutorEnabled: mockIsAiTutorEnabled,
   isRagTutorEnabled: mockIsRagTutorEnabled,

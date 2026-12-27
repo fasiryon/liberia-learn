@@ -13,6 +13,8 @@ vi.mock("@/lib/auth", () => ({
   requireUser: mockRequireUser,
 }));
 
+vi.mock("@/lib/flags", () => ({ isAiTutorFlagEnabled: async () => true }));
+
 vi.mock("@/lib/serverFlags", async () => {
   const actual = await vi.importActual<any>("@/lib/serverFlags");
   return {

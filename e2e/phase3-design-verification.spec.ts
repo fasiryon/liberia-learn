@@ -24,13 +24,11 @@ test("BrandMark pencil SVG present on homepage", async ({ page }) => {
   await expect(pencilSvg).toBeVisible();
 });
 
-test("PencilButton present in student lesson view", async ({ page }) => {
+test("no AI help on an older-format lesson", async ({ page }) => {
   await loginStudent(page);
   await page.goto(`${BASE}/student/lessons/cha-demo-student1-multimedia-lesson`);
-  const pencilBtn = page.locator(
-    '[aria-label="Ask the tutor"], [aria-label="Open tools"]',
-  ).first();
-  await expect(pencilBtn).toBeVisible();
+  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.locator('[aria-label="Ask the tutor"]')).toHaveCount(0);
 });
 
 test("Lab badges use pencil palette colors", async ({ page }) => {

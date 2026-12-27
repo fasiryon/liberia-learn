@@ -11,7 +11,7 @@ import { getAssistantRoleConfig, resolveAllowedMode } from "@/lib/ai/rag/assista
 import { resolveAssistantAudienceScope } from "@/lib/ai/rag/audienceScope";
 import { requireUser } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { isRagTutorEnabled } from "@/lib/serverFlags";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 import type {
   RetrievalContext,
   RetrievalContextMode,
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
   const traceId = randomUUID();
 
   try {
-    if (!isRagTutorEnabled()) {
+    if (!(await isAiHelperOpen())) {
       return NextResponse.json({ error: "rag_disabled" }, { status: 404 });
     }
 

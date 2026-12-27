@@ -16,6 +16,7 @@ vi.mock("@/lib/serverFlags", () => ({
   getAiBudgetMonthlyCap: mockGetAiBudgetMonthlyCap,
   isAiTrustIndicatorsEnabled: () => false,
 }));
+vi.mock("@/lib/flags", () => ({ isAiTutorFlagEnabled: async () => true }));
 vi.mock("@/lib/ai/router", () => ({ routedCompletion: mockRoutedCompletion }));
 vi.mock("@/lib/audit", () => ({ logAudit: mockLogAudit }));
 vi.mock("@/lib/metrics/events", () => ({ recordMetricEvent: mockRecordMetricEvent }));

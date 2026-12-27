@@ -101,14 +101,14 @@ describe("getFlag", () => {
 
   it("5. returns Edge Config value when available", async () => {
     mockEdgeGet.mockResolvedValueOnce(false);
-    const result = await getFlag("feature:ai_tutor", true);
+    const result = await getFlag("feature_example", true);
     expect(result).toBe(false);
-    expect(mockEdgeGet).toHaveBeenCalledWith("feature:ai_tutor");
+    expect(mockEdgeGet).toHaveBeenCalledWith("feature_example");
   });
 
   it("6. returns defaultValue when Edge Config throws", async () => {
     mockEdgeGet.mockRejectedValueOnce(new Error("Edge Config unavailable"));
-    const result = await getFlag("feature:ai_tutor", true);
+    const result = await getFlag("feature_example", true);
     expect(result).toBe(true);
   });
 });

@@ -137,8 +137,10 @@ async function surfaces(target: Row) {
 beforeEach(() => { db.row = null; requireRole.mockReset(); });
 
 describe("P1-C learner eligibility: list, detail and Tutor agree", () => {
+  // These are older-format lessons: a pupil who may open one is told that it has no helper (403). A pupil who may not
+  // open it learns nothing about it (404).
   it.each(ALLOWED)("allowed on every surface: %s", async (_name, target) => {
-    expect(await surfaces(target)).toEqual({ listed: true, detail: 200, tutor: 200 });
+    expect(await surfaces(target)).toEqual({ listed: true, detail: 200, tutor: 403 });
   });
 
   it.each(DENIED)("denied on every surface: %s", async (_name, target) => {

@@ -27,13 +27,21 @@ export async function getFlag(key: string, defaultValue = true): Promise<boolean
 
 // ── Named async flag helpers (Edge Config keys) ───────────────────────────────
 
+/** Vercel accepts only letters, digits, "_" and "-" in a key, so a name with ":" can never be read. */
+export const AI_TUTOR_FLAG = "feature_ai_tutor";
+
 /**
- * AI Tutor Edge Config kill-switch. Default ON (env var AI_TUTOR_ENABLED already
- * gates the feature; this flag lets ops disable instantly without redeploy).
- * Edge key: feature:ai_tutor
+ * The one off switch for the AI helper: every helper route, page and box asks it.
+ * It is open only while the stored value is exactly `true`. A missing or other value, a missing
+ * store and a failed read all mean closed.
  */
 export async function isAiTutorFlagEnabled(): Promise<boolean> {
-  return getFlag("feature:ai_tutor", true);
+  try {
+    return (await get(AI_TUTOR_FLAG)) === true;
+  } catch (error) {
+    console.error("[flags] the AI helper stays closed, because its switch could not be read:", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
 }
 
 /** Live SMS delivery. Default ON. Edge key: feature:sms */

@@ -39,8 +39,7 @@ export async function POST(req: NextRequest) {
     if (!isAiTutorEnabled()) {
       return NextResponse.json({ error: "ai_tutor_disabled" }, { status: 404 });
     }
-    // Edge Config kill-switch: can disable instantly without redeploy
-    // Defaults ON when Edge Config is unavailable (env var already guards)
+    // The off switch works without a redeploy. A switch that cannot be read means closed.
     if (!(await isAiTutorFlagEnabled())) {
       return NextResponse.json({ error: "ai_tutor_disabled" }, { status: 404 });
     }
