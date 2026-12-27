@@ -102,10 +102,14 @@ const provider = z.enum(["anthropic", "openai", "grok"]);
 const liveOptions = z.strictObject({ mode: z.literal("LIVE"), order: z.string().regex(/^GO-[A-Z0-9-]+$/), allocation: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/),
   author: provider, evaluate: provider, critique: provider, usd: z.number().positive().max(LIVE_MAX_RUN_USD),
   maxOutputTokens: z.number().int().min(1).max(8000), maxCalls: z.number().int().min(1).max(HARD_CALL_CEILING),
-  callTimeoutMs: z.number().int().min(DEFAULT_CALL_TIMEOUT_MS).max(MAX_CALL_TIMEOUT_MS), envFile: z.string().min(1), out: z.string().min(1) });
+  callTimeoutMs: z.number().int().min(DEFAULT_CALL_TIMEOUT_MS).max(MAX_CALL_TIMEOUT_MS), envFile: z.string().min(1), out: z.string().min(1),
+  /** Owner 12-25: the lesson step only, with this many tries. Must match an allocation scoped LESSON_PRACTICE. */
+  lessonPractice: z.number().int().min(2).max(5).optional(),
+  /** A full run: how many tries the lesson step gets. Never together with practice. */
+  lessonAttempts: z.number().int().min(2).max(5).optional() });
 export type LiveOptions = z.infer<typeof liveOptions>;
 
-const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out"];
+const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out", "--lesson-practice", "--lesson-attempts"];
 
 export function parseLiveArguments(args: string[]): LiveOptions {
   if (args[0] !== "--live") throw new Error("factory_live_flag_required");
@@ -121,11 +125,14 @@ export function parseLiveArguments(args: string[]): LiveOptions {
     pairs.some((pair) => !["author", "evaluate", "critique"].includes(pair[0]))) throw new Error("factory_cli_providers_invalid");
   const routes = Object.fromEntries(pairs) as Record<"author" | "evaluate" | "critique", string>;
   for (const role of ["author", "evaluate", "critique"] as const) if (routes[role] !== LIVE_ROLE_PROVIDERS[role]) throw new Error(`factory_live_provider_not_allowed:${role}=${routes[role]}`);
+  if (values.has("--lesson-practice") && values.has("--lesson-attempts")) throw new Error("factory_cli_argument_invalid");
   return liveOptions.parse({ mode: "LIVE", order: values.get("--order"), allocation: values.get("--allocation"), ...routes,
     usd: Number(values.get("--budget-usd")), maxOutputTokens: Number(values.get("--max-output-tokens") ?? 8000),
     maxCalls: Number(values.get("--max-calls") ?? 30),
     // T2 ruling 2026-12-22 #2: 30 s unless this order pins its own deadline, never above 90 s. The value is part of requestHash.
-    callTimeoutMs: Number(values.get("--call-timeout-ms") ?? DEFAULT_CALL_TIMEOUT_MS), envFile: values.get("--env-file"), out: values.get("--out") });
+    callTimeoutMs: Number(values.get("--call-timeout-ms") ?? DEFAULT_CALL_TIMEOUT_MS), envFile: values.get("--env-file"), out: values.get("--out"),
+    ...(values.has("--lesson-practice") ? { lessonPractice: Number(values.get("--lesson-practice")) } : {}),
+    ...(values.has("--lesson-attempts") ? { lessonAttempts: Number(values.get("--lesson-attempts")) } : {}) });
 }
 
 /** The factory's own independence rule, unchanged: a reviewer must not share the author's model family. */
@@ -136,10 +143,10 @@ export function assertLiveRouting(options: LiveOptions): void {
 const allocationFile = z.strictObject({ schemaVersion: z.literal(LIVE_ALLOCATIONS_SCHEMA_VERSION), approvalId: z.string().regex(/^[A-Za-z0-9._:-]{1,160}$/),
   capUsd: z.number().positive(), validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   allocations: z.array(z.strictObject({ id: z.string(), orderId: z.string(), sourceCommit: z.string().regex(/^[a-f0-9]{40}$/), usd: z.number().positive(),
-    status: z.enum(["AVAILABLE", "CLAIMED", "COMPLETED", "STOPPED"]) })) });
+    scope: z.literal("LESSON_PRACTICE").optional(), status: z.enum(["AVAILABLE", "CLAIMED", "COMPLETED", "STOPPED"]) })) });
 export type LiveAllocationFile = z.infer<typeof allocationFile>;
 
-export function checkLiveAllocation(file: unknown, input: { orderId: string; allocationId: string; budgetUsd: number; sourceCommit: string; today: string }) {
+export function checkLiveAllocation(file: unknown, input: { orderId: string; allocationId: string; budgetUsd: number; sourceCommit: string; today: string; lessonPractice?: number }) {
   const refuse = (why: string): never => { throw new Error(`factory_live_allocation_refused:${why}`); };
   const parsed = allocationFile.safeParse(file);
   if (!parsed.success) return refuse("file_invalid");
@@ -153,6 +160,8 @@ export function checkLiveAllocation(file: unknown, input: { orderId: string; all
   if (row.status !== "AVAILABLE") refuse("allocation_not_available");
   if (row.orderId !== input.orderId) refuse("order_mismatch");
   if (row.sourceCommit !== input.sourceCommit) refuse("source_commit_mismatch");
+  // A practice allocation pays for the lesson step only, and a full run is never bought by one (or the reverse).
+  if ((row.scope === "LESSON_PRACTICE") !== (input.lessonPractice !== undefined)) refuse("scope_mismatch");
   if (row.usd > LIVE_MAX_RUN_USD || input.budgetUsd > row.usd) refuse("budget_over_allocation");
   return { ...row, approvalId: f.approvalId };
 }
@@ -203,28 +212,53 @@ export function assertNoKeyMaterial(files: Record<string, string>, keys: Record<
 
 type Transport = (options: RouterOptions & { provider: PinnedProvider }, network: undefined, call: { timeoutMs: number }) => Promise<RouterResult>;
 
+const LESSON_PROMPT_KEY = "curriculum.v2.lesson";
 /** The only live transport: OpenAI-only, through the spend-stop ledger. Any deviation stops the run. */
-export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string }) {
+export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string; lessonPractice?: boolean; keys?: Record<string, string> }) {
   const spending = createSpendStoppedCompletion({ ledgerPath: input.ledgerPath, requestId: input.requestId, orderId: input.orderId,
     sourceCommit: input.sourceCommit, requestHash: input.requestHash, ownerToken: input.ownerToken, complete: input.transport });
+  // Atlas 12-27: once a paid reply cannot be recorded, nothing more is bought. A retry would buy the same text again.
+  let recordStop: string | null = null, sent = 0;
   const complete: ModelComplete = async (options) => {
+    if (recordStop) throw new Error(recordStop);
     if (!LIVE_ALLOWED_PROVIDERS.includes(options.provider as PinnedProvider)) throw new Error(`factory_live_provider_not_allowed:${String(options.provider)}`);
+    // A practice budget buys the lesson prompt only, whatever the rest of the run asks for. Refused before the ledger and the call.
+    if (input.lessonPractice && options.aiUsage?.promptKey !== LESSON_PROMPT_KEY) throw new Error(`factory_live_practice_prompt_not_allowed:${String(options.aiUsage?.promptKey)}`);
+    const call = `${input.requestId}:${++sent}`;
     const result = await spending.complete(options);
     // Atlas #3: the call is SETTLED in the ledger by now; persist its usage before the run continues (the accepted spending
     // stop is unchanged, so usage lives in a sidecar journal next to the ledger).
-    appendUsageRecord(input.ledgerPath, { provider: options.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
+    try {
+      recordStop = "factory_live_record_failed";
+      if (readSpendLedger(input.ledgerPath).calls[call]?.status !== "SETTLED") throw new Error("call_not_settled");
+      appendUsageRecord(input.ledgerPath, { call, provider: options.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
       estimatedCostUSD: result.estimatedCostUSD });
+      // Paid text is kept at once, so a run that stops later still shows what was written. Checked for keys before it touches the disk.
+      const reply = { call, promptKey: options.aiUsage?.promptKey ?? null, provider: options.provider, model: result.model, unusable: result.unusable ?? null, content: result.content };
+      try { assertNoKeyMaterial({ reply: JSON.stringify(reply) }, input.keys ?? {}); } catch { recordStop = "factory_live_key_material_in_reply"; throw new Error(recordStop); }
+      appendLine(replyJournalPath(input.ledgerPath), reply);
+      recordStop = null;
+    } catch { throw new Error(recordStop!); } // the system's own message could hold a path; the code holds nothing
     return result;
   };
-  return Object.assign(complete, { finish: spending.finish });
+  return Object.assign(complete, { recordStop: () => recordStop, finish: () => { if (recordStop) throw new Error(recordStop); spending.finish(); } });
 }
 
 export const usageJournalPath = (ledgerPath: string) => `${ledgerPath}.usage.jsonl`;
-type UsageRecord = { provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
-function appendUsageRecord(ledgerPath: string, record: UsageRecord) {
-  const fd = openSync(usageJournalPath(ledgerPath), "a", 0o600);
-  try { writeSync(fd, JSON.stringify(record) + "\n"); fsyncSync(fd); } finally { closeSync(fd); }
+/** Holds answers: protected like the lesson itself, and never part of a pupil's files. */
+export const replyJournalPath = (ledgerPath: string) => `${ledgerPath}.replies.jsonl`;
+function appendLine(file: string, record: unknown) {
+  const fd = openSync(file, "a", 0o600);
+  const line = Buffer.from(JSON.stringify(record) + "\n", "utf8");
+  try { if (writeSync(fd, line) !== line.length) throw new Error("short_write"); fsyncSync(fd); } finally { closeSync(fd); }
 }
+/** The first copy of the answers goes here, so the folder gets the same check as the output, and old journals are never added to. */
+export function assertJournalsReady(ledgerPath: string, repoRoot: string): void {
+  if (checkProtectedOutputContainment(path.dirname(ledgerPath), repoRoot).status !== "PASS") throw new Error("factory_live_journal_not_protected");
+  if ([usageJournalPath(ledgerPath), replyJournalPath(ledgerPath)].some((file) => existsSync(file))) throw new Error("factory_live_journal_exists");
+}
+type UsageRecord = { call?: string; provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
+const appendUsageRecord = (ledgerPath: string, record: UsageRecord) => appendLine(usageJournalPath(ledgerPath), record);
 export function readUsageJournal(ledgerPath: string): UsageRecord[] {
   if (!existsSync(usageJournalPath(ledgerPath))) return [];
   return readFileSync(usageJournalPath(ledgerPath), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as UsageRecord);
@@ -256,11 +290,11 @@ export async function authorizeLiveRun(options: LiveOptions, injected: LiveInjec
   const approvedSource = named.length === 1 && typeof named[0].sourceCommit === "string" && /^[a-f0-9]{40}$/.test(named[0].sourceCommit) ? named[0].sourceCommit : injected.repositoryCommit;
   const executionPin = resolveExecutionPin(injected.repositoryCommit, approvedSource, injected.executionAncestry ?? gitExecutionAncestry);
   const allocation = checkLiveAllocation(injected.allocations, { orderId: options.order, allocationId: options.allocation, budgetUsd: options.usd,
-    sourceCommit: executionPin, today: injected.today });
+    sourceCommit: executionPin, today: injected.today, lessonPractice: options.lessonPractice });
   // Atlas #4: claim against the cumulative pilot balance BEFORE any key is read; a failure before any provider call
   // settles the claim at $0 (never silently released, never left counting a phantom spend).
   if (injected.pilotBalanceFile) claimPilotBudget(injected.pilotBalanceFile, { allocationId: allocation.id, approvalId: allocation.approvalId,
-    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd });
+    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd, scope: options.lessonPractice ? "LESSON_PRACTICE" : "FULL_PACKAGE" });
   let keys: Record<string, string>;
   try {
     keys = (injected.loadKeys ?? loadProviderKeys)(options.envFile, [options.author, options.evaluate, options.critique]);
@@ -313,11 +347,12 @@ export async function runLiveCli(args: string[]) {
   // wx: a second run on the same allocation fails here, before any call (the pilot claim then settles at $0).
   // maxCalls was checked against the order's approved ceiling in authorizeLiveRun; the ledger now enforces that same number.
   let ownerToken: string;
-  try { initializeSpendLedger(ledgerPath, { approvalId: auth.allocation.approvalId, capUsd: options.usd, validOn: today, timeZone: "America/New_York", policy: { callTimeoutMs: options.callTimeoutMs },
+  try { assertJournalsReady(ledgerPath, process.cwd());
+    initializeSpendLedger(ledgerPath, { approvalId: auth.allocation.approvalId, capUsd: options.usd, validOn: today, timeZone: "America/New_York", policy: { callTimeoutMs: options.callTimeoutMs },
     allocations: [{ requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, maxUsd: options.usd, maxCalls: options.maxCalls }] });
     ownerToken = acquireSpendOwnership(ledgerPath).token;
   } catch (error) { settlePilotClaim(pilotBalanceFile, auth.allocation.id, { status: "SETTLED", actualUsd: 0 }); throw error; }
-  const complete = createLiveCompletion({ ledgerPath, requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
+  const complete = createLiveCompletion({ ledgerPath, lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id, keys: auth.keys, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
     transport: (request, _network, call) => {
       const apiKey = auth.keys[PINNED_MODELS[request.provider].key];
       if (!apiKey) throw new Error(`provider_key_missing:${request.provider}`); // never fall back to an ambient key
@@ -326,7 +361,7 @@ export async function runLiveCli(args: string[]) {
   const roleProviders = Object.fromEntries(FACTORY_ROLES.map((role) => [role, role === "INDEPENDENT_QUALITY_REVIEWER" ? options.evaluate : options.author])) as Parameters<typeof runModelFactory>[0]["roleProviders"];
   let factory: Awaited<ReturnType<typeof runModelFactory>> | null = null, failure: string | null = null;
   try {
-    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
+    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, ...(options.lessonPractice ? { lessonPractice: { attempts: options.lessonPractice } } : {}), ...(options.lessonAttempts ? { lessonAttempts: options.lessonAttempts } : {}), blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
       budget: { usd: options.usd, calls: options.maxCalls, tokens: 6_000_000, maxOutputTokens: options.maxOutputTokens, lessonMaxOutputTokens: LESSON_MAX_OUTPUT_TOKENS }, recordedAt: new Date().toISOString() });
     complete.finish();
   } catch (error) {
@@ -380,9 +415,11 @@ export async function runLiveCli(args: string[]) {
       allocationStatus: ledger.allocations[auth.allocation.id].status, ledgerHash: ledger.hash, calls },
     tokens: usage.tokens, usage: usage.usage, pilotSettlement,
     models: [...new Set(calls.map((call) => call.model))], outputFingerprint: factory ? factory.proofHash : null,
-    // No proof is returned on failure, so no partial output exists to fingerprint: stated, not implied.
-    partialOutput: factory ? "NONE" : "UNAVAILABLE", generation }, factory);
-  const files: Record<string, string> = { "summary.json": bytes(summary), ...(factory ? { "proof.json": bytes(factory), "receipts.json": bytes(receipts) } : {}) };
+    // Without a proof, the replies that were paid for are still in replies.jsonl: unchecked text, never a package.
+    // A record that could not be written is named first: what is saved is then known to be incomplete.
+    partialOutput: complete.recordStop() ? "INCOMPLETE_RECORDS" : factory ? "NONE" : existsSync(replyJournalPath(ledgerPath)) ? "UNCHECKED_REPLIES" : "UNAVAILABLE", generation }, factory);
+  const replies = existsSync(replyJournalPath(ledgerPath)) ? readFileSync(replyJournalPath(ledgerPath), "utf8") : null;
+  const files: Record<string, string> = { "summary.json": bytes(summary), ...(replies ? { "replies.jsonl": replies } : {}), ...(factory ? { "proof.json": bytes(factory), "receipts.json": bytes(receipts) } : {}) };
   assertNoKeyMaterial(files, auth.keys);
   mkdirSync(options.out, { recursive: true });
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(options.out, name), content, { flag: "wx" });

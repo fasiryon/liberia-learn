@@ -191,6 +191,8 @@ function estimate(options:RouterOptions & {provider:unknown}) {
   if(!Number.isInteger(maximum)||maximum<1||maximum>outputTokenCeiling(options.aiUsage?.promptKey)||!Array.isArray(options.messages)||!options.messages.length||options.messages.length>100)fail("request_bounds_invalid");
   let inputBound=1024+16*options.messages.length;
   for(const message of options.messages){if(typeof message.content!=="string")fail("request_bounds_invalid");inputBound+=Buffer.byteLength(message.content,"utf8");}
+  // An enforced format may be billed as input, so it is reserved for like any other text.
+  if(options.responseSchema)inputBound+=Buffer.byteLength(JSON.stringify(options.responseSchema),"utf8");
   return {provider,model:config.model,inputBound,outputBound:maximum,reservedMicros:Math.ceil(inputBound*config.input+maximum*config.output),requestHash:digest(options)};
 }
 /** Injected transport wraps the existing model executor, never another factory or a fallback provider. */

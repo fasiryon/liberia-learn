@@ -39,6 +39,7 @@ import { MATH_PRACTICE_RULES, TIME_RULES, blockRulesFor } from "./lessonRules";
 import { z } from "zod";
 import { registryForVersion, type RegistryVersion } from "@/lib/learner-experience/teaching/registries";
 import { canonicalToolIds, toolFitsContext } from "./tools";
+import { allowedValues, enforcedLessonFormat, withoutNulls } from "./enforcedFormat";
 
 export type CompletionFn = (options: RouterOptions) => Promise<Pick<RouterResult, "content" | "model">>;
 /** A factory blueprint binds proposed objectives and source pins; it does not invent an ontology release. */
@@ -52,7 +53,9 @@ type GenerationOptions = { complete: CompletionFn; now?: () => Date; standard?: 
   /** Why the previous attempt was refused: closed codes from lessonRetryCodes(), never the refused text. */
   previousRefusal?: readonly string[];
   /** This writer's own refused lesson, sent back only to this writer with previousRefusal, so the right parts are kept. */
-  previousReply?: string };
+  previousReply?: string;
+  /** Have the provider enforce the lesson's shape (enforcedFormat.ts). Only for a completion that honours responseSchema. */
+  enforceFormat?: boolean };
 
 const RETRY_CODE = /^[a-z][a-z0-9_]{1,79}(?:@[A-Za-z0-9_.$]{1,160})?$/;
 let names: Set<string> | null = null;
@@ -178,11 +181,14 @@ export function generateCurriculumLessonV2(input: GenerationOptions & { context:
 export async function generateCurriculumLessonV2(input: GenerationOptions & ({ context: AuthoringContext; assembly?: "LESSON" } |
   { context: CandidateAuthoringContext; assembly: "CANDIDATE_ONLY" })): Promise<AssemblyOutcome | CandidateDraftOutcome> {
   const prompt = generationPrompt(input.standard ?? "V4");
+  const v4 = (input.standard ?? "V4") === "V4" ? v4InstructionBrief(input.context, "teachingRegistryVersion" in input.context ? input.context.teachingRegistryVersion : undefined) as { candidateSchema: Record<string, any>; blocks: { type: string; schema: Record<string, any> }[] } : null;
+  const refusalCodes = lessonRetryCodes(input.previousRefusal ?? []);
+  const allowed = v4 ? allowedValues(refusalCodes, v4.candidateSchema, v4.blocks.map((block) => block.type)) : {};
   const brief = JSON.stringify({ ...(input.assembly === "CANDIDATE_ONLY"
     ? { ...input.context.brief, ...v4InstructionBrief(input.context, input.context.teachingRegistryVersion) } : prompt.brief(input.context)),
     ...(input.lessonRequirements ? { lessonRequirements: input.lessonRequirements } : {}),
     ...(input.previousRefusal?.length ? { previousRefusal: { note: "Your last reply was refused. Each code names a fault, and after @ the place in the JSON. Return the whole lesson again. Change what the codes name and anything that depends on it; keep every other part as it was.",
-      codes: lessonRetryCodes(input.previousRefusal) } } : {}) });
+      codes: refusalCodes, ...(Object.keys(allowed).length ? { allowedValues: allowed } : {}) } } : {}) });
   const messages: RouterOptions["messages"] = [
     { role: "system", content: buildPrompt(prompt.archive.systemKey) },
     { role: "user", content: buildPrompt(prompt.archive.userKey, { brief }) },
@@ -192,6 +198,7 @@ export async function generateCurriculumLessonV2(input: GenerationOptions & ({ c
   const result = await input.complete({
     messages,
     responseFormat: "json",
+    ...(input.enforceFormat && v4 ? { responseSchema: enforcedLessonFormat(v4.candidateSchema, v4.blocks) } : {}),
     forceSmartTier: true,
     aiUsage: {
       route: "curriculum-v2-generation",
@@ -204,7 +211,7 @@ export async function generateCurriculumLessonV2(input: GenerationOptions & ({ c
     },
   });
   try {
-    const candidate = parseCandidateLessonV2(result.content, input.validation);
+    const candidate = parseCandidateLessonV2(input.enforceFormat ? withoutNulls(result.content) : result.content, input.validation);
     // A V4 request must come back as a V4 candidate; an old-shape lesson is not silently accepted.
     if ((input.standard ?? "V4") === "V4" && candidate.contractVersion !== CANDIDATE_LESSON_V2_CONTRACT_V4) return { status: "REJECTED", errors: ["candidate_contract_not_v4"], gaps: [], retryCodes: ["candidate_contract_not_v4"] };
     if (input.assembly === "CANDIDATE_ONLY") {
