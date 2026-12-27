@@ -287,7 +287,7 @@ describe("Credentials & Outcomes computed services", () => {
       awardId: "persisted-award",
       earnedAt: "2026-01-15T00:00:00.000Z",
     });
-    expect(passport.pathwayHooks[0]).toHaveProperty("readinessLevel");
+    expect(passport.pathwayHooks).toEqual([]); // hidden until validated; see pathway-signals-hidden.test.ts
   });
 });
 
