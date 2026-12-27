@@ -49,6 +49,8 @@ function setUser(role: "STUDENT" | "TEACHER" | "GUARDIAN" | "ADMIN" | "MOE_OFFIC
   };
 }
 
+/** The list and the single read show the same row, as a real database does. */
+const HANDED_IN = { content: "Work", turnedInAt: new Date("2026-03-27T09:00:00.000Z") };
 async function dbReturn(model: string, method: string, args: any) {
   if (model === "auditLog" && method === "findMany") return [];
   if (model === "strandCatalog" && method === "findMany") return [{ subject: "MATH", gradeBand: "G7_9" }];
@@ -76,9 +78,9 @@ async function dbReturn(model: string, method: string, args: any) {
   if (model === "assignment" && method === "findMany") return [];
   if (model === "homework" && method === "findMany") return [];
   if (model === "assignment" && method === "count") return 4;
-  if (model === "assignmentSubmission" && method === "findMany") return [{ id: "submission-1", assignmentId: "assignment-1", studentId: "student-rec-1", score: null, feedback: "", content: "Work", turnedInAt: new Date(), Assignment: { id: "assignment-1", title: "Fractions HW", points: 10, dueAt: new Date(), Class: { id: "class-a-1", name: "JSS 1A", subject: "MATH", schoolId: "school-a", teacherId: "teacher-user-1", School: { name: "School A" } } }, Student: { id: "student-rec-1", user: { id: "student-user-1", name: "Student A", email: "student@example.com" } } }];
+  if (model === "assignmentSubmission" && method === "findMany") return [{ id: "submission-1", assignmentId: "assignment-1", studentId: "student-rec-1", score: null, feedback: "", ...HANDED_IN, Assignment: { id: "assignment-1", title: "Fractions HW", points: 100, dueAt: new Date(), Class: { id: "class-a-1", name: "JSS 1A", subject: "MATH", schoolId: "school-a", teacherId: "teacher-user-1", School: { name: "School A" } } }, Student: { id: "student-rec-1", user: { id: "student-user-1", name: "Student A", email: "student@example.com" } } }];
   if (model === "assignmentSubmission" && method === "count") return 1;
-  if (model === "assignmentSubmission" && method === "findUnique") return { id: "submission-1", Assignment: { points: 100, id: "assignment-1", title: "Fractions HW", Class: { schoolId: "school-a", teacherId: "teacher-user-1", School: { name: "School A" } } }, Student: { id: "student-rec-1", user: { id: "student-user-1", name: "Student A", email: "student@example.com" } } };
+  if (model === "assignmentSubmission" && method === "findUnique") return { id: "submission-1", ...HANDED_IN, Assignment: { points: 100, id: "assignment-1", title: "Fractions HW", Class: { schoolId: "school-a", teacherId: "teacher-user-1", School: { name: "School A" } } }, Student: { id: "student-rec-1", user: { id: "student-user-1", name: "Student A", email: "student@example.com" } } };
   if (model === "assignmentSubmission" && method === "update") return { id: "submission-1", score: 88, feedback: "Good work", gradedAt: new Date() };
   if (model === "assignmentSubmission" && method === "upsert") return { id: "submission-1", turnedInAt: new Date() };
   if (model === "homework" && method === "findMany") return [];
@@ -312,7 +314,9 @@ describe("Final gate all-roles smoke", () => {
     expect((await (await teacherScheduleGet(req("GET", "http://localhost/api/teacher/schedule?weekOf=2026-03-24"))).json()).items[0].classId).toBe("class-a-1");
     const [toMark] = (await (await teacherAssignmentsGet()).json()).submissions;
     expect(toMark.assignmentTitle).toBe("Fractions HW");
-    expect((await (await teacherGradePatch(req("PATCH", "http://localhost/api/teacher/assignments/submission-1/grade", { grade: 88, feedback: "Good work", seenWork: toMark.seenWork }), { params: { id: "submission-1" } })).json()).submission.score).toBe(88);
+    const graded = await teacherGradePatch(req("PATCH", "http://localhost/api/teacher/assignments/submission-1/grade", { grade: 88, feedback: "Good work", seenWork: toMark.seenWork }), { params: { id: "submission-1" } });
+    expect(graded.status).toBe(200);
+    expect((await graded.json()).submission.score).toBe(88);
     expect((await teacherPerformanceGet()).status).toBe(200);
     expect((await (await teacherConfusionsGet(req("GET", "http://localhost/api/teacher/confusions"))).json())[0].studentId).toBe("student-rec-1");
     expect((await (await teacherInterventionsGet()).json())[0].workflowState).toBeTruthy();
