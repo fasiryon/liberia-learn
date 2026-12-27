@@ -1,3 +1,4 @@
+import { TEACHING_BLOCK_REGISTRY_1_3 } from "@/lib/learner-experience/teaching/registry-1.3";
 /**
  * Interactive Learning V4 — the instructional standard every Curriculum V2 `candidate-lesson-v2/1.1.0` lesson
  * is checked against before review (`liberialearn-v4-instruction/1.0.0`).
@@ -29,16 +30,18 @@ import type { CandidateLessonV2, CandidateScene } from "@/lib/curriculum/v2/cont
 import { INDEPENDENT_PHASES, INSTRUCTION_PATTERNS, SHARED_PHASES, V4_INSTRUCTION_STANDARD, isSupportBlock, type InstructionPhase } from "@/lib/learner-experience/teaching/instruction";
 import { TEACHING_BLOCK_REGISTRY, subjectFamily, type SubjectFamily, type VisualBlock } from "@/lib/learner-experience/teaching/registry";
 
+import { V4_INSTRUCTION_STANDARD_1_1, INSTRUCTION_PATTERNS_1_1, INDEPENDENT_PHASES_1_1, subjectFamily_1_1, type InstructionPhase_1_1, type InstructionStandard, type SubjectFamily_1_1 } from "@/lib/learner-experience/teaching/instruction-1.1";
+
 export type StandardSeverity = "ERROR" | "BLOCKING" | "ADVISORY";
 export type StandardProblem = Readonly<{ code: string; severity: StandardSeverity; detail: string; sceneId?: string }>;
 
 export type PracticeCounts = Readonly<{ visuals: number; workedExamples: number; guided: number; independent: number; mistakes: number; transfer: number }>;
 
 export type StandardReport = Readonly<{
-  standard: typeof V4_INSTRUCTION_STANDARD;
-  family: SubjectFamily | null;
+  standard: InstructionStandard;
+  family: SubjectFamily_1_1 | null;
   pattern: readonly string[];
-  phases: readonly Readonly<{ sceneId: string; phase: InstructionPhase | null }>[];
+  phases: readonly Readonly<{ sceneId: string; phase: InstructionPhase_1_1 | null }>[];
   balance: Readonly<{ explanationSeconds: number; activitySeconds: number; activityShare: number }>;
   practice: Readonly<Record<string, PracticeCounts>>;
   totals: PracticeCounts & Readonly<{ problems: number }>;
@@ -84,14 +87,20 @@ function interactionSeconds(scene: CandidateScene): number {
 
 const VISUAL_TYPES = new Set<VisualBlock["type"]>(["SHAPE_MODEL", "FRACTION_MODEL", "FRACTION_EQUIVALENCE", "FRACTION_NUMBER_LINE", "FRACTION_COMPARE", "ARRAY_MODEL", "AREA_MODEL", "PARTICLE_MODEL", "DATA_PLOT", "MAP_EXPLORER", "PLACE_VALUE_CHART", "GROUPED_NUMBER", "PROCESS_CYCLE", "WORKED_SOLUTION", "EQUATION"]);
 
-export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readonly<{ subject: string; grade: number }>): StandardReport {
+export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readonly<{ subject: string; grade: number }>, registryVersion?: string, instructionalRole?: "DIFFERENTIATED_SUPPORT" | "END_OF_DAY_REFLECTION"): StandardReport {
   const problems: StandardProblem[] = [];
   const add = (code: string, severity: StandardSeverity, detail: string, sceneId?: string) => problems.push({ code, severity, detail, ...(sceneId ? { sceneId } : {}) });
-  const family = subjectFamily(context.subject);
-  const pattern: readonly string[] = family ? INSTRUCTION_PATTERNS[family] : [];
+  const additive = candidate.instruction?.standard === V4_INSTRUCTION_STANDARD_1_1;
+  const family = additive ? subjectFamily_1_1(context.subject) : subjectFamily(context.subject);
+  const patterns = additive ? INSTRUCTION_PATTERNS_1_1 : INSTRUCTION_PATTERNS;
+  const independent: ReadonlySet<string> = additive ? INDEPENDENT_PHASES_1_1 : INDEPENDENT_PHASES;
+  // CoS role contracts: whole-day activities have no course family pattern (standards.cjs ROLE_CONTRACTS).
+  if (instructionalRole && !["DIFFERENTIATED_SUPPORT", "END_OF_DAY_REFLECTION"].includes(instructionalRole)) throw Error("instructional_role_unknown");
+  const rolePattern = instructionalRole === "DIFFERENTIATED_SUPPORT" ? ["RETRIEVE", "SOLVE_WITH_SUPPORT", "PRACTICE_INDEPENDENTLY", "APPLY"] : instructionalRole === "END_OF_DAY_REFLECTION" ? ["READ", "UNDERSTAND", "CONSTRUCT", "REVISE"] : null;
+  const pattern: readonly string[] = rolePattern ?? (family ? patterns[family as keyof typeof patterns] : []);
   const allowed = new Set<string>([...pattern, ...SHARED_PHASES]);
   if (!family) add("v4_subject_family_unknown", "BLOCKING", `No V4 teaching pattern for subject ${context.subject}; choose blocks by objective and record the rationale for review.`);
-  if (!candidate.instruction || candidate.instruction.standard !== V4_INSTRUCTION_STANDARD) add("v4_instruction_plan_missing", "ERROR", "A 1.1.0 candidate declares instruction.standard liberialearn-v4-instruction/1.0.0.");
+  if (!candidate.instruction || candidate.instruction.standard !== V4_INSTRUCTION_STANDARD && !additive) add("v4_instruction_plan_missing", "ERROR", "A 1.1.0 candidate declares instruction.standard liberialearn-v4-instruction/1.0.0.");
 
   const misconceptionIds = new Set(candidate.misconceptions.map((misconception) => misconception.id));
   const taughtAgainst = new Set<string>();
@@ -99,7 +108,7 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
   const practice: Record<string, { visuals: number; workedExamples: number; guided: number; independent: number; mistakes: number; transfer: number }> = {};
   const counts = (objectiveId: string) => (practice[objectiveId] ??= { visuals: 0, workedExamples: 0, guided: 0, independent: 0, mistakes: 0, transfer: 0 });
   let explanationSeconds = 0, activitySeconds = 0, totalProblems = 0;
-  const phases: { sceneId: string; phase: InstructionPhase | null }[] = [];
+  const phases: { sceneId: string; phase: InstructionPhase_1_1 | null }[] = [];
 
   for (const scene of candidate.scenes) {
     const phase = scene.teaching?.phase ?? null;
@@ -117,7 +126,7 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
       if (scene.type !== "MASTERY_CHECK" || scene.interaction.kind !== "ASSESSMENT_HANDOFF") add("v4_assess_requires_handoff", "ERROR", "The ASSESS phase is a MASTERY_CHECK scene with an ASSESSMENT_HANDOFF.", scene.id);
       continue;
     }
-    if (INDEPENDENT_PHASES.has(phase)) {
+    if (independent.has(phase) || instructionalRole === "DIFFERENTIATED_SUPPORT" && phase === "RETRIEVE") {
       if (blocks.some(isSupportBlock)) add("v4_support_in_independent_phase", "ERROR", "Worked steps or guided hints would give an independent task away.", scene.id);
       if (scene.hints.length) add("v4_hints_in_independent_phase", "ERROR", "Independent scenes offer no hints before an attempt.", scene.id);
     }
@@ -136,7 +145,7 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
     totalProblems += sceneProblems;
 
     for (const block of blocks) {
-      const registered = TEACHING_BLOCK_REGISTRY[block.type];
+      const registered = registryVersion === "teaching-blocks/1.3.0" ? TEACHING_BLOCK_REGISTRY_1_3[block.type] : TEACHING_BLOCK_REGISTRY[block.type];
       const seconds = registered.seconds(block);
       // Watching, reading and exploring a model are instruction; solving, deciding and producing are activity.
       if (registered.engagement === "PRACTICE") activitySeconds += seconds; else explanationSeconds += seconds;
@@ -146,6 +155,10 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
       if (block.type === "CHECK") for (const item of block.items) if (item.misconceptionId) named.push(item.misconceptionId);
       if (block.type === "SORT" && block.misconceptionId) named.push(block.misconceptionId);
       if (block.type === "NUMERIC_RESPONSE") for (const part of block.parts) for (const entry of part.misconceptions) if (entry.misconceptionId) named.push(entry.misconceptionId);
+      if(block.type === "CHECK" || block.type === "MISTAKE_ANALYSIS") {
+        const options = block.type === "CHECK" ? block.items.flatMap(item=>item.options) : block.options;
+        for(const option of options) if("misconceptionId" in option && typeof option.misconceptionId === "string") named.push(option.misconceptionId);
+      }
       for (const id of named) { if (!misconceptionIds.has(id)) add("v4_block_misconception_unknown", "ERROR", `${id} is not a declared misconception.`, scene.id); diagnosable.add(id); }
     }
 
@@ -153,10 +166,10 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
       const tally = counts(objectiveId);
       if (phase === "VISUALIZE" || phase === "EXPLORE" || phase === "EXPERIMENT" || phase === "OBSERVE" || phase === "READ") tally.visuals += blocks.filter((block) => VISUAL_TYPES.has(block.type) || block.type === "READING_PASSAGE" || block.type === "SOURCE_EVIDENCE" || block.type === "PREDICT_OBSERVE").length;
       tally.workedExamples += blocks.filter((block) => block.type === "WORKED_SOLUTION" || block.type === "STEP_REVEAL").length;
-      if (phase === "SOLVE_WITH_SUPPORT" || phase === "UNDERSTAND" || phase === "INVESTIGATE" || phase === "EXPLAIN") tally.guided += sceneProblems;
-      if (phase === "PRACTICE_INDEPENDENTLY" || phase === "ANALYZE" || phase === "COMPARE" || phase === "OBSERVE") tally.independent += blocks.filter((block) => block.type !== "MISTAKE_ANALYSIS").reduce((sum, block) => sum + problemCount(block), 0) + interactionProblems(scene);
+      if (phase === "SOLVE_WITH_SUPPORT" || phase === "UNDERSTAND" || phase === "INVESTIGATE" || phase === "EXPLAIN" || additive && (phase === "BUILD_WITH_SUPPORT" || family === "ENGINEERING" && (phase === "DESIGN" || phase === "BUILD_OR_MODEL"))) tally.guided += sceneProblems;
+      if (phase === "PRACTICE_INDEPENDENTLY" || phase === "ANALYZE" || phase === "COMPARE" || phase === "OBSERVE" || additive && (phase === "BUILD_INDEPENDENTLY" || phase === "TEST")) tally.independent += blocks.filter((block) => block.type !== "MISTAKE_ANALYSIS").reduce((sum, block) => sum + problemCount(block), 0) + interactionProblems(scene);
       tally.mistakes += blocks.filter((block) => block.type === "MISTAKE_ANALYSIS").length;
-      if (phase === "APPLY" || phase === "REASON" || phase === "CONSTRUCT" || phase === "REVISE") tally.transfer += sceneProblems;
+      if (phase === "APPLY" || phase === "REASON" || phase === "CONSTRUCT" || phase === "REVISE" || additive && family === "ENGINEERING" && phase === "COMMUNICATE") tally.transfer += sceneProblems;
     }
   }
 
@@ -189,7 +202,7 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
 
   // Practice density.
   const totals = Object.values(practice).reduce((sum, tally) => ({ visuals: sum.visuals + tally.visuals, workedExamples: sum.workedExamples + tally.workedExamples, guided: sum.guided + tally.guided, independent: sum.independent + tally.independent, mistakes: sum.mistakes + tally.mistakes, transfer: sum.transfer + tally.transfer }), { visuals: 0, workedExamples: 0, guided: 0, independent: 0, mistakes: 0, transfer: 0 });
-  if (family === "MATHEMATICS") {
+  if (family === "MATHEMATICS" && !instructionalRole) {
     // Per concept: every objective that is demonstrated gets the full rhythm.
     const demonstrated = new Set(candidate.scenes.filter((scene) => scene.teaching?.phase === "DEMONSTRATE").flatMap((scene) => scene.objectiveIds));
     for (const objectiveId of demonstrated) {
@@ -197,11 +210,11 @@ export function evaluateV4Standard(candidate: CandidateLessonV2, context: Readon
       for (const key of Object.keys(MATH_PRACTICE_TARGET) as (keyof PracticeCounts)[]) if (tally[key] < MATH_PRACTICE_TARGET[key]) add("v4_math_practice_short", "BLOCKING", `${objectiveId}: ${key} ${tally[key]} of ${MATH_PRACTICE_TARGET[key]}.`);
     }
     if (demonstrated.size === 0) add("v4_math_no_demonstration", "BLOCKING", "No DEMONSTRATE scene: mathematics needs a worked solution.");
-  } else if (family) {
+  } else if (family && instructionalRole !== "END_OF_DAY_REFLECTION") {
     if (totals.guided < 2) add("v4_guided_practice_short", "BLOCKING", `Guided work ${totals.guided} (at least 2).`);
     if (totals.independent < 2) add("v4_independent_practice_short", "BLOCKING", `Independent work ${totals.independent} (at least 2).`);
     if (totals.transfer < 1) add("v4_transfer_missing", "BLOCKING", "No application or construction task in a new context.");
   }
 
-  return { standard: V4_INSTRUCTION_STANDARD, family, pattern, phases, balance: { explanationSeconds, activitySeconds, activityShare: Math.round(activityShare * 1000) / 1000 }, practice, totals: { ...totals, problems: totalProblems }, problems };
+  return { standard: additive ? V4_INSTRUCTION_STANDARD_1_1 : V4_INSTRUCTION_STANDARD, family, pattern, phases, balance: { explanationSeconds, activitySeconds, activityShare: Math.round(activityShare * 1000) / 1000 }, practice, totals: { ...totals, problems: totalProblems }, problems };
 }

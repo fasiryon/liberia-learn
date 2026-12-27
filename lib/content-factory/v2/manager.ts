@@ -80,22 +80,28 @@ export async function runFactory(input: {
         const expected = blueprint.resources.filter(r => r.role === role);
         if (!Array.isArray(drafts) || drafts.length !== expected.length || new Set(drafts.map(d => d.id)).size !== drafts.length) throw new Error("role_output_set_mismatch");
         candidates = [];
+        // Atlas C2 REVISE (12-14): every planned draft is validated and each failure is attributed to its exact unit
+        // (`<code>:<id>`), so a retry regenerates only that unit. Unassignable problems (unplanned id) stay unscoped
+        // and stop the role instead of replaying it.
+        const scoped: string[] = [];
         for (const draft of drafts) {
-          if (Object.keys(draft).some(k => !["id", "version", "payload"].includes(k))) throw new Error("generator_envelope_field_forbidden");
           const plan = expected.find(r => r.id === draft.id);
           if (!plan) throw new Error("unplanned_resource");
+          if (Object.keys(draft).some(k => !["id", "version", "payload"].includes(k))) { scoped.push(`generator_envelope_field_forbidden:${draft.id}`); continue; }
           const available = [...artifacts, ...candidates];
+          const missing = plan.dependsOn.filter(id => !available.some(a => a.id === id));
+          if (missing.length) { scoped.push(...missing.map(id => `resource_dependency_missing:${id}:${draft.id}`)); continue; }
           const dependencyPins = plan.dependsOn.map(id => {
-            const artifact = available.find(a => a.id === id);
-            if (!artifact) throw new Error(`resource_dependency_missing:${id}`);
+            const artifact = available.find(a => a.id === id)!;
             return { id, version: artifact.version, contentHash: artifact.contentHash };
           });
           const payload = { ...structuredClone(draft), role, author: actors[role], blueprint: blueprintRef(blueprint), dependencies: dependencyPins };
           const artifact = freezeDeep({ ...payload, contentHash: artifactHash(payload) });
           const failures = validateArtifact(blueprint, artifact);
-          if (failures.length) throw new Error(failures.join(";"));
+          if (failures.length) { scoped.push(...failures.map(code => (code.endsWith(`:${draft.id}`) ? code : `${code}:${draft.id}`))); continue; }
           candidates.push(artifact);
         }
+        if (scoped.length) throw new Error(scoped.join(";"));
       } catch (error) {
         const message = error instanceof Error ? error.message : "executor_failed";
         previousFailures.push(message);

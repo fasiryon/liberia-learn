@@ -12,6 +12,7 @@
  * here are lexical leads for a human curriculum reviewer, never mappings.
  */
 import fs from "fs";
+import { moeStructuredFile } from "@/lib/curriculum/moeStructuredFile";
 import path from "path";
 
 export const MOE_STRUCTURED_PATH = "curriculum/structured/moe-structured-v1.json";
@@ -75,7 +76,7 @@ let cache: { objectives: MoeObjective[] } | null = null;
 
 export function loadMoeObjectives(root = process.cwd()): readonly MoeObjective[] {
   if (cache) return cache.objectives;
-  const document = JSON.parse(fs.readFileSync(path.join(root, MOE_STRUCTURED_PATH), "utf8")) as { items: StructuredItem[] };
+  const document = JSON.parse(fs.readFileSync(moeStructuredFile(root), "utf8")) as { items: StructuredItem[] };
   const objectives = document.items
     .filter((item) => item.kind === "OBJECTIVE")
     .map((item) => Object.freeze({

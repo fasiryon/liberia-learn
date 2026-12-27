@@ -151,3 +151,6 @@ scripts/finetune/data/
 
 # MergeOps hygiene output contains local absolute paths; never commit it.
 /artifacts/mergeops-demo-v1/hygiene/
+
+# Content Factory live runs: lesson drafts, protected quiz forms, answer keys and spend ledgers stay local
+/artifacts/factory-live/

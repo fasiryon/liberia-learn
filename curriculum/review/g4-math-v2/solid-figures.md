@@ -2,8 +2,8 @@
 
 - Lesson: `cv2-math-g4-s2-p6-geometry-and-statistics-obj5` v0.1.0 · Grade 4 MATH · unit `g4-math-u6-geometry-statistics`
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed
-- Artifact hash: `d4b8d59491b9118862057aa77dc2d18a9c93b9491e373fe221d6bf9b87b4230b` (approve this exact revision only)
-- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `768bcf5d558665c8…`
+- Artifact hash: `2c1d1a45d90a9f9fed7292f71c40b3e675dee4c2b1a9bff6702f06db55736a15` (approve this exact revision only)
+- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `720a62599a849fe3…`
 - Source: `GRADE-1-6/Math 1-6.pdf` (archive `82b95c17bf5b…`)
 - Provenance: AUTHORED_FIXTURE by curriculum-v2-assembler@1.0.0; prompt none@-; candidate `4119de07c32d8e31…`
 - Strategy: INQUIRY — Learners handle real objects first, then name faces, edges and vertices; the 3D lab (when released) only augments the real objects.
@@ -157,6 +157,7 @@ Answer each question. Your answers are checked by the school's learning system, 
 - **ADVISORY** CONCEPT_UNBOUND: moe-math-g4-s2-p6-geometry-and-statistics-obj5 has no governed concept in lr-moe-g4-math-fractions-2026.1; concept-level evidence stays unbound.
 - **ADVISORY** STANDARD_UNBOUND: moe-math-g4-s2-p6-geometry-and-statistics-obj5 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1.
 - **ADVISORY** SOURCE_CONFIDENCE_MEDIUM: moe-math-g4-s2-p6-geometry-and-statistics-obj5 text was extracted at MEDIUM confidence; the reviewer confirms the wording.
+- **ADVISORY** MISCONCEPTION_CATALOGUE_UNCOVERED: No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound.
 - **ADVISORY** SCENE_USES_FALLBACK (`lab`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.
 - **ADVISORY** SCENE_USES_FALLBACK (`mastery`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.
 - **ADVISORY** LAB_LINK_CANDIDATE_ONLY (`lab`): g4-solid-figures is a candidate link (LINK_CANDIDATE, LESSON_NOT_APPROVED, LAB_NOT_RELEASED:IN_REVIEW/PENDING); learners get the scene fallback.

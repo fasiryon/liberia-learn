@@ -251,7 +251,7 @@ export function learnerDisclosure(item: AssessmentItemV2, spec: ProtectedScoring
   if (!["OPEN", "SUBMITTED", "CLOSED"].includes(options.attemptStatus)) throw new Error("assessment_disclosure_attempt_status_required");
   if (options.attemptStatus === "OPEN" && PHASE_RANK[phase] >= PHASE_RANK.AFTER_ATTEMPT_CLOSED) throw new Error("assessment_disclosure_attempt_still_open");
   if (independent && phase === "AFTER_RESPONSE") phase = "BEFORE_RESPONSE";
-  const explanation = permits(item.feedbackPolicy.explanation, phase) ? spec.explanation : null;
+  const explanation = explanationReleased(item, spec, phase, options) ? spec.explanation : null;
   let correctResponse: string | null = null;
   if (permits(item.feedbackPolicy.correctAnswer, phase)) {
     const key = spec.key;
@@ -262,6 +262,26 @@ export function learnerDisclosure(item: AssessmentItemV2, spec: ProtectedScoring
     // Ordering, matching and rubric items disclose through the explanation only.
   }
   return Object.freeze({ explanation, correctResponse });
+}
+
+/** The shared release gate for explanation material (the worked explanation and per-option feedback). */
+function explanationReleased(item: AssessmentItemV2, spec: ProtectedScoringSpec, phase: DisclosurePhase, options: { decision: IndependenceDecision; attemptStatus: "OPEN" | "SUBMITTED" | "CLOSED" }): boolean {
+  if (spec.itemId !== item.itemId || spec.itemVersion !== item.version) throw new Error("assessment_spec_item_mismatch");
+  if (!["OPEN", "SUBMITTED", "CLOSED"].includes(options.attemptStatus)) throw new Error("assessment_disclosure_attempt_status_required");
+  if (options.attemptStatus === "OPEN" && PHASE_RANK[phase] >= PHASE_RANK.AFTER_ATTEMPT_CLOSED) throw new Error("assessment_disclosure_attempt_still_open");
+  if (issuedIndependence(options?.decision, item) && phase === "AFTER_RESPONSE") phase = "BEFORE_RESPONSE";
+  return permits(item.feedbackPolicy.explanation, phase);
+}
+
+/**
+ * Targeted feedback for the WRONG options the learner chose (Package Contract v2 A2), released under the item's
+ * explanation policy and the same independence rule as learnerDisclosure. Nothing for a correct option.
+ */
+export function learnerOptionFeedback(item: AssessmentItemV2, spec: ProtectedScoringSpec, phase: DisclosurePhase, options: {
+  decision: IndependenceDecision; attemptStatus: "OPEN" | "SUBMITTED" | "CLOSED"; selectedOptionIds: readonly string[];
+}): readonly Readonly<{ optionId: string; text: string }>[] {
+  if (!explanationReleased(item, spec, phase, options)) return Object.freeze([]);
+  return Object.freeze((spec.optionFeedback ?? []).filter((entry) => options.selectedOptionIds.includes(entry.optionId)).map((entry) => Object.freeze({ ...entry })));
 }
 
 /** Strings that must never appear in a pre-response learner payload for these items. */
@@ -278,13 +298,15 @@ export function protectedStrings(items: readonly AssessmentItemV2[], specs: read
     };
     add(spec.explanation);
     spec.moderationNotes.forEach(add);
+    (spec.optionFeedback ?? []).forEach((entry) => add(entry.text));
+    add(spec.modelAnswer);
     if (spec.key.kind === "SHORT_CONSTRUCTED") spec.key.acceptedAnswers.forEach(add);
     if (spec.key.kind === "RUBRIC") spec.key.rubric.criteria.forEach((criterion) => criterion.levels.forEach((level) => add(level.descriptor)));
   }
   return secrets;
 }
 
-const LEAK_FIELD_PATTERN = /"(correctIndex|correctOptionIds?|correctOrder|acceptedAnswers|answerKey|scoringGuide|rubric|explanation|moderationNotes|misconceptionSignals|isCorrect|correctAnswer|absoluteTolerance|pairs)"\s*:/;
+const LEAK_FIELD_PATTERN = /"(correctIndex|correctOptionIds?|correctOrder|acceptedAnswers|answerKey|scoringGuide|rubric|explanation|moderationNotes|misconceptionSignals|optionFeedback|modelAnswer|isCorrect|correctAnswer|absoluteTolerance|pairs)"\s*:/;
 
 /** Throws if a learner payload carries protected field names or protected strings. */
 export function assertLearnerSafe(payload: unknown, secrets: readonly string[]): void {

@@ -1,3 +1,4 @@
+import { assertFactoryContracts, type FactoryContracts } from "./registryValidation";
 import { factoryLearnerProjection } from "@/lib/curriculum/v4/factoryProjection";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
@@ -6,6 +7,7 @@ import { digest } from "../v2/blueprint";
 import { candidateText, v4BindingGaps, type V4Lesson } from "@/lib/curriculum/v4/candidates";
 import { authorLesson, LESSON_AUTHOR_VERSION } from "./lessonAuthor";
 import { VISUAL_TEACHING_CONTRACT } from "./visualTeachingBlock";
+import {assertCleanInstructionText} from "./textIntegrity";
 import { assertV4AnswerIsolation, buildVisualSidecar, CANDIDATE_VERSION, hash, normalizedFile, referenceBlueprint, referenceExecutors, referenceInputs,
   textHash, validateV4Draft, validateVisualSidecar, verifyReferenceInputs, V4_LESSONS } from "./generation";
 
@@ -13,21 +15,42 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 export const DRAFT_ROOT = `curriculum/factory-v4/drafts/${CANDIDATE_VERSION}`;
 
 export const REFERENCE_PROFILE = { version: CANDIDATE_VERSION, executor: LESSON_AUTHOR_VERSION, author: authorLesson, inputs: referenceInputs, lessons: V4_LESSONS };
-export type ReferenceProfile = Omit<typeof REFERENCE_PROFILE, "version" | "executor"> & { version: string; executor: string; inputPath?: string };
+export type ReferenceProfile = Omit<typeof REFERENCE_PROFILE, "version" | "executor"> & { version: string; executor: string; inputPath?: string; contracts?: FactoryContracts };
+/** sidecarAuthorPinLegacy: the package was sealed before 7f3e20b9 and its visual sidecar pins the first lessonAuthor.ts, not the authoring plan. */
+export type OriginalDraftMetadata = Readonly<{ authoringPlanPath:string;programOrderId:string;courseId:string|null;unit:number|null;orderKind:string;sidecarAuthorPinLegacy?:true }>;
 
-export async function buildReferenceCandidate(lesson: V4Lesson, profile: ReferenceProfile = REFERENCE_PROFILE) {
-  const blueprint = referenceBlueprint(lesson, profile.inputs, profile.inputPath);
-  const factory = await runFactory({ blueprint, executors: referenceExecutors(lesson, profile.author), authoringOnly: true,
+export async function buildReferenceCandidate(lesson: V4Lesson, profile: ReferenceProfile = REFERENCE_PROFILE, original?:OriginalDraftMetadata) {
+  if(original && (V4_LESSONS.some(reference=>reference.key===lesson.key)||lesson.source.kind!=="SYNTHETIC_DEMONSTRATION"||lesson.source.relatedRows.length||
+    !profile.inputs.sources.some(pin=>pin.path===original.authoringPlanPath)||!original.programOrderId)) throw Error("original_draft_lineage_invalid");
+  if(original?.orderKind==="LESSON"&&!original.courseId)throw Error("original_draft_course_required");
+  if (profile.contracts) assertFactoryContracts(profile.contracts);
+  if (profile.contracts?.instructionalRole && (!original || profile.contracts.instructionalRole !== original.orderKind || original.courseId !== null || original.unit !== null)) throw Error("original_draft_role_binding_mismatch");
+  const blueprint = referenceBlueprint(lesson, profile.inputs, profile.inputPath, profile.contracts);
+  const factory = await runFactory({ blueprint, executors: referenceExecutors(lesson, profile.author, profile.contracts), authoringOnly: true,
     appendAudit: async () => {}, maxAttempts: 1 });
   if (factory.status === "FAILED" || factory.artifacts.length !== 1) throw new Error(`reference_factory_failed:${lesson.key}:${factory.events.at(-1)?.error}`);
   const payload = factory.artifacts[0].payload;
   if (payload.kind !== "LESSON") throw new Error("lesson_author_output_required");
-  const { candidate, academic, standard } = validateV4Draft(payload.candidate, lesson);
-  if (hash(candidate) === hash(JSON.parse(candidateText(lesson)))) throw new Error("reference_fixture_substituted_for_generation");
-  const sidecar = validateVisualSidecar(buildVisualSidecar(lesson, candidate, profile.inputs), lesson, candidate, profile.inputs);
+  const { candidate, academic, standard } = validateV4Draft(payload.candidate, lesson, profile.contracts);
+  if(original){
+    assertCleanInstructionText(candidate);
+    if(candidate.misconceptions.length<2)throw Error("original_draft_distinct_misconceptions_required");
+    const guided=new Set(["SOLVE_WITH_SUPPORT","EXPERIMENT","UNDERSTAND","INVESTIGATE","BUILD_WITH_SUPPORT","DESIGN","DEMONSTRATE"]);
+    for(const scene of candidate.scenes){
+      if(guided.has(scene.teaching?.phase??"")&&!scene.hints.length)throw Error(`original_draft_guided_hints_required:${scene.id}`);
+      for(const block of scene.teaching?.blocks??[])if(block.type==="CHECK"&&block.items.some(item=>item.options.length<3)||block.type==="MISTAKE_ANALYSIS"&&block.options.length<3)throw Error(`original_draft_rich_diagnostics_required:${scene.id}`);
+      if(/not an executable|automatically judged|no governed form|protected questions|Content Factory|Lesson Player|canonical record|package hash/i.test(scene.content.body))throw Error(`original_draft_student_system_notes:${scene.id}`);
+    }
+    if(original.courseId?.endsWith("-computing")&&lesson.subject!=="COMPUTER_SCIENCE"||original.courseId?.endsWith("-engineering")&&lesson.subject!=="ENGINEERING_FOUNDATIONS")throw Error("original_draft_subject_mismatch");
+  }
+  if (!original && hash(candidate) === hash(JSON.parse(candidateText(lesson)))) throw new Error("reference_fixture_substituted_for_generation");
+  // Committed review packets are evidence: a package sealed before 7f3e20b9 keeps its committed sidecar lineage.
+  const sidecarAuthoringPlan = original?.sidecarAuthorPinLegacy ? undefined : original?.authoringPlanPath;
+  const sidecar = validateVisualSidecar(buildVisualSidecar(lesson, candidate, profile.inputs, profile.contracts, sidecarAuthoringPlan), lesson, candidate, profile.inputs, profile.contracts, sidecarAuthoringPlan);
   assertV4AnswerIsolation(candidate, sidecar, { items: [], specs: [] });
-  const projection = factoryLearnerProjection(lesson, candidate, profile.version);
-  const releaseBlockers = [...new Set([...v4BindingGaps(lesson).map(g => g.code), ...academic.gaps.filter(g => g.severity === "BLOCKING").map(g => g.code),
+  const projected = factoryLearnerProjection(lesson, candidate, profile.version);
+  const projection = original ? {...projected,authority:{...projected.authority,note:"Original LiberiaLearn instructional draft. Academic review, standards mapping, rights review and release authorization are pending.",candidateContentIds:[]}} : projected;
+  const releaseBlockers = [...new Set([...v4BindingGaps(lesson).filter(g=>!original||g.code!=="SYNTHETIC_DEMONSTRATION").map(g => g.code), ...academic.gaps.filter(g => g.severity === "BLOCKING").map(g => g.code),
     ...factory.quality.failures, ...factory.quality.releaseBlockers, "ASSESSMENT_ITEMS_PENDING", "RESTRICTED_KEY_COMPARISON_PENDING", "FRONTEND_GENERATED_PACKAGE_CONSUMPTION_QA_PENDING"])];
   const files: Record<string, string> = {
     "candidate.json": json(candidate), "visual-teaching.json": json(sidecar), "blueprint.json": json(blueprint),
@@ -37,12 +60,14 @@ export async function buildReferenceCandidate(lesson: V4Lesson, profile: Referen
     "paper-alternative.txt": sidecar.blocks.map(b => `${b.sceneId}/${b.slot}/${b.index}\n${b.accessibility.textAlternative}\n${b.offline.responsePrompt}`).join("\n\n") + "\n",
   };
   const manifestBody = {
+    ...(profile.contracts ? {registryVersion:profile.contracts.registryVersion,instructionStandard:profile.contracts.instructionStandard} : {}),
     manifestVersion: "factory-v4-candidate/1.0.0", candidateVersion: profile.version, contractVersion: VISUAL_TEACHING_CONTRACT,
     key: lesson.key, lessonId: lesson.lessonId, grade: lesson.grade, subject: lesson.subject, title: candidate.title,
     state: "DRAFT", approved: false, published: false, released: false, learnerDeliverable: false, audience: "REVIEWER_ONLY",
     contentOrigin: "DETERMINISTIC_FACTORY_EXECUTOR_WITH_SYNTHETIC_TEACHING_CONTEXTS",
     generation: { executor: profile.executor, role: "LESSON_AUTHOR", referenceFixtureCopied: false, modelCalls: 0 },
-    sourceLineage: lesson.source, sourceVerification: "REPOSITORY_PINS_VERIFIED_REMOTE_RIGHTS_AND_LEGACY_BODY_NOT_ATTESTED",
+    sourceLineage: original ? {kind:"ORIGINAL_FACTORY_DRAFT",authoringPlan:original.authoringPlanPath,legacyRecordsReplaced:false} : lesson.source, sourceVerification: "REPOSITORY_PINS_VERIFIED_REMOTE_RIGHTS_AND_LEGACY_BODY_NOT_ATTESTED",
+    ...(original?{programOrderId:original.programOrderId,courseId:original.courseId,unit:original.unit,orderKind:original.orderKind}:{}),
     inputPins: { manifestSha256: hash(profile.inputs), frontendCommit: profile.inputs.frontendCommit,
       candidate: profile.inputs.candidates.find(p => p.path.endsWith(`/${lesson.file}`)) },
     candidateSha256: hash(candidate), blueprintHash: blueprint.contentHash,

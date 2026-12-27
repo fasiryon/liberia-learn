@@ -14,6 +14,7 @@
  * The context is pinned by hash so the artifact records exactly what it was generated against.
  */
 import { createHash } from "crypto";
+import { moeStructuredFile } from "@/lib/curriculum/moeStructuredFile";
 import { readFileSync } from "fs";
 import path from "path";
 import { deterministicReleaseIdentity, validateOntologyRelease, type CurriculumOntologyRelease } from "@/lib/learning-authority/governedGrade4Math";
@@ -22,8 +23,10 @@ import type { InteractionSpec, TemplateCell } from "@/lib/learning-authority/tem
 import { canonicalizeJson } from "@/lib/curriculum/provenance/hash";
 import type { AgeBand } from "@/lib/learner-experience/types";
 import type { ResolvedObjective, ReviewGap } from "./contract";
+import { authoringMisconceptionsFor, type AuthoringMisconception } from "./authoringMisconceptions";
 
-export const AUTHORING_CONTEXT_VERSION = "curriculum-v2-authoring-context/1.0.0" as const;
+/** 1.1.0: adds governedMisconceptions (CoS routing 2026-11-18 item 3). */
+export const AUTHORING_CONTEXT_VERSION = "curriculum-v2-authoring-context/1.1.0" as const;
 
 export type GovernedItemRef = Readonly<{ itemId: string; itemVersion: string; conceptId: string; prompt: string; options: readonly string[] }>;
 
@@ -42,6 +45,8 @@ export type AuthoringContext = Readonly<{
   concepts: readonly Readonly<{ id: string; label: string; revision: number }>[];
   prerequisiteConceptIds: readonly string[];
   governedItems: readonly GovernedItemRef[];
+  /** Governed misconception signals for these concepts, from the release's registered policy (answer-isolated). */
+  governedMisconceptions: readonly AuthoringMisconception[];
   /** Authority gaps found while resolving (e.g. no standard binding): explicit, never invented. */
   gaps: readonly ReviewGap[];
   contextHash: string;
@@ -67,7 +72,7 @@ let cachedSource: StructuredSource | null = null;
 /** The repository's structured MOE authority (read-only). */
 export function loadStructuredSource(): StructuredSource {
   if (!cachedSource) {
-    const raw = JSON.parse(readFileSync(path.join(process.cwd(), "curriculum/structured/moe-structured-v1.json"), "utf8")) as { reportVersion: string; items: StructuredCurriculumItem[] };
+    const raw = JSON.parse(readFileSync(moeStructuredFile(), "utf8")) as { reportVersion: string; items: StructuredCurriculumItem[] };
     cachedSource = Object.freeze({ reportVersion: String(raw.reportVersion), items: raw.items });
   }
   return cachedSource;
@@ -134,6 +139,9 @@ export function buildAuthoringContext(input: {
     return item ? [{ itemId: item.id, itemVersion: item.version, conceptId: binding.conceptId, prompt: item.prompt, options: [...item.options] }] : [];
   });
 
+  const governedMisconceptions = authoringMisconceptionsFor(input.release, { lesson: conceptIds, prerequisite: new Set(prerequisiteConceptIds) });
+  if (governedMisconceptions.length === 0) gaps.push({ code: "MISCONCEPTION_CATALOGUE_UNCOVERED", severity: "ADVISORY", detail: `No governed misconception signal in ${input.release.id} maps to these concepts; misconception design stays unbound.` });
+
   const body = {
     contextVersion: AUTHORING_CONTEXT_VERSION,
     grade: input.grade,
@@ -147,6 +155,7 @@ export function buildAuthoringContext(input: {
     concepts,
     prerequisiteConceptIds,
     governedItems,
+    governedMisconceptions,
     gaps,
   };
   const contextHash = createHash("sha256").update(canonicalizeJson(body)).digest("hex");

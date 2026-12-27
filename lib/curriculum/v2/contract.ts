@@ -20,6 +20,7 @@ import type { GovernedEvidenceType } from "@/lib/learning-evidence/evidenceContr
 import type { LearningExperienceLink } from "@/lib/learner-experience/links";
 import type { AgeBand, SceneType } from "@/lib/learner-experience/types";
 import type { InstructionPlan, SceneTeaching } from "@/lib/learner-experience/teaching/instruction";
+import type { InstructionPhase_1_1, InstructionStandard } from "@/lib/learner-experience/teaching/instruction-1.1";
 
 export const CURRICULUM_LESSON_V2_CONTRACT = "curriculum-lesson-v2/1.0.0" as const;
 export const CANDIDATE_LESSON_V2_CONTRACT = "candidate-lesson-v2/1.0.0" as const;
@@ -153,7 +154,7 @@ export type CandidateScene = Readonly<{
   /** Earlier scenes this scene builds on (Phase C seam); must point backwards. */
   dependsOn?: readonly string[];
   /** V4 (1.1.0 only): the scene's instructional phase and its visual teaching blocks (formative only). */
-  teaching?: SceneTeaching;
+  teaching?: Readonly<Omit<SceneTeaching, "phase"> & { phase: InstructionPhase_1_1 }>;
 }>;
 
 export type CandidateAssessmentRequest = Readonly<{
@@ -183,7 +184,7 @@ export type CandidateLessonV2 = Readonly<{
   contractVersion: CandidateContractVersion;
   title: string;
   /** V4 (1.1.0 only, required there): the instructional standard and requested delayed retrieval. */
-  instruction?: InstructionPlan;
+  instruction?: Readonly<Omit<InstructionPlan, "standard"> & { standard: InstructionStandard }>;
   estimatedMinutes: number;
   ageBand: AgeBand;
   pedagogy?: Readonly<{ primaryStrategy: PedagogyStrategy; rationale: string }>;

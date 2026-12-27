@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "liberialearn-governed-factory-order/1.0.0",
+  "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T",
+  "status": "SPEC_ONLY",
+  "labels": { "demoOnly": true, "humanApproved": false, "approved": false, "published": false },
+  "authority": {
+    "grade": 4,
+    "subject": "MATH",
+    "objectiveIds": ["moe-math-g4-s1-p3-number-theory-and-fraction-obj4"],
+    "releaseId": "lr-moe-g4-math-fractions-2026.1",
+    "note": "Objective statement, concepts, prerequisites and misconception signals are NOT written here: the builder resolves them from the governed AuthoringContext and refuses anything else."
+  },
+  "unit": { "unitId": "g4-math-fractions-obj4", "title": "Fractions of a collection: finding parts of a set" },
+  "decisions": {
+    "owner": "2026-11-18: G4 pilot = fractions, obj4 primary for the regular lesson; obj5 only as a conditional 90-minute extension with its own evidence.",
+    "duration": "TRADITIONAL_45 instructional plan delivered inside the 50-minute regular period (same principle as owner ruling D-G9-1); the 90-minute BLOCK_90 order is separate and accepted independently."
+  },
+  "distinctions": {
+    "D1": "Identifying a fraction of a collection",
+    "D2": "Finding a specified fraction of a collection",
+    "D3": "The role of numerator and denominator",
+    "D4": "Equal groups and visual models",
+    "D5": "Explaining the reasoning behind an answer"
+  },
+  "resources": [
+    { "id": "g4-frac-obj4-lesson", "kind": "LESSON", "role": "LESSON_AUTHOR", "dependsOn": [], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-classwork", "kind": "CLASSWORK", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-quiz", "kind": "QUIZ", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-homework", "kind": "HOMEWORK", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-retention", "kind": "RETENTION", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-transfer", "kind": "TRANSFER", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-extension", "kind": "EXTENSION", "role": "ASSESSMENT_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-teacher-guide", "kind": "TEACHER_GUIDE", "role": "PROJECT_PRACTICAL_DESIGNER", "dependsOn": ["g4-frac-obj4-lesson"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-answer-key", "kind": "ANSWER_KEY", "role": "PROJECT_PRACTICAL_DESIGNER", "dependsOn": ["g4-frac-obj4-quiz"], "audience": "REVIEWER_ONLY" },
+    { "id": "g4-frac-obj4-rubric", "kind": "RUBRIC", "role": "PROJECT_PRACTICAL_DESIGNER", "dependsOn": ["g4-frac-obj4-quiz"], "audience": "REVIEWER_ONLY" }
+  ],
+  "sequence": [
+    { "resourceId": "g4-frac-obj4-lesson", "dependsOn": [], "scaffold": "FULL" },
+    { "resourceId": "g4-frac-obj4-classwork", "dependsOn": ["g4-frac-obj4-lesson"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-quiz", "dependsOn": ["g4-frac-obj4-classwork"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-homework", "dependsOn": ["g4-frac-obj4-quiz"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-retention", "dependsOn": ["g4-frac-obj4-homework"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-transfer", "dependsOn": ["g4-frac-obj4-quiz"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-extension", "dependsOn": ["g4-frac-obj4-quiz"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-teacher-guide", "dependsOn": ["g4-frac-obj4-lesson"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-answer-key", "dependsOn": ["g4-frac-obj4-quiz"], "scaffold": "NONE" },
+    { "resourceId": "g4-frac-obj4-rubric", "dependsOn": ["g4-frac-obj4-quiz"], "scaffold": "NONE" }
+  ],
+  "evidence": [
+    { "id": "g4-frac-obj4-lesson-guided", "resourceId": "g4-frac-obj4-lesson", "items": 0, "kind": "SHORT_CONSTRUCTED_RESPONSE", "scaffold": "FULL", "timing": "IN_LESSON", "context": "REHEARSED", "scoring": "NOT_SCORED", "contextTags": ["classroom-counters"],
+      "distinctions": ["D1", "D3", "D4"], "evidence": "Guided modelling with counters and equal groups inside the lesson scene (formative, unscored)." },
+    { "id": "g4-frac-obj4-cw-identify", "resourceId": "g4-frac-obj4-classwork", "items": 3, "kind": "SHORT_CONSTRUCTED_RESPONSE", "scaffold": "NONE", "timing": "IN_LESSON", "context": "REHEARSED", "scoring": "KEYED", "contextTags": ["classroom-counters"],
+      "distinctions": ["D1", "D3"], "evidence": "Name the fraction of a collection of counters that has a property; the denominator is the number of equal parts, the numerator the parts named.",
+      "misconceptionDetection": { "representation": "COUNTERS_SET", "items": 1 } },
+    { "id": "g4-frac-obj4-cw-find", "resourceId": "g4-frac-obj4-classwork", "items": 2, "kind": "SHORT_CONSTRUCTED_RESPONSE", "scaffold": "NONE", "timing": "IN_LESSON", "context": "REHEARSED", "scoring": "KEYED", "contextTags": ["fruit-sharing"],
+      "distinctions": ["D2", "D4"], "evidence": "Find a specified fraction of a collection by first making equal groups (e.g. 3/4 of 12 oranges)." },
+    { "id": "g4-frac-obj4-quiz-selected", "resourceId": "g4-frac-obj4-quiz", "items": 2, "kind": "SELECTED_RESPONSE", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "REHEARSED", "scoring": "KEYED", "contextTags": ["school-supplies"],
+      "distinctions": ["D1", "D3"], "evidence": "Choose the fraction for a pictured collection; one distractor is the reversed fraction.",
+      "misconceptionDetection": { "representation": "PICTURE_DIAGRAM", "items": 1 } },
+    { "id": "g4-frac-obj4-quiz-produced", "resourceId": "g4-frac-obj4-quiz", "items": 3, "kind": "SHORT_CONSTRUCTED_RESPONSE", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "REHEARSED", "scoring": "KEYED", "contextTags": ["fruit-sharing", "school-supplies"],
+      "distinctions": ["D1", "D2", "D4"], "evidence": "Write the fraction of a set and find a stated fraction of a set, with no picture provided for one item." },
+    { "id": "g4-frac-obj4-quiz-explain", "resourceId": "g4-frac-obj4-quiz", "items": 1, "kind": "EXTENDED_REASONING", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "REHEARSED", "scoring": "ANALYTIC_RUBRIC", "contextTags": ["classroom-counters"],
+      "distinctions": ["D3", "D5"], "evidence": "Explain why a classmate who wrote 4/3 for 3 of 4 counters is wrong, and what each number means." },
+    { "id": "g4-frac-obj4-hw-practice", "resourceId": "g4-frac-obj4-homework", "items": 3, "kind": "SHORT_CONSTRUCTED_RESPONSE", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "REHEARSED", "scoring": "KEYED", "contextTags": ["home-chores"],
+      "distinctions": ["D1", "D2", "D4"], "evidence": "Paper-based practice with household objects: identify and find fractions of collections." },
+    { "id": "g4-frac-obj4-retention-7d", "resourceId": "g4-frac-obj4-retention", "items": 1, "kind": "DELAYED_RETRIEVAL", "scaffold": "NONE", "timing": "DELAYED", "delayDays": 7, "context": "REHEARSED", "scoring": "KEYED",
+      "distinctions": ["D2", "D3"], "evidence": "Independent delayed retrieval after at least 7 days (owner retention element 9); scheduling by D-RET when it resumes." },
+    { "id": "g4-frac-obj4-transfer-new", "resourceId": "g4-frac-obj4-transfer", "items": 1, "kind": "TRANSFER_TASK", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "NEW", "scoring": "ANALYTIC_RUBRIC", "contextTags": ["fishing-catch"],
+      "distinctions": ["D2", "D5"], "evidence": "Apply parts-of-a-set reasoning in an unfamiliar context (a fishing catch shared among families) and justify the answer; obj4 transfer, not obj5." },
+    { "id": "g4-frac-obj4-extension-optional", "resourceId": "g4-frac-obj4-extension", "items": 1, "kind": "EXTENSION", "scaffold": "NONE", "timing": "END_OF_LESSON", "context": "NEW", "scoring": "NOT_SCORED", "optional": true,
+      "distinctions": ["D2", "D5"], "evidence": "Optional challenge: find the whole collection when a fraction of it is known (obj4 deepening)." }
+  ],
+  "misconceptions": {
+    "g4-fractions-numerator-denominator-reversal": {
+      "instructionResourceId": "g4-frac-obj4-lesson",
+      "assessmentResourceId": "g4-frac-obj4-quiz",
+      "responsePattern": "Writes the number of parts named as the denominator and the total number of equal parts as the numerator (e.g. 4/3 for 3 of 4 counters).",
+      "minimumDistinctDetections": 2,
+      "resolutionRule": "Never resolved from one correct response: needs correct independent responses on at least two detection items with different representations, plus a later delayed check."
+    }
+  },
+  "requirements": {
+    "mode": "TRADITIONAL_45",
+    "durationMinutes": 45,
+    "phases": [
+      { "phase": "retrieval-and-misconception-check", "minutes": 5, "what": "Quick counters check on equal parts; watch for numerator/denominator reversal." },
+      { "phase": "explicit-teaching", "minutes": 10, "what": "Model a fraction of a collection with counters and equal groups; name numerator and denominator." },
+      { "phase": "guided-practice", "minutes": 10, "what": "Pairs build and name fractions of sets with counters; teacher corrects reversal with an alternative explanation." },
+      { "phase": "independent-classwork", "minutes": 10, "what": "Independent identify and find tasks." },
+      { "phase": "quiz-and-explanation", "minutes": 10, "what": "End-of-lesson quiz including the written explanation." }
+    ],
+    "assessments": [
+      { "id": "quiz", "resourceId": "g4-frac-obj4-quiz", "items": 6, "keyRequired": true, "rubricRequired": true, "onlineScoring": true, "teacherObservationOnly": false, "secondMarkerRequired": false }
+    ],
+    "answerValidation": { "keyedItemsMin": 4, "solverFamilyMustDifferFromAuthor": true },
+    "safety": [],
+    "integrationRequirements": {}
+  },
+  "support": {
+    "differentiation": ["Concrete counters before pictures before symbols; smaller collections for learners who need them.", "Sentence frames for the written explanation."],
+    "accessibility": ["Every picture has a text description of the collection.", "Keyboard paths for all interactions; large-print paper version."],
+    "offline": { "mode": "TEXT_PAPER_CAPTURE_ONLY", "requirements": ["Printable worksheet and quiz; counters or bottle caps, stones or beans as substitutes."], "maxBytes": 2000000 }
+  },
+  "classroomFeasibility": {
+    "classSize": "40-60 learners",
+    "materials": "Counters substitutes (bottle caps, stones, beans): about 12 per pair; no purchase required.",
+    "electricity": "Not required (paper path complete).",
+    "teacherPreparationMinutes": 15,
+    "status": "DECLARED_NOT_VALIDATED: no feasibility engine exists yet (owner capability H); listed for academic review."
+  }
+}

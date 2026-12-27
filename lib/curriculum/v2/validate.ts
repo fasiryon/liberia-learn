@@ -24,7 +24,7 @@ export type ValidationContext = Pick<AuthoringContext, "grade" | "subject" | "ag
 
 const LEARNER_ACTION_KINDS = new Set(["DIAGRAM_REVEAL", "SINGLE_CHOICE", "MULTI_SELECT", "NUMERIC", "MATCHING", "ORDERING", "DIAGRAM_LABELING", "DRAG_DROP", "FREE_RESPONSE", "SIMULATION_OBSERVATION", "LAB_LAUNCH", "ASSESSMENT_HANDOFF"]);
 const FRAMING_TYPES = new Set(["INTRO", "OBJECTIVE", "REVIEW"]);
-const COMPLETION_FOR: Record<string, CandidateScene["completion"]> = {
+export const COMPLETION_FOR: Record<string, CandidateScene["completion"]> = {
   NONE: "VIEWED", DIAGRAM_REVEAL: "ALL_STEPS_REVEALED", SINGLE_CHOICE: "ALL_ANSWERED", FREE_RESPONSE: "ALL_RESPONSES_WRITTEN",
   LAB_LAUNCH: "LAB_RETURNED_OR_FALLBACK", ASSESSMENT_HANDOFF: "ALL_ANSWERED",
 };
@@ -56,7 +56,7 @@ export function words(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-export function validateCandidateAgainstContext(candidate: CandidateLessonV2, context: ValidationContext): ValidationResult {
+export function validateCandidateAgainstContext(candidate: CandidateLessonV2, context: ValidationContext, validation?: import("./parse").TeachingBlockValidation): ValidationResult {
   const errors: string[] = [];
   const gaps: ReviewGap[] = [];
   const error = (code: string) => errors.push(code);
@@ -92,7 +92,7 @@ export function validateCandidateAgainstContext(candidate: CandidateLessonV2, co
       const id = blockId(block);
       if (id) unique(id, "block");
       // Registry fit for this lesson's subject and grade (schema and model consistency were checked by the parser).
-      for (const problem of validateBlock(block, { subject: context.subject, grade: context.grade }).problems) error(problem);
+      for (const problem of (validation?.teachingBlockValidator ?? validateBlock)(block, { subject: context.subject, grade: context.grade }).problems) error(problem);
     }
     if (scene.evidence.kind !== "NONE") scene.evidence.responses.forEach((response) => unique(`${scene.id}/${response.responseKey}`, "response"));
   }
@@ -206,7 +206,7 @@ export function validateCandidateAgainstContext(candidate: CandidateLessonV2, co
 
   // Interactive Learning V4: the instructional standard (lib/curriculum/v4/standard.ts).
   if (candidate.contractVersion === CANDIDATE_LESSON_V2_CONTRACT_V4) {
-    for (const problem of evaluateV4Standard(candidate, context).problems) {
+    for (const problem of evaluateV4Standard(candidate, context, validation?.teachingRegistryVersion, validation?.instructionalRole).problems) {
       if (problem.severity === "ERROR") error(problem.sceneId ? `${problem.code}:${problem.sceneId}` : problem.code);
       else gap(problem.code.toUpperCase(), problem.severity, problem.detail, problem.sceneId);
     }

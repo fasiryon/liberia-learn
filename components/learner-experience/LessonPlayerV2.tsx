@@ -15,6 +15,7 @@ import { buildEvidenceEnvelope, type ExperienceEvidenceEnvelope } from "@/lib/le
 import { isSafeRuntimeId, type EvidenceChannel, type EvidenceReceipt, type LessonRouteTarget, type LessonRuntimeAvailability, type LessonRuntimeIdentity, type RuntimeLabLink } from "@/lib/learner-experience/lessonRuntime";
 import { loadExperienceProgress, saveExperienceProgress } from "@/lib/learner-experience/progressStore";
 import { TOOL_COMPONENTS } from "@/components/toolkit/toolComponents";
+import { formativeFeedbackRequester, offersFormativeFeedback } from "@/lib/learner-experience/formativeFeedbackClient";
 import { AssessmentHandoffSeam, DiagramReveal, FormativeCheck, ReflectionPrompts, SceneBody, SceneMediaList, SceneTeachingBlocks, teachingSources } from "./SceneViews";
 import { TeachingBlockView } from "@/components/experience/teaching/TeachingBlocks";
 import { BlockLessonContext } from "@/components/experience/teaching/v4/shared";
@@ -110,6 +111,9 @@ const NO_ATTACHMENTS: Readonly<Record<string, readonly GeoSceneAttachment[]>> = 
 export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, toolsByScene, basePath, exitHref, finishHref, returnSceneId, ageBand, linkPolicy = "STUDENT", runtime, progressStorage = "DEVICE", sceneAttachments = NO_ATTACHMENTS }: LessonPlayerV2Props) {
   const router = useRouter();
   const online = useOnline();
+  // Keyless formative checks ask the server for the chosen option's feedback (same-item retry); none offline.
+  const formativeFeedback = useMemo(() => formativeFeedbackRequester(runtime, online), [runtime, online]);
+  const feedbackOffered = offersFormativeFeedback(runtime);
   const band = ageBand ?? experience.ageBand;
   const [progress, setProgress] = useState<ExperienceProgress | null>(null);
   const [openTool, setOpenTool] = useState<string | null>(null);
@@ -417,7 +421,7 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
               {/* Keyed by lesson revision and scene: a new lesson or scene remounts its ActivityScope, so no learner value carries over. */}
               <SceneTeachingBlocks key={`${identityKey}:${scene.id}`} scene={scene} onDone={onBlockDone} />
               <DiagramReveal scene={scene} progress={progress} onReveal={(stepId) => update((current) => revealStep(current, scene.id, stepId))} />
-              <FormativeCheck scene={scene} progress={progress} onAnswer={(itemId, value) => update((current) => recordResponse(current, scene.id, itemId, value))} />
+              <FormativeCheck scene={scene} progress={progress} requestFeedback={formativeFeedback} feedbackOffered={feedbackOffered} onAnswer={(itemId, value) => update((current) => recordResponse(current, scene.id, itemId, value))} />
               {scene.type === "LAB" && <LabScene scene={scene} view={lab?.view ?? null} launchable={!!lab?.launchable} progress={progress} online={online} onLaunch={() => void launchLab()} onFallback={() => update((current) => chooseLabFallback(current, scene.id))} />}
               <ReflectionPrompts scene={scene} progress={progress} onWrite={(promptId, text) => update((current) => recordResponse(current, scene.id, promptId, text))} />
               <AssessmentHandoffSeam scene={scene} progress={progress} submitted={submittedOrLocked} note={assessmentNote} onAnswer={(itemId, value) => update((current) => recordResponse(current, scene.id, itemId, value))} />
