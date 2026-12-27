@@ -1,6 +1,7 @@
 // Review scenarios for the two reference labs. They validate the capture mechanism end to end and are
 // the worked examples future lab authors copy. They add no curriculum or evidence authority.
 import { CIRCUIT_LAB_ID } from "../definitions/circuit";
+import { HEART_G4_REVIEW_SCENARIOS, HEART_G9_REVIEW_SCENARIOS } from "./heartScenarios";
 import { HYDROPOWER_LAB_ID } from "../definitions/hydropower";
 import { SOLIDS_LAB_ID, SOLIDS_LAB_VERSION } from "../definitions/solids";
 import type { InteractiveLabDefinition, LabAction, LabState } from "../types";
@@ -137,6 +138,8 @@ export const LAB_REVIEW_SCENARIO_SETS: Readonly<Record<string, LabReviewScenario
   [SOLIDS_REVIEW_SCENARIOS.labId]: SOLIDS_REVIEW_SCENARIOS,
   [CIRCUIT_REVIEW_SCENARIOS.labId]: CIRCUIT_REVIEW_SCENARIOS,
   [HYDROPOWER_REVIEW_SCENARIOS.labId]: HYDROPOWER_REVIEW_SCENARIOS,
+  [HEART_G9_REVIEW_SCENARIOS.labId]: HEART_G9_REVIEW_SCENARIOS,
+  [HEART_G4_REVIEW_SCENARIOS.labId]: HEART_G4_REVIEW_SCENARIOS,
 });
 
 export function getLabReviewScenarioSet(labId: string): LabReviewScenarioSet | null {

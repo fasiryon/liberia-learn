@@ -1,8 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getOptionalUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 export const dynamic = "force-dynamic";
 
@@ -22,14 +24,10 @@ export default async function StudentLeaderboardIndexPage() {
   if (enrollment) redirect(`/student/leaderboard/${enrollment.classId}`);
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-10 text-[var(--ll-text)]">
-      <h1 className="text-xl font-semibold">Leaderboard</h1>
-      <p className="mt-2 text-sm text-[var(--ll-text-muted)]">
-        You are not in a class yet, so there is no class leaderboard to show. Ask your teacher to add you to a class.
-      </p>
-      <Link href="/student/today" className="mt-4 inline-block text-sm text-[var(--ll-yellow)] hover:underline">
-        Back to today
-      </Link>
+    <main className="home" aria-labelledby="board-heading">
+      <header className="home-top"><h1 id="board-heading">Leaderboard</h1></header>
+      <div className="home-panel"><p>You are not in a class yet, so there is no class leaderboard to show. Ask your teacher to add you to a class.</p>
+        <InteractiveButton href="/student/today">Back to today</InteractiveButton></div>
     </main>
   );
 }

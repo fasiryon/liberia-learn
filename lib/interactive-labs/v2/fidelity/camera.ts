@@ -6,6 +6,7 @@ import type { CameraConstraints, CameraPreset, CameraRail, HighFidelitySpec } fr
 import type { RenderItem } from "./renderList";
 import { constrainCamera, easeInOutCubic, viewMatrix, type CameraPose } from "./presentation";
 import { buildParametricGeometry } from "./geometry/builders";
+import { extensions } from "./extensions";
 import { clamp, fitHorizontalFieldOfView, lerp, lerpVec3, multiply, perspective, transformPoint, type Mat4, type Vec3 } from "./math";
 
 /** Default leg of a preset change or rail stop. */
@@ -57,6 +58,7 @@ const BASE_RADIUS: Record<RenderItem["geometry"], number> = { sphere: 1, cylinde
 const parametricRadius = new Map<string, number>();
 function localRadius(item: RenderItem): number {
   if (!item.parametricGeometry) return BASE_RADIUS[item.geometry];
+  if (item.parametricGeometry.kind === "scan") return Math.hypot(...extensions.box(item.parametricGeometry));
   const key = JSON.stringify(item.parametricGeometry);
   let radius = parametricRadius.get(key);
   if (radius === undefined) {
@@ -73,6 +75,7 @@ const BASE_HALF: Record<RenderItem["geometry"], Vec3> = { sphere: [1, 1, 1], cyl
 const parametricBox = new Map<string, { min: Vec3; max: Vec3 }>();
 function localBox(item: RenderItem): { min: Vec3; max: Vec3 } {
   if (!item.parametricGeometry) { const h = BASE_HALF[item.geometry]; return { min: [-h[0], -h[1], -h[2]], max: h }; }
+  if (item.parametricGeometry.kind === "scan") { const h = extensions.box(item.parametricGeometry); return { min: [-h[0], -h[1], -h[2]], max: h }; }
   const key = JSON.stringify(item.parametricGeometry);
   let box = parametricBox.get(key);
   if (!box) {

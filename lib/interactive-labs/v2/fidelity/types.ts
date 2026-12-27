@@ -8,6 +8,7 @@ import type { SurfaceDefinition } from "./surfaces";
 import type { SceneControl } from "./controls";
 import type { SemanticCue } from "./semanticCues";
 import type { EmitterDefinition } from "./emitters";
+import type { EnvironmentRigId } from "./palette";
 
 export const HIGH_FIDELITY_SPEC_VERSION = "high-fidelity-lab/1.0.0" as const;
 
@@ -21,6 +22,8 @@ export type ComponentDefinition = {
   geometryVariants?: InstructionalGeometryVariants;
   transform: Transform;
   material: MaterialSpec;
+  /** Living surface on HIGH/STANDARD: fibres and fat on muscle, a smooth wall on vessels, a matt leaf on valves. */
+  finish?: SurfaceFinish;
   /** Internal structures stay hidden until a cutaway reveals them. */
   internal?: boolean;
   layerId?: string;
@@ -44,6 +47,17 @@ export type ComponentDefinition = {
   /** RX-005 A1: how a check-critical part is told apart on every profile (see fidelity/semanticCues.ts). */
   semanticCues?: readonly SemanticCue[];
 };
+
+export type SurfaceFinish = "muscle" | "vessel" | "valve";
+
+/**
+ * A rhythmic squeeze (a heartbeat, a pump). The simulation gives the rate; `window` is the part of each beat, 0 to 1,
+ * in which the parts move by `amount` of their size about `centre` and return.
+ */
+export type PulseDefinition = { id: string; label: string; componentIds: string[]; perMinuteQuantityId: string; centre: Vec3; amount: number; window: [number, number] };
+
+/** What a guided step or mode opens on screen, so the learner is never told to look at something still hidden. */
+export type SceneView = { cutawayId?: string | null; explode?: Record<string, number>; shownFlowIds?: string[] };
 
 export type ComponentMotionDefinition = {
   id: string;
@@ -81,6 +95,8 @@ export type CutawayDefinition = {
   plane: { normal: Vec3; offset: number };
   removesComponentIds: string[];
   revealsComponentIds: string[];
+  /** Parts cut through but still there to study (an organ sliced open): they stay selectable. The 2D view fades them. */
+  slicesComponentIds?: string[];
   cameraPresetId?: string;
 };
 
@@ -143,6 +159,8 @@ export type FlowDefinition = {
   closedLoop: boolean;
   visibleByDefault: boolean;
   color: string;
+  /** The drawn path, when it is not straight pieces between the nodes: see curveThrough (vessels, rivers). */
+  path?: Vec3[];
 };
 
 /** RX-005d: `frame` refits the preset's target and distance to these parts for any aspect ratio (and frames 2D). */
@@ -157,7 +175,7 @@ export type CameraConstraints = { minDistance: number; maxDistance: number; minP
 export type CameraRail = { id: string; label: string; stops: { presetId: string; durationMs?: number; easing?: "ease-in-out" | "linear" }[] };
 
 /** `variables` puts the step in its intended state (validated like a mode start), so a step never inherits a trip. */
-export type GuidedStep = { id: string; prompt: string; promptForState?: (state: FidelityState, simulation: SimulationOutput) => string; cameraPresetId?: string; railId?: string; highlightIds?: string[]; variables?: Record<string, number> };
+export type GuidedStep = { id: string; prompt: string; promptForState?: (state: FidelityState, simulation: SimulationOutput) => string; cameraPresetId?: string; railId?: string; highlightIds?: string[]; variables?: Record<string, number>; view?: SceneView };
 
 /** Direct-manipulation learning checks. Evaluated from scene state, never from a free-text claim. */
 export type FidelityCheck =
@@ -205,6 +223,7 @@ export type HighFidelitySpec = {
   componentAction?: (componentId: string, variables: Readonly<Record<string, number>>) => FidelityAction | null;
   simulation?: SimulationModel;
   motions?: ComponentMotionDefinition[];
+  pulses?: PulseDefinition[];
   flows: FlowDefinition[];
   camera: { defaultPresetId: string; presets: CameraPreset[]; constraints: CameraConstraints; rails?: CameraRail[] };
   guidedPath: GuidedStep[];
@@ -216,7 +235,9 @@ export type HighFidelitySpec = {
   offline: { remoteAssets: string[]; maxPackageBytes: number };
   /** Shared presentation intent. Existing labs default to STUDIO. */
   /** A10 environment rig (default STUDIO). One backdrop token per rig is shared by all four profiles. */
-  environment?: "DAYLIGHT" | "STUDIO" | "DARK_FIELD";
+  environment?: EnvironmentRigId;
+  /** Credit for work by others in this lab. Always on screen; required when a part is a scan. */
+  credit?: { text: string; links: { label: string; href: string }[] };
   /** RX-005b: quantity-bound water (or other medium) surfaces. */
   surfaces?: SurfaceDefinition[];
   /** RX-005b: quantity-bound emitters (stream, spray, upwell, bubble, pulse). */
@@ -225,7 +246,7 @@ export type HighFidelitySpec = {
    * Where a mode starts: entering the mode sets these learner variables and camera preset (validated like any
    * set-variable). Lets a challenge start under-loaded and an assessment start fresh instead of inheriting a solved state.
    */
-  modeStart?: Partial<Record<LabMode, { variables?: Record<string, number>; cameraPresetId?: string }>>;
+  modeStart?: Partial<Record<LabMode, { variables?: Record<string, number>; cameraPresetId?: string; view?: SceneView }>>;
   /** RX-005e / A17: model quantities shown as always-visible scene chips (same on every profile). */
   hud?: { quantityId: string; label: string; unit?: string; digits?: number }[];
   /** Optional state banner for the HUD (e.g. "Tripped: the city is dark"). */

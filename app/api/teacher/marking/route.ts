@@ -5,14 +5,16 @@ import { approvableMark, suggestedPercent } from "@/lib/assignments/marks";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
+import { assignmentWork, homeworkWork } from "@/lib/gam/seenWork";
 import { answerTexts, questionTexts } from "@/lib/homework/questions";
+import { loadLabRuns } from "@/lib/teacher/labRuns";
 import type { MarkingRow } from "@/lib/teacher/marking";
 
 export const dynamic = "force-dynamic";
 
 const TO_MARK = 200, MARKED = 50;
 const CLASS = { select: { id: true, name: true, subject: true } } as const;
-const STUDENT = { select: { id: true, user: { select: { name: true } } } } as const;
+const STUDENT = { select: { id: true, userId: true, user: { select: { name: true } } } } as const;
 const suggestion = (row: { aiGrade: number | null; aiRationale?: string | null }, points: number, comment: string | null): MarkingRow["suggestion"] => {
   const percent = suggestedPercent(row);
   return percent === null ? null : { percent, mark: approvableMark(row, points), reason: row.aiRationale || null, comment };
@@ -35,11 +37,12 @@ export async function GET(req: NextRequest) {
       }),
       prisma.homeworkSubmission.findMany({
         where: { Homework: { Class }, teacherScore: marked ? { not: null } : null },
-        include: { Student: STUDENT, Homework: { select: { id: true, title: true, instructions: true, questions: true, dueAt: true, Class: CLASS } } },
+        include: { Student: STUDENT, Homework: { select: { id: true, title: true, instructions: true, questions: true, dueAt: true, scheduledWorkId: true, Class: CLASS } } },
         orderBy: { submittedAt: order }, take: limit + 1,
       }),
     ]);
     const revisions = await loadOfficialRevisions(prisma as any, user.schoolId, homework.map((row) => row.id));
+    const labRuns = await loadLabRuns(prisma, user.schoolId, homework.map((row) => ({ submissionId: row.id, classId: row.Homework.Class.id, scheduledWorkId: row.Homework.scheduledWorkId, pupilUserId: row.Student.userId })));
 
     const common = (row: { id: string; Student: { user: { name: string | null } } }, kind: MarkingRow["kind"], work: { id: string; title: string; dueAt: Date | null; Class: { id: string; name: string; subject: unknown } }, at: Date) => ({
       key: `${kind}:${row.id}`, kind, id: row.id, workId: work.id, title: work.title, classId: work.Class.id, className: work.Class.name, subject: String(work.Class.subject),
@@ -47,7 +50,7 @@ export async function GET(req: NextRequest) {
     });
     const work: MarkingRow[] = [
       ...assignments.filter((row) => (legacyAssignmentScoreAuthority(row) === "TEACHER") === marked).map((row) => ({
-        ...common(row, "assignment", row.Assignment, row.turnedInAt!), instructions: row.Assignment.description ?? "", points: row.Assignment.points,
+        ...common(row, "assignment", row.Assignment, row.turnedInAt!), seenWork: assignmentWork(row), instructions: row.Assignment.description ?? "", points: row.Assignment.points,
         answers: [{ question: null, answer: row.content ?? "" }], unreadable: false,
         mark: marked ? row.score : null, comment: marked ? row.feedback ?? "" : "", saved: { score: row.score }, href: null,
         suggestion: marked ? null : suggestion(row, row.Assignment.points, row.aiFeedback || null),
@@ -55,8 +58,8 @@ export async function GET(req: NextRequest) {
       ...homework.map((row) => {
         const questions = questionTexts(row.Homework.questions), answers = answerTexts(row.answers, questions.length);
         return {
-          ...common(row, "homework", row.Homework, row.submittedAt), instructions: row.Homework.instructions ?? "", points: 100,
-          answers: questions.map((question, index) => ({ question, answer: answers[index] })), unreadable: row.answers !== null && !Array.isArray(row.answers),
+          ...common(row, "homework", row.Homework, row.submittedAt), seenWork: homeworkWork(row), instructions: row.Homework.instructions ?? "", points: 100,
+          answers: questions.map((question, index) => ({ question, answer: answers[index] })), unreadable: row.answers !== null && !Array.isArray(row.answers), labRuns: labRuns.get(row.id),
           mark: row.teacherScore, comment: row.teacherNotes ?? "", saved: { score: row.teacherScore, revision: revisions.get(row.id) ?? null },
           href: user.role === "TEACHER" ? `/teacher/homework/${row.Homework.id}` : null,
           suggestion: marked ? null : suggestion({ aiGrade: row.aiScore === null ? null : Math.round(row.aiScore) }, 100, null),

@@ -10,6 +10,7 @@ import { createInboxNotification } from "@/lib/notifications/inboxService";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { assignmentCreateSchema } from "@/lib/schemas/assignment";
 import { sendPushToMany } from "@/lib/push/sendPush";
+import { assignmentWork } from "@/lib/gam/seenWork";
 import { averagePercent } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
@@ -192,6 +193,7 @@ export async function GET() {
         studentId: submission.studentId,
         studentName: submission.Student.user.name ?? submission.Student.user.email ?? "Student",
         submittedAt: submission.turnedInAt?.toISOString() ?? null,
+        seenWork: assignmentWork(submission),
         score: legacyAssignmentScoreAuthority(submission) === "TEACHER" ? submission.score : null,
         feedback: legacyAssignmentScoreAuthority(submission) === "TEACHER" ? submission.feedback ?? "" : "",
         content: submission.content ?? "",

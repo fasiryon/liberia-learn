@@ -4,20 +4,20 @@
   "chunks": {
     "threeRenderer": {
       "entry": "components/interactive-labs/v2/ThreeScene.tsx",
-      "storageBytes": 609291,
-      "gzipBytes": 159886,
-      "transferBytes": 132842,
+      "storageBytes": 624545,
+      "gzipBytes": 164476,
+      "transferBytes": 136354,
       "three": {
-        "storageBytes": 541975,
-        "gzipBytes": 135715,
-        "transferBytes": 111145
+        "storageBytes": 549457,
+        "gzipBytes": 137771,
+        "transferBytes": 112407
       }
     },
     "webglPass": {
       "entry": "components/interactive-labs/v2/WebGLScene.tsx",
-      "storageBytes": 69278,
-      "gzipBytes": 24967,
-      "transferBytes": 22260
+      "storageBytes": 71996,
+      "gzipBytes": 25753,
+      "transferBytes": 23012
     }
   }
 }

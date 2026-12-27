@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveAttendance, resolveSubmission } from "@/lib/offline-sync/policies";
+import { resolveAttendance } from "@/lib/offline-sync/policies";
 
 describe("offline sync policies", () => {
   it("rejects stale attendance updates (server newer)", () => {
@@ -19,22 +19,4 @@ describe("offline sync policies", () => {
     const result = resolveAttendance(server, client);
     expect(result).toEqual({ action: "conflict", hint: "attendance_requires_teacher_review" });
   });
-
-  it("never overwrites graded submissions", () => {
-    const server = {
-      homeworkId: "h1",
-      submittedAt: new Date("2026-02-20T10:00:00.000Z"),
-      teacherScore: 85,
-      aiReviewed: false,
-    };
-    const client = {
-      homeworkId: "h1",
-      answers: { q1: "x" },
-      clientUpdatedAt: "2026-02-20T12:00:00.000Z",
-    };
-
-    const result = resolveSubmission(server, client);
-    expect(result).toEqual({ action: "conflict", hint: "submission_graded_server_wins" });
-  });
 });
-

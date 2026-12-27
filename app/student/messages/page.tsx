@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
-import { MessageCircle, Send, Trash2, Paperclip, X, ChevronLeft } from "lucide-react";
+import { Paperclip } from "lucide-react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type MessageItem = {
   id: string;
@@ -54,7 +56,7 @@ function AttachmentPreview({
   if (type?.startsWith("image/")) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" className="block mt-2">
-        <img src={url} alt={name ?? "attachment"} className="max-w-[200px] rounded-lg border border-white/10 object-cover" />
+        <img src={url} alt={name ?? "Attached picture"} className="max-w-[200px] rounded-lg object-cover" />
       </a>
     );
   }
@@ -63,9 +65,9 @@ function AttachmentPreview({
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs hover:bg-white/10"
+      className="pdv2-action mt-2"
     >
-      <Paperclip className="h-3 w-3" strokeWidth={1.5} />
+      <Paperclip aria-hidden="true" size={18} />
       {name ?? "Attachment"}
     </a>
   );
@@ -211,261 +213,64 @@ export default function StudentMessagesPage() {
     }
   }
 
+  const close = () => { setComposeOpen(false); setError(null); setPendingAttachment(null); };
+  const attached = pendingAttachment && <p className="pages-note pages-top"><span>{pendingAttachment.name}</span>
+    <button type="button" className="pdv2-action" onClick={() => setPendingAttachment(null)}>Remove file</button></p>;
+  const attach = <><button type="button" className="pdv2-action" onClick={() => fileInputRef.current?.click()} disabled={uploadingAttachment}>
+    <Paperclip aria-hidden="true" size={18} />{uploadingAttachment ? "Uploading…" : "Attach a file"}</button>
+    <input ref={fileInputRef} type="file" accept="image/*,.pdf" className="hidden" onChange={handleAttachmentPick} aria-label="Attach a picture or PDF" /></>;
+
   return (
-    <main className="ll-dashboard-shell px-4 py-5 text-[var(--ll-text)]">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <Link
-              href="/student/today"
-              className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] mb-4 transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Dashboard
-            </Link>
-            <h1 className="mt-1 text-2xl font-bold">
-              Messages
-              {unreadTotal > 0 && (
-                <span className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-[11px] font-bold text-white">
-                  {unreadTotal}
-                </span>
-              )}
-            </h1>
+    <main className="home" aria-labelledby="messages-heading">
+      <header className="home-top"><div><h1 id="messages-heading">Messages</h1>{unreadTotal > 0 && <p>{unreadTotal} unread</p>}</div>
+        <InteractiveButton primary onClick={() => { setComposeOpen(true); setDraft(""); setError(null); setPendingAttachment(null); }}>New message</InteractiveButton></header>
+
+      {composeOpen ? (
+        <section className="home-panel msg-form" aria-labelledby="messages-new">
+          <h2 id="messages-new">New message</h2>
+          <label>To<select value={selectedTeacherId} onChange={(e) => setSelectedTeacherId(e.target.value)}>
+            <option value="">Choose a teacher</option>
+            {teachers.map((t) => <option key={t.teacherId} value={t.teacherId}>{t.teacherName}{t.subject ? ` (${t.subject.replace(/_/g, " ")})` : ""}</option>)}
+          </select></label>
+          <label>Your message<textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} /></label>
+          {attached}
+          {error && <p className="home-late" role="alert">{error}</p>}
+          <div className="pages-links">
+            <InteractiveButton primary onClick={() => handleSend(selectedTeacherId)} disabled={sending || !selectedTeacherId || !draft.trim()}>{sending ? "Sending…" : "Send"}</InteractiveButton>
+            {attach}<InteractiveButton onClick={close}>Cancel</InteractiveButton>
           </div>
-          <button
-            type="button"
-            onClick={() => { setComposeOpen(true); setDraft(""); setError(null); setPendingAttachment(null); }}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90"
-          >
-            <MessageCircle className="h-4 w-4" strokeWidth={1.5} />
-            New Message
-          </button>
-        </div>
+        </section>
+      ) : loading ? <p className="home-panel" role="status">Loading your messages…</p>
+        : threads.length === 0 ? <div className="home-panel">{error ? <p className="home-late" role="alert">{error}</p> : <p>No messages yet. Choose New message to write to your teacher.</p>}</div>
+        : <div className="msg-grid">
+          <ul className="pages-list" aria-label="People">{threads.map((thread) => <li key={thread.threadKey}>
+            <button type="button" className="msg-person" aria-current={activeThread?.threadKey === thread.threadKey ? "true" : undefined} onClick={() => { setActiveThreadKey(thread.threadKey); setError(null); }}>
+              <b>{thread.otherName}</b>
+              {thread.lastMessage && <span className="msg-last">{thread.lastMessage.body}</span>}
+              <small>{thread.lastMessage ? timeAgo(thread.lastMessage.createdAt) : ""}{thread.unreadCount > 0 && <b> {thread.unreadCount} unread</b>}</small>
+            </button></li>)}</ul>
 
-        {composeOpen && (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">New conversation</p>
-              <button type="button" onClick={() => { setComposeOpen(false); setError(null); setPendingAttachment(null); }} className="text-xs text-[var(--ll-text-faint)] hover:text-[var(--ll-text)]">Cancel</button>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--ll-text-faint)] mb-1">To</label>
-              <select
-                value={selectedTeacherId}
-                onChange={(e) => setSelectedTeacherId(e.target.value)}
-                className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 px-3 py-2 text-sm text-[var(--ll-text)] outline-none"
-              >
-                <option value="">Select a teacher…</option>
-                {teachers.map((t) => (
-                  <option key={t.teacherId} value={t.teacherId}>
-                    {t.teacherName}{t.subject ? ` — ${t.subject.replace(/_/g, " ")}` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="relative">
-              <textarea
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                rows={3}
-                placeholder="Write your message…"
-                className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2.5 text-sm text-[var(--ll-text)] outline-none focus:border-[var(--ll-yellow)]/50"
-              />
-            </div>
-            {pendingAttachment && (
-              <div className="flex items-center gap-2 rounded-lg bg-[var(--ll-surface-muted)] px-3 py-2 text-xs">
-                <Paperclip className="h-3 w-3 shrink-0 text-[var(--ll-text-faint)]" />
-                <span className="truncate text-[var(--ll-text-muted)]">{pendingAttachment.name}</span>
-                <button type="button" onClick={() => setPendingAttachment(null)} className="ml-auto text-[var(--ll-text-faint)] hover:text-red-400">
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            )}
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingAttachment}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ll-border)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-text-muted)] hover:border-[var(--ll-border)] hover:text-[var(--ll-text)] disabled:opacity-50"
-              >
-                <Paperclip className="h-3 w-3" strokeWidth={1.5} />
-                {uploadingAttachment ? "Uploading…" : "Attach"}
-              </button>
-              <input ref={fileInputRef} type="file" accept="image/*,.pdf" className="hidden" onChange={handleAttachmentPick} />
-              <button
-                type="button"
-                onClick={() => handleSend(selectedTeacherId)}
-                disabled={sending || !selectedTeacherId || !draft.trim()}
-                className="inline-flex items-center gap-2 rounded-lg bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
-                {sending ? "Sending…" : "Send"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {loading ? (
-          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-            <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-[var(--ll-surface)]" />)}</div>
-            <div className="h-[420px] animate-pulse rounded-xl bg-[var(--ll-surface)]/50" />
-          </div>
-        ) : threads.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-10 text-center">
-            <p className="text-sm text-[var(--ll-text-muted)]">No messages yet. Use New Message to contact your teacher.</p>
-          </div>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-            <aside className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3 space-y-2">
-              {threads.map((thread) => (
-                <button
-                  key={thread.threadKey}
-                  type="button"
-                  onClick={() => { setActiveThreadKey(thread.threadKey); setError(null); }}
-                  className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${
-                    activeThread?.threadKey === thread.threadKey
-                      ? "border-emerald-500/40 bg-[var(--ll-yellow)]/10"
-                      : "border-white/5 bg-[var(--ll-bg)]/40 hover:border-[var(--ll-border)]"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-[var(--ll-text)]">{thread.otherName}</p>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {thread.unreadCount > 0 && <span className="h-2.5 w-2.5 rounded-full bg-blue-400" />}
-                      <span className="text-[11px] text-[var(--ll-text-faint)]">
-                        {thread.lastMessage ? timeAgo(thread.lastMessage.createdAt) : ""}
-                      </span>
-                    </div>
-                  </div>
-                  {thread.lastMessage && (
-                    <p className="mt-1 truncate text-xs text-[var(--ll-text-muted)]">{thread.lastMessage.body}</p>
-                  )}
-                  {thread.unreadCount > 0 && (
-                    <span className="mt-1 inline-block rounded-full bg-blue-500/20 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
-                      {thread.unreadCount} unread
-                    </span>
-                  )}
-                </button>
-              ))}
-            </aside>
-
-            <section className="flex min-h-[460px] flex-col rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70">
-              <div className="border-b border-[var(--ll-border)] px-5 py-4">
-                <h2 className="text-lg font-semibold">{activeThread?.otherName}</h2>
-              </div>
-
-              <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                {activeThread?.nextCursor && (
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      onClick={loadEarlierMessages}
-                      disabled={loadingEarlier}
-                      className="rounded-full border border-[var(--ll-border)] px-4 py-1.5 text-xs text-[var(--ll-text-muted)] hover:border-[var(--ll-border)] hover:text-[var(--ll-text)] disabled:opacity-50"
-                    >
-                      {loadingEarlier ? "Loading…" : "Load earlier messages"}
-                    </button>
-                  </div>
-                )}
-
-                {activeThread?.messages.map((msg) => {
-                  const mine = msg.senderRole === "STUDENT";
-                  const isRetracted = msg.deletedBySender;
-                  return (
-                    <div key={msg.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
-                      <div className={`relative max-w-[85%] rounded-xl px-4 py-3 text-sm ${
-                        isRetracted
-                          ? "bg-[var(--ll-surface-muted)]/50 text-[var(--ll-text-faint)] italic"
-                          : mine
-                          ? "bg-[var(--ll-yellow)] text-[var(--ll-bg)]"
-                          : "bg-[var(--ll-surface-muted)] text-[var(--ll-text-faint)]"
-                      }`}>
-                        <p className="text-[11px] opacity-70 mb-1">{timeAgo(msg.createdAt)}</p>
-                        <p className="whitespace-pre-wrap break-words">{msg.body}</p>
-                        {!isRetracted && msg.attachmentUrl && (
-                          <AttachmentPreview url={msg.attachmentUrl} name={msg.attachmentName} type={msg.attachmentType} />
-                        )}
-                        {mine && !isRetracted && (
-                          <p className="mt-1 text-[10px] opacity-60 text-right">{msg.read ? "✓✓" : "✓"}</p>
-                        )}
-                        {mine && !isRetracted && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRetract(msg.id)}
-                            className="absolute -top-2 -right-2 hidden rounded-full bg-[var(--ll-surface)] border border-[var(--ll-border)] p-1 text-[var(--ll-text-faint)] hover:text-red-400 group-hover:flex"
-                          >
-                            <Trash2 className="h-3 w-3" strokeWidth={1.5} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="border-t border-[var(--ll-border)] px-5 py-4">
-                {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
-                {pendingAttachment && (
-                  <div className="mb-2 flex items-center gap-2 rounded-lg bg-[var(--ll-surface-muted)] px-3 py-1.5 text-xs">
-                    <Paperclip className="h-3 w-3 shrink-0 text-[var(--ll-text-faint)]" />
-                    <span className="truncate text-[var(--ll-text-muted)]">{pendingAttachment.name}</span>
-                    <button type="button" onClick={() => setPendingAttachment(null)} className="ml-auto text-[var(--ll-text-faint)] hover:text-red-400">
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingAttachment}
-                    className="self-end rounded-xl border border-[var(--ll-border)] p-2.5 text-[var(--ll-text-muted)] hover:text-[var(--ll-text)] disabled:opacity-50"
-                  >
-                    <Paperclip className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                  <input ref={fileInputRef} type="file" accept="image/*,.pdf" className="hidden" onChange={handleAttachmentPick} />
-                  <textarea
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    rows={2}
-                    placeholder="Write a reply…"
-                    className="flex-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-2.5 text-sm text-[var(--ll-text)] outline-none focus:border-emerald-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleSend()}
-                    disabled={sending || !draft.trim()}
-                    className="self-end rounded-xl bg-[var(--ll-yellow)] px-4 py-2.5 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-50"
-                  >
-                    {sending ? "…" : <Send className="h-4 w-4" strokeWidth={1.5} />}
-                  </button>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* Retract confirmation modal */}
-        {confirmRetract && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-            <div className="w-full max-w-sm rounded-2xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-6 space-y-4">
-              <p className="text-sm font-semibold">Retract this message?</p>
-              <p className="text-xs text-[var(--ll-text-muted)]">
-                The message will be hidden from your view. Your teacher will see &ldquo;[Message retracted]&rdquo;.
-              </p>
-              <div className="flex gap-3">
-                <button type="button" onClick={() => setConfirmRetract(null)} className="flex-1 rounded-xl border border-[var(--ll-border)] py-2 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]">
-                  Cancel
-                </button>
-                <button type="button" onClick={() => handleRetract(confirmRetract)} className="flex-1 rounded-xl bg-red-500/20 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/30">
-                  Retract
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+          <section className="home-panel msg-form" aria-labelledby="messages-with">
+            <h2 id="messages-with">{activeThread?.otherName}</h2>
+            {activeThread?.nextCursor && <InteractiveButton onClick={loadEarlierMessages} disabled={loadingEarlier}>{loadingEarlier ? "Loading…" : "Show earlier messages"}</InteractiveButton>}
+            <ol className="msg-talk">{activeThread?.messages.map((msg) => {
+              const mine = msg.senderRole === "STUDENT";
+              return <li key={msg.id} data-mine={mine || undefined} data-gone={msg.deletedBySender || undefined}>
+                <p className="msg-words">{msg.body}</p>
+                {!msg.deletedBySender && msg.attachmentUrl && <AttachmentPreview url={msg.attachmentUrl} name={msg.attachmentName} type={msg.attachmentType} />}
+                <small>{mine ? "You" : activeThread.otherName}, {timeAgo(msg.createdAt)}{mine && !msg.deletedBySender && (msg.read ? ", read" : ", sent")}</small>
+                {mine && !msg.deletedBySender && (confirmRetract === msg.id
+                  ? <div className="msg-ask" role="group" aria-label="Take back this message?"><p>Take back this message? Your teacher will see &ldquo;[Message retracted]&rdquo;.</p>
+                    <div className="pages-links"><InteractiveButton onClick={() => handleRetract(msg.id)}>Yes, take it back</InteractiveButton><InteractiveButton onClick={() => setConfirmRetract(null)}>Keep it</InteractiveButton></div></div>
+                  : <button type="button" className="msg-back" onClick={() => setConfirmRetract(msg.id)}>Take back</button>)}
+              </li>;
+            })}</ol>
+            {error && <p className="home-late" role="alert">{error}</p>}
+            {attached}
+            <label>Your reply<textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} /></label>
+            <div className="pages-links"><InteractiveButton primary onClick={() => handleSend()} disabled={sending || !draft.trim()}>{sending ? "Sending…" : "Send"}</InteractiveButton>{attach}</div>
+          </section>
+        </div>}
     </main>
   );
 }

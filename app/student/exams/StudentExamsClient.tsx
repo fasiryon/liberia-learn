@@ -1,7 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type ExamItem = {
   id: string;
@@ -39,68 +43,21 @@ export default function StudentExamsClient() {
   }, []);
 
   return (
-    <main className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-      <div className="ll-shell max-w-4xl space-y-6">
-        <Link href="/dashboard" className="text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-          &larr; Back to Dashboard
-        </Link>
-        <div>
-          <h1 className="text-3xl font-semibold">My Exams</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">Published exams available for your grade.</p>
-        </div>
-
-        {loading ? <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-sm text-[var(--ll-text-muted)]">Loading exams...</div> : null}
-        {error ? <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-6 text-sm text-red-200">{error}</div> : null}
-        {!loading && !error && exams.length === 0 ? (
-          <div className="ll-empty rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-            No published exams are available yet.
-          </div>
-        ) : null}
-
-        {!loading && !error && readiness ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-[var(--ll-text-muted)]">Exam readiness</p>
-                <p className="mt-2 text-3xl font-semibold text-[var(--ll-yellow)]">
-                  {readiness.readinessScore != null ? `${Math.round(readiness.readinessScore)}%` : "--"}
-                </p>
-                <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-                  {readiness.nextBestAction?.reason ?? "Readiness is based on mastery, lessons, quizzes, and exam attempts."}
-                </p>
-              </div>
-              {readiness.nextBestAction ? (
-                <Link
-                  href={readiness.nextBestAction.href}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)]"
-                >
-                  {readiness.nextBestAction.label}
-                </Link>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {exams.map((exam) => (
-            <div key={exam.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-              <h2 className="text-lg font-semibold">{exam.title}</h2>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-[var(--ll-text)]">
-                <span className="rounded-full border border-emerald-400/30 bg-[var(--ll-yellow)]/10 px-3 py-1">Grade {exam.grade}</span>
-                <span className="rounded-full border border-cyan-400/30 bg-[var(--ll-silver-soft)] px-3 py-1">{exam.subject}</span>
-                <span className="rounded-full border border-[var(--ll-border)] bg-white/5 px-3 py-1">{exam.questionCount} questions</span>
-                <span className="rounded-full border border-[var(--ll-border)] bg-white/5 px-3 py-1">{exam.timeLimit} min</span>
-              </div>
-              <Link
-                href={`/student/exams/${exam.id}`}
-                className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90"
-              >
-                Start Exam
-              </Link>
-            </div>
-          ))}
-        </div>
-      </div>
+    <main className="home" aria-labelledby="exams-heading">
+      <header className="home-top"><h1 id="exams-heading">My Exams</h1><p>Published exams available for your grade.</p></header>
+      {loading ? <p className="home-panel" role="status">Loading exams…</p>
+        : error ? <p className="home-panel home-late" role="alert">{error}</p>
+        : <div className="pages-stack">
+          {readiness && <section className="home-panel" aria-labelledby="exams-ready"><h2 id="exams-ready">Exam readiness</h2>
+            <p className="home-count"><b>{readiness.readinessScore != null ? `${Math.round(readiness.readinessScore)}%` : "Not known yet"}</b></p>
+            <p>{readiness.nextBestAction?.reason ?? "Readiness is based on mastery, lessons, quizzes, and exam attempts."}</p>
+            {readiness.nextBestAction && <InteractiveButton href={readiness.nextBestAction.href}>{readiness.nextBestAction.label}</InteractiveButton>}</section>}
+          {exams.length === 0 ? <p className="home-panel">No published exams are available yet.</p>
+            : <ul className="pages-cards">{exams.map((exam) => <li key={exam.id} className="home-panel">
+              <SubjectPicture subject={exam.subject} /><h2>{exam.title}</h2>
+              <dl className="pages-facts"><div><dt>Subject</dt><dd>{subjectLabel(exam.subject)}</dd></div><div><dt>Grade</dt><dd>{exam.grade}</dd></div><div><dt>Questions</dt><dd>{exam.questionCount}</dd></div><div><dt>Time</dt><dd>{exam.timeLimit} minutes</dd></div></dl>
+              <InteractiveButton primary href={`/student/exams/${exam.id}`}>Start Exam</InteractiveButton></li>)}</ul>}
+        </div>}
     </main>
   );
 }

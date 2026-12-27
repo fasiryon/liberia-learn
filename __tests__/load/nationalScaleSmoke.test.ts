@@ -148,6 +148,8 @@ vi.mock("@/lib/serverFlags", async () => {
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    // Sessions for a linked lab are made in one transaction, behind a lock.
+    $transaction:        async (work: (tx: unknown) => unknown) => work({ $executeRaw: async () => 0, labSession: { findMany: async () => [], createMany: mockLabSessionCreateMany } }),
     class:               { findMany: mockClassFindMany, findUnique: mockClassFindUnique },
     teacherAssignment:   { findMany: async () => [] },
     homework:            { findMany: async () => [] },
@@ -343,6 +345,9 @@ describe("National Scale Smoke Test — 10 parallel school contexts", () => {
     expect(results.every((r) => r.status === 200)).toBe(true);
     // Each school's lab link creates exactly 10 sessions (one per student)
     expect(results.every((r) => r.sessionCount === 10)).toBe(true);
+    const made = mockLabSessionCreateMany.mock.calls.flatMap(([args]: any) => args.data as { schoolId: string; studentId: string }[]);
+    expect(made).toHaveLength(100);
+    for (const ctx of schools) expect(made.filter((row) => row.schoolId === ctx.schoolId).every((row) => row.studentId.startsWith(`student-${ctx.classId}-`))).toBe(true);
   });
 
   it("Step 3 — Student starts lab: 10 students across 10 schools start simultaneously", async () => {

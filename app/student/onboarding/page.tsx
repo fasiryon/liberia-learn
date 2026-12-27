@@ -1,63 +1,27 @@
-"use client";
+import { Award, BarChart2, BookOpen, MessageCircle, WifiOff } from "lucide-react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
-import { BookOpen, WifiOff, MessageCircle, BarChart2, Award } from "lucide-react";
-import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
-import type { OnboardingStep } from "@/components/onboarding/OnboardingChecklist";
-
-const STEPS: OnboardingStep[] = [
-  {
-    step: 1,
-    title: "Start today's lesson",
-    description: "Find your lessons for the day and begin learning.",
-    actionLabel: "Go to lessons",
-    href: "/student/today",
-    Icon: BookOpen,
-  },
-  {
-    step: 2,
-    title: "Save a lesson for offline",
-    description: "Save lessons so you can study even without internet.",
-    actionLabel: "See offline lessons",
-    href: "/student/offline-lessons",
-    Icon: WifiOff,
-  },
-  {
-    step: 3,
-    title: "Ask the AI tutor",
-    description: "Get help understanding any topic from your lesson.",
-    actionLabel: "Try a lesson",
-    href: "/student/today",
-    Icon: MessageCircle,
-  },
-  {
-    step: 4,
-    title: "View your progress",
-    description: "See how you are doing across all your subjects.",
-    actionLabel: "View progress",
-    href: "/student/progress",
-    Icon: BarChart2,
-  },
-  {
-    step: 5,
-    title: "Earn a certificate",
-    description: "Complete lessons and pass exams to earn certificates.",
-    actionLabel: "View certificates",
-    href: "/student/certificates",
-    Icon: Award,
-  },
+const STEPS = [
+  { title: "Start today's lesson", words: "See your lessons for today and begin.", action: "See today", href: "/student/today", Icon: BookOpen },
+  { title: "Save a lesson", words: "Saved lessons open even when there is no internet.", action: "See saved lessons", href: "/student/offline-lessons", Icon: WifiOff },
+  { title: "Get help", words: "Ask when something in a lesson is not clear.", action: "Get help", href: "/student/help", Icon: MessageCircle },
+  { title: "See your progress", words: "See how you are doing in each subject.", action: "See progress", href: "/student/progress", Icon: BarChart2 },
+  { title: "Earn a certificate", words: "Finish lessons and pass exams to earn one.", action: "See certificates", href: "/student/certificates", Icon: Award },
 ];
 
 export default function StudentOnboardingPage() {
   return (
-    <main className="ll-dashboard-shell">
-      <OnboardingChecklist
-        title="Welcome to LiberiaLearn"
-        subtitle="Follow these steps to get started with your learning."
-        steps={STEPS}
-        primaryAction={{ label: "Start learning", href: "/student/today" }}
-        secondaryAction={{ label: "Skip to dashboard", href: "/dashboard" }}
-        accentColor="yellow"
-      />
+    <main className="home pages-narrow" aria-labelledby="welcome-heading" data-testid="onboarding-checklist">
+      <header className="home-top"><div><h1 id="welcome-heading">Welcome to LiberiaLearn</h1><p>Five things you can do here.</p></div><InteractiveButton primary href="/student/today">Start learning</InteractiveButton></header>
+      <ol className="pages-list">{STEPS.map(({ title, words, action, href, Icon }, index) => (
+        <li key={title} className="pages-row" data-testid={`onboarding-step-${index + 1}`}>
+          <Icon aria-hidden="true" strokeWidth={1.5} className="welcome-icon" />
+          <div><b>{title}</b><br /><small>{words}</small></div>
+          <InteractiveButton href={href}>{action}</InteractiveButton>
+        </li>
+      ))}</ol>
     </main>
   );
 }

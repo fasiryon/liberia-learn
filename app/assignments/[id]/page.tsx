@@ -67,6 +67,8 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
   const submission = homework.submissions[0] ?? null;
   const questions = questionTexts(homework.questions);
   const earlierAnswers = answerTexts(submission?.answers, questions.length);
+  // A teacher has marked or checked it, so the answers stay as they are (lib/homework/recordSubmission.ts).
+  const closed = Boolean(submission && (submission.aiReviewed || submission.teacherScore !== null));
   // REC-11: an unreviewed AI score is withheld; a reviewed one is labelled provisional.
   const scoreDisplay = submission ? homeworkScoreDisplay(submission, "student") : null;
 
@@ -181,6 +183,7 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
                     name={`answer-${index}`}
                     defaultValue={earlierAnswers[index]}
                     rows={3}
+                    readOnly={closed}
                     className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-xs text-[var(--ll-text)] outline-none focus:border-emerald-400"
                     placeholder="Type your answer here..."
                     required
@@ -189,7 +192,8 @@ export default async function HomeworkDetailPage({ params }: PageProps) {
               );
             })}
 
-            {questions.length > 0 && (
+            {closed && <p className="text-xs text-[var(--ll-text-muted)]">These are the answers your teacher read. They cannot be changed now.</p>}
+            {questions.length > 0 && !closed && (
               <div className="flex items-center justify-between pt-2">
                 <p className="text-[11px] text-[var(--ll-text-faint)]">
                   Make sure each answer is clear before submitting.

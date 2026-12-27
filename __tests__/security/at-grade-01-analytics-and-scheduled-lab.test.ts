@@ -66,7 +66,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   scheduledWork: { findUnique: async () => ({ id: "work-A", classId: "class-A", class: CLASSES["class-A"], suggestedLabs: [] }), update: m.update },
   virtualLab: { findUnique: async () => m.lab },
   enrollment: { findMany: m.roster },
-  labSession: { createMany: m.create },
+  labSession: { findMany: async () => [], createMany: m.create }, $executeRaw: async () => 1, $transaction: async (run: any) => run((await import("@/lib/db")).prisma),
 } }));
 
 import { GET } from "@/app/api/teacher/analytics/assessment/[contentId]/route";

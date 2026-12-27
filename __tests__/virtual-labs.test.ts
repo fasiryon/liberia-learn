@@ -57,6 +57,8 @@ vi.mock("@/lib/mastery/masteryService", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $executeRaw: async () => 1,
+    $transaction: async (run: any) => run((await import("@/lib/db")).prisma),
     virtualLab: {
       findMany: mockVirtualLabFindMany,
       findUnique: mockVirtualLabFindUnique,
@@ -64,6 +66,7 @@ vi.mock("@/lib/db", () => ({
     labSession: {
       findFirst: mockLabSessionFindFirst,
       findUnique: mockLabSessionFindUnique,
+      findMany: async () => [],
       createMany: mockLabSessionCreateMany,
       update: mockLabSessionUpdate,
     },

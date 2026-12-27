@@ -11,6 +11,7 @@
  * Admission: LL_GAM_G3_DB_TEST=1 and a loopback DATABASE_URL (as the sibling suite); a skip in the job is a failure.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { homeworkWork } from "@/lib/gam/seenWork";
 
 const url = process.env.DATABASE_URL ?? "";
 const loopback = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
@@ -52,7 +53,7 @@ describe.skipIf(!enabled)("official-grade authority and FD-2 on real PostgreSQL,
   let prisma: any, revoker: any;
   let POST: (req: Request) => Promise<Response>;
   const grade = (submissionId: string, teacherScore: number) =>
-    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore: null, expectedRevision: null }) }));
+    POST(new Request("http://localhost/api/homework/grade", { method: "POST", body: JSON.stringify({ submissionId, teacherScore, expectedTeacherScore: null, expectedRevision: null, seenWork: homeworkWork({ submittedAt: new Date("2026-11-05T10:00:00.000Z"), answers: null }) }) }));
   const officialAudits = (submissionId: string) =>
     prisma.auditLog.count({ where: { action: "homework.grade.official", details: { path: ["submissionId"], equals: submissionId } } });
   const refusalAudits = () => prisma.auditLog.count({ where: { action: "records.legacy_write.refused", schoolId: ids.school } });
@@ -72,7 +73,7 @@ describe.skipIf(!enabled)("official-grade authority and FD-2 on real PostgreSQL,
     await prisma.class.create({ data: { id: ids.cls, schoolId: ids.school, name: "Synthetic Grade 4", subject: "MATH", teacherId: ids.teacher } });
     for (let n = 1; n <= 5; n++) {
       await prisma.homework.create({ data: { id: hw(n), classId: ids.cls, title: `Synthetic ${hw(n)}`, createdById: ids.teacher } });
-      await prisma.homeworkSubmission.create({ data: { id: sub(n), homeworkId: hw(n), studentId: ids.student, aiScore: 90 } });
+      await prisma.homeworkSubmission.create({ data: { submittedAt: new Date("2026-11-05T10:00:00.000Z"), id: sub(n), homeworkId: hw(n), studentId: ids.student, aiScore: 90 } });
     }
     h.actor = { id: ids.teacher, role: "TEACHER", schoolId: ids.school };
     vi.stubEnv("DEMO_SCHOOL_IDS", "");

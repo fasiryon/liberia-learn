@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { HOMEWORK_MARKED, recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { getTeacherAlertPref } from "@/lib/alert-prefs";
 
@@ -51,25 +52,8 @@ export async function POST(req: Request, context: RouteContext) {
       return typeof value === "string" ? value : "";
     });
 
-    // Upsert submission for this student + homework
-    const submission = await prisma.homeworkSubmission.upsert({
-      where: {
-        homeworkId_studentId: {
-          homeworkId,
-          studentId: student.id,
-        },
-      },
-      create: {
-        homeworkId,
-        studentId: student.id,
-        answers,
-        submittedAt: new Date(),
-      },
-      update: {
-        answers,
-        submittedAt: new Date(),
-      },
-    });
+    const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, answers });
+    if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
     // Fire-and-forget push alert to teacher
     void (async () => {

@@ -7,7 +7,7 @@ vi.mock('@/lib/serverFlags', () => ({ isVirtualLabsEnabled: () => true }));
 vi.mock('@/lib/audit', () => ({ logAudit: m.audit, logAuditRequired: m.audit }));
 vi.mock('@/lib/db', () => ({ prisma: {
   scheduledWork: { findUnique: m.work, update: m.update }, virtualLab: { findUnique: m.lab },
-  enrollment: { findMany: m.roster }, labSession: { createMany: m.create },
+  enrollment: { findMany: m.roster }, labSession: { findMany: async () => [], createMany: m.create }, $executeRaw: async () => 1, $transaction: async (run: any) => run((await import("@/lib/db")).prisma),
   class: { findUnique: m.cls }, teacherAssignment: { findMany: m.assignments },
 } }));
 import { POST } from '@/app/api/teacher/schedule/[id]/lab/route';
