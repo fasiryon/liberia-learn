@@ -21,6 +21,12 @@ export function lessonQuestions(payload: unknown): string[] {
   return texts.every((text) => text && text.length <= MAX_LENGTH) ? texts : [];
 }
 
+/** True when the lesson has homework of its own that `lessonQuestions` could not give. Lab questions must never stand in for it. */
+const hasUnusableHomework = (payload: unknown, written: string[]): boolean => {
+  const own = (payload as { homework?: unknown } | null)?.homework;
+  return written.length === 0 && own !== undefined && own !== null && !(Array.isArray(own) && own.length === 0);
+};
+
 /** What one scheduled lesson can give as homework. The browser names only the scheduled lesson; the rest is read here. */
 export async function readLessonHomework(db: Db, scheduledWorkId: string, schoolId: string | null | undefined) {
   const work = await db.scheduledWork.findUnique({
@@ -35,7 +41,7 @@ export async function readLessonHomework(db: Db, scheduledWorkId: string, school
   const homework = await db.homework.findFirst({ where: { scheduledWorkId }, select: { id: true, title: true, dueAt: true } });
   const factory = Boolean(work.bundleId || work.itemId), written = factory ? [] : lessonQuestions(work.content.payload);
   // A linked 3D lab adds its written questions to the same homework, so one teacher marks all of it in one place.
-  const labQuestions = factory ? [] : linkedLabQuestions(work.suggestedLabs, work.class.gradeLevel);
+  const labQuestions = factory || hasUnusableHomework(work.content.payload, written) ? [] : linkedLabQuestions(work.suggestedLabs, work.class.gradeLevel);
   const items: Array<{ prompt: string; lab?: LabQuestion["lab"] }> = [...written.map((prompt) => ({ prompt })), ...labQuestions];
   const questions = items.map((item) => item.prompt);
   const refusal = homework ? null

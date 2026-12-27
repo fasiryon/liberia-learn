@@ -59,6 +59,10 @@ describe("a 3D lab linked to a lesson", () => {
   it("is enough for homework when the lesson has no questions of its own", async () => {
     h.work.content.payload = {}; await linkLab(); expect((await readLessonHomework(db(), "work-1", "school-1")).items).toHaveLength(3);
   });
+  it.each([["has an extra field", ["Name one river.", { prompt: "Choose one.", choices: ["a", "b"] }]], ["is empty", [""]], ["is not a list", "Name one river."]])("never stands in for the lesson's own homework when an item %s", async (_why, homework) => {
+    h.work.content.payload = { homework }; await linkLab(); const { items, refusal } = await readLessonHomework(db(), "work-1", "school-1");
+    expect(items).toEqual([]); expect(refusal).toMatchObject({ status: 422, message: "This lesson has no homework questions that can be given." });
+  });
   it("gives no questions for a suggestion, another grade, an old version or a closed lab", () => {
     const entry = { labId: LAB, labVersion: definition.version, title: "x", runtime: "INTERACTIVE_V2" };
     expect(linkedLabQuestions([entry], 9)).toHaveLength(3);
