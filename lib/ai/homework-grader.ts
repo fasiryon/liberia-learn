@@ -2,6 +2,7 @@
 import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
 import { homeworkStillHolds, homeworkWork, workChangedError } from "@/lib/gam/seenWork";
+import { UNMARKED_HOMEWORK } from "@/lib/homework/recordSubmission";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
@@ -81,13 +82,13 @@ async function getOrCreateGraderAgent() {
 }
 
 export class HomeworkGrader {
-  /** Asks for a suggestion and saves it on the submission, only while the row still holds the answers that were graded. */
+  /** Asks for a suggestion and saves it, only while the row still holds the answers that were graded and nobody has marked or reviewed them. */
   static async gradeSubmission(submissionId: string): Promise<GradingResult> {
     const work = await prisma.homeworkSubmission.findUnique({ where: { id: submissionId }, select: { submittedAt: true, answers: true } });
     if (!work) throw new Error(`HomeworkSubmission ${submissionId} not found`);
     const suggestion = await HomeworkGrader.suggest(submissionId, homeworkWork(work));
     const saved = await prisma.homeworkSubmission.updateMany({
-      where: { id: submissionId, ...homeworkStillHolds(work) },
+      where: { id: submissionId, ...UNMARKED_HOMEWORK, ...homeworkStillHolds(work) },
       data: { aiScore: suggestion.overallScore, aiFeedback: suggestion },
     });
     if (saved.count !== 1) throw workChangedError();

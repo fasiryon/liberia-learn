@@ -125,6 +125,19 @@ describe.skipIf(!admitted)("a grade belongs to the text the teacher read (HR-1)"
       expect(await sent()).toMatchObject({ answers: replaced, aiScore: 55, aiReviewed: true });
       expect(grader.call).toHaveBeenCalledTimes(2);
     });
+    it.each([["reviewed", { aiReviewed: true, aiScore: 60 }], ["marked", { teacherScore: 70 }]])("a suggestion that comes back late never changes the same answers once they are %s", async (_name, finished) => {
+      await ungraded();
+      grader.call.mockImplementationOnce(async () => { await db.homeworkSubmission.update({ where: { id: "sent" }, data: finished }); return says(95); });
+      await expect((await import("@/lib/ai/homework-grader")).HomeworkGrader.gradeSubmission("sent")).rejects.toMatchObject({ code: "WORK_CHANGED" });
+      expect(await sent()).toMatchObject({ aiScore: null, answers, ...finished });
+    });
+    it("a score from a marking guide never changes reviewed work", async () => {
+      await db.homeworkSubmission.update({ where: { id: "sent" }, data: { aiReviewed: true, aiScore: 60 } });
+      await db.homework.update({ where: { id: "homework" }, data: { rubricJson: { questions: [{ question: "Why?", maxPoints: 10, keyPoints: ["teacher answers"] }] } } });
+      await expect((await import("@/lib/ai/rubric-generator")).gradeSubmissionWithRubric("sent")).rejects.toMatchObject({ code: "WORK_CHANGED" });
+      expect(await sent()).toMatchObject({ aiScore: 60, aiReviewed: true });
+      await db.homework.update({ where: { id: "homework" }, data: { rubricJson: Prisma.DbNull } });
+    });
     it("a grader that reads newer answers than the teacher did makes no call", async () => {
       await ungraded(); await hand(replaced, read);
       await expect((await import("@/lib/ai/homework-grader")).HomeworkGrader.suggest("sent", seenWork)).rejects.toMatchObject({ code: "WORK_CHANGED" });
@@ -137,6 +150,10 @@ describe.skipIf(!admitted)("a grade belongs to the text the teacher read (HR-1)"
         for (const at of [undefined, new Date()]) expect(await hand(replaced, at)).toMatchObject({ ok: false, refusal: "marked" });
         expect(await sent()).toMatchObject({ answers, aiScore: 90, submittedAt: read, ...extra });
         expect(await hand(answers)).toMatchObject({ ok: true });
+        // The database may give the parts of an answer back in another order. It is still the same answer.
+        await db.homeworkSubmission.update({ where: { id: "sent" }, data: { answers: [{ text: "Same", number: 1 }] } });
+        expect(await hand([{ number: 1, text: "Same" }] as never)).toMatchObject({ ok: true });
+        expect(await hand([{ number: 2, text: "Same" }] as never)).toMatchObject({ ok: false, refusal: "marked" });
       });
       it("new answers clear the suggestion that was for the old ones", async () => {
         expect(await hand(replaced)).toMatchObject({ ok: true, submission: { answers: replaced, aiScore: null, aiFeedback: null } });

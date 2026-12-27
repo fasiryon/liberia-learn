@@ -18,11 +18,13 @@ const saved = (extra: object = {}) => ({ ...checkpointSession({
 const run = (extra: object = {}) => ({ id: "run-1", labId: solidsDefinition.id, studentId: "user-1", scheduledWorkId: "lesson-1", schoolId: "s-1", observations: saved(), ...extra });
 const handedIn = { submissionId: "h-1", classId: "c-1", scheduledWorkId: "lesson-1" as string | null, pupilUserId: "user-1" };
 
+const lesson = (extra: object = {}) => ({ id: "lesson-1", classId: "c-1", suggestedLabs: [{ labId: solidsDefinition.id }, { labId: "old-lab" }], ...extra });
+
 // The database double returns every row whatever it is asked for, so the reader's own checks have to hold.
 let sessions: any[], lessons: any[];
 const db = { scheduledWork: { findMany: vi.fn(async () => lessons) }, labSession: { findMany: vi.fn(async () => sessions) }, virtualLab: { findMany: vi.fn(async () => [{ labId: "old-lab", title: "Growing beans" }]) } };
 const read = async (row = handedIn) => (await loadLabRuns(db as any, "s-1", [row])).get(row.submissionId);
-beforeEach(() => { vi.clearAllMocks(); flag.on = true; sessions = [run()]; lessons = [{ id: "lesson-1", classId: "c-1" }]; });
+beforeEach(() => { vi.clearAllMocks(); flag.on = true; sessions = [run()]; lessons = [lesson()]; });
 
 describe("the pupil's lab work beside their homework", () => {
   it("shows what was done, without a score or an answer key", async () => {
@@ -37,6 +39,7 @@ describe("the pupil's lab work beside their homework", () => {
     ["another lesson", { scheduledWorkId: "lesson-2" }],
     ["no lesson", { scheduledWorkId: null }],
     ["another school", { schoolId: "s-2" }],
+    ["a lab that the lesson does not list", { labId: "series-circuit-ohms-law", observations: null }],
   ])("never shows a run of %s", async (_who, extra) => {
     sessions = [run(extra)];
     expect(await read()).toBeUndefined();
@@ -49,11 +52,16 @@ describe("the pupil's lab work beside their homework", () => {
   });
 
   it("shows nothing when the lesson belongs to another class, or cannot be found in this school", async () => {
-    lessons = [{ id: "lesson-1", classId: "c-2" }];
+    lessons = [lesson({ classId: "c-2" })];
     expect(await read()).toBeUndefined();
     lessons = [];
     expect(await read()).toBeUndefined();
     expect(db.labSession.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([[null], ["text"], [[null, "x", {}]]])("shows no run when the lesson's list of labs is %j", async (suggestedLabs) => {
+    lessons = [lesson({ suggestedLabs })];
+    expect(await read()).toBeUndefined();
   });
 
   it("does not look for labs when the homework has no lesson, or labs are switched off", async () => {

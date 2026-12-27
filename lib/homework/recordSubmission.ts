@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { Prisma, type HomeworkSubmission } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
@@ -39,7 +40,7 @@ export async function recordHomeworkSubmission(input: {
       data: { answers, submittedAt, aiScore: null, aiFeedback: Prisma.DbNull, ...(clientSubmissionId ? { clientSubmissionId } : {}) },
     });
     const current = await tx.homeworkSubmission.findUniqueOrThrow({ where: { homeworkId_studentId: key } });
-    if (changed.count === 1 || JSON.stringify(current.answers) === JSON.stringify(answers)) return { ok: true as const, submission: current };
+    if (changed.count === 1 || isDeepStrictEqual(current.answers, answers)) return { ok: true as const, submission: current };
     return { ok: false as const, refusal: current.teacherScore !== null || current.aiReviewed ? "marked" as const : "newer" as const, current };
   });
 }

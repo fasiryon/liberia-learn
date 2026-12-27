@@ -22,9 +22,9 @@ export async function loadLabRuns(db: Db, schoolId: string, rows: readonly Hande
 
   const lessons = await db.scheduledWork.findMany({
     where: { id: { in: [...new Set(linked.map((row) => row.scheduledWorkId!))] }, class: { schoolId } },
-    select: { id: true, classId: true },
+    select: { id: true, classId: true, suggestedLabs: true },
   });
-  const classOf = new Map(lessons.map((lesson) => [lesson.id, lesson.classId]));
+  const classOf = new Map(lessons.map((lesson) => [lesson.id, lesson.classId])), labsOf = new Map(lessons.map((lesson) => [lesson.id, labIds(lesson.suggestedLabs)]));
   // Homework and lab must hang from one lesson of one class.
   const wanted = linked.filter((row) => classOf.get(row.scheduledWorkId!) === row.classId);
   if (!wanted.length) return runs;
@@ -40,11 +40,15 @@ export async function loadLabRuns(db: Db, schoolId: string, rows: readonly Hande
   })).map((lab) => [lab.labId, lab.title]) : []);
 
   for (const row of wanted) {
-    const own = sessions.filter((session) => session.schoolId === schoolId && session.scheduledWorkId === row.scheduledWorkId && session.studentId === row.pupilUserId);
+    const own = sessions.filter((session) => session.schoolId === schoolId && session.scheduledWorkId === row.scheduledWorkId && session.studentId === row.pupilUserId
+      && labsOf.get(row.scheduledWorkId!)!.includes(session.labId));
     if (own.length) runs.set(row.submissionId, own.map((session) => summarise(session, titles.get(session.labId))));
   }
   return runs;
 }
+
+/** The labs that the lesson itself lists (ScheduledWork.suggestedLabs). Linking a lab to a lesson adds it there. */
+const labIds = (listed: unknown): unknown[] => Array.isArray(listed) ? listed.map((lab) => lab?.labId) : [];
 
 function summarise(session: { id: string; labId: string; studentId: string; schoolId: string; observations: unknown }, storedTitle?: string): LabRun {
   const definition = getInteractiveLabDefinition(session.labId);
