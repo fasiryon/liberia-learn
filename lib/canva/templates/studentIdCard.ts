@@ -63,7 +63,8 @@ Design requirements:
 - Include a "LiberiaLearn" branding footer
 - Use professional school ID card layout with school colors
 
-Return the Canva design URL.`
+Return the Canva design URL.`,
+      { schoolId, userId: requestedBy },
     );
 
     const updated = await prisma.generatedDocument.update({

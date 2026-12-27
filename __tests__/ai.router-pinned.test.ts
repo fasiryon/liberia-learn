@@ -58,13 +58,13 @@ describe("the router", () => {
     await expect(routedCompletion({ messages, provider: "anthropic", aiUsage })).rejects.toThrow("provider_key_missing"); expect(log).toHaveBeenCalledTimes(1);
   });
   it("with a pin, a failure and then a success under one job ID leave two rows, and both costs count", async () => {
-    const rows = new Map<string, number>(); // the table keeps one row per key: the dedupe key, else the job's ID
-    log.mockImplementation(async (row: { dedupeKey?: string | null; generationCorrelationId: string; estimatedCostUSD: number }) => { const key = row.dedupeKey ?? row.generationCorrelationId; if (!rows.has(key)) rows.set(key, row.estimatedCostUSD); });
+    const rows = new Map<string, number>(); // the table keeps one row per key: the call's own key, else the job's ID
+    log.mockImplementation(async (row: { callKey?: string | null; generationCorrelationId: string; estimatedCostUSD: number }) => { const key = row.callKey ?? row.generationCorrelationId; if (!rows.has(key)) rows.set(key, row.estimatedCostUSD); });
     const job = { ...aiUsage, generationCorrelationId: "job-1" }, failure = new Error("provider_usage_missing");
     pinned.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockResolvedValue(answer);
     for (let n = 0; n < 2; n++) await expect(routedCompletion({ messages, provider: "anthropic", aiUsage: job })).rejects.toBe(failure);
     await routedCompletion({ messages, provider: "anthropic", aiUsage: job });
-    expect(rows.size).toBe(3); expect(rows.get("job-1")).toBe(answer.estimatedCostUSD); expect([...rows.values()].every((cost) => cost > 0)).toBe(true);
+    expect(rows.size).toBe(3); expect([...rows.values()].at(-1)).toBe(answer.estimatedCostUSD); expect([...rows.values()].every((cost) => cost > 0)).toBe(true);
     expect(log.mock.calls.every(([row]) => row.generationCorrelationId === "job-1")).toBe(true);
   });
   it("with a pin, a cost record that cannot be saved does not hide the first error", async () => {

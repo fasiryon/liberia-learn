@@ -35,7 +35,7 @@ Requirements:
 - professional education tone
 - dashboard and social-ready banner layout
 
-Return the Canva design URL.`);
+Return the Canva design URL.`, { schoolId: input.schoolId, userId: input.actorUserId });
 
     await logAssetGenerationTelemetry({
       provider: "anthropic_canva_mcp",

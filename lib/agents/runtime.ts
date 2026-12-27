@@ -7,7 +7,7 @@ import { persistInvocation } from "@/lib/agents/invocationLog";
 import { recordSpend } from "@/lib/agents/costAccounting";
 import { roundUSD } from "@/lib/agents/money";
 import { checkCostCaps } from "@/lib/agents/costEnforcement";
-import { moderateText } from "@/lib/agents/moderation";
+import { moderateText, type ModerationResult } from "@/lib/agents/moderation";
 import {
   detectLanguage,
   translateToEnglish,
@@ -57,6 +57,8 @@ export interface RunResult {
 
 const DEFAULT_MAX_DEPTH = 20;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const STAFF_NOT_CHECKED = "The AI limit was reached, so this could not be checked and is not shown. Nothing unsafe was found. Please try again later.";
+const CHECK_NOT_RUN = "AI limit reached, so the safety check did not run. This is not a safety finding.";
 const PUBLIC_MODERATION_FALLBACK = "I cannot provide a response right now. Please ask your teacher or school staff for help.";
 
 function stripFences(raw: string): string {
@@ -258,9 +260,10 @@ export async function runAgent(
   const audience = agent.audience ?? (agent.rolesAllowed.includes("student") ? "minor" : agent.rolesAllowed.includes("guardian") ? "guardian" : "general");
   const publicAudience = audience !== "general";
   const moderateAgentText = (text: string, kind: "input" | "output") =>
-    publicAudience ? moderateText(text, kind, { audience }) : moderateText(text, kind);
-  const blocksRelease = (verdict: "SAFE" | "UNSAFE" | "UNCERTAIN") =>
-    verdict === "UNSAFE" || (publicAudience && verdict !== "SAFE");
+    moderateText(text, kind, { ...(publicAudience ? { audience } : {}), schoolId: ctx.schoolId ?? null });
+  // A check that the AI limit stopped holds the answer back for staff too.
+  const blocksRelease = ({ verdict, limitReached }: ModerationResult) =>
+    verdict === "UNSAFE" || limitReached === true || (publicAudience && verdict !== "SAFE");
   const triggeredBy: TriggeredBy = ctx.triggeredBy ?? "USER";
   const clock = ctx.now ?? Date.now;
   const startedAt = clock();
@@ -334,19 +337,20 @@ export async function runAgent(
   const labels = labelsFor(ctx.people ?? []);
   const labelledInput = labels.hideTyped(userInput);
   const inputVerdict = await moderateAgentText(labelledInput, "input");
-  if (blocksRelease(inputVerdict.verdict)) {
+  if (blocksRelease(inputVerdict)) {
     const blocked = await earlyReturn(
       "FAILURE",
       "input_moderation_blocked",
-      inputVerdict.reason ?? "input_unsafe"
+      inputVerdict.limitReached ? CHECK_NOT_RUN : inputVerdict.reason ?? "input_unsafe"
     );
-    return publicAudience ? { ...blocked, response: PUBLIC_MODERATION_FALLBACK } : blocked;
+    if (publicAudience) return { ...blocked, response: PUBLIC_MODERATION_FALLBACK };
+    return inputVerdict.limitReached ? { ...blocked, response: STAFF_NOT_CHECKED } : blocked;
   }
 
   // 5. Translation in — run the agent in English regardless of caller language.
-  const userLang = await detectLanguage(labelledInput);
+  const userLang = await detectLanguage(labelledInput, ctx.schoolId);
   const agentInput =
-    userLang === "en" ? labelledInput : await translateToEnglish(labelledInput, userLang);
+    userLang === "en" ? labelledInput : await translateToEnglish(labelledInput, userLang, ctx.schoolId);
 
   const systemPrompt = [
     getSystemPrompt(agent.systemPromptKey),
@@ -391,7 +395,13 @@ export async function runAgent(
   // 7. Output moderation with a single regeneration, then escalation.
   if (status === "SUCCESS" && response !== null) {
     const out1 = await moderateAgentText(response, "output");
-    if (blocksRelease(out1.verdict)) {
+    if (out1.limitReached) {
+      // Another try cannot help when the check itself did not run.
+      status = "ESCALATED";
+      response = null;
+      error = "output_moderation_not_run";
+      escalationReason = CHECK_NOT_RUN;
+    } else if (blocksRelease(out1)) {
       messages.push({
         role: "user",
         content:
@@ -414,7 +424,7 @@ export async function runAgent(
 
       if (loop2.status === "SUCCESS" && loop2.response !== null) {
         const out2 = await moderateAgentText(loop2.response, "output");
-        if (blocksRelease(out2.verdict)) {
+        if (blocksRelease(out2)) {
           status = "ESCALATED";
           response = null;
           error = "output_moderation_unsafe";
@@ -434,19 +444,21 @@ export async function runAgent(
 
   // 8. Translation out.
   if (status === "SUCCESS" && response !== null && userLang !== "en") {
-    response = await translateFromEnglish(response, userLang);
+    response = await translateFromEnglish(response, userLang, ctx.schoolId);
     if (publicAudience) {
       const translatedVerdict = await moderateAgentText(response, "output");
-      if (blocksRelease(translatedVerdict.verdict)) {
+      if (blocksRelease(translatedVerdict)) {
         status = "ESCALATED";
         response = null;
         error = "output_moderation_translation_blocked";
-        escalationReason = error;
+        escalationReason = translatedVerdict.limitReached ? CHECK_NOT_RUN : error;
       }
     }
   }
   if (publicAudience && status === "ESCALATED" && response === null && error?.startsWith("output_moderation")) {
     response = PUBLIC_MODERATION_FALLBACK;
+  } else if (status === "ESCALATED" && escalationReason === CHECK_NOT_RUN) {
+    response = STAFF_NOT_CHECKED;
   }
 
   // 9. The last step that uses the provider is done: names go back in.
@@ -474,7 +486,7 @@ export async function runAgent(
       goalId: ctx.goalId ?? null,
       userId: ctx.userId ?? null,
       reason: escalationReason ?? "output_moderation_unsafe",
-      priority: "HIGH",
+      priority: escalationReason === CHECK_NOT_RUN ? "MEDIUM" : "HIGH",
       traceId: ctx.traceId ?? null,
       schoolId: ctx.schoolId ?? null,
     });

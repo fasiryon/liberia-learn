@@ -31,7 +31,7 @@ Create three export-ready PDF documents in one organized Canva design:
 Use LiberiaLearn and school branding, modern professional education style,
 clear setup next steps, and editable Canva layouts.
 
-Return the Canva design URL.`);
+Return the Canva design URL.`, { schoolId: input.schoolId, userId: input.actorUserId });
 
     await logAssetGenerationTelemetry({
       provider: "anthropic_canva_mcp",

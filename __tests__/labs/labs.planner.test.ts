@@ -73,8 +73,10 @@ describe("planLabAction", () => {
 
     expect(result.rejected).toBe(true);
     expect(result.reason).toBe("invalid_planner_json");
+    // Both calls carry their own usage, so each is checked against the limit and recorded. A record here would count one twice.
     expect(mockRoutedCompletion).toHaveBeenCalledTimes(2);
-    expect(mockLogAIInteraction).toHaveBeenCalledTimes(1);
+    for (const [call] of mockRoutedCompletion.mock.calls) expect(call.aiUsage).toMatchObject({ feature: "labs", requestType: "lab_action_planner", userId: "user-1", promptKey: "lab.action.planner" });
+    expect(mockLogAIInteraction).not.toHaveBeenCalled();
   });
 
   it("returns rejected: true on unknown lab", async () => {
@@ -127,7 +129,9 @@ describe("planLabAction", () => {
 
     expect(result.rejected).toBe(false);
     expect(result.action?.type).toBe("PLAY");
+    // Both calls carry their own usage, so each is checked against the limit and recorded. A record here would count one twice.
     expect(mockRoutedCompletion).toHaveBeenCalledTimes(2);
-    expect(mockLogAIInteraction).toHaveBeenCalledTimes(1);
+    for (const [call] of mockRoutedCompletion.mock.calls) expect(call.aiUsage).toMatchObject({ feature: "labs", requestType: "lab_action_planner", userId: "user-1", promptKey: "lab.action.planner" });
+    expect(mockLogAIInteraction).not.toHaveBeenCalled();
   });
 });

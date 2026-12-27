@@ -139,6 +139,7 @@ async function main() {
 
       // PENDING = curation found no match (likely rate-limited). Leave as-is,
       // cool down after a run of consecutive misses, and retry on a later pass.
+      if (outcome.status === "PENDING" && outcome.provider === "fal") { console.log(`\n  ${outcome.reason}`); break; }
       if (outcome.status === "PENDING") {
         curatedPending++;
         consecutivePending++;
@@ -163,8 +164,8 @@ async function main() {
       await logAssetGenerationTelemetry({
         provider: outcome.provider ?? "none", model: outcome.category === "PHOTO" && outcome.provider !== "fal" ? "curated" : "flux-schnell",
         assetType: "lesson_media", tenantId: null, route: "script.generate-lesson-media",
-        startTime: start, endTime: new Date(), success: true, estimatedCostUSD: outcome.cost,
-        metadata: { contentId: lesson.contentId, category: outcome.category, inline: outcome.inlineCount },
+        startTime: start, endTime: new Date(), success: true, estimatedCostUSD: 0, // Each paid picture was recorded when it was made.
+        metadata: { costUSD: outcome.cost, contentId: lesson.contentId, category: outcome.category, inline: outcome.inlineCount },
       });
       console.log(`  [${outcome.status}] ${lesson.subject} G${lesson.grade} "${(lesson.title ?? "").slice(0, 36)}" hero+${outcome.inlineCount} inline  $${spentUSD.toFixed(3)}`);
     } catch (e: any) {

@@ -1,5 +1,6 @@
 import { getOpenAIClientOrThrow } from "@/lib/ai/openaiClient";
 import { checkBudget } from "@/lib/ai/budgetGuard";
+import { recordDirectCall, requireAiLimit, type SpendContext } from "@/lib/ai/directSpend";
 import {
   logAIInteraction,
   type AiBudgetFeature,
@@ -80,6 +81,8 @@ export interface RouterResult {
    */
   stopIssue?: StopIssue;
   generationCorrelationId?: string;
+  /** Names this one call in the cost record. A caller that writes its own record of the call passes it on, so the cost counts once. */
+  callKey?: string;
 }
 
 function completionTimeoutMs(aiUsage?: AiUsageContext) {
@@ -152,6 +155,7 @@ function buildTelemetryInput(
     stopIssue?: StopIssue;
   },
   fallbackUsed: boolean,
+  callKey: string,
   attempts: readonly Attempt[] = []
 ): LogAIInteractionInput {
   const registeredPrompt = usage.promptKey
@@ -194,6 +198,7 @@ function buildTelemetryInput(
     originalTimestamp: usage.originalTimestamp ?? null,
     syncReceivedAt: usage.syncReceivedAt ?? null,
     dedupeKey: usage.dedupeKey ?? null,
+    callKey,
     sourceEventId: usage.sourceEventId ?? null,
     metadata: completion.stopIssue || attempts.length
       ? { ...usage.metadata, ...(completion.stopIssue ? { stopIssue: completion.stopIssue } : {}), ...(attempts.length ? { attempts } : {}) }
@@ -285,9 +290,9 @@ async function recordPinnedFailure(usage: AiUsageContext, provider: Provider, me
   const code = otherModel ? "served_model_mismatch" : message === "provider_usage_missing" ? "usage_missing" : message.startsWith("Request timed out") ? "timeout" : failureCode(error);
   const maxCostUSD = mayBeBilled(code) ? maxCost(otherModel ? "unregistered" : known, messages, maxTokens) : 0;
   // Its own key: under the job's ID alone, the paid reply of a repeated call would be dropped as a duplicate of this row.
-  const dedupeKey = `${usage.generationCorrelationId ?? "pinned"}:failed:${randomUUID()}`;
+  const callKey = `ai-call:${randomUUID()}`;
   try {
-    await logAIInteraction(buildTelemetryInput({ ...usage, dedupeKey }, { inputTokens: 0, outputTokens: 0, estimatedCostUSD: maxCostUSD, model: known, tier, stopIssue: "unavailable" }, false,
+    await logAIInteraction(buildTelemetryInput(usage, { inputTokens: 0, outputTokens: 0, estimatedCostUSD: maxCostUSD, model: known, tier, stopIssue: "unavailable" }, false, callKey,
       [{ model: known, code, ...(maxCostUSD ? { maxCostUSD } : {}) }]));
   } catch (logError) { console.error("[routedCompletion] a possible charge was not recorded:", logError instanceof Error ? logError.message : String(logError)); }
 }
@@ -303,6 +308,7 @@ function normalizeEmbeddingText(input: string): string {
 }
 
 type RoutedEmbeddingOptions = {
+  spend?: SpendContext;
   input: string | string[];
   model?: string;
 };
@@ -316,7 +322,7 @@ export function routedEmbedding(
   opts: { input: string; model?: string }
 ): Promise<{ model: string; embedding: number[] }>;
 export function routedEmbedding(
-  opts: { input: string[]; model?: string }
+  opts: { input: string[]; model?: string; spend?: SpendContext }
 ): Promise<{ model: string; embedding: number[][] }>;
 export async function routedEmbedding(
   opts: RoutedEmbeddingOptions
@@ -326,10 +332,14 @@ export async function routedEmbedding(
     : normalizeEmbeddingText(opts.input);
 
   const client = getOpenAIClientOrThrow();
+  await requireAiLimit(opts.spend);
   const response = await client.embeddings.create({
     model: opts.model ?? EMBEDDING_MODEL,
     input: normalizedInput,
   });
+  const characters = Array.isArray(normalizedInput) ? normalizedInput.join("").length : normalizedInput.length;
+  const inputTokens = response.usage?.total_tokens ?? Math.ceil(characters / 3), model = opts.model ?? EMBEDDING_MODEL;
+  await recordDirectCall({ ...opts.spend, route: "lib/ai/embedding", requestType: "embedding", provider: "openai", model, inputTokens, outputTokens: 0, costUsd: estimateModelCostUsd(model, inputTokens, 0) });
 
   if (Array.isArray(normalizedInput)) {
     const embedding = response.data.map((item) => item.embedding);
@@ -368,6 +378,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
     ? { tier: "smart" as Tier, reason: "forced" }
     : classifyMessage(lastUserMsg);
 
+  const callKey = `ai-call:${randomUUID()}`;
   const maxTokens = opts.maxTokens ?? 512;
   const timeoutMs = completionTimeoutMs(opts.aiUsage);
   if (opts.aiUsage) {
@@ -383,7 +394,8 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
             model: "budget_guard",
             tier: classification.tier,
           },
-          true
+          true,
+          callKey
         )
       );
       if (provenanceWritersEnabled()) {
@@ -405,6 +417,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
         estimatedCostUSD: 0,
         budgetBlocked: true,
         generationCorrelationId: opts.aiUsage.generationCorrelationId ?? undefined,
+        callKey,
       };
     }
   }
@@ -477,7 +490,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
 
   if (opts.aiUsage) {
     const interactionLog = logAIInteraction(
-      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, attempts)
+      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, callKey, attempts)
     );
     // An uncertain cost is written down before the caller continues, so the next budget check sees it.
     if (attempts.length || (opts.aiUsage.feature === "curriculum" && provenanceWritersEnabled())) {
@@ -492,5 +505,6 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   return {
     ...response,
     generationCorrelationId: opts.aiUsage?.generationCorrelationId ?? undefined,
+    callKey,
   };
 }

@@ -47,13 +47,13 @@ export type RegisteredModelName = keyof typeof MODEL_REGISTRY;
 export const CHAT_ROUTE: readonly RegisteredModelName[] = ["gpt-6-luna", "gpt-5.6-luna", "gpt-4o-mini"];
 
 /** Other models the platform calls directly. They cannot be swapped by the chat route, but their dates are watched. */
-export const OTHER_MODELS: Record<string, { provider: "openai" | "elevenlabs" | "anthropic" | "fal"; use: string; shutdownOn?: string; replacement?: string }> = {
-  "text-embedding-3-small": { provider: "openai", use: "tutor search index" },
+export const OTHER_MODELS: Record<string, { provider: "openai" | "elevenlabs" | "anthropic" | "fal"; use: string; shutdownOn?: string; replacement?: string; /** USD for a million tokens, from the vendor's price page on 2026-12-27. */ input?: number; output?: number }> = {
+  "text-embedding-3-small": { provider: "openai", use: "tutor search index", input: 0.02, output: 0 },
   "tts-1": { provider: "openai", use: "lesson narration", shutdownOn: "2027-01-06", replacement: "gpt-realtime-2.1-mini" },
   "gpt-realtime-2.1-mini": { provider: "openai", use: "lesson narration, Voice A" },
   "gpt-transcribe": { provider: "openai", use: "check of what a Voice A clip says" },
   eleven_turbo_v2: { provider: "elevenlabs", use: "teacher narration button" },
-  "claude-sonnet-5-6": { provider: "anthropic", use: "Canva certificates" },
+  "claude-sonnet-5-6": { provider: "anthropic", use: "Canva certificates", input: 2, output: 10 },
   "fal-ai/flux/schnell": { provider: "fal", use: "lesson illustrations" },
 };
 
@@ -70,7 +70,8 @@ export function outputLimitFields(name: string, maxTokens: number): { max_tokens
 /** An unregistered model is charged at the dearest registered rate, so budgets never under-count it. */
 export function estimateModelCostUsd(name: string, inputTokens: number, outputTokens: number): number {
   const all = Object.values(MODEL_REGISTRY);
-  const rate = findModel(name) ?? { input: Math.max(...all.map(m => m.input)), output: Math.max(...all.map(m => m.output)) };
+  const other = Object.hasOwn(OTHER_MODELS, name) ? OTHER_MODELS[name] : null;
+  const rate = findModel(name) ?? (other?.input !== undefined && other.output !== undefined ? { input: other.input, output: other.output } : null) ?? { input: Math.max(...all.map(m => m.input)), output: Math.max(...all.map(m => m.output)) };
   return (inputTokens * rate.input + outputTokens * rate.output) / 1_000_000;
 }
 

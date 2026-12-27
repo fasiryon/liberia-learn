@@ -85,7 +85,7 @@ async function main() {
   // --- Duplicate persistence attempt for the SAME invocation (this is
   // exactly what the pre-fix P2-C proof script did: routedCompletion's own
   // internal durable write, plus a caller's own explicit durable write,
-  // both keyed on the same generationCorrelationId) ---
+  // both keyed on the same callKey) ---
   await logAIInteraction({
     route: ROUTE,
     feature: "curriculum",
@@ -96,6 +96,7 @@ async function main() {
     outputTokens: 0,
     estimatedCostUSD: 0,
     generationCorrelationId: completion1.generationCorrelationId ?? correlationId1,
+    callKey: completion1.callKey,
     metadata: { proofPurpose: "dedup-closure-call-1-duplicate-attempt" },
     durable: true,
   });

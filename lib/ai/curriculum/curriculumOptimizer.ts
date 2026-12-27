@@ -75,7 +75,14 @@ async function getAiAugmentation(signal: NationalCurriculumSignals): Promise<{
       ],
       maxTokens: 500,
       forceSmartTier: true,
+      aiUsage: {
+        route: "lib/ai/curriculum/curriculumOptimizer",
+        feature: "curriculum",
+        requestType: "curriculum_optimizer",
+        promptKey: "curriculum.optimizer.user",
+      },
     });
+    if (aiResult.budgetBlocked) throw new Error("ai_limit_reached");
 
     const cleaned = aiResult.content
       .replace(/^```(?:json)?\s*/i, "")
