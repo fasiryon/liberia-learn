@@ -5,10 +5,12 @@ const db = vi.hoisted(() => ({
   student: { findFirst: vi.fn() },
   homework: { findFirst: vi.fn(), findMany: vi.fn() },
   enrollment: { findFirst: vi.fn() },
-  homeworkSubmission: { findUnique: vi.fn(), upsert: vi.fn() },
+  homeworkSubmission: { findUnique: vi.fn() },
+  record: vi.fn(),
   class: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
+vi.mock("@/lib/homework/recordSubmission", async (real) => ({ ...(await real<typeof import("@/lib/homework/recordSubmission")>()), recordHomeworkSubmission: db.record }));
 vi.mock("@/lib/auth", () => ({ requireUser: async () => user, requireRole: async () => user }));
 vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ schoolId: user.schoolId }) }));
 
@@ -38,7 +40,7 @@ describe("a pupil who hands in homework", () => {
     ["sending the same work again", () => submit(post({ homeworkId: "hw-1", answers: ["my answer"], clientSubmissionId: "c-1" }))],
   ];
   it.each(ways)("gets no AI score or comment before a teacher has reviewed it: %s", async (_way, send) => {
-    db.homeworkSubmission.upsert.mockResolvedValue(row);
+    db.record.mockResolvedValue({ ok: true, submission: row });
     db.homeworkSubmission.findUnique.mockResolvedValue(row);
     const res = await send();
     expect(res.status).toBe(200);
@@ -47,9 +49,18 @@ describe("a pupil who hands in homework", () => {
     expect(JSON.stringify(submission)).not.toMatch(/41|AI ONLY/);
   });
   it.each(ways)("still gets them once a teacher has: %s", async (_way, send) => {
-    db.homeworkSubmission.upsert.mockResolvedValue({ ...row, aiReviewed: true });
+    db.record.mockResolvedValue({ ok: true, submission: { ...row, aiReviewed: true } });
     db.homeworkSubmission.findUnique.mockResolvedValue({ ...row, aiReviewed: true });
     expect((await (await send()).json()).submission).toMatchObject({ aiScore: 41, aiFeedback: { overallFeedback: "AI ONLY" } });
+  });
+});
+
+describe("homework a teacher has marked", () => {
+  it.each([["the homework page", () => save(post({ answers: ["new"] }), { params: { id: "hw-1" } })], ["handing in", () => submit(post({ homeworkId: "hw-1", answers: ["new"] }))]])("is refused with a reason: %s", async (_way, send) => {
+    db.record.mockResolvedValue({ ok: false, refusal: "marked", current: row });
+    const res = await send(), body = await res.json();
+    expect([res.status, body.code]).toEqual([409, "HOMEWORK_MARKED"]);
+    expect(JSON.stringify(body)).not.toMatch(/41|AI ONLY/);
   });
 });
 

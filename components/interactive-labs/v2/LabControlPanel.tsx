@@ -194,7 +194,7 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
               </div>
             </details>}
             </details>
-            {!independent && fidelity.inspectedComponentId && <p className="text-xs text-slate-300">{spec.components.find((component) => component.id === fidelity.inspectedComponentId)?.description ?? ""}</p>}
+            {!independent && spec.environment !== "SPECIMEN" /* shown above the object instead, except in questions */ && fidelity.inspectedComponentId && <p className="text-xs text-slate-300">{spec.components.find((component) => component.id === fidelity.inspectedComponentId)?.description ?? ""}</p>}
           </section>
 
           <section aria-label="Camera" className="flex flex-wrap gap-2">

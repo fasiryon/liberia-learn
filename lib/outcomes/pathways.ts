@@ -1,5 +1,6 @@
 import type { StudentSkillBadge } from "@/lib/badges/studentBadges";
 import type { StudentExamReadiness } from "@/lib/outcomes/examReadiness";
+import { isPathwayHooksEnabled } from "@/lib/serverFlags";
 
 export type PathwayReadinessCategory =
   | "academic"
@@ -54,6 +55,19 @@ function weakSubjectGaps(readiness: StudentExamReadiness, matcher: (subject: str
         : [`${subject.subject}: raise readiness above 70%`]
     )
     .slice(0, 4);
+}
+
+/**
+ * Pathway signals are hidden (owner, 26 December 2026) until they rest on validated evidence. Today one badge, or a high
+ * score in unrelated subjects, is enough for "ready". Before this becomes true, a signal needs independent work in that
+ * subject, proof again after a delay, and a new task; missing proof must read "not yet assessed". Not a setting on purpose:
+ * turning it on takes a reviewed change.
+ */
+const PATHWAY_SIGNALS_VALIDATED: boolean = false;
+
+/** The only way pathway signals may reach a page or a data response. */
+export function visiblePathwayHooks(readiness: StudentExamReadiness | null, badges: StudentSkillBadge[]): PathwayHook[] {
+  return PATHWAY_SIGNALS_VALIDATED && isPathwayHooksEnabled() && readiness ? buildPathwayHooks(readiness, badges) : [];
 }
 
 export function buildPathwayHooks(

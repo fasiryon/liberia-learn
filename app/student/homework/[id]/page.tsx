@@ -18,6 +18,8 @@ interface Homework {
   sentBefore: boolean;
   /** False when earlier answers exist but cannot be shown. Sending is then blocked, because it would replace them. */
   canSend: boolean;
+  /** A teacher has marked or checked it, so the answers stay as they are. */
+  closed: boolean;
   pupilId: string | null;
   /** The answers the server holds. */
   sent: string[];
@@ -58,8 +60,9 @@ export default function StudentHomeworkTake({
         const sent = answerTexts(data.submission?.answers, questions.length), canSend = canShowEarlierAnswers(data);
         const pupilId = typeof data.pupilId === "string" ? data.pupilId : null;
         const mark = data.submission ? reviewedHomeworkScore(data.submission) : null;
-        const draft = pupilId && canSend ? readDraft(pupilId, data.homework.id, sent) : null;
-        setHomework({ id: data.homework.id, title: data.homework.title, instructions: data.homework.instructions ?? null, questions, sentBefore: Boolean(data.submission), canSend, pupilId, sent, mark, words: mark === null ? null : data.submission.teacherNotes?.trim() || null });
+        const closed = Boolean(data.submission && (data.submission.aiReviewed || data.submission.teacherScore != null));
+        const draft = pupilId && canSend && !closed ? readDraft(pupilId, data.homework.id, sent) : null;
+        setHomework({ id: data.homework.id, title: data.homework.title, instructions: data.homework.instructions ?? null, questions, sentBefore: Boolean(data.submission), canSend, closed, pupilId, sent, mark, words: mark === null ? null : data.submission.teacherNotes?.trim() || null });
         setAnswers(draft ?? sent);
         setRestored(Boolean(draft));
       } catch (err) {
@@ -80,7 +83,7 @@ export default function StudentHomeworkTake({
   }
 
   async function submitHomework() {
-    if (!homework?.canSend) return;
+    if (!homework?.canSend || homework.closed) return;
     setSubmitStatus({ kind: "submitting" });
 
     try {
@@ -102,6 +105,8 @@ export default function StudentHomeworkTake({
       } else if (result.status === "queued") {
         // Queued for later sync
         setSubmitStatus({ kind: "queued" });
+      } else if (result.status === "refused") {
+        setSubmitStatus({ kind: "error", message: result.message });
       } else if (result.status === "storage_error") {
         setSubmitStatus({ kind: "error", message: "This device could not save your work. Keep this page open and reconnect before leaving." });
       } else {
@@ -177,7 +182,8 @@ export default function StudentHomeworkTake({
         {restored && !isSubmitted && (
           <p role="status" className="text-sm text-[var(--ll-text-muted)]">This is what you wrote before on this device. It is not sent yet.</p>
         )}
-        {homework.canSend && homework.sentBefore && !restored && !isSubmitted && (
+        {homework.closed && <p className="text-sm text-[var(--ll-text-muted)]">These are the answers your teacher read. They cannot be changed now.</p>}
+        {homework.canSend && !homework.closed && homework.sentBefore && !restored && !isSubmitted && (
           <p className="text-sm text-[var(--ll-text-muted)]">You already sent these answers. You can change them and send again.</p>
         )}
         {homework.questions.length === 0 && (
@@ -197,7 +203,7 @@ export default function StudentHomeworkTake({
                 aria-label={`Answer to question ${idx + 1}`}
                 value={answers[idx]}
                 onChange={(e) => write(idx, e.target.value)}
-                disabled={isSubmitted || !homework.canSend}
+                disabled={isSubmitted || !homework.canSend || homework.closed}
                 className="mt-3 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3 text-sm text-[var(--ll-text)] focus:border-emerald-400 focus:ring-emerald-400 disabled:opacity-60"
                 placeholder="Type your answer…"
                 rows={4}
@@ -207,7 +213,7 @@ export default function StudentHomeworkTake({
         </div>
 
         {/* Submit button */}
-        {!isSubmitted && homework.canSend && homework.questions.length > 0 && (
+        {!isSubmitted && homework.canSend && !homework.closed && homework.questions.length > 0 && (
           <button
             onClick={submitHomework}
             disabled={submitStatus.kind === "submitting"}

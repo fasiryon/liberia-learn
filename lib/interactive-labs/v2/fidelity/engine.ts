@@ -1,7 +1,7 @@
 // Reusable high-fidelity state engine: structural inspection, variables, assemblies, tracing and
 // direct-manipulation checks. Pure and deterministic; the renderer and the evidence layer only read its output.
 import type { InteractiveLabDefinition, LabAction, LabState, LearningCheck } from "../types";
-import { FIDELITY_ACTION_TYPES, type ExplanationLine, type FidelityAction, type FidelityCheck, type FidelityState, type HighFidelitySpec, type SimulationOutput } from "./types";
+import { FIDELITY_ACTION_TYPES, type ExplanationLine, type FidelityAction, type FidelityCheck, type FidelityState, type HighFidelitySpec, type SceneView, type SimulationOutput } from "./types";
 import { initialVariables, validateVariableValue } from "./variables";
 
 type Verdict = { ok: true } | { ok: false; reason: string };
@@ -212,7 +212,8 @@ function applyFidelityAction(spec: HighFidelitySpec, state: FidelityState, actio
     case "guided-step": {
       const step = spec.guidedPath[action.index];
       const next = { ...state, guidedStepIndex: action.index, cameraPresetId: step.cameraPresetId ?? state.cameraPresetId };
-      return step.variables ? applyStartVariables(spec, next, step.variables) : next;
+      const seen = step.view ? applyView(spec, next, step.view) : next;
+      return step.variables ? applyStartVariables(spec, seen, step.variables) : seen;
     }
     case "toggle-flow":
       return { ...state, hiddenFlowIds: toggle(state.hiddenFlowIds, action.flowId) };
@@ -348,7 +349,18 @@ function applyModeStart(spec: HighFidelitySpec, state: LabState, mode: LabState[
   const start = spec.modeStart?.[mode as keyof NonNullable<HighFidelitySpec["modeStart"]>];
   if (!start || !state.fidelity) return state;
   const cameraPresetId = start.cameraPresetId && spec.camera.presets.some((preset) => preset.id === start.cameraPresetId) ? start.cameraPresetId : state.fidelity.cameraPresetId;
-  return { ...state, fidelity: applyStartVariables(spec, { ...state.fidelity, cameraPresetId }, start.variables ?? {}) };
+  const seen = start.view ? applyView(spec, state.fidelity, start.view) : state.fidelity;
+  return { ...state, fidelity: applyStartVariables(spec, { ...seen, cameraPresetId }, start.variables ?? {}) };
+}
+
+/** Open or close what a step or mode is about. A part picked or isolated before no longer hides the new view. */
+function applyView(spec: HighFidelitySpec, fidelity: FidelityState, view: SceneView): FidelityState {
+  return {
+    ...fidelity, isolatedId: null, inspectedComponentId: null,
+    ...(view.cutawayId !== undefined ? { activeCutawayId: view.cutawayId } : {}),
+    ...(view.explode ? { explode: { ...fidelity.explode, ...view.explode } } : {}),
+    ...(view.shownFlowIds ? { hiddenFlowIds: spec.flows.map((flow) => flow.id).filter((id) => !view.shownFlowIds!.includes(id)) } : {}),
+  };
 }
 
 /**

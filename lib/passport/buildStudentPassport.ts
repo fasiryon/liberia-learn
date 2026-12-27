@@ -12,7 +12,7 @@
 import { prisma } from "@/lib/db";
 import { buildStudentSkillBadges, type StudentSkillBadge } from "@/lib/badges/studentBadges";
 import { buildStudentExamReadiness, type StudentExamReadiness } from "@/lib/outcomes/examReadiness";
-import { buildPathwayHooks, type PathwayHook } from "@/lib/outcomes/pathways";
+import { visiblePathwayHooks, type PathwayHook } from "@/lib/outcomes/pathways";
 
 export type SubjectPassportEntry = {
   subject: string;
@@ -110,10 +110,7 @@ export async function buildStudentPassport(studentId: string): Promise<StudentPa
       ? buildStudentExamReadiness(studentId).catch(() => null)
       : Promise.resolve(null),
   ]);
-  const pathwayHooks =
-    isOutcomeFlagEnabled("ENABLE_PATHWAY_HOOKS") && examReadiness
-      ? buildPathwayHooks(examReadiness, badges)
-      : [];
+  const pathwayHooks = visiblePathwayHooks(examReadiness, badges);
 
   // Index derived progress by subject+strand for lookups
   const derivedByKey = new Map<string, (typeof derivedProgress)[0]>();

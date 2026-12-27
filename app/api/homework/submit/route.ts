@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { submissionForPupil } from "@/lib/homework/reviewedScore";
 import { requireRole } from "@/lib/auth";
+import { HOMEWORK_MARKED, recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 
 export async function POST(req: Request) {
   const { schoolId } = await requireTenant();
@@ -91,30 +92,10 @@ export async function POST(req: Request) {
       );
     }
 
-    // Upsert so double-submits are safe (belt + suspenders alongside clientSubmissionId)
-    const submission = await prisma.homeworkSubmission.upsert({
-      where: {
-        homeworkId_studentId: {
-          homeworkId,
-          studentId: student.id,
-        },
-      },
-      create: {
-        homeworkId,
-        studentId: student.id,
-        answers,
-        submittedAt: new Date(),
-        ...(clientSubmissionId ? { clientSubmissionId } : {}),
-      },
-      update: {
-        answers,
-        submittedAt: new Date(),
-        // Only set clientSubmissionId once — don't overwrite with null on subsequent syncs
-        ...(clientSubmissionId ? { clientSubmissionId } : {}),
-      },
-    });
+    const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, answers, clientSubmissionId });
+    if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
-    return NextResponse.json({ ok: true, submission: submissionForPupil(submission) }, { status: 200 });
+    return NextResponse.json({ ok: true, submission: submissionForPupil(saved.submission) }, { status: 200 });
   } catch (err: any) {
     const status = err?.status ?? 500;
     return NextResponse.json(

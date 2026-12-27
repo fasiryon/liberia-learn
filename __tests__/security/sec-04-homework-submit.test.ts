@@ -7,8 +7,8 @@ vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ schoolId: m.tenan
 vi.mock("@/lib/auth", () => ({ requireRole: async (role: string) => {
   if (m.actor.role !== role) throw Object.assign(new Error("Forbidden"), { status: 403 }); return m.actor;
 } }));
-vi.mock("@/lib/db", () => ({ prisma: { student: { findFirst: m.student }, homework: { findFirst: m.homework },
-  homeworkSubmission: { upsert: m.submit } } }));
+vi.mock("@/lib/db", () => ({ prisma: { student: { findFirst: m.student }, homework: { findFirst: m.homework } } }));
+vi.mock("@/lib/homework/recordSubmission", async (real) => ({ ...(await real<typeof import("@/lib/homework/recordSubmission")>()), recordHomeworkSubmission: m.submit }));
 import { POST } from "@/app/api/student/homework/submit/route";
 const submit = (redirect: string | Blob = "/assignments") => {
   const body = new FormData(); body.set("homeworkId", "homework-1"); body.set("redirectTo", redirect); body.set("answer_0", "Synthetic answer");
@@ -17,7 +17,7 @@ const submit = (redirect: string | Blob = "/assignments") => {
 };
 beforeEach(() => {
   vi.clearAllMocks(); m.actor = { id: "student-user", role: "STUDENT", schoolId: "school-A", isPlatformAdmin: false };
-  m.tenant = "school-A"; m.student.mockResolvedValue({ id: "student-1" }); m.homework.mockResolvedValue({ id: "homework-1" });
+  m.tenant = "school-A"; m.student.mockResolvedValue({ id: "student-1" }); m.homework.mockResolvedValue({ id: "homework-1" }); m.submit.mockResolvedValue({ ok: true });
 });
 describe("SEC-04 homework ownership and redirects", () => {
   it("refuses a File redirect without coercion or a submission write", async () => {
@@ -42,6 +42,10 @@ describe("SEC-04 homework ownership and redirects", () => {
     expect(response.headers.get("location")).toBe("http://localhost/assignments?tab=mine#done");
     expect(m.student).toHaveBeenCalledWith({ where: { userId: "student-user", deletedAt: null, user: { schoolId: "school-A" } } });
     expect(m.homework).toHaveBeenCalledWith({ where: { id: "homework-1", Class: { schoolId: "school-A", enrollments: { some: { studentId: "student-1" } } } } });
-    expect(m.submit).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ studentId: "student-1", homeworkId: "homework-1", answers: ["Synthetic answer"] }) }));
+    expect(m.submit).toHaveBeenCalledWith({ studentId: "student-1", homeworkId: "homework-1", answers: ["Synthetic answer"] });
+  });
+  it("says so when the homework is already marked", async () => {
+    m.submit.mockResolvedValue({ ok: false, refusal: "marked" }); const response = await submit();
+    expect([response.status, (await response.json()).code]).toEqual([409, "HOMEWORK_MARKED"]);
   });
 });

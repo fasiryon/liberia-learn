@@ -28,7 +28,7 @@ export default function WhatsAppShareButton({ certificateId }: { certificateId: 
       type="button"
       disabled={loading}
       onClick={handleClick}
-      className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition-colors hover:opacity-90 disabled:opacity-60"
+      className="pdv2-action"
     >
       {loading ? "Opening…" : "Share to WhatsApp"}
     </button>

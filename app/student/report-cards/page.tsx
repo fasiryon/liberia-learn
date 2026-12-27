@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import type { SubjectGrade, AttendanceSummary } from "@/lib/reportCards/generateReportCard";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type ReportCardItem = {
   id: string;
@@ -47,128 +49,40 @@ export default function StudentReportCardsPage() {
   }, []);
 
   return (
-    <main className="ll-dashboard-shell px-4 py-5 text-[var(--ll-text)]">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <Link
-          href="/student/today"
-          className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] mb-4 transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Dashboard
-        </Link>
-        <div>
-          <h1 className="mt-2 text-3xl font-semibold">My Report Cards</h1>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-            Published report cards from your school.
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-40 animate-pulse rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)]" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>
-        ) : cards.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-8 text-center">
-            <p className="text-sm text-[var(--ll-text-muted)]">No published report cards yet.</p>
-            <p className="mt-1 text-xs text-[var(--ll-text-faint)]">Your school admin will publish them at the end of each term.</p>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {cards.map((card) => {
-              const grades = card.subjectGrades as SubjectGrade[];
-              const att = card.attendanceSummary as AttendanceSummary;
-              return (
-                <div key={card.id} className="ll-card space-y-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="text-lg font-semibold text-[var(--ll-text)]">
-                        {card.term.name}
-                      </h2>
-                      <p className="text-sm text-[var(--ll-text-muted)]">
-                        Academic Year {card.term.academicYear.yearLabel}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {studentId && (
-                        <a
-                          href={`/api/reports/progress/${studentId}`}
-                          download
-                          className="min-h-9 rounded-full border border-emerald-600/40 bg-emerald-950/20 px-4 text-xs font-semibold text-emerald-400 hover:border-emerald-500/60 inline-flex items-center"
-                        >
-                          Download PDF Report
-                        </a>
-                      )}
-                      <Link
-                        href={`/student/report-cards/${card.id}/print`}
-                        target="_blank"
-                        className="min-h-9 rounded-full border border-[var(--ll-border)] px-4 text-xs font-semibold text-[var(--ll-text-muted)] hover:text-[var(--ll-text)] inline-flex items-center"
-                      >
-                        Print / Download
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Subject grades */}
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[var(--ll-border)]">
-                          <th className="py-2 pr-4 text-left text-xs font-medium text-[var(--ll-text-muted)]">Subject</th>
-                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Assignments Avg</th>
-                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Homework</th>
-                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Exam</th>
-                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Mastery</th>
-                          <th className="px-3 py-2 text-center text-xs font-medium text-[var(--ll-text-muted)]">Final</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {grades.map((g) => (
-                          <tr key={g.subject} className="border-b border-[var(--ll-border)] last:border-b-0">
-                            <td className="py-2 pr-4 font-medium text-[var(--ll-text)]">
-                              {g.subject.replace(/_/g, " ")}
-                            </td>
-                            <td className="px-3 py-2 text-center">{g.average !== null ? `${g.average}%` : "—"}</td>
-                            <td className="px-3 py-2 text-center">{g.homeworkAverage != null ? `${g.homeworkAverage}%` : "—"}</td>
-                            <td className="px-3 py-2 text-center text-[var(--ll-text-muted)]">
-                              {g.examScore != null ? `${g.examScore}%` : "—"}
-                            </td>
-                            <td className="px-3 py-2 text-center text-[var(--ll-text-muted)]">
-                              {g.masteryScore != null ? `${g.masteryScore}%` : "—"}
-                            </td>
-                            <td className="px-3 py-2 text-center font-bold text-[var(--ll-accent)]">
-                              {gradeLetter(g.average)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Attendance */}
-                  <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-4 py-3">
-                    <p className="text-xs font-medium text-[var(--ll-text-muted)] mb-1">Attendance</p>
-                    <p className="text-sm text-[var(--ll-text)]">
-                      {att.rate !== null ? `${att.rate}%` : "Not recorded"} &mdash; Present {att.present} &middot; Absent {att.absent} &middot; Late {att.late}
-                    </p>
-                  </div>
-
-                  {/* Teacher comment */}
-                  {card.teacherComment ? (
-                    <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-4 py-3">
-                      <p className="text-xs font-medium text-[var(--ll-text-muted)] mb-1">Teacher Comment</p>
-                      <p className="text-sm text-[var(--ll-text)]">{card.teacherComment}</p>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+    <main className="home" aria-labelledby="reports-heading">
+      <header className="home-top"><h1 id="reports-heading">My Report Cards</h1><p>Published report cards from your school.</p></header>
+      {loading ? <p className="home-panel" role="status">Loading your report cards…</p>
+        : error ? <p className="home-panel home-late" role="alert">{error}</p>
+        : cards.length === 0 ? <div className="home-panel"><p>No published report cards yet.</p><small>Your school admin will publish them at the end of each term.</small></div>
+        : <div className="pages-stack">{cards.map((card) => <ReportCard key={card.id} card={card} studentId={studentId} />)}</div>}
     </main>
+  );
+}
+
+const percent = (value: number | null | undefined) => (value != null ? `${value}%` : "—");
+
+function ReportCard({ card, studentId }: { card: ReportCardItem; studentId: string | null }) {
+  const att = card.attendanceSummary;
+  return (
+    <section className="home-panel" aria-labelledby={`report-${card.id}`}>
+      <div className="pages-top">
+        <div><h2 id={`report-${card.id}`}>{card.term.name}</h2><small>Academic Year {card.term.academicYear.yearLabel}</small></div>
+        <div className="pages-links">
+          {studentId && <a className="pdv2-action" href={`/api/reports/progress/${studentId}`} download>Download PDF Report</a>}
+          <Link className="pdv2-action" href={`/student/report-cards/${card.id}/print`} target="_blank">Print / Download</Link>
+        </div>
+      </div>
+      <div className="pages-table" tabIndex={0} role="region" aria-label={`${card.term.name} marks`}>
+        <table>
+          <thead><tr><th scope="col" className="pages-name">Subject</th><th scope="col">Final</th><th scope="col">Assignments Avg</th><th scope="col">Homework</th><th scope="col">Exam</th><th scope="col">Mastery</th></tr></thead>
+          <tbody>{card.subjectGrades.map((g) => <tr key={g.subject}>
+            <th scope="row" className="pages-name">{subjectLabel(g.subject)}</th>
+            <td><b>{gradeLetter(g.average)}</b></td><td>{percent(g.average)}</td><td>{percent(g.homeworkAverage)}</td><td>{percent(g.examScore)}</td><td>{percent(g.masteryScore)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="pages-note"><h3>Attendance</h3><p>{att.rate !== null ? `${att.rate}%` : "Not recorded"}. Present {att.present}, absent {att.absent}, late {att.late}.</p></div>
+      {card.teacherComment && <div className="pages-note"><h3>Teacher Comment</h3><p>{card.teacherComment}</p></div>}
+    </section>
   );
 }

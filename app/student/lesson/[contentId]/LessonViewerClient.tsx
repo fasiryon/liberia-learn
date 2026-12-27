@@ -107,7 +107,8 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
       // Anything it does not deliver (legacy lessons, other content, offline) keeps the existing path below.
       const delivered = await loadLessonDelivery(target);
       if (delivered.kind === "NATIVE" || delivered.kind === "UNAVAILABLE") {
-        if (delivered.kind === "UNAVAILABLE" && delivered.reason !== "LOAD_FAILED") await removeCachedLesson(contentId);
+        // Here and below, the pupil never waits for the device's storage: it can hang, and the answer is already known.
+        if (delivered.kind === "UNAVAILABLE" && delivered.reason !== "LOAD_FAILED") void removeCachedLesson(contentId);
         setRuntime(delivered);
         return;
       }
@@ -138,17 +139,17 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
       }
 
       if (res.status === 401 || res.status === 403) {
-        await removeCachedLesson(contentId);
+        void removeCachedLesson(contentId);
         router.push("/login");
         return;
       }
       if (!res.ok) {
         const rejection = await res.json().catch(() => null);
         if (rejection?.offlineManifest) {
-          const refreshed = await refreshLessonAvailability(rejection.offlineManifest);
-          if (!refreshed) await removeCachedLesson(contentId);
+          // The refresh also stores the signed withdrawal, so it always runs first.
+          void refreshLessonAvailability(rejection.offlineManifest).then((refreshed) => refreshed || removeCachedLesson(contentId));
         } else {
-          await removeCachedLesson(contentId);
+          void removeCachedLesson(contentId);
         }
         setError("This lesson is no longer available.");
         setRuntime({ kind: "UNAVAILABLE", reason: unavailableReasonForStatus(res.status) });
