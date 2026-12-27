@@ -41,14 +41,19 @@ describe("before a lesson is released", () => {
 });
 
 describe("a refused lesson is never counted as done", () => {
-  const done = (savedOffline?: boolean) => completeScheduledLesson({ user: { id: "user", schoolId: "school" }, scheduledWorkId: "work", savedOffline });
+  const done = () => completeScheduledLesson({ user: { id: "user", schoolId: "school" }, scheduledWorkId: "work" });
   beforeEach(() => { db.progress = null; db.publishedAt = null; db.writes = []; });
   it("refuses the first completion and writes nothing", async () => { db.payload = refused(); await expect(done()).rejects.toMatchObject({ status: 409 }); expect(db.writes).toEqual([]); });
-  // The stub stops at the first record, so 500 here means that the completion was written.
-  it("saves work done offline while the lesson was released", async () => { db.payload = refused(); db.publishedAt = new Date(); await expect(done(true)).rejects.toMatchObject({ status: 500 }); expect(db.writes).toEqual(["create", "complete"]); });
-  it("does not take the word of the device for a lesson that was never released, or for one sent online", async () => {
-    db.payload = refused(); await expect(done(true)).rejects.toMatchObject({ status: 409 }); db.publishedAt = new Date(); await expect(done()).rejects.toMatchObject({ status: 409 }); expect(db.writes).toEqual([]);
+  it("refuses it just the same when it was published once: that does not show what this pupil was given", async () => {
+    db.payload = refused(); db.publishedAt = new Date(); await expect(done()).rejects.toMatchObject({ status: 409, code: "lesson_not_ready_for_students" }); expect(db.writes).toEqual([]);
   });
+  it("keeps a completion recorded earlier, with its own time and score, and completes nothing again", async () => {
+    const completedAt = new Date("2026-02-01T00:00:00.000Z"), at = new Date();
+    db.payload = refused(); db.progress = { completedAt, exitTicketScore: 70, masteryEffectAt: at, progressionEffectAt: at, streakEffectAt: at, guardianNotifiedAt: at };
+    expect(await done()).toMatchObject({ completedAt, exitTicketScore: 70, replayed: true });
+    expect(db.writes).not.toContain("create");
+  });
+  // The stub stops at the first record, so 500 here means that the completion was written.
   it("still records an older text lesson", async () => { db.payload = { body: "Old text lesson" }; await expect(done()).rejects.toMatchObject({ status: 500 }); expect(db.writes).toEqual(["create", "complete"]); });
   it("still records a lesson pupils can open", async () => { db.payload = lesson(); await expect(done()).rejects.toMatchObject({ status: 500 }); expect(db.writes).toEqual(["create", "complete"]); });
 });

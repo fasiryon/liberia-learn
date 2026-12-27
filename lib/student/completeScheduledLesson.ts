@@ -35,12 +35,13 @@ const PROGRESS_SELECT = {
 /** Claim-once markers on StudentProgress, one per consequential side effect. */
 type CompletionEffect = "masteryEffectAt" | "progressionEffectAt" | "streakEffectAt" | "guardianNotifiedAt";
 
+/** Set on the refusal, so a caller can keep the pupil's work for a person to settle. */
+export const LESSON_NOT_READY = "lesson_not_ready_for_students";
+
 type CompleteLessonInput = {
   user: SessionUserLike;
   scheduledWorkId: string;
   exitTicketAnswers?: ExitTicketAnswer[];
-  /** Work done without a connection and sent later. */
-  savedOffline?: boolean;
 };
 
 function scoreExitTicket(questions: any[], answers: ExitTicketAnswer[]) {
@@ -155,11 +156,10 @@ export async function completeScheduledLesson(input: CompleteLessonInput) {
   let progress = await loadProgress();
   let firstCompletion = false;
   if (!progress?.completedAt) {
-    // A lesson pupils cannot open is never counted as done. Work sent later still counts when the server itself
-    // recorded that the lesson was released: it was open then. A completion recorded earlier always stays.
-    const openedBefore = input.savedOffline === true && content.publishedAt != null;
-    if (!openedBefore && lessonRefusalReason(content.payload)) {
-      throw Object.assign(new Error("This lesson isn't ready for students yet"), { status: 409 });
+    // A lesson pupils cannot open is never counted as done, online or sent later. Nothing on the server records which
+    // version a pupil was given, so a publication date is no proof. A completion recorded earlier always stays.
+    if (lessonRefusalReason(content.payload)) {
+      throw Object.assign(new Error("This lesson isn't ready for students yet"), { status: 409, code: LESSON_NOT_READY });
     }
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });
