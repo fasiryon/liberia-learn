@@ -7,11 +7,13 @@ import { acceptLabAction, checkpointSession, initializeLab, restoreSession } fro
 import { buildLabEvidence } from "@/lib/interactive-labs/v2/evidence";
 import type { LabAction } from "@/lib/interactive-labs/v2/types";
 import type { GovernedEvidence } from "@/lib/learning-evidence/evidenceContract";
+import { isLockedForStudent } from "@/lib/labs/labReview";
 import { currentStudentId } from "@/lib/student/labSession";
 import { fromInteractiveLab, isCertifiedStudentLab } from "@/lib/learner-experience/labExperience";
 import { MAX_LAB_BATCH } from "@/lib/interactive-labs/v2/saver";
 
 export const dynamic = "force-dynamic";
+const MAX_BODY = 60_000;
 const no = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /**
@@ -24,7 +26,8 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
     const definition = getInteractiveLabDefinition(params.labId); if (!definition) return no("unknown_lab", 404);
     // Certification already requires an approved lab of this exact version.
     if (!schoolId || !isCertifiedStudentLab(fromInteractiveLab(definition))) return no("lab_unavailable", 404);
-    const body = await req.json().catch(() => null);
+    const text = await req.text(); if (text.length > MAX_BODY) return no("batch_too_large", 413);
+    let body; try { body = JSON.parse(text); } catch { return no("batch_invalid", 400); }
     // A preview is never a pupil's work, so it is never saved. Internal review has its own harness.
     if (body?.mode === "PREVIEW") return no("preview_not_saved", 422);
     const { sessionId, batchId, revision, actions } = body ?? {};
@@ -38,7 +41,9 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
     return await prisma.$transaction(async (tx) => {
       // Two open pages must not both build on the same saved state.
       await tx.$queryRaw`SELECT "id" FROM "LabSession" WHERE "id" = ${sessionId} FOR UPDATE`;
-      const session = await tx.labSession.findFirst({ where, select: { observations: true, aiAnalysis: true } }); if (!session) return no("session_scope_invalid", 403);
+      const session = await tx.labSession.findFirst({ where, select: { observations: true, aiAnalysis: true, completedAt: true, score: true, teacherFeedback: true } }); if (!session) return no("session_scope_invalid", 403);
+      // Read under the lock, so a teacher's review that lands first always wins (AT-LAB-STUDENT-SCORE).
+      if (isLockedForStudent(session)) return no("work_reviewed", 409);
       const stored = restoreSession(session.observations, definition); if (session.observations && !stored) return no("stale_or_corrupt_checkpoint", 409);
       // The answer to an earlier save was lost on the way: it is already stored, so it is not done twice.
       if (stored?.batchId === batchId) return NextResponse.json({ ok: true, revision: stored.updatedAt, mastery: "not_mutated" });

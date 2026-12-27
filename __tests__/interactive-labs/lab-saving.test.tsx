@@ -31,10 +31,12 @@ import { loadSavedLab } from "@/lib/student/labSession";
 const sphere: LabAction = { type: "select", objectId: "sphere" }, cube: LabAction = { type: "select", objectId: "cube" };
 const check: LabAction = { type: "check", checkId: "select-sphere", response: {} };
 const route = (body: unknown) => POST(new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) }), { params: { labId: LAB } });
-const save = async (actions: unknown, more: object = {}) => { const res = await route({ sessionId: "run-1", batchId: "batch-0001", revision: h.row.observations?.updatedAt ?? null, actions, ...more }); return { status: res.status, body: await res.json() }; };
+const save = async (actions: unknown, more: object = {}) => { const res = await route({ sessionId: h.row.id, batchId: "batch-0001", revision: h.row.observations?.updatedAt ?? null, actions, ...more }); return { status: res.status, body: await res.json() }; };
 const replay = (actions: LabAction[]) => actions.reduce((state, action) => { const next = acceptLabAction(solids, state, action); return next.ok ? next.state : state; }, initializeLab(solids));
 const pupil = { id: "user-1", schoolId: "s-1" };
-beforeEach(() => { vi.useFakeTimers(); Object.assign(h, { open: true, inClass: true, writes: 0, row: { id: "run-1", labId: LAB, studentId: "user-1", schoolId: "s-1", scheduledWorkId: "w-1", observations: null, aiAnalysis: null } }); });
+// Each test has its own session, because the sender remembers what this browser tab saved.
+let run = 0;
+beforeEach(() => { vi.useFakeTimers(); Object.assign(h, { open: true, inClass: true, writes: 0, row: { id: `run-${++run}`, labId: LAB, studentId: "user-1", schoolId: "s-1", scheduledWorkId: "w-1", observations: null, aiAnalysis: null, completedAt: null, score: null, teacherFeedback: null } }); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("the save route", () => {
@@ -60,6 +62,14 @@ describe("the save route", () => {
     expect((await save([{ type: "reset" }, sphere, check], { batchId: "batch-0002" })).status).toBe(200);
     expect(h.row.aiAnalysis.interactiveLabEvidence).toEqual(first);
   });
+  it("changes nothing after the teacher has marked the work", async () => {
+    await save([sphere, check]); Object.assign(h.row, { score: 80, teacherFeedback: "Good reasoning." }); const kept = structuredClone(h.row);
+    expect(await save([{ type: "reset" }], { batchId: "batch-0002" })).toEqual({ status: 409, body: { error: "work_reviewed" } });
+    expect(h.row).toEqual(kept); expect((await loadSavedLab(pupil, solids))!.locked).toBe(true);
+  });
+  it("refuses an answer that is far too long", async () => {
+    expect((await save([{ type: "check", checkId: "select-sphere", response: { answer: "x".repeat(70_000) } }])).status).toBe(413); expect(h.writes).toBe(0);
+  });
   it.each([["no steps", []], ["too many steps", Array(MAX_LAB_BATCH + 1).fill(sphere)], ["a finished state in place of steps", { completedChecks: ["select-sphere"] }]])("refuses %s", async (_what, actions) => {
     expect((await save(actions)).status).toBe(400); expect(h.writes).toBe(0);
   });
@@ -71,7 +81,7 @@ describe("the save route", () => {
 describe("carrying on later", () => {
   it("opens the saved state, and only for the pupil, class and lesson it belongs to", async () => {
     await save([sphere, check]);
-    expect(await loadSavedLab(pupil, solids)).toEqual({ sessionId: "run-1", revision: h.row.observations.updatedAt, state: replay([sphere, check]) });
+    expect(await loadSavedLab(pupil, solids)).toEqual({ sessionId: h.row.id, revision: h.row.observations.updatedAt, state: replay([sphere, check]), locked: false });
     expect(await loadSavedLab(pupil, solids, { scheduledWorkId: "w-2" })).toBeNull();
     expect(await loadSavedLab({ ...pupil, id: "user-2" }, solids)).toBeNull();
     h.inClass = false; expect(await loadSavedLab(pupil, solids)).toBeNull();
@@ -84,7 +94,7 @@ describe("carrying on later", () => {
 });
 
 describe("the sender", () => {
-  const start = (send: (body: any) => Promise<Response>) => { const seen: LabSaveStatus[] = [], sent: any[] = []; const saver = createLabSaver({ url: "/x", sessionId: "run-1", revision: null, onStatus: (status) => seen.push(status), send: (async (_url: string, init: RequestInit) => { const body = JSON.parse(String(init.body)); sent.push(body); return send(body); }) as typeof fetch }); return { saver, seen, sent }; };
+  const start = (send: (body: any) => Promise<Response>) => { const seen: LabSaveStatus[] = [], sent: any[] = []; const saver = createLabSaver({ url: "/x", sessionId: h.row.id, revision: null, onStatus: (status) => seen.push(status), send: (async (_url: string, init: RequestInit) => { const body = JSON.parse(String(init.body)); sent.push(body); return send(body); }) as typeof fetch }); return { saver, seen, sent }; };
   it("sends quick steps together and in order, against the real route", async () => {
     const { saver, seen, sent } = start(route);
     saver.add(cube); saver.add(sphere); saver.add(check); await vi.advanceTimersByTimeAsync(1_000);
@@ -98,6 +108,10 @@ describe("the sender", () => {
     saver.add(cube); await vi.advanceTimersByTimeAsync(3_100);
     expect(sent[1]).toEqual(sent[0]); expect(seen.at(-1)).toBe("saved"); expect(h.writes).toBe(2);
     expect(h.row.observations.state).toEqual(replay([sphere, check, cube]));
+  });
+  it("works on a phone browser without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", {}); const { saver, seen } = start(route);
+    saver.add(sphere); await vi.advanceTimersByTimeAsync(1_000); expect(seen.at(-1)).toBe("saved");
   });
   it("stops, and says why, when another page saved newer work", async () => {
     await save([cube]); const { saver, seen, sent } = start(route);
@@ -119,6 +133,29 @@ describe("the pupil's page", () => {
     connected = true; await act(async () => { window.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(10); });
     expect(host.querySelector("[role=status]")!.textContent).toBe("Your work is saved.");
     expect(h.row.observations.state.selectedObjectId).toBe("sphere");
+  });
+  it("loads the page again when the browser shows a copy from before the last save", async () => {
+    const older = await loadSavedLab(pupil, solids); vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => route(JSON.parse(String(init.body)))));
+    const reload = vi.fn(); await act(async () => root.render(<SavedLabPlayer labId={LAB} saved={older} reload={reload} />));
+    expect(host.querySelector("[role=status]")!.textContent).toBe("Each step you do here is saved."); expect(reload).not.toHaveBeenCalled();
+    await act(async () => { h.player.onAction(sphere); await vi.advanceTimersByTimeAsync(1_000); });
+    h.player = null; await act(async () => root.render(<SavedLabPlayer key="back" labId={LAB} saved={older} reload={reload} />));
+    expect(reload).toHaveBeenCalledTimes(1); expect(h.player).toBeNull();
+    await act(async () => root.render(<SavedLabPlayer key="fresh" labId={LAB} saved={null} reload={reload} />)); const fresh = await loadSavedLab(pupil, solids);
+    await act(async () => root.render(<SavedLabPlayer key="loaded" labId={LAB} saved={fresh} reload={reload} />));
+    expect(reload).toHaveBeenCalledTimes(1); expect(h.player.initialState).toEqual(replay([sphere]));
+  });
+  it("offers the saved work when this page can no longer save", async () => {
+    const stale = await loadSavedLab(pupil, solids); await save([cube]); vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => route(JSON.parse(String(init.body)))));
+    const reload = vi.fn(); await act(async () => root.render(<SavedLabPlayer labId={LAB} saved={stale} reload={reload} />));
+    await act(async () => { h.player.onAction(sphere); await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => host.querySelector("button")!.click()); expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("tells the pupil when the work is marked, and sends nothing", async () => {
+    Object.assign(h.row, { score: 80, teacherFeedback: "Good reasoning." }); const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+    const saved = await loadSavedLab(pupil, solids); await act(async () => root.render(<SavedLabPlayer labId={LAB} saved={saved} />));
+    await act(async () => { h.player.onAction(sphere); await vi.advanceTimersByTimeAsync(5_000); });
+    expect(host.textContent).toContain("Your teacher has marked this work"); expect(fetcher).not.toHaveBeenCalled();
   });
   it("says that nothing is saved when no teacher set the lab, and sends nothing", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher); await act(async () => root.render(<SavedLabPlayer labId={LAB} saved={null} />));
