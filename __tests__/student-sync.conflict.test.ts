@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const eligibility = vi.hoisted(() => vi.fn());
 const canonicalCompletion = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
+vi.mock("@/lib/student/completeScheduledLesson", async (original) => ({ ...(await original<object>()), completeScheduledLesson: canonicalCompletion }));
 vi.mock("@/lib/student/labEligibility", async () => {
   const actual = await vi.importActual<typeof import("@/lib/student/labEligibility")>("@/lib/student/labEligibility");
   return { ...actual, loadAuthorizedPracticalSessions: eligibility };
@@ -144,8 +144,21 @@ describe("student sync conflict detection", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.results[0]).toMatchObject({ status: "synced", serverState: { completedAt: "2026-02-20T12:00:10.000Z", exitTicketScore: 70, replayed: true } });
-    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", savedOffline: true, exitTicketAnswers: [] });
+    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", exitTicketAnswers: [] });
     expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+  });
+
+  it("keeps the work of a lesson that is not ready on the device, without completion or credit", async () => {
+    (prisma.learningEvent.findFirst as any).mockResolvedValue(null);
+    canonicalCompletion.mockRejectedValueOnce(Object.assign(new Error("not ready"), { status: 409, code: "lesson_not_ready_for_students" }));
+    const answers = [{ questionIndex: 0, answer: "one half" }];
+    const res = await POST(new Request("http://localhost/api/student/sync", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [{ id: "op-3", entity: "studentProgress", scheduledWorkId: "sw-1", completedAt: "2026-02-20T12:00:00.000Z", payload: { exitTicketAnswers: answers } }] }) }) as any);
+    const data = await res.json();
+    expect(data.synced).toBe(0);
+    expect(data.results[0]).toMatchObject({ opId: "op-3", status: "conflict", resolutionHint: "lesson_not_ready_for_students", clientState: { exitTicketAnswers: answers } });
+    expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
+    expect((prisma.learningEvent as any).create?.mock?.calls ?? []).toEqual([]);
   });
 
   it("skips replayed offline events idempotently", async () => {

@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const canonicalCompletion = vi.hoisted(() => vi.fn().mockResolvedValue({ completedAt: new Date("2026-09-01T00:00:00Z"), exitTicketScore: 50, replayed: false }));
-vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
+vi.mock("@/lib/student/completeScheduledLesson", async (original) => ({ ...(await original<object>()), completeScheduledLesson: canonicalCompletion }));
 
 vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn().mockResolvedValue({ id: "student-1", role: "STUDENT", schoolId: "school-1" }),
@@ -121,6 +121,6 @@ describe("lesson completion release binding", () => {
     const result = await syncOnce(completion());
     expect(result.status).not.toBe("rejected");
     expect(result.status).not.toBe("conflict");
-    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", savedOffline: true, exitTicketAnswers: expect.any(Array) });
+    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", exitTicketAnswers: expect.any(Array) });
   });
 });
