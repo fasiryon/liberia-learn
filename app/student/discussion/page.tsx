@@ -2,7 +2,10 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 export default async function StudentDiscussionListPage() {
   const user = await requireRole("STUDENT").catch(() => null);
@@ -58,42 +61,12 @@ export default async function StudentDiscussionListPage() {
   });
 
   return (
-    <main className="ll-dashboard-shell px-4 py-5">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <Link
-          href="/student/today"
-          className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] mb-4 transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Dashboard
-        </Link>
-        <h1 className="text-2xl font-bold text-[var(--ll-text)]">Discussion Boards</h1>
-        {classes.length === 0 ? (
-          <p className="text-sm text-[var(--ll-text-muted)]">You are not enrolled in any classes.</p>
-        ) : (
-          <div className="space-y-3">
-            {classes.map((cls) => (
-              <Link
-                key={cls.id}
-                href={`/student/class/${cls.id}/discussion`}
-                className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-5 py-4 transition hover:bg-[var(--ll-surface-muted)]"
-              >
-                <div>
-                  <p className="font-semibold text-[var(--ll-text)]">{cls.name}</p>
-                  <p className="text-xs text-[var(--ll-text-muted)]">
-                    {cls.subject} · {cls.threadCount} thread{cls.threadCount !== 1 ? "s" : ""}
-                  </p>
-                </div>
-                {cls.unread > 0 && (
-                  <span className="rounded-full bg-[var(--ll-yellow)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ll-bg)]">
-                    {cls.unread} new
-                  </span>
-                )}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+    <main className="home" aria-labelledby="boards-heading">
+      <header className="home-top"><h1 id="boards-heading">Discussion Boards</h1></header>
+      {classes.length === 0 ? <p className="home-panel">You are not enrolled in any classes.</p>
+        : <ul className="pages-list">{classes.map((cls) => <li key={cls.id}><Link className="pages-row" href={`/student/class/${cls.id}/discussion`}>
+          <SubjectPicture subject={cls.subject} /><div><b>{cls.name}</b><small>{subjectLabel(cls.subject)}, {cls.threadCount} thread{cls.threadCount !== 1 ? "s" : ""}</small></div>
+          <p className="pages-marked">{cls.unread > 0 ? `${cls.unread} new` : ""}</p></Link></li>)}</ul>}
     </main>
   );
 }
