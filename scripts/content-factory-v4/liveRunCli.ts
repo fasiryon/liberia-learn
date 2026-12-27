@@ -214,23 +214,34 @@ type Transport = (options: RouterOptions & { provider: PinnedProvider }, network
 
 const LESSON_PROMPT_KEY = "curriculum.v2.lesson";
 /** The only live transport: OpenAI-only, through the spend-stop ledger. Any deviation stops the run. */
-export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string; lessonPractice?: boolean }) {
+export function createLiveCompletion(input: { ledgerPath: string; requestId: string; orderId: string; sourceCommit: string; requestHash: string; transport: Transport; ownerToken?: string; lessonPractice?: boolean; keys?: Record<string, string> }) {
   const spending = createSpendStoppedCompletion({ ledgerPath: input.ledgerPath, requestId: input.requestId, orderId: input.orderId,
     sourceCommit: input.sourceCommit, requestHash: input.requestHash, ownerToken: input.ownerToken, complete: input.transport });
+  // Atlas 12-27: once a paid reply cannot be recorded, nothing more is bought. A retry would buy the same text again.
+  let recordStop: string | null = null, sent = 0;
   const complete: ModelComplete = async (options) => {
+    if (recordStop) throw new Error(recordStop);
     if (!LIVE_ALLOWED_PROVIDERS.includes(options.provider as PinnedProvider)) throw new Error(`factory_live_provider_not_allowed:${String(options.provider)}`);
     // A practice budget buys the lesson prompt only, whatever the rest of the run asks for. Refused before the ledger and the call.
     if (input.lessonPractice && options.aiUsage?.promptKey !== LESSON_PROMPT_KEY) throw new Error(`factory_live_practice_prompt_not_allowed:${String(options.aiUsage?.promptKey)}`);
+    const call = `${input.requestId}:${++sent}`;
     const result = await spending.complete(options);
     // Atlas #3: the call is SETTLED in the ledger by now; persist its usage before the run continues (the accepted spending
     // stop is unchanged, so usage lives in a sidecar journal next to the ledger).
-    appendUsageRecord(input.ledgerPath, { provider: options.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
+    try {
+      recordStop = "factory_live_record_failed";
+      if (readSpendLedger(input.ledgerPath).calls[call]?.status !== "SETTLED") throw new Error("call_not_settled");
+      appendUsageRecord(input.ledgerPath, { call, provider: options.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
       estimatedCostUSD: result.estimatedCostUSD });
-    // Paid text is kept at once, so a run that stops later still shows what was written. Same protected, git-ignored folder.
-    appendLine(replyJournalPath(input.ledgerPath), { promptKey: options.aiUsage?.promptKey ?? null, provider: options.provider, model: result.model, unusable: result.unusable ?? null, content: result.content });
+      // Paid text is kept at once, so a run that stops later still shows what was written. Checked for keys before it touches the disk.
+      const reply = { call, promptKey: options.aiUsage?.promptKey ?? null, provider: options.provider, model: result.model, unusable: result.unusable ?? null, content: result.content };
+      try { assertNoKeyMaterial({ reply: JSON.stringify(reply) }, input.keys ?? {}); } catch { recordStop = "factory_live_key_material_in_reply"; throw new Error(recordStop); }
+      appendLine(replyJournalPath(input.ledgerPath), reply);
+      recordStop = null;
+    } catch { throw new Error(recordStop!); } // the system's own message could hold a path; the code holds nothing
     return result;
   };
-  return Object.assign(complete, { finish: spending.finish });
+  return Object.assign(complete, { recordStop: () => recordStop, finish: () => { if (recordStop) throw new Error(recordStop); spending.finish(); } });
 }
 
 export const usageJournalPath = (ledgerPath: string) => `${ledgerPath}.usage.jsonl`;
@@ -238,9 +249,15 @@ export const usageJournalPath = (ledgerPath: string) => `${ledgerPath}.usage.jso
 export const replyJournalPath = (ledgerPath: string) => `${ledgerPath}.replies.jsonl`;
 function appendLine(file: string, record: unknown) {
   const fd = openSync(file, "a", 0o600);
-  try { writeSync(fd, JSON.stringify(record) + "\n"); fsyncSync(fd); } finally { closeSync(fd); }
+  const line = Buffer.from(JSON.stringify(record) + "\n", "utf8");
+  try { if (writeSync(fd, line) !== line.length) throw new Error("short_write"); fsyncSync(fd); } finally { closeSync(fd); }
 }
-type UsageRecord = { provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
+/** The first copy of the answers goes here, so the folder gets the same check as the output, and old journals are never added to. */
+export function assertJournalsReady(ledgerPath: string, repoRoot: string): void {
+  if (checkProtectedOutputContainment(path.dirname(ledgerPath), repoRoot).status !== "PASS") throw new Error("factory_live_journal_not_protected");
+  if ([usageJournalPath(ledgerPath), replyJournalPath(ledgerPath)].some((file) => existsSync(file))) throw new Error("factory_live_journal_exists");
+}
+type UsageRecord = { call?: string; provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
 const appendUsageRecord = (ledgerPath: string, record: UsageRecord) => appendLine(usageJournalPath(ledgerPath), record);
 export function readUsageJournal(ledgerPath: string): UsageRecord[] {
   if (!existsSync(usageJournalPath(ledgerPath))) return [];
@@ -330,11 +347,12 @@ export async function runLiveCli(args: string[]) {
   // wx: a second run on the same allocation fails here, before any call (the pilot claim then settles at $0).
   // maxCalls was checked against the order's approved ceiling in authorizeLiveRun; the ledger now enforces that same number.
   let ownerToken: string;
-  try { initializeSpendLedger(ledgerPath, { approvalId: auth.allocation.approvalId, capUsd: options.usd, validOn: today, timeZone: "America/New_York", policy: { callTimeoutMs: options.callTimeoutMs },
+  try { assertJournalsReady(ledgerPath, process.cwd());
+    initializeSpendLedger(ledgerPath, { approvalId: auth.allocation.approvalId, capUsd: options.usd, validOn: today, timeZone: "America/New_York", policy: { callTimeoutMs: options.callTimeoutMs },
     allocations: [{ requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, maxUsd: options.usd, maxCalls: options.maxCalls }] });
     ownerToken = acquireSpendOwnership(ledgerPath).token;
   } catch (error) { settlePilotClaim(pilotBalanceFile, auth.allocation.id, { status: "SETTLED", actualUsd: 0 }); throw error; }
-  const complete = createLiveCompletion({ ledgerPath, lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
+  const complete = createLiveCompletion({ ledgerPath, lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id, keys: auth.keys, orderId: options.order, sourceCommit: repositoryCommit, requestHash, ownerToken,
     transport: (request, _network, call) => {
       const apiKey = auth.keys[PINNED_MODELS[request.provider].key];
       if (!apiKey) throw new Error(`provider_key_missing:${request.provider}`); // never fall back to an ambient key
@@ -398,7 +416,8 @@ export async function runLiveCli(args: string[]) {
     tokens: usage.tokens, usage: usage.usage, pilotSettlement,
     models: [...new Set(calls.map((call) => call.model))], outputFingerprint: factory ? factory.proofHash : null,
     // Without a proof, the replies that were paid for are still in replies.jsonl: unchecked text, never a package.
-    partialOutput: factory ? "NONE" : existsSync(replyJournalPath(ledgerPath)) ? "UNCHECKED_REPLIES" : "UNAVAILABLE", generation }, factory);
+    // A record that could not be written is named first: what is saved is then known to be incomplete.
+    partialOutput: complete.recordStop() ? "INCOMPLETE_RECORDS" : factory ? "NONE" : existsSync(replyJournalPath(ledgerPath)) ? "UNCHECKED_REPLIES" : "UNAVAILABLE", generation }, factory);
   const replies = existsSync(replyJournalPath(ledgerPath)) ? readFileSync(replyJournalPath(ledgerPath), "utf8") : null;
   const files: Record<string, string> = { "summary.json": bytes(summary), ...(replies ? { "replies.jsonl": replies } : {}), ...(factory ? { "proof.json": bytes(factory), "receipts.json": bytes(receipts) } : {}) };
   assertNoKeyMaterial(files, auth.keys);

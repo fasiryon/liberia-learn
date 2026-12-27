@@ -5,14 +5,17 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import Ajv from "ajv";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { initializeSpendLedger } from "@/lib/content-factory/v2/spendStop";
 import { allowedValues, enforceable, enforcedLessonFormat, withoutNulls } from "@/lib/curriculum/v2/enforcedFormat";
 import { generateCurriculumLessonV2 } from "@/lib/curriculum/v2/pipeline";
 import { completePinned, PINNED_MODELS } from "@/lib/ai/pinnedCompletion";
 import { buildGovernedOrder } from "@/lib/content-factory/v2/governedOrder";
 import { FACTORY_ROLES } from "@/lib/content-factory/v2/blueprint";
 import { replayModelProof, RUN_TIME_LIMIT_MS, runModelFactory } from "@/lib/content-factory/v2/modelExecutors";
-import { checkLiveAllocation, parseLiveArguments } from "../scripts/content-factory-v4/liveRunCli";
+import { checkLiveAllocation, createLiveCompletion, parseLiveArguments, replyJournalPath } from "../scripts/content-factory-v4/liveRunCli";
 import { ar1ReferenceLessonCandidate } from "./fixtures/factory/reference/ar1ReferenceLesson";
 
 type Node = Record<string, any>;
@@ -126,6 +129,20 @@ describe("lesson tries in a full run (T1 review, 2026-12-27)", () => {
     expect((await practise(0, 99, {})).keys).toHaveLength(2);
     await expect(practise(0, 1, { lessonAttempts: 6 })).rejects.toThrow("factory_");
     await expect(practise(0, 1, { lessonAttempts: 3, lessonPractice: { attempts: 3 } })).rejects.toThrow("factory_");
+  });
+  it("does not buy the lesson again when a paid reply could not be saved", async () => {
+    const ledgerPath = path.join(mkdtempSync(path.join(tmpdir(), "factory-record-")), "l.json"), pins = { orderId: "GO-X", sourceCommit: "a".repeat(40), requestHash: "c".repeat(64) };
+    const validOn = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    initializeSpendLedger(ledgerPath, { approvalId: "TEST", capUsd: 5, validOn, timeZone: "America/New_York", allocations: [{ requestId: "A", ...pins, maxUsd: 5 }] });
+    mkdirSync(replyJournalPath(ledgerPath));
+    const transport = vi.fn(async () => ({ content: "{}", model: PINNED_MODELS.openai.model, tier: "smart", inputTokens: 1, outputTokens: 1, estimatedCostUSD: 0, latencyMs: 1 }));
+    const live = createLiveCompletion({ ledgerPath, requestId: "A", ...pins, transport: transport as never });
+    const { blueprint } = buildGovernedOrder({ orderPath: ORDER, repositoryCommit: "0".repeat(40), orderBytes: readFileSync(ORDER, "utf8") });
+    const roleProviders = Object.fromEntries(FACTORY_ROLES.map((role) => [role, role === "INDEPENDENT_QUALITY_REVIEWER" ? "anthropic" : "openai"])) as never;
+    const proof = await runModelFactory({ manifestProvenance: "FIXTURE", refuseIncompleteLesson: true, lessonAttempts: 4, blueprint, roleProviders, critiqueProvider: "anthropic", recordedAt: "2026-12-27T00:00:00.000Z", complete: live,
+      budget: { usd: 5, tokens: 6_000_000, calls: 39, maxOutputTokens: 8000, lessonMaxOutputTokens: 16_000 } });
+    expect(proof.result.status).toBe("FAILED"); expect(transport).toHaveBeenCalledTimes(1);
+    expect(() => live.finish()).toThrow("factory_live_record_failed");
   });
   it("leaves enough time for every call the order allows", () => {
     expect(RUN_TIME_LIMIT_MS).toBeGreaterThan(39 * 90_000);

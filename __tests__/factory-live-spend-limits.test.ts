@@ -2,11 +2,11 @@
  * Owner 12-03: verify the $25-per-run and $50-aggregate limits against retries, failures and concurrent runs.
  * Real spend-stop ledger on disk, mock transport only (no key, no provider call, no spend).
  */
-import { mkdtempSync, readFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD, replyJournalPath } from "@/scripts/content-factory-v4/liveRunCli";
+import { assertJournalsReady, checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD, replyJournalPath, usageJournalPath } from "@/scripts/content-factory-v4/liveRunCli";
 import { initializeSpendLedger, readSpendLedger } from "@/lib/content-factory/v2/spendStop";
 import { PINNED_MODELS } from "@/lib/ai/pinnedCompletion";
 
@@ -51,7 +51,33 @@ describe("paid text is kept when a run stops part way", () => {
     const complete = live(p, async (o) => { if (n++) throw new Error("timeout"); return { ...ok(o.provider as "openai"), content: "first reply" }; });
     await complete(req("openai", 1000)); await expect(complete(req("openai", 1000))).rejects.toThrow();
     const kept = readFileSync(replyJournalPath(p), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    expect(kept).toHaveLength(1); expect(kept[0]).toMatchObject({ content: "first reply", provider: "openai" });
+    expect(kept).toHaveLength(1); expect(kept[0]).toMatchObject({ call: "ALLOC-1:1", content: "first reply", provider: "openai" });
+  });
+  it.each([["usage", usageJournalPath], ["reply", replyJournalPath]])("a %s record that cannot be written stops all buying, and the charge stays on the books", async (_name, fileOf) => {
+    const p = ledger(1), transport = vi.fn(async (o: { provider: string }) => ok(o.provider as "openai"));
+    mkdirSync(fileOf(p)); // a folder in the way: the write really fails
+    const complete = live(p, transport);
+    for (let attempt = 0; attempt < 3; attempt += 1) await expect(complete(req("openai", 1000))).rejects.toThrow("factory_live_record_failed");
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(Object.values(readSpendLedger(p).calls)).toMatchObject([{ status: "SETTLED" }]); expect(spentMicros(p)).toBeGreaterThan(0);
+    expect(complete.recordStop()).toBe("factory_live_record_failed"); expect(() => complete.finish()).toThrow("factory_live_record_failed");
+  });
+  it("a reply that holds a key never reaches the disk, and buying stops", async () => {
+    const p = ledger(1), key = "synthetic-key-marker-1234", transport = vi.fn(async (o: { provider: string }) => ({ ...ok(o.provider as "openai"), content: `text ${key}` }));
+    const complete = createLiveCompletion({ ledgerPath: p, requestId: "ALLOC-1", orderId: "GO-X", sourceCommit: SHA, requestHash: HASH, transport: transport as never, keys: { K: key } });
+    for (let attempt = 0; attempt < 2; attempt += 1) await expect(complete(req("openai", 1000))).rejects.toThrow("factory_live_key_material_in_reply");
+    expect(transport).toHaveBeenCalledTimes(1); expect(existsSync(replyJournalPath(p))).toBe(false);
+    expect(readFileSync(usageJournalPath(p), "utf8")).not.toContain(key);
+  });
+  it("the first copy goes only to a protected folder, and never onto an older journal", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "t1-journal-")), good = path.join(root, "artifacts", "factory-live", "ledgers", "a.json");
+    expect(() => assertJournalsReady(path.join(root, "public", "a.json"), root)).toThrow("factory_live_journal_not_protected");
+    expect(() => assertJournalsReady(path.join(tmpdir(), "elsewhere", "a.json"), root)).toThrow("factory_live_journal_not_protected");
+    expect(() => assertJournalsReady(good, root)).not.toThrow();
+    mkdirSync(path.dirname(good), { recursive: true }); writeFileSync(replyJournalPath(good), "");
+    expect(() => assertJournalsReady(good, root)).toThrow("factory_live_journal_exists");
+    const src = readFileSync("scripts/content-factory-v4/liveRunCli.ts", "utf8").split("export async function runLiveCli")[1];
+    expect(src.indexOf("assertJournalsReady(")).toBeGreaterThan(0); expect(src.indexOf("assertJournalsReady(")).toBeLessThan(src.indexOf("createLiveCompletion("));
   });
 });
 
