@@ -15,11 +15,15 @@ import { canonicalizeJson } from "@/lib/curriculum/provenance/hash";
 export const PILOT_CAP_USD = 50;
 /**
  * Owner approvals with a ceiling of their own, below the pilot total (Atlas REVISE of 63c307dd, 2026-12-26). The ceiling is
- * cumulative over every run and allocation file that names the approval. A practice run needs an entry here, so a new or
+ * cumulative over every run and allocation file that names the approval. Every run needs an entry here, so a new or
  * misspelled approval buys nothing until the owner's amount is written down in reviewed code.
  */
-export const APPROVAL_CEILINGS: Readonly<Record<string, { capUsd: number; orderId: string; scope: "LESSON_PRACTICE" }>> = Object.freeze({
+export type ApprovalScope = "LESSON_PRACTICE" | "FULL_PACKAGE";
+export type ApprovalCeilings = Readonly<Record<string, { capUsd: number; orderId: string; scope: ApprovalScope }>>;
+export const APPROVAL_CEILINGS: ApprovalCeilings = Object.freeze({
   "OWNER-PRACTICE-20261225": { capUsd: 1, orderId: "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1", scope: "LESSON_PRACTICE" },
+  // Owner, 2026-12-27: one full package, more than $5 allowed, less wanted. $25 is also the limit of one run.
+  "OWNER-FULL-PACKAGE-20261227": { capUsd: 25, orderId: "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1", scope: "FULL_PACKAGE" },
 });
 export const PILOT_BALANCE_SCHEMA = "factory-pilot-balance/1.0.0" as const;
 type ClaimStatus = "CLAIMED" | "SETTLED" | "UNKNOWN";
@@ -92,16 +96,15 @@ export function initializePilotBalance(file: string) {
   writeFileSync(file, JSON.stringify(seal({ schemaVersion: PILOT_BALANCE_SCHEMA, capUsd: PILOT_CAP_USD, claims: [] })) + "\n", { flag: "wx", mode: 0o600 });
 }
 
-/** Claims an allocation against the cumulative $50 pilot balance, before any key load or provider call. */
-export function claimPilotBudget(file: string, input: { allocationId: string; approvalId: string; orderId: string; sourceCommit: string; maxUsd: number; scope?: "LESSON_PRACTICE"; now?: Date }) {
+/** Claims an allocation against its approval's ceiling and the cumulative $50 pilot balance, before any key load or provider call. */
+export function claimPilotBudget(file: string, input: { allocationId: string; approvalId: string; orderId: string; sourceCommit: string; maxUsd: number; scope: ApprovalScope; now?: Date }, ceilings: ApprovalCeilings = APPROVAL_CEILINGS) {
   if (!Number.isFinite(input.maxUsd) || input.maxUsd <= 0) fail("claim_invalid");
-  const ceiling = Object.hasOwn(APPROVAL_CEILINGS, input.approvalId) ? APPROVAL_CEILINGS[input.approvalId] : undefined;
-  if (input.scope && !ceiling) fail("practice_approval_unknown");
-  if (ceiling && (ceiling.scope !== input.scope || ceiling.orderId !== input.orderId)) fail("approval_scope_mismatch");
+  const ceiling = Object.hasOwn(ceilings, input.approvalId) ? ceilings[input.approvalId] : fail("approval_unknown");
+  if (ceiling.scope !== input.scope || ceiling.orderId !== input.orderId) fail("approval_scope_mismatch");
   return withLock(file, (b) => {
     if (b.claims.some((c) => c.allocationId === input.allocationId)) fail("allocation_already_claimed");
     if (committedUsd(b) + input.maxUsd > PILOT_CAP_USD + 1e-9) fail("budget_exhausted");
-    if (ceiling && committedUsd({ claims: b.claims.filter((c) => c.approvalId === input.approvalId) }) + input.maxUsd > ceiling.capUsd + 1e-9) fail("approval_exhausted");
+    if (committedUsd({ claims: b.claims.filter((c) => c.approvalId === input.approvalId) }) + input.maxUsd > ceiling.capUsd + 1e-9) fail("approval_exhausted");
     b.claims.push({ allocationId: input.allocationId, approvalId: input.approvalId, orderId: input.orderId, sourceCommit: input.sourceCommit,
       maxUsd: input.maxUsd, status: "CLAIMED", actualUsd: null, claimedAt: (input.now ?? new Date()).toISOString(), settledAt: null });
     return { remainingUsd: PILOT_CAP_USD - committedUsd(b) };

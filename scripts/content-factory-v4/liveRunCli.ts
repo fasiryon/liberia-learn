@@ -268,7 +268,7 @@ export async function authorizeLiveRun(options: LiveOptions, injected: LiveInjec
   // Atlas #4: claim against the cumulative pilot balance BEFORE any key is read; a failure before any provider call
   // settles the claim at $0 (never silently released, never left counting a phantom spend).
   if (injected.pilotBalanceFile) claimPilotBudget(injected.pilotBalanceFile, { allocationId: allocation.id, approvalId: allocation.approvalId,
-    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd, ...(options.lessonPractice ? { scope: "LESSON_PRACTICE" as const } : {}) });
+    orderId: options.order, sourceCommit: injected.repositoryCommit, maxUsd: options.usd, scope: options.lessonPractice ? "LESSON_PRACTICE" : "FULL_PACKAGE" });
   let keys: Record<string, string>;
   try {
     keys = (injected.loadKeys ?? loadProviderKeys)(options.envFile, [options.author, options.evaluate, options.critique]);

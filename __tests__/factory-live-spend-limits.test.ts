@@ -56,7 +56,7 @@ describe("lesson practice buys the lesson prompt only", () => {
   });
   it("the launcher passes the practice scope to the balance and to the gate", async () => {
     const src = (await import("node:fs")).readFileSync("scripts/content-factory-v4/liveRunCli.ts", "utf8");
-    expect(src).toContain('...(options.lessonPractice ? { scope: "LESSON_PRACTICE" as const } : {})');
+    expect(src).toContain('scope: options.lessonPractice ? "LESSON_PRACTICE" : "FULL_PACKAGE" }');
     expect(src).toContain("lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id");
   });
 });

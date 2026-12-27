@@ -12,7 +12,9 @@ import { canonicalPilotBalancePath, claimPilotBudget, committedUsd, initializePi
 
 const SHA = "a".repeat(40);
 const fresh = () => { const f = path.join(mkdtempSync(path.join(tmpdir(), "t1-pilot-")), "pilot-balance.json"); initializePilotBalance(f); return f; };
-const claim = (f: string, id: string, usd: number) => claimPilotBudget(f, { allocationId: id, approvalId: "OWNER-PILOT", orderId: "GO-X", sourceCommit: SHA, maxUsd: usd });
+/** A test approval as large as the pilot total, so these cases meet the $50 limit and not a ceiling of their own. */
+const PILOT = { "OWNER-PILOT": { capUsd: PILOT_CAP_USD, orderId: "GO-X", scope: "FULL_PACKAGE" as const } };
+const claim = (f: string, id: string, usd: number) => claimPilotBudget(f, { allocationId: id, approvalId: "OWNER-PILOT", orderId: "GO-X", sourceCommit: SHA, maxUsd: usd, scope: "FULL_PACKAGE" }, PILOT);
 
 describe("canonical location", () => {
   it("every worktree of a repository resolves the SAME journal path, under the main checkout", () => {
@@ -80,11 +82,35 @@ describe("an approval with its own ceiling (Atlas REVISE of 63c307dd)", () => {
   it("it buys this order's lesson practice and nothing else, and practice needs a listed approval", () => {
     const f = fresh();
     expect(() => practise(f, "P1", 0.2, { orderId: "GO-OTHER" })).toThrow("factory_pilot_approval_scope_mismatch");
-    expect(() => practise(f, "P1", 0.2, { scope: undefined })).toThrow("factory_pilot_approval_scope_mismatch");
-    for (const approvalId of ["OWNER-PRACTICE-20261226", "toString"]) expect(() => practise(f, "P1", 0.2, { approvalId })).toThrow("factory_pilot_practice_approval_unknown");
+    expect(() => practise(f, "P1", 0.2, { scope: "FULL_PACKAGE" })).toThrow("factory_pilot_approval_scope_mismatch");
+    for (const approvalId of ["OWNER-PRACTICE-20261226", "toString"]) expect(() => practise(f, "P1", 0.2, { approvalId })).toThrow("factory_pilot_approval_unknown");
     expect(readPilotBalance(f).claims).toEqual([]);
   });
-  it("other approvals keep the $50 total only", () => { const f = fresh(); claim(f, "A1", 25); practise(f, "P1", 1); claim(f, "A2", 24); expect(() => claim(f, "A3", 1)).toThrow("factory_pilot_budget_exhausted"); });
+  it("every approval still counts towards the $50 total", () => { const f = fresh(); claim(f, "A1", 25); practise(f, "P1", 1); claim(f, "A2", 24); expect(() => claim(f, "A3", 1)).toThrow("factory_pilot_budget_exhausted"); });
+});
+
+describe("a full package run has a listed approval too (T1, 27 Dec)", () => {
+  const ORDER = "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1", APPROVAL = "OWNER-FULL-PACKAGE-20261227";
+  const full = (f: string, id: string, usd: number, extra: object = {}) =>
+    claimPilotBudget(f, { allocationId: id, approvalId: APPROVAL, orderId: ORDER, sourceCommit: SHA, maxUsd: usd, scope: "FULL_PACKAGE", ...extra });
+  it("an unlisted approval buys nothing", () => {
+    const f = fresh();
+    for (const approvalId of ["OWNER-FULL-PACKAGE-20261228", "OWNER-PILOT", "toString", ""]) expect(() => full(f, "F1", 1, { approvalId })).toThrow("factory_pilot_approval_unknown");
+    expect(readPilotBalance(f).claims).toEqual([]);
+  });
+  it("it buys full runs of its one order, never practice, and practice never buys it", () => {
+    const f = fresh();
+    expect(() => full(f, "F1", 1, { orderId: "GO-OTHER" })).toThrow("factory_pilot_approval_scope_mismatch");
+    expect(() => full(f, "F1", 1, { scope: "LESSON_PRACTICE" })).toThrow("factory_pilot_approval_scope_mismatch");
+    expect(() => full(f, "F1", 1, { approvalId: "OWNER-PRACTICE-20261225" })).toThrow("factory_pilot_approval_scope_mismatch");
+    expect(readPilotBalance(f).claims).toEqual([]);
+  });
+  it("all its runs together stay within $25, also from another allocation file", () => {
+    const f = fresh(); full(f, "F1", 5); settlePilotClaim(f, "F1", { status: "SETTLED", actualUsd: 2 });
+    full(f, "F2", 5); settlePilotClaim(f, "F2", { status: "UNKNOWN" });
+    expect(() => full(f, "F3", 18.01, { sourceCommit: "b".repeat(40) })).toThrow("factory_pilot_approval_exhausted");
+    full(f, "F4", 18); expect(() => full(f, "F5", 0.01)).toThrow("factory_pilot_approval_exhausted");
+  });
 });
 
 describe("restart and unknown charges", () => {
@@ -127,7 +153,7 @@ catch (e) { console.log("LOST:" + (e as Error).message); }`);
     const f = fresh();
     const worker = path.join(mkdtempSync(path.join(tmpdir(), "t1-pilot-w-")), "claim.ts");
     writeFileSync(worker, `import { claimPilotBudget } from ${JSON.stringify(path.resolve("lib/content-factory/v2/pilotBalance.ts").replace(/\\/g, "/"))};
-try { claimPilotBudget(process.argv[2], { allocationId: process.argv[3], approvalId: "OWNER-PILOT", orderId: "GO-X", sourceCommit: "${SHA}", maxUsd: 30 }); console.log("WON"); }
+try { claimPilotBudget(process.argv[2], { allocationId: process.argv[3], approvalId: "OWNER-PILOT", orderId: "GO-X", sourceCommit: "${SHA}", maxUsd: 30, scope: "FULL_PACKAGE" }, ${JSON.stringify(PILOT)}); console.log("WON"); }
 catch (e) { console.log("LOST:" + (e as Error).message); }`);
     const tsx = path.join(path.dirname(createRequire(path.resolve("package.json")).resolve("tsx/package.json")), "dist", "cli.mjs");
     const run = (id: string) => new Promise<string>((resolve) => {

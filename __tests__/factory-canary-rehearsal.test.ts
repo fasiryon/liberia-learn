@@ -119,8 +119,9 @@ function useOrder(orderBytes: string) {
     put(path.join(tmp, m.path), readFileSync(m.path, "utf8"));
   g.registry = simRegistry(orderBytes); g.root = tmp;
 }
-function allocations(over: Partial<{ capUsd: number; validTo: string; orderId: string; sourceCommit: string; usd: number; status: string }> = {}) {
-  put(LIVE_ALLOCATIONS_PATH, JSON.stringify({ schemaVersion: "factory-live-allocations/1.0.0", approvalId: "REHEARSAL-NOT-AN-APPROVAL",
+function allocations(over: Partial<{ capUsd: number; validTo: string; orderId: string; sourceCommit: string; usd: number; status: string; approvalId: string }> = {}) {
+  // The listed approval, so the rehearsal meets its real ceiling. The balance file is the rehearsal's own: nothing is charged.
+  put(LIVE_ALLOCATIONS_PATH, JSON.stringify({ schemaVersion: "factory-live-allocations/1.0.0", approvalId: over.approvalId ?? "OWNER-FULL-PACKAGE-20261227",
     capUsd: over.capUsd ?? 25, validFrom: TODAY, validTo: over.validTo ?? TODAY,
     allocations: [{ id: "rehearsal-1", orderId: over.orderId ?? ORDER_ID, sourceCommit: over.sourceCommit ?? HEAD, usd: over.usd ?? 25, status: over.status ?? "AVAILABLE" }] }));
 }
@@ -261,6 +262,11 @@ describe("zero-cost canary rehearsal on the actual runLiveCli", () => {
   it("R4 one allocation pays for one run: a second run on the used allocation (deliberately reused from R2) is refused before any call", async () => {
     const r = await attempt("R4_second_run_same_allocation");
     expect(r.error).toBe("factory_pilot_allocation_already_claimed"); expect(r.calls).toBe(0);
+  });
+  it("R4b an approval that is not listed in the code: refused before any ledger or call", async () => {
+    useOrder(simOrderBytes); allocations({ approvalId: "REHEARSAL-NOT-AN-APPROVAL" }); resetRun();
+    const r = await attempt("R4b_unlisted_approval");
+    expect(r.error).toBe("factory_pilot_approval_unknown"); expect(r.calls).toBe(0); expect(existsSync(ledgerFile)).toBe(false);
   });
   it("R2b an explicit call deadline reaches the ledger and every request", async () => {
     useOrder(simOrderBytes); allocations(); resetRun(); g.timeouts = [];
