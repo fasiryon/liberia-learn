@@ -1,3 +1,4 @@
+import { newClientAttemptId } from "@/lib/offline/attemptId";
 import type { LabAction } from "./types";
 
 /** The most actions one save may carry. The server refuses more. */
@@ -11,8 +12,6 @@ type Batch = { sessionId: string; batchId: string; revision: string | null; acti
 /** The newest revision this browser tab saved. The browser can show an older copy of a lab page, which must not be built on. */
 const saved = new Map<string, string>();
 export const isOlderCopy = (sessionId: string, revision: string | null) => { const newest = saved.get(sessionId); return newest !== undefined && (revision === null || newest > revision); };
-/** Unique within one session is enough. `crypto.randomUUID` is missing on older phones and on pages without HTTPS. */
-const newBatchId = () => `batch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
  * Sends a pupil's lab actions to the server in the order they were made, one save at a time.
@@ -27,7 +26,7 @@ export function createLabSaver({ url, sessionId, revision, onStatus, send = fetc
   async function flush(): Promise<void> {
     clearTimeout(timer);
     if (over || sending || (!batch && !queue.length)) return;
-    if (!batch) { batch = { sessionId, batchId: newBatchId(), revision: current, actions: queue.slice(0, MAX_LAB_BATCH) }; queue = queue.slice(MAX_LAB_BATCH); }
+    if (!batch) { batch = { sessionId, batchId: newClientAttemptId(), revision: current, actions: queue.slice(0, MAX_LAB_BATCH) }; queue = queue.slice(MAX_LAB_BATCH); }
     sending = true; onStatus("saving");
     // `keepalive` lets a save finish when the pupil leaves the page.
     const response = await send(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch), keepalive: true }).catch(() => null);

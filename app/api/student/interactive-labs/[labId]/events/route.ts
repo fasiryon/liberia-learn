@@ -3,12 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
-import { acceptLabAction, checkpointSession, initializeLab, restoreSession } from "@/lib/interactive-labs/v2/kernel";
+import { acceptLabAction, checkpointSession, initializeLab, restoreOwnSession } from "@/lib/interactive-labs/v2/kernel";
 import { buildLabEvidence } from "@/lib/interactive-labs/v2/evidence";
 import type { LabAction } from "@/lib/interactive-labs/v2/types";
 import type { GovernedEvidence } from "@/lib/learning-evidence/evidenceContract";
 import { isLockedForStudent } from "@/lib/labs/labReview";
-import { currentStudentId } from "@/lib/student/labSession";
+import { isVirtualLabsEnabled } from "@/lib/serverFlags";
+import { lessonClassForLab, studentIdForLab } from "@/lib/student/labSession";
 import { fromInteractiveLab, isCertifiedStudentLab } from "@/lib/learner-experience/labExperience";
 import { MAX_LAB_BATCH } from "@/lib/interactive-labs/v2/saver";
 
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
     const user = await requireRole("STUDENT"), { schoolId } = user;
     const definition = getInteractiveLabDefinition(params.labId); if (!definition) return no("unknown_lab", 404);
     // Certification already requires an approved lab of this exact version.
-    if (!schoolId || !isCertifiedStudentLab(fromInteractiveLab(definition))) return no("lab_unavailable", 404);
+    if (!schoolId || !isVirtualLabsEnabled() || !isCertifiedStudentLab(fromInteractiveLab(definition))) return no("lab_unavailable", 404);
     const text = await req.text(); if (text.length > MAX_BODY) return no("batch_too_large", 413);
     let body; try { body = JSON.parse(text); } catch { return no("batch_invalid", 400); }
     // A preview is never a pupil's work, so it is never saved. Internal review has its own harness.
@@ -35,16 +36,18 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
     if (typeof batchId !== "string" || !/^[\w-]{8,64}$/.test(batchId) || !(revision === null || typeof revision === "string") || !Array.isArray(actions) || !actions.length || actions.length > MAX_LAB_BATCH) return no("batch_invalid", 400);
     const where = { id: sessionId, labId: definition.id, studentId: user.id, schoolId };
     const owned = await prisma.labSession.findFirst({ where, select: { scheduledWorkId: true } }); if (!owned) return no("session_scope_invalid", 403);
-    // LabSession.studentId is a User id. Learning evidence needs the Student id, and nothing is saved for a pupil who has left the class.
-    const studentId = await currentStudentId(user, owned.scheduledWorkId); if (!studentId) return no("session_scope_invalid", 403);
+    // LabSession.studentId is a User id. Learning evidence needs the Student id, and nothing is saved for a pupil who has left the class or a lesson that no longer lists this lab.
+    const studentId = await studentIdForLab(user, owned.scheduledWorkId, definition); if (!studentId) return no("session_scope_invalid", 403);
 
     return await prisma.$transaction(async (tx) => {
       // Two open pages must not both build on the same saved state.
       await tx.$queryRaw`SELECT "id" FROM "LabSession" WHERE "id" = ${sessionId} FOR UPDATE`;
-      const session = await tx.labSession.findFirst({ where, select: { observations: true, aiAnalysis: true, completedAt: true, score: true, teacherFeedback: true } }); if (!session) return no("session_scope_invalid", 403);
+      const session = await tx.labSession.findFirst({ where, select: { id: true, studentId: true, schoolId: true, scheduledWorkId: true, observations: true, aiAnalysis: true, completedAt: true, score: true, teacherFeedback: true } }); if (!session) return no("session_scope_invalid", 403);
+      // The lesson may have changed since the check above.
+      if (session.scheduledWorkId !== owned.scheduledWorkId || !(await lessonClassForLab(tx, schoolId, session.scheduledWorkId, definition))) return no("session_scope_invalid", 403);
       // Read under the lock, so a teacher's review that lands first always wins (AT-LAB-STUDENT-SCORE).
       if (isLockedForStudent(session)) return no("work_reviewed", 409);
-      const stored = restoreSession(session.observations, definition); if (session.observations && !stored) return no("stale_or_corrupt_checkpoint", 409);
+      const stored = restoreOwnSession(session, definition); if (session.observations !== null && !stored) return no("stale_or_corrupt_checkpoint", 409);
       // The answer to an earlier save was lost on the way: it is already stored, so it is not done twice.
       if (stored?.batchId === batchId) return NextResponse.json({ ok: true, revision: stored.updatedAt, mastery: "not_mutated" });
       if ((stored?.updatedAt ?? null) !== revision) return no("newer_work_saved", 409);
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
         if (action.type === "check" && !check) return no("check_unknown", 422);
         if (check) evidence.push(buildLabEvidence({ definition, check, state, response: (action as { response?: Record<string, unknown> }).response ?? {}, tenantId: schoolId, schoolId, studentId, studentUserId: user.id, sessionId, retryCount: state.retries, hintCount: state.hints }));
       }
-      const checkpoint = checkpointSession({ sessionId, labId: definition.id, labVersion: definition.version, learnerId: user.id, tenantId: schoolId, mode: state.mode, completedChecks: state.completedChecks, retries: state.retries, hints: state.hints, state, batchId });
+      const checkpoint = checkpointSession({ sessionId, labId: definition.id, labVersion: definition.version, learnerId: user.id, tenantId: schoolId, mode: state.mode, completedChecks: state.completedChecks, retries: state.retries, hints: state.hints, state, batchId }, stored?.updatedAt ?? null);
       const analysis = session.aiAnalysis && typeof session.aiAnalysis === "object" && !Array.isArray(session.aiAnalysis) ? session.aiAnalysis as Record<string, unknown> : {};
       const kept = Array.isArray(analysis.interactiveLabEvidence) ? [...analysis.interactiveLabEvidence as Array<Record<string, unknown>>] : [];
       // A pupil may restart the lab and answer again. The first record of each try stays; a repeat neither replaces nor adds to it.

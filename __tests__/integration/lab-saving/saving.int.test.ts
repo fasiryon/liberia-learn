@@ -37,7 +37,7 @@ describe.skipIf(!admitted)("saving lab work on a real database", () => {
   beforeEach(async () => {
     n += 1; h.actor = "pupil-A";
     await db.enrollment.upsert({ where: { studentId_classId: { studentId: "record-A", classId: "class-A" } }, create: { studentId: "record-A", classId: "class-A" }, update: {} });
-    await db.scheduledWork.create({ data: { id: `work-${n}`, contentId: "lesson-A", classId: "class-A", createdById: "teacher-A", scheduledDate: new Date(), suggestedLabs: [{ labId: LAB, title: "Solids" }] } });
+    await db.scheduledWork.create({ data: { id: `work-${n}`, contentId: "lesson-A", classId: "class-A", createdById: "teacher-A", scheduledDate: new Date(), suggestedLabs: [{ labId: LAB, labVersion: definition.version, title: "Solids", runtime: "INTERACTIVE_V2" }] } });
     const { createLessonSessions } = await import("@/lib/labs/createLessonSessions");
     await createLessonSessions({ labId: LAB, scheduledWorkId: `work-${n}`, schoolId: "school-A", userIds: ["pupil-A", "pupil-B"] });
     sessionId = (await db.labSession.findFirstOrThrow({ where: { scheduledWorkId: `work-${n}`, studentId: "pupil-A" } })).id;
@@ -72,6 +72,11 @@ describe.skipIf(!admitted)("saving lab work on a real database", () => {
     h.actor = "pupil-B"; expect((await send("other-pupil-1", null, [sphere])).status).toBe(403);
     h.actor = "pupil-A"; await db.enrollment.deleteMany({ where: { studentId: "record-A" } });
     expect((await send("left-class-1", null, [sphere])).status).toBe(403); expect(await saved(pupil, definition)).toBeNull(); expect((await row()).observations).toBeNull();
+  });
+  it("keeps the work but closes it when the teacher takes the lab off the lesson", async () => {
+    const { body } = await send("before-unlink", null, [sphere]); const kept = await row();
+    await db.scheduledWork.update({ where: { id: `work-${n}` }, data: { suggestedLabs: [] } });
+    expect((await send("after-unlink", body.revision, [cube])).status).toBe(403); expect(await saved(pupil, definition, { scheduledWorkId: `work-${n}` })).toBeNull(); expect(await row()).toEqual(kept);
   });
   it("leaves work alone once the teacher has reviewed it", async () => {
     const { body } = await send("before-review", null, [sphere, check]);

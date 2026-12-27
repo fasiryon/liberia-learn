@@ -6,15 +6,15 @@ import { NextRequest } from "next/server";
 
 /** What a pupil does in a set lab is saved in order, once, and can be carried on. The real route and the real sender meet here. */
 const LAB = "g4-solid-figures";
-const h = vi.hoisted(() => ({ row: {} as any, open: true, inClass: true, writes: 0, player: {} as any }));
+const h = vi.hoisted(() => ({ row: {} as any, open: true, on: true, inClass: true, labs: [] as any, onLock: null as null | (() => void), writes: 0, player: {} as any }));
 vi.mock("@/lib/learner-experience/labExperience", async (original) => ({ ...(await original<object>()), isCertifiedStudentLab: () => h.open }));
-vi.mock("@/lib/serverFlags", async (original) => ({ ...(await original<object>()), isVirtualLabsEnabled: () => true }));
+vi.mock("@/lib/serverFlags", async (original) => ({ ...(await original<object>()), isVirtualLabsEnabled: () => h.on }));
 vi.mock("@/lib/auth", () => ({ requireRole: async () => ({ id: "user-1", role: "STUDENT", schoolId: "s-1" }) }));
 vi.mock("@/lib/student/enrollmentReadModel", () => ({ loadStudentEnrollmentScope: async () => ({ schoolId: "s-1", studentId: "student-1", classes: h.inClass ? [{ classId: "c-1" }] : [] }) }));
 vi.mock("@/lib/db", () => {
   const mine = ({ where }: any) => (where.id === undefined || where.id === h.row.id) && where.studentId === h.row.studentId && where.schoolId === h.row.schoolId && where.labId === h.row.labId && (typeof where.scheduledWorkId !== "string" || where.scheduledWorkId === h.row.scheduledWorkId);
   const db: any = {
-    scheduledWork: { findUnique: async () => ({ classId: "c-1", class: { schoolId: "s-1" } }) }, $queryRaw: async () => [], $transaction: async (run: any) => run(db),
+    scheduledWork: { findUnique: async () => ({ classId: "c-1", suggestedLabs: h.labs, class: { schoolId: "s-1" } }) }, $queryRaw: async () => { h.onLock?.(); return []; }, $transaction: async (run: any) => run(db),
     labSession: { findFirst: async (q: any) => (mine(q) ? { ...h.row } : null), findMany: async (q: any) => (mine(q) ? [{ ...h.row }] : []), update: async ({ data }: any) => { h.writes++; Object.assign(h.row, data); } },
   };
   return { prisma: db };
@@ -25,6 +25,7 @@ import { SavedLabPlayer } from "@/components/learner-experience/SavedLabPlayer";
 import { acceptLabAction, initializeLab } from "@/lib/interactive-labs/v2/kernel";
 import { solidsDefinition as solids } from "@/lib/interactive-labs/v2/definitions/solids";
 import { createLabSaver, MAX_LAB_BATCH, type LabSaveStatus } from "@/lib/interactive-labs/v2/saver";
+import { linkedLabEntry } from "@/lib/interactive-labs/v2/writtenQuestions";
 import type { LabAction } from "@/lib/interactive-labs/v2/types";
 import { loadSavedLab } from "@/lib/student/labSession";
 
@@ -36,7 +37,7 @@ const replay = (actions: LabAction[]) => actions.reduce((state, action) => { con
 const pupil = { id: "user-1", schoolId: "s-1" };
 // Each test has its own session, because the sender remembers what this browser tab saved.
 let run = 0;
-beforeEach(() => { vi.useFakeTimers(); Object.assign(h, { open: true, inClass: true, writes: 0, row: { id: `run-${++run}`, labId: LAB, studentId: "user-1", schoolId: "s-1", scheduledWorkId: "w-1", observations: null, aiAnalysis: null, completedAt: null, score: null, teacherFeedback: null } }); });
+beforeEach(() => { vi.useFakeTimers(); Object.assign(h, { open: true, on: true, inClass: true, labs: [linkedLabEntry(solids as any)], onLock: null, writes: 0, row: { id: `run-${++run}`, labId: LAB, studentId: "user-1", schoolId: "s-1", scheduledWorkId: "w-1", observations: null, aiAnalysis: null, completedAt: null, score: null, teacherFeedback: null } }); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("the save route", () => {
@@ -90,6 +91,41 @@ describe("carrying on later", () => {
     h.row.observations = { labId: LAB, labVersion: "0.0.1", state: {}, completedChecks: [] };
     expect(await loadSavedLab(pupil, solids)).toBeNull();
     expect((await save([sphere], { revision: null })).status).toBe(409); expect(h.writes).toBe(0);
+  });
+});
+
+describe("only for the lab the lesson lists now", () => {
+  const LISTED = { labId: LAB, labVersion: solids.version, title: "Solids", runtime: "INTERACTIVE_V2" };
+  it.each([["taken off", []], ["another lab", [{ ...LISTED, labId: "g9-heart" }]], ["another version", [{ ...LISTED, labVersion: "0.0.1" }]], ["only an automatic suggestion", [{ labId: LAB, title: "Solids" }]], ["no list", null], ["an empty entry", [null]]])("neither opens nor saves when the lesson has %s", async (_what, labs) => {
+    await save([sphere]); const kept = structuredClone(h.row); h.labs = labs;
+    expect(await loadSavedLab(pupil, solids)).toBeNull();
+    expect((await save([cube], { batchId: "batch-0002" })).status).toBe(403); expect(h.row).toEqual(kept);
+  });
+  it("looks again after the row is locked", async () => {
+    h.onLock = () => { h.labs = []; }; expect((await save([sphere])).status).toBe(403); expect(h.writes).toBe(0);
+    h.labs = [LISTED]; h.onLock = () => { h.row.scheduledWorkId = "w-2"; }; expect((await save([sphere])).status).toBe(403); expect(h.writes).toBe(0);
+  });
+  it("neither opens nor saves while labs are switched off", async () => {
+    await save([sphere]); const kept = structuredClone(h.row); h.on = false;
+    expect(await loadSavedLab(pupil, solids)).toBeNull();
+    expect((await save([cube], { batchId: "batch-0002" })).status).toBe(404); expect(h.row).toEqual(kept);
+  });
+  it.each([["another pupil", { learnerId: "user-2" }], ["another school", { tenantId: "s-2" }], ["another session", { sessionId: "run-x" }], ["another lab version", { labVersion: "0.0.1" }]])("neither shows nor replaces saved work that names %s", async (_what, change) => {
+    await save([sphere, check]); Object.assign(h.row.observations, change); const kept = structuredClone(h.row);
+    expect(await loadSavedLab(pupil, solids)).toBeNull();
+    expect(await save([cube], { batchId: "batch-0002" })).toEqual({ status: 409, body: { error: "stale_or_corrupt_checkpoint" } }); expect(h.row).toEqual(kept);
+  });
+  it.each([[""], [0], [false]])("treats saved work it cannot read (%j) as work, not as an empty lab", async (unreadable) => {
+    h.row.observations = unreadable; expect(await loadSavedLab(pupil, solids)).toBeNull();
+    expect((await save([sphere], { revision: null })).status).toBe(409); expect(h.row.observations).toBe(unreadable);
+  });
+  it("gives each save its own revision when the clock stands still or goes back", async () => {
+    const first = (await save([sphere])).body.revision, second = (await save([cube], { batchId: "batch-0002" })).body.revision;
+    expect(second > first).toBe(true);
+    expect((await save([sphere], { batchId: "batch-0003", revision: first })).body.error).toBe("newer_work_saved");
+    expect((await save([cube], { batchId: "batch-0002", revision: first })).body.revision).toBe(second);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    expect((await save([sphere], { batchId: "batch-0004" })).body.revision > second).toBe(true); expect(h.writes).toBe(3);
   });
 });
 
