@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=student-own-progress; rationale=the signed-in student is the only subject of the progress summary, badges and exam readiness
 import { NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
