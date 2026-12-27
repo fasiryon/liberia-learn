@@ -505,6 +505,7 @@ export async function POST(req: NextRequest) {
           const completion = await completeScheduledLesson({
             user,
             scheduledWorkId,
+            savedOffline: true,
             exitTicketAnswers: Array.isArray(payload?.exitTicketAnswers)
               ? payload.exitTicketAnswers as Parameters<typeof completeScheduledLesson>[0]["exitTicketAnswers"]
               : [],

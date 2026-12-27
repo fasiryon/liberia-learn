@@ -8,6 +8,7 @@
  * deny. Release identity, lesson version, scene/objective identity, lab authorization, assessment
  * references and evidence disposition come from the server response and are presented as given.
  */
+import { mayCarryLocalKeys } from "./teaching/answerBoundary";
 import { stripFormativeKeys } from "./keylessFormative";
 import { LearnerProjectionError, rebuildLearnerExperience } from "./learnerSafeExperience";
 import { SceneContractError, validateLessonExperience } from "./sceneContract";
@@ -148,7 +149,8 @@ export function resolveLessonDelivery(raw: unknown, input: { serverCompletedAt?:
     if (!value || typeof value !== "object") return false;
     return Object.entries(value).some(([key, child]) => (key !== "feedbackAuthority" && /correct|answerkey|scoringkey|feedback|grading|solution/i.test(key)) || keyed(child));
   };
-  if (keyed(delivery.scenes) || !Array.isArray(delivery.scenes) || delivery.scenes.some((scene) => scene?.interaction?.kind === "MULTIPLE_CHOICE" && scene.interaction.feedbackAuthority !== "SERVER_REQUIRED")) return { kind: "UNAVAILABLE", reason: "NOT_STUDENT_READY" };
+  // Owner D1: only the blocks of a declared teaching step may hold their own answers. The strict rebuild below checks each block.
+  if (!Array.isArray(delivery.scenes) || delivery.scenes.some((scene) => keyed(scene && typeof scene === "object" && mayCarryLocalKeys(scene) ? { ...scene, teaching: undefined } : scene)) || delivery.scenes.some((scene) => scene?.interaction?.kind === "MULTIPLE_CHOICE" && scene.interaction.feedbackAuthority !== "SERVER_REQUIRED")) return { kind: "UNAVAILABLE", reason: "NOT_STUDENT_READY" };
   if (!isSafeRuntimeId(lessonId) || typeof lessonVersion !== "string" || !lessonVersion) return { kind: "UNAVAILABLE", reason: "NOT_STUDENT_READY" };
   // No release identity, no released lesson: never presented as one.
   if (typeof releaseId !== "string" || !releaseId || typeof releaseIdentity !== "string" || !releaseIdentity) return { kind: "UNAVAILABLE", reason: "NOT_RELEASED" };

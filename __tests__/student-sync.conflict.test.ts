@@ -144,7 +144,7 @@ describe("student sync conflict detection", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.results[0]).toMatchObject({ status: "synced", serverState: { completedAt: "2026-02-20T12:00:10.000Z", exitTicketScore: 70, replayed: true } });
-    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", exitTicketAnswers: [] });
+    expect(canonicalCompletion).toHaveBeenCalledWith({ user: expect.objectContaining({ id: "student-1", schoolId: "school-1" }), scheduledWorkId: "sw-1", savedOffline: true, exitTicketAnswers: [] });
     expect(prisma.studentProgress.upsert).not.toHaveBeenCalled();
   });
 

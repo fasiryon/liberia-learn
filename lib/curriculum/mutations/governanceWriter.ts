@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { logAuditRequired, logAuditRequiredWithId } from "@/lib/audit";
 import { assertAutomatedApprovalAllowed } from "@/lib/curriculum/provenance/validation";
 import { CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
+import { assertLessonReadyForPupils } from "@/lib/curriculum/lessonReadiness";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
 import { assertApproverDidNotWriteIt } from "@/lib/curriculum/mutations/lessonAuthorship";
@@ -309,6 +310,8 @@ export async function appendCurriculumGovernanceEventInTransaction(
     if (!revision) throw new Error("Governance revision does not belong to the content root");
     if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, content, revision);
     assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native: isNativeCurriculumV2Payload(content.payload), writersEnabled: true, revisionSnapshotSchemaVersion: revision.snapshotSchemaVersion });
+    // A pupil must never be the first to find that a released lesson does not open.
+    if ((NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) assertLessonReadyForPupils(content.payload);
     const lifecycleResult = LIFECYCLE_BY_EVENT[input.eventType] ?? null;
     if (lifecycleResult && revisionId !== root.currentRevisionId) {
       throw new Error("Lifecycle governance must target the current curriculum revision");

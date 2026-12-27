@@ -3,6 +3,7 @@ import { resolveMasteryStrandForLesson } from "@/lib/mastery/resolveStrand";
 
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { checkAndAwardCertificate } from "@/lib/certificates/autoAwardCertificate";
 import { resolveActionsOnLessonComplete } from "@/lib/intelligence/actionEngine";
 import { notifyLessonCompletion } from "@/lib/lesson-notifications";
@@ -38,6 +39,8 @@ type CompleteLessonInput = {
   user: SessionUserLike;
   scheduledWorkId: string;
   exitTicketAnswers?: ExitTicketAnswer[];
+  /** Work done without a connection and sent later. */
+  savedOffline?: boolean;
 };
 
 function scoreExitTicket(questions: any[], answers: ExitTicketAnswer[]) {
@@ -78,6 +81,7 @@ export async function completeScheduledLesson(input: CompleteLessonInput) {
           subject: true,
           title: true,
           payload: true,
+          publishedAt: true,
           deliveryProfile: true,
           moeAlignments: true,
           waecSyllabusTopics: true,
@@ -151,6 +155,12 @@ export async function completeScheduledLesson(input: CompleteLessonInput) {
   let progress = await loadProgress();
   let firstCompletion = false;
   if (!progress?.completedAt) {
+    // A lesson pupils cannot open is never counted as done. Work sent later still counts when the server itself
+    // recorded that the lesson was released: it was open then. A completion recorded earlier always stays.
+    const openedBefore = input.savedOffline === true && content.publishedAt != null;
+    if (!openedBefore && lessonRefusalReason(content.payload)) {
+      throw Object.assign(new Error("This lesson isn't ready for students yet"), { status: 409 });
+    }
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });
     const claimed = await prisma.studentProgress.updateMany({
