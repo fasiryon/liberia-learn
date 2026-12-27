@@ -113,3 +113,20 @@
 .pages-narrow { max-width: 760px; margin-inline: auto; }
 .pages-tag { width: auto; padding: 8px 14px; }
 .pages-check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; cursor: pointer; } .pages-check input { width: 24px; height: 24px; flex: none; accent-color: var(--st-school); }
+
+/* Answer choices for WAEC practice and extra practice; class discussion; welcome steps. */
+.pages-choices { width: 100%; display: grid; gap: 10px; }
+.pages-choices button { display: flex; gap: 14px; align-items: center; min-height: 56px; padding: 10px 16px; text-align: left; border-radius: 16px; border: 1px solid var(--ll-border-strong); background: var(--ll-bg); overflow-wrap: anywhere; }
+.pages-choices button[aria-pressed=true] { background: var(--st-school); color: var(--st-on); border-color: var(--st-mark); }
+.pages-choices button:disabled { opacity: .6; }
+@media (hover:hover) { .pages-choices button:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--st-mark); } }
+.waec-progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 9px; overflow: hidden; appearance: none; background: var(--ll-border); }
+.waec-progress::-webkit-progress-bar { background: var(--ll-border); } .waec-progress::-webkit-progress-value { background: var(--st-school); border: 1px solid var(--st-mark); border-radius: 9px; } .waec-progress::-moz-progress-bar { background: var(--st-school); }
+.waec-score { font-size: 48px; font-weight: 700; line-height: 1.1; }
+.waec-answers { display: grid; gap: 6px; margin: 10px 0; } .waec-answers li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 10px; align-items: start; }
+.waec-answers li[data-right] { font-weight: 600; }
+.disc-posts { width: 100%; } .disc-words { white-space: pre-wrap; margin: 6px 0; } .disc-role { color: var(--ll-text-muted); }
+.disc-replies { display: grid; gap: 14px; margin-top: 14px; padding-left: 16px; border-left: 3px solid var(--st-mark); }
+.pages-row > svg.welcome-icon { padding: 18px; background: var(--ll-bg); color: var(--st-mark); }
+@media (max-width:700px) { .pages-row > svg.welcome-icon { padding: 14px; } .pages-row > .pdv2-action { grid-column: 2; justify-self: start; } }
+@media (forced-colors:active) { .pages-choices button[aria-pressed=true] { border: 3px solid Highlight; } }

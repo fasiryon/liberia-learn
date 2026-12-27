@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type Thread = {
   id: string;
@@ -42,23 +43,15 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-function roleBadge(role: string) {
-  if (role === "TEACHER")
-    return (
-      <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] text-sky-300 border border-sky-400/30">
-        Teacher
-      </span>
-    );
-  if (role === "ADMIN")
-    return (
-      <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] text-purple-300 border border-purple-400/30">
-        Admin
-      </span>
-    );
+const ROLE: Record<string, string> = { TEACHER: "Teacher", ADMIN: "School office" };
+
+function PostWords({ post }: { post: Post }) {
   return (
-    <span className="rounded-full bg-[var(--ll-surface-muted)] px-2 py-0.5 text-[10px] text-[var(--ll-text-muted)]">
-      Student
-    </span>
+    <>
+      <p><b>{post.author.name ?? "Unknown"}</b>{ROLE[post.authorRole] && <b className="disc-role"> {ROLE[post.authorRole]}</b>} <small>{timeAgo(post.createdAt)}</small></p>
+      <p className="disc-words">{post.body}</p>
+      {post.pending && <small>Your classmates will see this after your teacher allows it.</small>}
+    </>
   );
 }
 
@@ -76,12 +69,14 @@ export default function StudentClassDiscussionPage() {
   const [submitting, setSubmitting] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const loadThreads = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/discussion/threads?classId=${classId}`);
       if (res.ok) setThreads(await res.json());
+      else setError("The questions did not load. Check your connection and open this page again.");
     } finally {
       setLoading(false);
     }
@@ -109,6 +104,7 @@ export default function StudentClassDiscussionPage() {
   const handleNewThread = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newBody.trim()) return;
+    setError(null);
     setSubmitting(true);
     try {
       const res = await fetch("/api/discussion/threads", {
@@ -121,7 +117,7 @@ export default function StudentClassDiscussionPage() {
         setNewBody("");
         setShowNewThread(false);
         await loadThreads();
-      }
+      } else setError("Your question was not sent. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -129,6 +125,7 @@ export default function StudentClassDiscussionPage() {
 
   const handleReply = async (threadId: string, parentPostId?: string) => {
     if (!replyBody.trim()) return;
+    setError(null);
     setSubmitting(true);
     try {
       const res = await fetch("/api/discussion/posts", {
@@ -141,7 +138,7 @@ export default function StudentClassDiscussionPage() {
         setReplyingTo(null);
         const postsRes = await fetch(`/api/discussion/threads/${threadId}/posts`);
         if (postsRes.ok) setPosts(await postsRes.json());
-      }
+      } else setError("Your reply was not sent. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -156,243 +153,68 @@ export default function StudentClassDiscussionPage() {
   };
 
   return (
-    <main className="ll-dashboard-shell px-4 py-5">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-        <Link
-          href="/student/discussion"
-          className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] mb-4 transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Discussion Boards
-        </Link>
-
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold text-[var(--ll-text)]">Class Discussion</h1>
-          <button
-            type="button"
-            onClick={() => setShowNewThread(!showNewThread)}
-            className="rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)]"
-          >
-            Ask a Question
-          </button>
+    <main className="home pages-narrow" aria-labelledby="class-discussion-heading">
+      <header className="home-top">
+        <h1 id="class-discussion-heading">Class discussion</h1>
+        <div className="pages-links">
+          <InteractiveButton href="/student/discussion">All classes</InteractiveButton>
+          <InteractiveButton primary aria-expanded={showNewThread} onClick={() => setShowNewThread(!showNewThread)}>Ask a question</InteractiveButton>
         </div>
-
+      </header>
+      <div className="pages-stack">
+        {error && <p className="home-panel home-late" role="alert">{error}</p>}
         {showNewThread && (
-          <form
-            onSubmit={handleNewThread}
-            className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-5 space-y-3"
-          >
-            <input
-              type="text"
-              placeholder="Title (required)"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-              required
-            />
-            <textarea
-              placeholder="Your question or message..."
-              value={newBody}
-              onChange={(e) => setNewBody(e.target.value)}
-              rows={4}
-              className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-              required
-            />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-              >
-                {submitting ? "Posting..." : "Post Question"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowNewThread(false)}
-                className="rounded-lg border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-text-muted)]"
-              >
-                Cancel
-              </button>
+          <form onSubmit={handleNewThread} className="home-panel msg-form" aria-labelledby="new-question">
+            <h2 id="new-question">Your question</h2>
+            <label>Title<input type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} required /></label>
+            <label>What do you want to ask?<textarea value={newBody} onChange={(e) => setNewBody(e.target.value)} rows={4} required /></label>
+            <div className="pages-links">
+              <InteractiveButton primary type="submit" disabled={submitting}>{submitting ? "Sending…" : "Send question"}</InteractiveButton>
+              <InteractiveButton onClick={() => setShowNewThread(false)}>Cancel</InteractiveButton>
             </div>
           </form>
         )}
-
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 animate-pulse rounded-xl bg-[var(--ll-surface)]" />
-            ))}
-          </div>
-        ) : threads.length === 0 ? (
-          <p className="text-sm text-[var(--ll-text-muted)]">
-            No discussions yet. Ask the first question!
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {threads.map((thread) => (
-              <div
-                key={thread.id}
-                className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] overflow-hidden"
-              >
-                <button
-                  type="button"
-                  onClick={() => openThread(thread.id)}
-                  className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-[var(--ll-surface-muted)] transition"
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-[var(--ll-text)] text-sm">
-                        {thread.title}
-                      </span>
-                      {thread.pinned && (
-                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300 border border-amber-400/30">
-                          Pinned
-                        </span>
-                      )}
-                      {thread.locked && (
-                        <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] text-red-300 border border-red-400/30">
-                          Locked
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[var(--ll-text-muted)] mt-0.5">
-                      {thread.author.name ?? "Unknown"} · {timeAgo(thread.createdAt)}
-                    </p>
+        {loading ? <p className="home-panel" role="status">Loading questions…</p>
+          : threads.length === 0 ? !error && <p className="home-panel">No one has asked a question yet. You can ask the first one.</p>
+          : <ul className="pages-stack">{threads.map((thread) => {
+            const open = expandedThreadId === thread.id;
+            return (
+              <li key={thread.id} className="home-panel">
+                <div className="pages-top">
+                  <div>
+                    <h2>{thread.title}</h2>
+                    <small>{thread.author.name ?? "Unknown"}, {timeAgo(thread.createdAt)}. {thread._count.posts} {thread._count.posts === 1 ? "reply" : "replies"}.{thread.pinned ? " Kept at the top." : ""}{thread.locked ? " Closed to new replies." : ""}</small>
                   </div>
-                  <span className="text-xs text-[var(--ll-text-faint)] shrink-0 ml-3">
-                    {thread._count.posts} {thread._count.posts === 1 ? "reply" : "replies"}
-                  </span>
-                </button>
-
-                {expandedThreadId === thread.id && (
-                  <div className="border-t border-[var(--ll-border)] px-5 py-4 space-y-4">
-                    {postsLoading ? (
-                      <div className="h-8 animate-pulse rounded bg-[var(--ll-surface-muted)]" />
-                    ) : posts.length === 0 ? (
-                      <p className="text-xs text-[var(--ll-text-muted)]">No posts yet.</p>
-                    ) : (
-                      posts.map((post) => (
-                        <div key={post.id} className="space-y-2">
-                          <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-4">
-                            <div className="flex items-center gap-2 mb-2 flex-wrap">
-                              <span className="h-6 w-6 rounded-full bg-[var(--ll-surface-muted)] flex items-center justify-center text-xs font-bold text-[var(--ll-text)]">
-                                {(post.author.name ?? "?")[0].toUpperCase()}
-                              </span>
-                              <span className="text-xs font-medium text-[var(--ll-text)]">
-                                {post.author.name ?? "Unknown"}
-                              </span>
-                              {roleBadge(post.authorRole)}
-                              <span className="text-[10px] text-[var(--ll-text-faint)]">
-                                {timeAgo(post.createdAt)}
-                              </span>
-                              {post.pending && (
-                                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300 border border-amber-400/30">
-                                  Awaiting approval
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-sm text-[var(--ll-text)] leading-relaxed">
-                              {post.body}
-                            </p>
-                            <div className="flex items-center gap-3 mt-3">
-                              <button
-                                type="button"
-                                onClick={() => handleUpvote(post.id)}
-                                className="text-xs text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] transition"
-                              >
-                                ▲ {post.upvotes}
-                              </button>
-                              {!thread.locked && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setReplyingTo(replyingTo === post.id ? null : post.id)
-                                  }
-                                  className="text-xs text-[var(--ll-text-muted)] hover:text-[var(--ll-text)] transition"
-                                >
-                                  Reply
-                                </button>
-                              )}
-                            </div>
-                            {replyingTo === post.id && (
-                              <div className="mt-3 space-y-2">
-                                <textarea
-                                  value={replyBody}
-                                  onChange={(e) => setReplyBody(e.target.value)}
-                                  rows={2}
-                                  placeholder="Write a reply..."
-                                  className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleReply(thread.id, post.id)}
-                                  disabled={submitting}
-                                  className="rounded-lg bg-[var(--ll-yellow)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-                                >
-                                  Post Reply
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          {post.replies.map((reply) => (
-                            <div
-                              key={reply.id}
-                              className="ml-6 rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)]/40 p-3"
-                            >
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <span className="text-xs font-medium text-[var(--ll-text)]">
-                                  {reply.author.name ?? "Unknown"}
-                                </span>
-                                {roleBadge(reply.authorRole)}
-                                <span className="text-[10px] text-[var(--ll-text-faint)]">
-                                  {timeAgo(reply.createdAt)}
-                                </span>
-                                {reply.pending && (
-                                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300 border border-amber-400/30">
-                                    Awaiting approval
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-sm text-[var(--ll-text)]">{reply.body}</p>
-                            </div>
-                          ))}
-                        </div>
-                      ))
-                    )}
-
-                    {!thread.locked && (
-                      <div className="space-y-2 pt-2 border-t border-[var(--ll-border)]">
-                        <textarea
-                          value={replyingTo ? "" : replyBody}
-                          onChange={(e) => {
-                            setReplyingTo(null);
-                            setReplyBody(e.target.value);
-                          }}
-                          rows={2}
-                          placeholder="Write a reply to this thread..."
-                          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleReply(thread.id)}
-                          disabled={submitting}
-                          className="rounded-lg bg-[var(--ll-yellow)] px-3 py-1.5 text-xs font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-                        >
-                          Post Reply
-                        </button>
+                  <InteractiveButton aria-expanded={open} aria-label={`${open ? "Close" : "Read"}: ${thread.title}`} onClick={() => openThread(thread.id)}>{open ? "Close" : "Read"}</InteractiveButton>
+                </div>
+                {open && (postsLoading ? <p role="status">Loading replies…</p> : <>
+                  {posts.length === 0 && <p>No replies yet.</p>}
+                  <ul className="pages-stack disc-posts">{posts.map((post) => (
+                    <li key={post.id} className="pages-note">
+                      <PostWords post={post} />
+                      <div className="pages-links">
+                        <InteractiveButton aria-label={`This helped. ${post.upvotes} so far`} onClick={() => handleUpvote(post.id)}>This helped ({post.upvotes})</InteractiveButton>
+                        {!thread.locked && <InteractiveButton aria-expanded={replyingTo === post.id} onClick={() => setReplyingTo(replyingTo === post.id ? null : post.id)}>Reply</InteractiveButton>}
                       </div>
-                    )}
-                    {thread.locked && (
-                      <p className="text-xs text-[var(--ll-text-faint)] italic">
-                        This thread is locked.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+                      {replyingTo === post.id && (
+                        <div className="msg-form pages-stack">
+                          <label>Reply to {post.author.name ?? "this post"}<textarea value={replyBody} onChange={(e) => setReplyBody(e.target.value)} rows={2} /></label>
+                          <div><InteractiveButton primary onClick={() => handleReply(thread.id, post.id)} disabled={submitting || !replyBody.trim()}>Send reply</InteractiveButton></div>
+                        </div>
+                      )}
+                      {post.replies.length > 0 && <ul className="disc-replies">{post.replies.map((reply) => <li key={reply.id}><PostWords post={reply} /></li>)}</ul>}
+                    </li>
+                  ))}</ul>
+                  {thread.locked ? <p>Your teacher has closed this question to new replies.</p> : !replyingTo && (
+                    <div className="msg-form pages-stack disc-posts">
+                      <label>Reply to this question<textarea value={replyBody} onChange={(e) => setReplyBody(e.target.value)} rows={2} /></label>
+                      <div><InteractiveButton primary onClick={() => handleReply(thread.id)} disabled={submitting || !replyBody.trim()}>Send reply</InteractiveButton></div>
+                    </div>
+                  )}
+                </>)}
+              </li>
+            );
+          })}</ul>}
       </div>
     </main>
   );

@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReportCards from "@/app/student/report-cards/page";
 import Messages from "@/app/student/messages/page";
+import { WaecPracticeClient } from "@/components/waec/WaecPracticeClient";
+import AdaptivePractice from "@/app/student/adaptive/AdaptivePracticeClient";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
@@ -38,7 +40,37 @@ describe("pupil record pages in the approved look", () => {
     expect(calls).toContainEqual(["DELETE", "/api/student/messages/m2"]);
   });
 
-  it.each(["app/student/report-cards/page.tsx", "app/student/exams/StudentExamsClient.tsx", "app/student/leaderboard/[classId]/page.tsx", "app/student/leaderboard/page.tsx", "app/student/messages/page.tsx", "app/student/textbooks/page.tsx", "components/student/StudentCertificatesClient.tsx", "app/student/offline-status/page.tsx", "app/student/discussion/page.tsx", "app/student/packs/page.tsx", "app/student/events/page.tsx", "app/student/waec/page.tsx", "app/student/waec/[subject]/page.tsx", "app/student/transcript/page.tsx", "app/student/certifications/StudentCertificationsClient.tsx", "app/student/offline-lessons/page.tsx", "app/student/portfolio/page.tsx", "app/student/change-pin/page.tsx", "app/student/placement/page.tsx", "app/student/capstone/page.tsx"])("%s uses the shared look and no colours of its own", (file) => {
+  it("WAEC practice keeps the pupil's answers when sending them fails", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return new Response(JSON.stringify({ subjectId: "x", subjectName: "Mathematics", questions: [{ id: "q1", topicId: "t", topicName: "Numbers", prompt: "2 + 2?", options: ["3", "4"] }] }));
+      sent.push(JSON.parse(String(init.body)));
+      if (sent.length === 1) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ score: 100, correct: 1, total: 1, topics: [], review: [] }));
+    }));
+    await show(<WaecPracticeClient slug="mathematics" subjectName="Mathematics" />);
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "B4")!.click());
+    await act(async () => button("Finish (1 of 1 answered)").click());
+    expect(host.querySelector("[role=alert]")!.textContent).toContain("still here");
+    await act(async () => button("Finish (1 of 1 answered)").click());
+    expect(sent).toEqual([{ answers: [{ id: "q1", chosen: 1 }] }, { answers: [{ id: "q1", chosen: 1 }] }]);
+    expect(host.textContent).toContain("100%");
+  });
+
+  it("extra practice shows the result in place of the last question, so it cannot be sent twice", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(["", url]); return new Response(JSON.stringify(
+      url.endsWith("/gaps") ? { gaps: [{ strand: "Fractions", subject: "MATHEMATICS", grade: 4, averageScore: 0.3, attemptCount: 1, lastAttemptAt: "2026-12-01" }] }
+      : url.endsWith("/practice") ? { practice: { strand: "Fractions", difficultyTier: "remedial", practiceSetId: "p", generatedAt: "", questions: [{ id: "q", prompt: "Which is one half?", options: ["1/2", "2/1"], hintText: "" }] } }
+      : { score: 1, passed: true, nextTier: "standard" })); }));
+    await show(<AdaptivePractice />);
+    await act(async () => button("Practise").click());
+    await act(async () => button("A1/2").click());
+    expect(host.textContent).toContain("You got 100%");
+    expect(host.textContent).not.toContain("Which is one half?");
+    expect(calls.filter(([, url]) => url.endsWith("/submit"))).toHaveLength(1);
+  });
+
+  it.each(["app/student/report-cards/page.tsx", "app/student/exams/StudentExamsClient.tsx", "app/student/leaderboard/[classId]/page.tsx", "app/student/leaderboard/page.tsx", "app/student/messages/page.tsx", "app/student/textbooks/page.tsx", "components/student/StudentCertificatesClient.tsx", "app/student/offline-status/page.tsx", "app/student/discussion/page.tsx", "app/student/packs/page.tsx", "app/student/events/page.tsx", "app/student/waec/page.tsx", "app/student/waec/[subject]/page.tsx", "app/student/transcript/page.tsx", "app/student/certifications/StudentCertificationsClient.tsx", "app/student/offline-lessons/page.tsx", "app/student/portfolio/page.tsx", "app/student/change-pin/page.tsx", "app/student/placement/page.tsx", "app/student/capstone/page.tsx", "app/student/class/[classId]/discussion/page.tsx", "app/student/waec/[subject]/practice/page.tsx", "app/student/adaptive/AdaptivePracticeClient.tsx", "app/student/onboarding/page.tsx"])("%s uses the shared look and no colours of its own", (file) => {
     const source = readFileSync(file, "utf8");
     expect(source).toMatch(/className="home(?: pages-narrow)?"/);
     expect(source).not.toMatch(/(?:bg|text|border)-(?:red|amber|emerald|blue|cyan|white|slate)-?|--ll-yellow|ll-dashboard-shell/);
