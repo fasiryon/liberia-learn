@@ -133,8 +133,8 @@ describe("generation uses the V4 standard by default", () => {
     const legacy = (await import("fs")).readFileSync("curriculum/v2/g4-math/candidates/equivalent-fractions.json", "utf8");
     const complete = vi.fn().mockResolvedValue({ content: legacy, model: "test-model" });
     const outcome = await generateCurriculumLessonV2({ context: g4ProofContext(FRACTIONS), complete });
-    expect(complete.mock.calls[0][0].aiUsage).toMatchObject({ promptKey: "curriculum.v2.lesson", promptVersion: "1.1.0" });
+    expect(complete.mock.calls[0][0].aiUsage).toMatchObject({ promptKey: "curriculum.v2.lesson", promptVersion: "1.2.0" });
     expect(complete.mock.calls[0][0].messages[0].content).toContain("candidate-lesson-v2/1.1.0");
-    expect(outcome).toEqual({ status: "REJECTED", errors: ["candidate_contract_not_v4"], gaps: [] });
+    expect(outcome).toEqual({ status: "REJECTED", errors: ["candidate_contract_not_v4"], gaps: [], retryCodes: ["candidate_contract_not_v4"] });
   });
 });

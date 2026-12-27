@@ -9,6 +9,8 @@ import { checkSequence, checkSort, diagnosePlacement, digitCardsFor, moveItem, p
 import type { TeachingBlock } from "@/lib/learner-experience/teaching/contract";
 import { isStudentStemBlock, type StudentStemBlock } from "@/lib/learner-experience/teaching/stemBlocks";
 import { StemBlockView } from "@/components/experience/blocks/stem/StemBlockView";
+import { SetGroupsBlock } from "./v4/SetGroupsBlock";
+import type { SetGroupsBlock as SetGroupsBlockType } from "@/lib/learner-experience/teaching/setGroups";
 import { MathExpression } from "@/components/experience/MathText";
 import { AreaModelBlock, ArrayModelBlock, FractionCompareBlock, FractionEquivalenceBlock, FractionModelBlock, FractionNumberLineBlock, MistakeAnalysisBlock, NumericResponseBlock, ShapeModelBlock, WorkedSolutionBlock } from "./v4/MathBlocks";
 import { DataPlotBlock, ParticleModelBlock, PredictObserveBlock } from "./v4/ScienceBlocks";
@@ -24,7 +26,9 @@ export type BlockDone = (blockId: string, done: boolean) => void;
 
 const placeIndex = (place?: PlaceId) => (place ? PLACES.findIndex((candidate) => candidate.id === place) : null);
 
-export function TeachingBlockView({ block, onDone }: { block: TeachingBlock | StudentStemBlock; onDone: BlockDone }) {
+export function TeachingBlockView({ block, onDone }: { block: TeachingBlock | StudentStemBlock | SetGroupsBlockType; onDone: BlockDone }) {
+  // teaching-blocks/1.4.0: the equal-groups manipulative (sealed packages only; admitted by registry version).
+  if (block.type === "SET_GROUPS") return <SetGroupsBlock block={block as SetGroupsBlockType} onDone={onDone} />;
   // teaching-blocks/1.2.0+ STEM blocks (sealed packages only; the scene contract admits them by registry version).
   if (isStudentStemBlock(block)) return <StemBlockView block={block} onDone={onDone} />;
   switch (block.type) {

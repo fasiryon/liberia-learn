@@ -2,8 +2,8 @@
 
 - Lesson: `cv2-math-g4-s1-p1-numeration-addition-and-subtraction-obj1` v0.1.0 · Grade 4 MATH · unit `g4-math-u1-numeration-add-subtract`
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed
-- Artifact hash: `6a2dc7171e89aedce62162ccc05fba53c0993005e07f925a2804a598cf9679cc` (approve this exact revision only)
-- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `bd7482800ecb0978…`
+- Artifact hash: `f128bf6e43d6645cf031b2037f41aff16f1ca19707cbc2c982edc9c1f9df3b73` (approve this exact revision only)
+- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `1beb5643425ad52e…`
 - Source: `GRADE-1-6/Math 1-6.pdf` (archive `82b95c17bf5b…`)
 - Provenance: MIGRATED_LEGACY by curriculum-v2-assembler@1.0.0; prompt none@-; candidate `c5074f72aba31586…`
 - Migrated from `ll-g4-math-read-write-numbers-to-100000-2026.1` v0.1.0 (source `a01d3572a0d4757f…`) by g4-math-draft-to-v2/1.0.0
@@ -122,6 +122,7 @@ Answer each question. Your answers are checked by the school's learning system.
 
 - **ADVISORY** CONCEPT_UNBOUND: moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1 has no governed concept in lr-moe-g4-math-fractions-2026.1; concept-level evidence stays unbound.
 - **ADVISORY** STANDARD_UNBOUND: moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1.
+- **ADVISORY** MISCONCEPTION_CATALOGUE_UNCOVERED: No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound.
 - **ADVISORY** LONG_EXPLANATION (`learn`): Explanation is 182 words; consider splitting at an instructional boundary.
 - **BLOCKING** SCENE_NOT_DELIVERABLE (`mastery`): Not deliverable under DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE: DEFAULT:assessment_items_not_governed; OFFLINE:assessment_items_not_governed; WEBGL_UNAVAILABLE:assessment_items_not_governed; VIDEO_UNAVAILABLE:assessment_items_not_governed
 - **BLOCKING** ASSESSMENT_ITEMS_PENDING: mastery-request has no governed items for moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1; Assessment Player V2 items must be authored and released.

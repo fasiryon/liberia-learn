@@ -195,6 +195,12 @@ export function parseTex(source: string): MathNode {
   return new Parser(tokenize(unescapeTex(source))).parse();
 }
 
+/** Commands the page cannot draw: it would show their name as a word ("\\boxed{7}" -> "boxed7"). */
+export function unknownTexCommands(source: string): string[] {
+  const known = [SPACES, TEXT_COMMANDS, FRAC_COMMANDS, IGNORED, new Set(["sqrt", "begin", "end", "overline", "underline", "hat", "vec", "bar"])];
+  return tokenize(unescapeTex(source)).filter((token) => token.k === "cmd" && !Object.hasOwn(SYMBOLS, token.v) && !known.some((set) => set.has(token.v))).map((token) => token.v);
+}
+
 const SPOKEN: Readonly<Record<string, string>> = {
   "×": "times", "÷": "divided by", "·": "times", "=": "equals", "+": "plus", "−": "minus", "±": "plus or minus", "<": "is less than", ">": "is greater than",
   "≤": "is less than or equal to", "≥": "is greater than or equal to", "≠": "is not equal to", "≈": "is approximately", "→": "to", "⇒": "so", "/": "over",

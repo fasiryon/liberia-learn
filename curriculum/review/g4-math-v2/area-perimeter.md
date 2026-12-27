@@ -2,8 +2,8 @@
 
 - Lesson: `cv2-math-g4-s2-p5-measurement-obj9` v0.1.0 · Grade 4 MATH · unit `g4-math-u5-measurement`
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed
-- Artifact hash: `6e0ec4dbd11c54fb7b2bddecc84f5213b9b56c6303496d64cbf202dde544f2df` (approve this exact revision only)
-- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `fa2a7e46b03a2d7e…`
+- Artifact hash: `7678ee75be6f4f607cc82c33a0410eb628f069ed9fb381da01dbc2ba90c00f2d` (approve this exact revision only)
+- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `56f56acb319c2825…`
 - Source: `GRADE-1-6/Math 1-6.pdf` (archive `82b95c17bf5b…`)
 - Provenance: AUTHORED_FIXTURE by curriculum-v2-assembler@1.0.0; prompt none@-; candidate `3936f033a6359382…`
 - Strategy: STRUCTURED_PROBLEM_SOLVING — One garden problem drives both measures: the fence (perimeter) and the planted ground (area), so learners see why they differ.
@@ -165,6 +165,7 @@ Remember:
 - **ADVISORY** CONCEPT_UNBOUND: moe-math-g4-s2-p5-measurement-obj9 has no governed concept in lr-moe-g4-math-fractions-2026.1; concept-level evidence stays unbound.
 - **ADVISORY** STANDARD_UNBOUND: moe-math-g4-s2-p5-measurement-obj9 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1.
 - **ADVISORY** SOURCE_CONFIDENCE_MEDIUM: moe-math-g4-s2-p5-measurement-obj9 text was extracted at MEDIUM confidence; the reviewer confirms the wording.
+- **ADVISORY** MISCONCEPTION_CATALOGUE_UNCOVERED: No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound.
 - **ADVISORY** UNSUPPORTED_INTERACTION_DECLARED (`calculate`): NUMERIC is a declared intent with no renderer yet; learners receive the FREE_RESPONSE fallback.
 - **ADVISORY** SCENE_USES_FALLBACK (`calculate`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.
 - **ADVISORY** SCENE_USES_FALLBACK (`mastery`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.

@@ -45,9 +45,11 @@ describe("governed prompt archive integrity", () => {
     }
   });
 
-  it("retrieves the registered lesson.deep archive by exact version and hash", () => {
-    const entry = manifest.entries.find((item) => item.key === "lesson.deep")!;
-    expect(getPrompt(entry.key, entry.version).hash).toBe(entry.promptSha256);
+  it("retrieves every registered lesson.deep archive version by exact version and hash", () => {
+    const entries = manifest.entries.filter((item) => item.key === "lesson.deep");
+    expect(entries.map((e) => e.version)).toEqual(["3.0.0", "3.0.1"]);
+    for (const entry of entries) expect(getPrompt(entry.key, entry.version).hash).toBe(entry.promptSha256);
+    expect(getPrompt("lesson.deep").version).toBe(CURRENT_GOVERNED_PROMPT_VERSIONS["lesson.deep"]);
   });
 
   it("binds the multi-call V2 generator to its archived prompt hash", () => {

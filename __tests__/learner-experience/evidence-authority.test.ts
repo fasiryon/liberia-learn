@@ -108,7 +108,8 @@ describe("lab and lesson evidence never mutate mastery", () => {
     const approved = { ...link, status: "APPROVED" as const };
     expect(observationDisposition("LAB_OBSERVATION", released, link, releasedHydro)).toBe("RAW_OBSERVATION");
     expect(observationDisposition("LAB_OBSERVATION", released, approved, releasedHydro)).toBe("PROVISIONAL");
-    expect(observationDisposition("MASTERY_RESPONSE", released, link, null)).toBe("SUBMIT_TO_ASSESSMENT_AUTHORITY");
+    // Owner D1 item 6: the producing scene is required (a qualifying protected mastery scene with no local keys).
+    expect(observationDisposition("MASTERY_RESPONSE", released, link, null, released.scenes.find((s) => s.type === "MASTERY_CHECK"))).toBe("SUBMIT_TO_ASSESSMENT_AUTHORITY");
     expect(observationDisposition("MASTERY_RESPONSE", lesson, link, null)).toBe("RAW_OBSERVATION");
   });
 

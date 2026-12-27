@@ -31,7 +31,16 @@ export type LessonProjectionSource = Pick<CurriculumLessonV2, "identity" | "ageB
   authoring: Readonly<{ releaseId: string | null; releaseIdentity: string | null }>;
 }>;
 
-function interactionFor(scene: CandidateScene, lesson: LessonProjectionSource): { interaction: SceneInteraction; completion: Scene["completion"]; body: string } {
+/**
+ * KEYLESS: the learner projection (default). Sent, cached and hydrated before any response, so a formative
+ * multiple-choice item carries id, prompt and options only (`feedbackAuthority: "SERVER_REQUIRED"`); its key and
+ * per-option feedback stay server/teacher-side and are released one answered item at a time (formativeFeedbackFor).
+ * KEYED_REVIEWER: the reviewer/teacher preview only (instant local feedback for a human reviewing a draft). Never a
+ * learner payload (Atlas F1, 2026-11-20).
+ */
+type FormativeKeys = "KEYLESS" | "KEYED_REVIEWER";
+
+function interactionFor(scene: CandidateScene, lesson: LessonProjectionSource, keys: FormativeKeys): { interaction: SceneInteraction; completion: Scene["completion"]; body: string } {
   const interaction = scene.interaction;
   const fallbackBody = scene.fallback ? `${textOf(scene.content.body)}\n\n${textOf(scene.fallback.content)}` : scene.content.body;
   if (!RENDERABLE_INTERACTIONS.has(interaction.kind)) {
@@ -48,7 +57,10 @@ function interactionFor(scene: CandidateScene, lesson: LessonProjectionSource): 
   const body = missingMedia && scene.fallback ? fallbackBody : scene.content.body;
   switch (interaction.kind) {
     case "DIAGRAM_REVEAL": return { interaction: { kind: "DIAGRAM_REVEAL", diagramId: scene.id, steps: interaction.steps.map(({ id, label, description }) => ({ id, label, description })) }, completion: { kind: "ALL_STEPS_REVEALED" }, body };
-    case "SINGLE_CHOICE": return {
+    case "SINGLE_CHOICE": return keys === "KEYLESS" ? {
+      interaction: { kind: "MULTIPLE_CHOICE", feedbackAuthority: "SERVER_REQUIRED", items: interaction.items.map((item) => ({ id: item.id, prompt: item.prompt, options: item.options.map((option) => option.text) })) },
+      completion: { kind: "ALL_ANSWERED" }, body,
+    } : {
       interaction: {
         kind: "MULTIPLE_CHOICE",
         items: interaction.items.map((item) => {
@@ -78,9 +90,35 @@ function interactionFor(scene: CandidateScene, lesson: LessonProjectionSource): 
   }
 }
 
+/** The learner projection: keyless before any response (Atlas F1). */
 export function toLessonExperience(lesson: LessonProjectionSource): LessonExperience {
+  return project(lesson, "KEYLESS");
+}
+
+/** Reviewer/teacher preview ONLY: formative items keep their key and per-option feedback for instant local feedback. */
+export function toReviewerLessonExperience(lesson: LessonProjectionSource): LessonExperience {
+  return project(lesson, "KEYED_REVIEWER");
+}
+
+export type FormativeFeedbackRelease = Readonly<{ itemId: string; optionId: string; matchesKey: boolean; feedback: string }>;
+
+/**
+ * Post-response, item-scoped release (server side): the feedback for the ONE option the learner chose on the ONE item
+ * answered, and whether it matches that item's key. Nothing about any other item or option is returned, so answering
+ * one item never makes another answer-readable. Unknown item or option fails closed.
+ */
+export function formativeFeedbackFor(scenes: readonly CandidateScene[], response: Readonly<{ itemId: string; selectedOptionId: string }>): FormativeFeedbackRelease {
+  const items = scenes.flatMap((scene) => scene.interaction.kind === "SINGLE_CHOICE" ? scene.interaction.items : []);
+  const matches = items.filter((entry) => entry.id === response.itemId);
+  if (matches.length !== 1) throw new Error("formative_item_unknown");
+  const option = matches[0].options.find((entry) => entry.id === response.selectedOptionId);
+  if (!option) throw new Error("formative_option_unknown");
+  return { itemId: matches[0].id, optionId: option.id, matchesKey: option.id === matches[0].formativeKey.expectedOptionId, feedback: option.feedback };
+}
+
+function project(lesson: LessonProjectionSource, keys: FormativeKeys): LessonExperience {
   const scenes: Scene[] = lesson.scenes.map((scene) => {
-    const { interaction, completion, body } = interactionFor(scene, lesson);
+    const { interaction, completion, body } = interactionFor(scene, lesson, keys);
     const evidence: Scene["evidence"] = scene.evidence.kind === "NONE"
       ? { kind: "NONE" }
       : { kind: scene.evidence.kind, evidenceType: scene.evidence.evidenceType, objectiveIds: [...new Set(scene.evidence.responses.map((response) => response.objectiveId))] };

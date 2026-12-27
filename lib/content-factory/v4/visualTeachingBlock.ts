@@ -37,4 +37,6 @@ export const visualTeachingSidecarSchema = z.strictObject({
     offlineEvidence: z.literal("CAPTURE_ONLY_NOT_OFFICIAL"),
   }),
 });
-export type VisualTeachingSidecar = z.infer<typeof visualTeachingSidecarSchema>;
+export const visualTeachingSidecar12Schema = visualTeachingSidecarSchema.extend({registryVersion:z.literal("teaching-blocks/1.2.0"),instructionStandard:z.literal("liberialearn-v4-instruction/1.1.0")});
+export const visualTeachingSidecar13Schema = visualTeachingSidecar12Schema.extend({registryVersion:z.literal("teaching-blocks/1.3.0"),blocks:z.array(blockBindingSchema.extend({type:z.enum([...BLOCK_TYPES,"DESIGN_CYCLE","MEASUREMENT_TABLE"])})).min(1)});
+export type VisualTeachingSidecar = z.infer<typeof visualTeachingSidecarSchema> | z.infer<typeof visualTeachingSidecar12Schema> | z.infer<typeof visualTeachingSidecar13Schema>;

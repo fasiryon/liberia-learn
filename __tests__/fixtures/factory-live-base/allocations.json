@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "factory-live-allocations/1.0.0",
+  "authorization": "LIVE-1 (founder, 2026-11-06): live Content Factory generation, $50 total across all providers, valid 2026-11-06 only (founder local date, America/New_York). Later days need founder re-confirmation.",
+  "capUsd": 50,
+  "validOn": "2026-11-06",
+  "timeZone": "America/New_York",
+  "acceptedSourceShas": ["d8cb8036b9653897dab9a780de81f59fd2a1d7d3"],
+  "providers": {
+    "anthropic": { "secret": "ANTHROPIC_API_KEY", "host": "api.anthropic.com" },
+    "openai": { "secret": "OPENAI_API_KEY", "host": "api.openai.com" },
+    "groq": { "secret": "GROQ_API_KEY", "host": "api.groq.com" }
+  },
+  "allocations": [
+    { "id": "LIVE1-A", "orderId": "GO-G04-P1-MATH-U1", "usd": 10, "status": "AVAILABLE" },
+    { "id": "LIVE1-B", "orderId": "GO-G09-SCIENCE-U1-T", "usd": 10, "status": "BLOCKED_UNTIL_G9_BLUEPRINT_SEALER" },
+    { "id": "LIVE1-RESERVE", "orderId": null, "usd": 30, "status": "HELD" }
+  ]
+}

@@ -2,8 +2,8 @@
 
 - Lesson: `cv2-math-g4-s1-p1-numeration-addition-and-subtraction-obj1` v0.1.0 · Grade 4 MATH · unit `g4-math-u1-numeration-add-subtract`
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed
-- Artifact hash: `0f5b179affa6be9c64f0ed39f085ff90c2889107a6669f949bca3557bbdd0ddd` (approve this exact revision only)
-- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `bd7482800ecb0978…`
+- Artifact hash: `32603537a4239660a54a43e9d95ef23fbaae45d1cd35e36c170d806794859e07` (approve this exact revision only)
+- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `1beb5643425ad52e…`
 - Source: `GRADE-1-6/Math 1-6.pdf` (archive `82b95c17bf5b…`)
 - Provenance: AUTHORED_FIXTURE by curriculum-v2-assembler@1.0.0; prompt none@-; candidate `5764595c06829c95…`
 - Strategy: CONCRETE_PICTORIAL_ABSTRACT — Learners build numbers with a paper place-value chart before reading and writing them in words and expanded form.
@@ -163,6 +163,7 @@ Answer each question. Your answers are checked by the school's learning system, 
 
 - **ADVISORY** CONCEPT_UNBOUND: moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1 has no governed concept in lr-moe-g4-math-fractions-2026.1; concept-level evidence stays unbound.
 - **ADVISORY** STANDARD_UNBOUND: moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1.
+- **ADVISORY** MISCONCEPTION_CATALOGUE_UNCOVERED: No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound.
 - **ADVISORY** UNSUPPORTED_INTERACTION_DECLARED (`chart-build`): DRAG_DROP is a declared intent with no renderer yet; learners receive the PAPER_ACTIVITY fallback.
 - **ADVISORY** SCENE_USES_FALLBACK (`chart-build`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.
 - **ADVISORY** SCENE_USES_FALLBACK (`mastery`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.

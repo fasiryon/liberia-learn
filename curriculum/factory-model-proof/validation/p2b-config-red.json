@@ -1,0 +1,69 @@
+{
+  "name": "factory-p2b-config-red-2026-11-05T23-20-51-823Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58"
+  },
+  "checks": [
+    {
+      "name": "Persisted provider config RED",
+      "exit": 1,
+      "pid": 25912,
+      "total": 9,
+      "pass": 3,
+      "fail": 6,
+      "skip": 0,
+      "failures": [
+        {
+          "name": "persisted P2B explicit provider configuration requires a complete explicit configuration before provisioning or enabling",
+          "messages": [
+            "Error: promise resolved \"[ { …(15) }, { …(15) }, …(2) ]\" instead of rejecting\n    at _Assertion.__VITEST_REJECTS__ (file:///C:/liberia-learn/node_modules/@vitest/expect/dist/index.js:1747:17)\n    at _Assertion.propertyGetter (file:///C:/liberia-learn/node_modules/chai/index.js:1570:27)\n    at Reflect.get (<anonymous>)\n    at Object.proxyGetter [as get] (file:///C:/liberia-learn/node_modules/chai/index.js:1659:22)\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:72:36\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:20\n    at new Promise (<anonymous>)\n    at runWithCancel (file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:2323:10)"
+          ]
+        },
+        {
+          "name": "persisted P2B explicit provider configuration rejects unknown providers, wrong models, extra and missing role assignments before database access",
+          "messages": [
+            "Error: promise resolved \"[ { …(15) }, { …(15) }, …(2) ]\" instead of rejecting\n    at _Assertion.__VITEST_REJECTS__ (file:///C:/liberia-learn/node_modules/@vitest/expect/dist/index.js:1747:17)\n    at _Assertion.propertyGetter (file:///C:/liberia-learn/node_modules/chai/index.js:1570:27)\n    at Reflect.get (<anonymous>)\n    at Object.proxyGetter [as get] (file:///C:/liberia-learn/node_modules/chai/index.js:1659:22)\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:81:66\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:20\n    at new Promise (<anonymous>)\n    at runWithCancel (file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:2323:10)"
+          ]
+        },
+        {
+          "name": "persisted P2B explicit provider configuration creates pinned agents disabled unless explicitly enabled, with no provider calls",
+          "messages": [
+            "AssertionError: expected [ 'router', 'router', 'router', …(1) ] to deeply equal [ Array(4) ]\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:88:69\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20"
+          ]
+        },
+        {
+          "name": "persisted P2B explicit provider configuration reconfigures legacy router rows using the existing service and then runs independent pinned advisory reviews",
+          "messages": [
+            "Error: promise rejected \"ReviewOperationError: AI_REVIEW_PROVIDER_… { …(3) }\" instead of resolving\n    at _Assertion.__VITEST_RESOLVES__ (file:///C:/liberia-learn/node_modules/@vitest/expect/dist/index.js:1710:17)\n    at _Assertion.propertyGetter (file:///C:/liberia-learn/node_modules/chai/index.js:1570:27)\n    at Reflect.get (<anonymous>)\n    at Object.proxyGetter [as get] (file:///C:/liberia-learn/node_modules/chai/index.js:1659:22)\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:96:71\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20"
+          ]
+        },
+        {
+          "name": "persisted P2B explicit provider configuration refuses an unexpected response model before persisting evidence",
+          "messages": [
+            "Error: expected ReviewOperationError: AI_REVIEW_PROVIDER_… { …(3) } to match object { Object (code) }\n(3 matching properties omitted from actual)\n    at _Assertion.__VITEST_REJECTS__ (file:///C:/liberia-learn/node_modules/@vitest/expect/dist/index.js:1747:17)\n    at _Assertion.propertyGetter (file:///C:/liberia-learn/node_modules/chai/index.js:1570:27)\n    at Reflect.get (<anonymous>)\n    at Object.proxyGetter [as get] (file:///C:/liberia-learn/node_modules/chai/index.js:1659:22)\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:117:41\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20"
+          ]
+        },
+        {
+          "name": "persisted P2B explicit provider configuration runs configured persisted agents without provisioning or enabling them from the run route",
+          "messages": [
+            "AssertionError: expected 503 to be 200 // Object.is equality\n    at C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/p2b/ai-provider-configuration.test.ts:127:29\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/liberia-learn/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20"
+          ]
+        }
+      ],
+      "fileErrors": [
+        ""
+      ]
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 2519,
+  "afterHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T23-20-58-990Z-T2-OFFLINE-20261105"
+  }
+}

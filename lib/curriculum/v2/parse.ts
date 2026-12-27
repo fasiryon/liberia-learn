@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { SCENE_TYPES } from "@/lib/learner-experience/types";
 import { INSTRUCTION_PHASES, V4_INSTRUCTION_STANDARD } from "@/lib/learner-experience/teaching/instruction";
+import { INSTRUCTION_PHASES_1_1, INSTRUCTION_STANDARDS } from "@/lib/learner-experience/teaching/instruction-1.1";
 import { validateBlock } from "@/lib/learner-experience/teaching/registry";
 import {
   CANDIDATE_LESSON_V2_CONTRACT, CANDIDATE_LESSON_V2_CONTRACT_V4, FALLBACK_KINDS, INSTRUCTIONAL_PURPOSES, INTERACTION_KINDS, MEDIA_KINDS, MEDIA_REQUIREMENTS,
@@ -20,7 +21,8 @@ import {
 } from "./contract";
 
 export class CandidateRejectedError extends Error {
-  constructor(readonly code: string, readonly issues: readonly string[] = []) {
+  /** `retryCodes`: fixed codes with field names and positions from our own schema only, never text the generator wrote. */
+  constructor(readonly code: string, readonly issues: readonly string[] = [], readonly retryCodes: readonly string[] = [code]) {
     super(issues.length ? `${code}: ${issues.slice(0, 5).join("; ")}` : code);
     this.name = "CandidateRejectedError";
   }
@@ -128,13 +130,13 @@ const scene = z.object({
   pedagogy: z.object({ strategy: z.enum(PEDAGOGY_STRATEGIES), representation: z.enum(REPRESENTATIONS), scaffoldLevel: z.enum(SCAFFOLD_LEVELS) }).strict().optional(),
   dependsOn: IDS().optional(),
   // V4: blocks are parsed by the Visual Teaching Block Registry after the envelope (see parseCandidateLessonV2).
-  teaching: z.object({ phase: z.enum(INSTRUCTION_PHASES as [string, ...string[]]), blocks: z.array(z.unknown()).max(8), visual: z.unknown().optional() }).strict().optional(),
+  teaching: z.object({ phase: z.enum(INSTRUCTION_PHASES_1_1 as [string, ...string[]]), blocks: z.array(z.unknown()).max(8), visual: z.unknown().optional() }).strict().optional(),
 }).strict();
 
 const CandidateSchema = z.object({
   contractVersion: z.enum([CANDIDATE_LESSON_V2_CONTRACT, CANDIDATE_LESSON_V2_CONTRACT_V4]),
   title: S(140),
-  instruction: z.object({ standard: z.literal(V4_INSTRUCTION_STANDARD), retention: z.object({ delayDays: z.number().int().min(1).max(120), prompts: z.array(S(300)).max(6) }).strict() }).strict().optional(),
+  instruction: z.object({ standard: z.enum(INSTRUCTION_STANDARDS), retention: z.object({ delayDays: z.number().int().min(1).max(120), prompts: z.array(S(300)).max(6) }).strict() }).strict().optional(),
   estimatedMinutes: z.number().int().min(10).max(90),
   ageBand: z.enum(AGE_BANDS),
   pedagogy: z.object({ primaryStrategy: z.enum(PEDAGOGY_STRATEGIES), rationale: S(600) }).strict().optional(),
@@ -152,8 +154,26 @@ const CandidateSchema = z.object({
   }).strict()).max(V2_LIMITS.labCandidates),
 }).strict();
 
+/** The exact shape parseCandidateLessonV2 accepts, from the parser's own schema, for the generator's brief. */
+export const candidateLessonJsonSchema = () => z.toJSONSchema(CandidateSchema, { unrepresentable: "any" }) as Record<string, unknown>;
+
+/** A block problem as `<fixed code>@<place>`: the registry's code, or the kind of schema fault and its field. Its message may quote the generator, so it is never used. */
+function blockRetryCode(problem: string, place: string): string {
+  const [code, , field = "", ...message] = problem.split(":");
+  if (code !== "block_schema") return `${/^[a-z_]{2,60}$/.test(code) ? code : "candidate_block_invalid"}@${place}`;
+  const text = message.join(":").trim();
+  const kind = /^unrecognized/i.test(text) ? "unknown_field" : /^too (small|big)/i.exec(text)?.[0].toLowerCase().replace(" ", "_")
+    ?? (/^invalid (input|option)/i.test(text) ? "wrong_type_or_value" : "invalid");
+  return `block_schema_${kind}@${place}${field && field !== "$" ? `.${field}` : ""}`;
+}
+
 /** Parse untrusted generator output. Throws CandidateRejectedError; never returns a partial artifact. */
-export function parseCandidateLessonV2(raw: unknown): CandidateLessonV2 {
+export type TeachingBlockValidation = Readonly<{
+  instructionalRole?: "DIFFERENTIATED_SUPPORT" | "END_OF_DAY_REFLECTION";
+  teachingRegistryVersion?: "teaching-blocks/1.2.0" | "teaching-blocks/1.3.0";
+  teachingBlockValidator?: (input: unknown, context?: { subject: string; grade: number }) => { problems: readonly string[]; block?: unknown };
+}>;
+export function parseCandidateLessonV2(raw: unknown, validation?: TeachingBlockValidation): CandidateLessonV2 {
   let value = raw;
   if (typeof raw === "string") {
     if (Buffer.byteLength(raw, "utf8") > V2_LIMITS.candidateBytes) throw new CandidateRejectedError("candidate_too_large");
@@ -163,26 +183,31 @@ export function parseCandidateLessonV2(raw: unknown): CandidateLessonV2 {
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new CandidateRejectedError("candidate_not_object");
   const forbidden = scanCandidate(value);
-  if (forbidden.length) throw new CandidateRejectedError(forbidden.some((issue) => issue.startsWith("authority")) ? "candidate_authority_injection" : forbidden.some((issue) => issue.startsWith("secret")) ? "candidate_secret_field" : "candidate_url_forbidden", forbidden);
+  if (forbidden.length) throw new CandidateRejectedError(forbidden.some((issue) => issue.startsWith("authority")) ? "candidate_authority_injection" : forbidden.some((issue) => issue.startsWith("secret")) ? "candidate_secret_field" : "candidate_url_forbidden", forbidden,
+    forbidden.map((issue) => `${issue.slice(0, issue.indexOf(":"))}@${/^[a-z_]+:\$\.scenes(\[\d+\])/.exec(issue)?.[1].replace(/\[(\d+)\]/, "scenes.$1") ?? "$"}`));
   const parsed = CandidateSchema.safeParse(value);
-  if (!parsed.success) throw new CandidateRejectedError("candidate_schema_invalid", parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+  if (!parsed.success) throw new CandidateRejectedError("candidate_schema_invalid", parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+    parsed.error.issues.map((issue) => `schema_${issue.code}@${issue.path.join(".") || "$"}`));
   const candidate = parsed.data;
+  // New phases require the explicitly declared additive standard. Legacy inputs keep their old vocabulary.
+  if (candidate.instruction?.standard !== "liberialearn-v4-instruction/1.1.0" && candidate.scenes.some(s => s.teaching && !(INSTRUCTION_PHASES as readonly string[]).includes(s.teaching.phase))) throw new CandidateRejectedError("candidate_phase_requires_instruction_1_1");
   // V4 fields belong to 1.1.0 only, so a 1.0.0 artifact (and its hash) can never change meaning.
   if (candidate.contractVersion === CANDIDATE_LESSON_V2_CONTRACT && (candidate.instruction || candidate.scenes.some((scene) => scene.teaching))) throw new CandidateRejectedError("candidate_v4_fields_require_1_1_0");
   if (candidate.contractVersion === CANDIDATE_LESSON_V2_CONTRACT_V4 && !candidate.instruction) throw new CandidateRejectedError("candidate_v4_instruction_required");
   // Every visual teaching block must be a registered type with valid content and a consistent model.
-  const blockProblems: string[] = [];
-  const scenes = candidate.scenes.map((scene) => {
+  const blockProblems: string[] = [], blockCodes: string[] = [];
+  const scenes = candidate.scenes.map((scene, position) => {
     if (!scene.teaching) return scene;
     const check = (input: unknown, path: string) => {
-      const result = validateBlock(input);
+      const result = (validation?.teachingBlockValidator ?? validateBlock)(input);
       blockProblems.push(...result.problems.map((problem) => `${scene.id}.${path}: ${problem}`));
+      blockCodes.push(...result.problems.map((problem) => blockRetryCode(problem, `scenes.${position}.${path.replace(/\[(\d+)\]/, ".$1")}`)));
       return result.block;
     };
     const blocks = scene.teaching.blocks.map((block, index) => check(block, `teaching.blocks[${index}]`));
     const visual = scene.teaching.visual === undefined ? undefined : check(scene.teaching.visual, "teaching.visual");
     return { ...scene, teaching: { phase: scene.teaching.phase, blocks, ...(visual ? { visual } : {}) } };
   });
-  if (blockProblems.length) throw new CandidateRejectedError("candidate_block_invalid", blockProblems);
+  if (blockProblems.length) throw new CandidateRejectedError("candidate_block_invalid", blockProblems, blockCodes);
   return { ...candidate, scenes } as CandidateLessonV2;
 }

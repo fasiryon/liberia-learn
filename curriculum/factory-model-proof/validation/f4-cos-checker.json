@@ -1,0 +1,44 @@
+{
+ "schema": "factory-model-evidence/1",
+ "verdict": "PASS",
+ "failures": [],
+ "mode": "fixture",
+ "order": "GO-G04-P1-MATH-U1",
+ "files": {
+  "blueprint.json": "e23529559e0e1de68bc9fbdd86d2c0bca70201efa9a42825d271573bf95458cb",
+  "candidate.json": "5cb9a296574a16375c604c9f972165b2c3fbaaf607565a295525434a87a211ef",
+  "manifest.json": "14ef11b8ca60b4fc8f71f5db09338d393a6ef8804e5d84a2e584a4742d781c6c",
+  "proof.json": "dd7900b025d33cf53cedc7e88e7d8f58700de5c0f418149cd41abb6dbb2cf3a3",
+  "receipts.json": "45dd32d746ce728e97194768804cec661cd21910f190cc6025f567d3af7dcf44",
+  "review-contract-fixture.json": "245a6c1870d3502254224993f35be870d5b8cb3722294dcb0cfeb41f9b8bf2aa"
+ },
+ "summary": {
+  "calls": 10,
+  "costUsd": 0.023505,
+  "perRole": {
+   "author": 6,
+   "solve": 1,
+   "evaluate": 2,
+   "critique": 1
+  }
+ },
+ "scannedFiles": 23,
+ "solver": {
+  "agreed": 0,
+  "keyed": 0,
+  "status": "NOT_RUN_PACKAGE_ASSESSMENTS_MISSING"
+ },
+ "totals": {
+  "calls": 10,
+  "costUsd": 0.023505,
+  "inputTokens": 1000,
+  "outputTokens": 2000,
+  "wallMs": 0
+ },
+ "validators": {
+  "candidateSpecificKeyVerification": "NOT_RUN",
+  "factoryStatus": "REVISION_REQUIRED",
+  "packageGatePass": false,
+  "reviewContractIsSeparate": true
+ }
+}

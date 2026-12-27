@@ -136,8 +136,9 @@ describe("routedCompletion AI usage recording", () => {
       expect.objectContaining({
         generationCorrelationId: result.generationCorrelationId,
         promptKey: "lesson.deep",
-        promptVersion: "3.0.0",
-        promptHash: "60818affd533438c40f61135b5787f8e8fe792460b9935a5f1901f3422a76cc3",
+        // Current lesson.deep is 3.0.1 (3.0.0 with mis-decoded text repaired); 3.0.0 stays archived.
+        promptVersion: "3.0.1",
+        promptHash: "a1429afcc6c371d74386a64feb22c601328df465242feb0569efb9ec5dcd934d",
       }),
     );
   });
