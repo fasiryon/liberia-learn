@@ -45,9 +45,10 @@ vi.mock("@/lib/db", () => {
     curriculumContent: {
       findMany: async ({ where }: any) => (db.row && matches(db.row, where) ? [db.row] : []),
       findFirst: async ({ where }: any) => (db.row && matches(db.row, where) ? db.row : null),
+      findUnique: async ({ where }: any) => (db.row && matches(db.row, where) ? db.row : null),
     },
     assignment: { findMany: async () => [] },
-    scheduledWork: { ...assignments("scheduledWork"), findMany: async () => [] },
+    scheduledWork: { ...assignments("scheduledWork"), findMany: async () => [], findUnique: async () => null },
     teacherLessonAssignment: assignments("teacherLessonAssignments"),
     curriculumGovernanceEvent: { findFirst: async () => null },
     curriculumContentRevision: { findFirst: async () => null },
