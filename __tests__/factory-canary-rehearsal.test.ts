@@ -142,7 +142,7 @@ async function attempt(name: string, a = args()) {
 }
 const ledgerFile = path.join(LIVE_LEDGER_DIR, "rehearsal-1.json");
 // The REAL initializer: a paid run also needs the owner to initialize the canonical balance once (pre-provider step).
-const resetRun = () => { for (const f of [ledgerFile, `${ledgerFile}.usage.jsonl`, g.pilot!]) rmSync(f, { force: true }); initializePilotBalance(g.pilot!); };
+const resetRun = () => { for (const f of [ledgerFile, `${ledgerFile}.usage.jsonl`, `${ledgerFile}.replies.jsonl`, g.pilot!]) rmSync(f, { force: true }); initializePilotBalance(g.pilot!); };
 
 beforeAll(() => {
   pilotBefore = realPilotState();
