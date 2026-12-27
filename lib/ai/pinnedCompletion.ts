@@ -99,7 +99,8 @@ export async function completePinned(opts: RouterOptions & { provider: PinnedPro
   } else {
     // Reasoning tokens count against max_completion_tokens and are billed as output, so effort is always sent.
     const result = await inTime(new OpenAI(settings).chat.completions.create({ model: config.model, messages: opts.messages, max_completion_tokens: maxTokens,
-      reasoning_effort: PINNED_MODELS.openai.effort, ...(opts.responseFormat === "json" ? { response_format: { type: "json_object" as const } } : {}) }, wholeReply));
+      reasoning_effort: PINNED_MODELS.openai.effort, ...(opts.responseFormat !== "json" ? {} : { response_format: opts.responseSchema
+        ? { type: "json_schema" as const, json_schema: { ...opts.responseSchema, strict: true } } : { type: "json_object" as const } }) }, wholeReply));
     assertPinnedReply("openai", result);
     const choice = result.choices?.[0];
     content = choice?.message?.content ?? "";

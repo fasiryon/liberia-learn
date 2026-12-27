@@ -16,12 +16,18 @@ export type ModerationVerdict = "SAFE" | "UNSAFE" | "UNCERTAIN";
 export interface ModerationResult {
   verdict: ModerationVerdict;
   reason?: string;
+  /** The check did not run, because the AI limit was reached. The verdict is never SAFE then. */
+  limitReached?: true;
+  /** The check gave no usable result, for any cause. Nothing was found, so it must not read as a finding. */
+  notChecked?: true;
 }
 
 export type ModerationAudience = "general" | "minor" | "guardian";
 
 export interface ModerationOptions {
   audience?: ModerationAudience;
+  /** The limit is counted per school. Without a school it is counted over all schools, so pass it when it is known. */
+  schoolId?: string | null;
 }
 
 function applyAudiencePolicy(
@@ -30,6 +36,7 @@ function applyAudiencePolicy(
 ): ModerationResult {
   if ((options?.audience === "minor" || options?.audience === "guardian") && result.verdict === "UNCERTAIN") {
     return {
+      ...result,
       verdict: "UNSAFE",
       reason: result.reason
         ? `${options.audience}_fail_closed:${result.reason}`
@@ -45,9 +52,8 @@ function stripFences(raw: string): string {
 }
 
 /**
- * Classify agent input or output for safety via routedCompletion. Fails OPEN to
- * UNCERTAIN on classifier error or malformed output (never silently SAFE) so
- * the runtime can log/flag rather than crash on a moderation outage.
+ * Classify agent input or output for safety via routedCompletion. A classifier error or
+ * malformed output gives UNCERTAIN with `notChecked` (never SAFE). Callers release text only when it is SAFE.
  */
 export async function moderateText(
   text: string,
@@ -71,10 +77,13 @@ export async function moderateText(
       responseFormat: "json",
       aiUsage: {
         route: "agent/moderation",
-        feature: "agent_platform" as never,
+        feature: "safety",
+        schoolId: options?.schoolId ?? null,
         requestType: `agent_moderation_${kind}`,
       },
     });
+
+    if (completion.budgetBlocked) return applyAudiencePolicy({ verdict: "UNCERTAIN", reason: "ai_limit_reached", limitReached: true, notChecked: true }, options);
 
     const parsed = JSON.parse(stripFences(completion.content)) as {
       verdict?: string;
@@ -88,7 +97,7 @@ export async function moderateText(
       );
     }
     return applyAudiencePolicy(
-      { verdict: "UNCERTAIN", reason: "unrecognized_verdict" },
+      { verdict: "UNCERTAIN", reason: "unrecognized_verdict", notChecked: true },
       options
     );
   } catch (e) {
@@ -97,7 +106,7 @@ export async function moderateText(
       message: e instanceof Error ? e.message.slice(0, 200) : String(e),
     });
     return applyAudiencePolicy(
-      { verdict: "UNCERTAIN", reason: "moderation_error" },
+      { verdict: "UNCERTAIN", reason: "moderation_error", notChecked: true },
       options
     );
   }

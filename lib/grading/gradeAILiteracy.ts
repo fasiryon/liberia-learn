@@ -15,6 +15,7 @@
 import { routedCompletion } from "@/lib/ai/router";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 import type { AILiteracyExerciseType, AILiteracyRubricCriterion } from "../exercises/generateAILiteracy";
 
 export type AILiteracyCriterionResult = {
@@ -90,18 +91,18 @@ export async function gradeAILiteracy(input: {
   studentPromptInstruction: string | null;
   rubric: { criteria: AILiteracyRubricCriterion[] };
   grade: number;
+  schoolId?: string | null;
 }): Promise<AILiteracyGradeOutput> {
   const wordCount = countWords(input.studentResponse);
   if (wordCount < MIN_WORDS) {
     return { tooShort: true, wordCount, minWords: MIN_WORDS };
   }
 
-  const inputVerdict = await moderateText(input.studentResponse.slice(0, 4000), "input", { audience: "minor" });
+  const inputVerdict = await moderateText(input.studentResponse.slice(0, 4000), "input", { audience: "minor", schoolId: input.schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.grading.gradeAILiteracy",
-      reason: `AI literacy exercise response flagged unsafe on input moderation (exerciseType: ${input.exerciseType}, grade: ${input.grade}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "AI literacy exercise response flagged unsafe on input moderation", `(exerciseType: ${input.exerciseType}, grade: ${input.grade})`),
     });
     return neutralBlockedResult(input.rubric);
   }
@@ -141,11 +142,12 @@ Return ONLY valid JSON — no preamble, no code fences:
     aiUsage: {
       route: "lib/grading/gradeAILiteracy",
       feature: "grading",
+      schoolId: input.schoolId ?? null,
       requestType: `ai_literacy_grade_${input.exerciseType}`,
     },
   });
 
-  if (result.stopIssue) return neutralBlockedResult(input.rubric);
+  if (result.stopIssue || result.budgetBlocked) return neutralBlockedResult(input.rubric);
   const parsed = safeParseJSON(result.content);
   const rawCriteria = (parsed.criteria ?? {}) as Record<
     string,
@@ -169,12 +171,11 @@ Return ONLY valid JSON — no preamble, no code fences:
   }
 
   const feedbackText = [feedback, ...Object.values(breakdown).map((b) => b.comment)].join("\n");
-  const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor" });
+  const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor", schoolId: input.schoolId });
   if (outputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.grading.gradeAILiteracy",
-      reason: `AI literacy grading output flagged unsafe for a K-12 audience (exerciseType: ${input.exerciseType}, grade: ${input.grade}).`,
-      priority: "HIGH",
+      ...safetyAlert(outputVerdict, "AI literacy grading output flagged unsafe for a K-12 audience", `(exerciseType: ${input.exerciseType}, grade: ${input.grade})`),
     });
     return neutralBlockedResult(input.rubric);
   }

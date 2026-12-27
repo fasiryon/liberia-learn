@@ -34,7 +34,7 @@ function stripFences(raw: string): string {
   return raw.trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
 }
 
-export async function detectLanguage(text: string): Promise<string> {
+export async function detectLanguage(text: string, schoolId?: string | null): Promise<string> {
   if (!text || !text.trim()) return "en";
   const key = cacheKey("detect", "-", "-", text);
   const cached = cacheGet(key);
@@ -47,8 +47,10 @@ export async function detectLanguage(text: string): Promise<string> {
       ],
       maxTokens: 20,
       responseFormat: "json",
-      aiUsage: { route: "agent/translation", feature: "agent_platform" as never, requestType: "agent_detect_language" },
+      aiUsage: { route: "agent/translation", feature: "curriculum", schoolId: schoolId ?? null, requestType: "agent_detect_language" },
     });
+    // Not an answer. It must not be remembered as one.
+    if (completion.budgetBlocked) throw new Error("ai_limit_reached");
     const parsed = JSON.parse(stripFences(completion.content)) as { lang?: string };
     const lang = (parsed.lang || "en").toLowerCase().slice(0, 5);
     cacheSet(key, lang);
@@ -61,7 +63,7 @@ export async function detectLanguage(text: string): Promise<string> {
   }
 }
 
-export async function translateToEnglish(text: string, sourceLang: string): Promise<string> {
+export async function translateToEnglish(text: string, sourceLang: string, schoolId?: string | null): Promise<string> {
   if (!text || !text.trim() || sourceLang === "en") return text;
   const key = cacheKey("toEn", sourceLang, "en", text);
   const cached = cacheGet(key);
@@ -74,8 +76,10 @@ export async function translateToEnglish(text: string, sourceLang: string): Prom
       ],
       maxTokens: 800,
       responseFormat: "json",
-      aiUsage: { route: "agent/translation", feature: "agent_platform" as never, requestType: "agent_translate_to_en" },
+      aiUsage: { route: "agent/translation", feature: "curriculum", schoolId: schoolId ?? null, requestType: "agent_translate_to_en" },
     });
+    // Not an answer. It must not be remembered as one.
+    if (completion.budgetBlocked) throw new Error("ai_limit_reached");
     const parsed = JSON.parse(stripFences(completion.content)) as { text?: string };
     const out = parsed.text || text;
     cacheSet(key, out);
@@ -88,7 +92,7 @@ export async function translateToEnglish(text: string, sourceLang: string): Prom
   }
 }
 
-export async function translateFromEnglish(text: string, targetLang: string): Promise<string> {
+export async function translateFromEnglish(text: string, targetLang: string, schoolId?: string | null): Promise<string> {
   if (!text || !text.trim() || targetLang === "en") return text;
   const key = cacheKey("fromEn", "en", targetLang, text);
   const cached = cacheGet(key);
@@ -104,8 +108,10 @@ export async function translateFromEnglish(text: string, targetLang: string): Pr
       ],
       maxTokens: 800,
       responseFormat: "json",
-      aiUsage: { route: "agent/translation", feature: "agent_platform" as never, requestType: "agent_translate_from_en" },
+      aiUsage: { route: "agent/translation", feature: "curriculum", schoolId: schoolId ?? null, requestType: "agent_translate_from_en" },
     });
+    // Not an answer. It must not be remembered as one.
+    if (completion.budgetBlocked) throw new Error("ai_limit_reached");
     const parsed = JSON.parse(stripFences(completion.content)) as { text?: string };
     const out = parsed.text || text;
     cacheSet(key, out);

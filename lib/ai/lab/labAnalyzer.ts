@@ -3,6 +3,7 @@ import { routedCompletion } from "@/lib/ai/router";
 import { buildPrompt } from "@/lib/ai/promptRegistry";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 const LabAnalysisSchema = z.object({
   suggestedScore: z.number().min(0).max(100),
@@ -23,10 +24,12 @@ export type LabAnalysis = z.infer<typeof LabAnalysisSchema>;
  * from student assistance (aiAssistUsed), which this module does not decide.
  */
 export type LabScoreProvenance = { scorer: "AI_MODEL"; status: "PROVISIONAL"; model: string | null };
+/** AI_LIMIT: the spending limit was reached. The pupil's work is still handed in, for the teacher to review. */
+export type WithheldReason = "INPUT_MODERATION" | "OUTPUT_MODERATION" | "AI_LIMIT";
 export type LabAnalysisResult = Omit<LabAnalysis, "suggestedScore"> & {
   status: "ANALYZED" | "WITHHELD";
   suggestedScore: number | null;
-  withheldReason: "INPUT_MODERATION" | "OUTPUT_MODERATION" | null;
+  withheldReason: WithheldReason | null;
   scoreProvenance: LabScoreProvenance | null;
 };
 
@@ -39,7 +42,7 @@ export type LabDefinition = {
   connectionToLesson?: string;
 };
 
-function safeFallbackAnalysis(reason: "INPUT_MODERATION" | "OUTPUT_MODERATION"): LabAnalysisResult {
+function safeFallbackAnalysis(reason: WithheldReason): LabAnalysisResult {
   return {
     status: "WITHHELD",
     withheldReason: reason,
@@ -50,7 +53,9 @@ function safeFallbackAnalysis(reason: "INPUT_MODERATION" | "OUTPUT_MODERATION"):
     whatWentWell: ["Your teacher will review this lab directly."],
     areasToImprove: ["Ask your teacher for feedback on this submission."],
     connectionToStandard: "Not available. Please ask your teacher.",
-    teacherNote: "AI feedback was blocked by the safety moderation check and needs manual review.",
+    teacherNote: reason === "AI_LIMIT"
+      ? "There is no AI feedback because the AI limit was reached. Please review this work directly."
+      : "AI feedback was blocked by the safety moderation check and needs manual review.",
   };
 }
 
@@ -69,15 +74,25 @@ export async function analyzeLabSession(params: {
   observations: Record<string, any>;
   conclusions: string;
   gradeLevel: number;
+  schoolId?: string | null;
+  studentId?: string | null;
 }): Promise<LabAnalysisResult> {
-  const inputVerdict = await moderateText(params.conclusions, "input", { audience: "minor" });
+  const aiUsage = {
+    route: "lib/ai/lab/labAnalyzer",
+    feature: "labs" as const,
+    schoolId: params.schoolId ?? null,
+    userId: params.studentId ?? null,
+    studentId: params.studentId ?? null,
+    requestType: "lab_analysis",
+    promptKey: "lab.analysis.user",
+  };
+  const inputVerdict = await moderateText(params.conclusions, "input", { audience: "minor", schoolId: params.schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.ai.lab.labAnalyzer",
-      reason: `Lab session conclusions flagged unsafe on input moderation (lab: ${params.lab.title}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "Lab session conclusions flagged unsafe on input moderation", `(lab: ${params.lab.title})`),
     });
-    return safeFallbackAnalysis("INPUT_MODERATION");
+    return safeFallbackAnalysis(inputVerdict.limitReached ? "AI_LIMIT" : "INPUT_MODERATION");
   }
 
   const messages = [
@@ -102,7 +117,9 @@ export async function analyzeLabSession(params: {
     forceSmartTier: true,
     maxTokens: 900,
     messages,
+    aiUsage,
   });
+  if (result.budgetBlocked) return safeFallbackAnalysis("AI_LIMIT");
 
   function parseAnalysis(raw: string): LabAnalysis {
     let text = raw.trim();
@@ -124,7 +141,7 @@ export async function analyzeLabSession(params: {
   // Output moderation, same pattern as runtime.ts and groundedAnswerService:
   // one regeneration attempt with an explicit K-12 safety instruction, then
   // escalate and return a safe fallback if still unsafe on retry.
-  const out1 = await moderateText(extractFeedbackText(analysis), "output", { audience: "minor" });
+  const out1 = await moderateText(extractFeedbackText(analysis), "output", { audience: "minor", schoolId: params.schoolId });
   if (out1.verdict !== "SAFE") {
     messages.push(
       { role: "user" as const, content: JSON.stringify(analysis) },
@@ -135,21 +152,24 @@ export async function analyzeLabSession(params: {
       }
     );
     try {
-      const retryResult = await routedCompletion({ forceSmartTier: true, maxTokens: 900, messages });
+      // Another try cannot help when the check itself did not run.
+      if (out1.limitReached) throw new Error("ai_limit_reached");
+      const retryResult = await routedCompletion({ forceSmartTier: true, maxTokens: 900, messages, aiUsage });
+      if (retryResult.budgetBlocked) throw new Error("ai_limit_reached");
       const retryAnalysis = parseAnalysis(retryResult.content);
-      const out2 = await moderateText(extractFeedbackText(retryAnalysis), "output", { audience: "minor" });
+      const out2 = await moderateText(extractFeedbackText(retryAnalysis), "output", { audience: "minor", schoolId: params.schoolId });
       if (out2.verdict !== "SAFE") {
         throw new Error("still_unsafe_after_retry");
       }
       analysis = retryAnalysis;
       model = typeof retryResult.model === "string" ? retryResult.model : model;
     } catch {
+      // Told by the first check: a finding stays a finding, even when the limit then stopped the second try.
       await enqueueEscalation({
         agentName: "lib.ai.lab.labAnalyzer",
-        reason: `Lab session AI feedback flagged unsafe twice for a K-12 audience (lab: ${params.lab.title}).`,
-        priority: "HIGH",
+        ...safetyAlert(out1, "Lab session AI feedback flagged unsafe twice for a K-12 audience", `(lab: ${params.lab.title})`),
       });
-      return safeFallbackAnalysis("OUTPUT_MODERATION");
+      return safeFallbackAnalysis(out1.limitReached ? "AI_LIMIT" : "OUTPUT_MODERATION");
     }
   }
 

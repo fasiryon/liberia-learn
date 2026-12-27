@@ -109,6 +109,7 @@ import { generateCurriculumLessonV2, type CandidateDraftOutcome } from "@/lib/cu
 import type { AssemblyOutcome } from "@/lib/curriculum/v2/assemble";
 import { V4_REFUSAL_CODES } from "@/lib/curriculum/v2/lessonRules";
 import { parseCandidateLessonV2 } from "@/lib/curriculum/v2/parse";
+import { withoutNulls } from "@/lib/curriculum/v2/enforcedFormat";
 import type { AuthoringContext } from "@/lib/curriculum/v2/authoringContext";
 import { ageBandForGrade } from "@/lib/curriculum/v2/authoringContext";
 import { factoryValidation } from "../v4/registryValidation";
@@ -168,6 +169,11 @@ export type ModelFactoryInput = { blueprint: UnitBlueprint; context?: AuthoringC
   /** Check the order's own lesson rules as soon as the lesson is written, and refuse it there. Every paid run sets this, so
    * the other documents are never paid for on top of an incomplete lesson. The final package check runs either way. */
   refuseIncompleteLesson?: boolean;
+  /** Owner 12-25: practise the lesson step only, with this many tries (2 to 5). Every later role stops before any call, so
+   * such a run can never produce a package. Without it a role keeps its two attempts. */
+  lessonPractice?: { attempts: number };
+  /** A full run may give the lesson step 2 to 5 tries, inside the same calls and money. Every other role keeps its two. */
+  lessonAttempts?: number;
   complete: ModelComplete; recordedAt: string };
 export type ModelReceipt = { sequence: number; provider: PinnedProvider; model: string; family: string;
   promptKey: string; promptVersion: string; promptHash: string; requestHash: string; responseHash: string;
@@ -204,6 +210,15 @@ export function withoutFormativeKeys(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([k]) => k !== "formativeKey").map(([k, v]) => [k, withoutFormativeKeys(v)]));
 }
+/** All calls of one run together. 39 calls of 90 seconds are 58.5 minutes, so the time limit never stops a run that its call limit allows. */
+export const RUN_TIME_LIMIT_MS = 60 * 60_000;
+/** Two attempts, or the number set for a practice or a full run (never both); anything outside 2 to 5 is refused. */
+const lessonAttempts = (input: Pick<ModelFactoryInput, "lessonPractice" | "lessonAttempts">): number => {
+  if (input.lessonPractice && input.lessonAttempts !== undefined) throw new Error("factory_lesson_practice_invalid");
+  const attempts = input.lessonPractice?.attempts ?? input.lessonAttempts ?? 2;
+  if (!Number.isInteger(attempts) || attempts < 2 || attempts > 5) throw new Error("factory_lesson_practice_invalid");
+  return attempts;
+};
 /** One derivation of a run's identity, shared by the executors (section receipts) and the proof (runId). */
 export const executionIdFor = (input: Pick<ModelFactoryInput, "runId" | "recordedAt">, blueprint: UnitBlueprint) =>
   input.runId ?? `model-${blueprint.contentHash.slice(0, 16)}-${responseHash(input.recordedAt).slice(0, 12)}`;
@@ -277,10 +292,10 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
     if (!usage?.promptKey || !usage.promptVersion || !usage.promptHash) throw new Error("factory_prompt_provenance_required");
     const maxTokens = usage.promptKey === "curriculum.v2.lesson" ? budget.lessonMaxOutputTokens ?? budget.maxOutputTokens : budget.maxOutputTokens;
     // UTF-8 bytes plus message framing is a conservative upper bound, not average token usage.
-    const inputBound = Buffer.byteLength(JSON.stringify(options.messages), "utf8") + 1024;
+    const inputBound = Buffer.byteLength(JSON.stringify(options.messages), "utf8") + 1024 + (options.responseSchema ? Buffer.byteLength(JSON.stringify(options.responseSchema), "utf8") : 0);
     const tokenBound = inputBound + maxTokens;
     const costBound = (inputBound * config.input + maxTokens * config.output) / 1e6;
-    if (Date.now() - started > 30 * 60_000 || calls + 1 > budget.calls || tokens + tokenBound > budget.tokens || usd + costBound > budget.usd) throw new Error("factory_budget_exhausted");
+    if (Date.now() - started > RUN_TIME_LIMIT_MS || calls + 1 > budget.calls || tokens + tokenBound > budget.tokens || usd + costBound > budget.usd) throw new Error("factory_budget_exhausted");
     // Failed calls retain the reservation: their actual provider charge is unknown.
     calls++; tokens += tokenBound; usd += costBound;
     const request = { ...options, maxTokens, modelOverride: config.model };
@@ -332,8 +347,8 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
   const protectedDerivation = new Map<string, ProtectedSectionRecord[]>();
   const requestHashOf = (request: RouterOptions & { provider: PinnedProvider }) =>
     digest("factory-model-request/1", { ...request, maxTokens: budget.maxOutputTokens, modelOverride: PINNED_MODELS[request.provider].model });
-  function bind(task: ExecutorInput) {
-    if (task.attempt < 1 || task.attempt > 2) throw new Error("factory_repair_limit");
+  function bind(task: ExecutorInput & { role: FactoryRole }) {
+    if (task.attempt < 1 || task.attempt > (task.role === "LESSON_AUTHOR" ? lessonAttempts(input) : 2)) throw new Error("factory_repair_limit");
     if (task.blueprint.contentHash !== blueprint.contentHash || context.grade !== blueprint.grade || context.subject !== blueprint.subject ||
         context.objectives.length !== blueprint.objectives.length ||
         blueprint.objectives.some(objective => !context.objectives.some(bound => bound.id === objective.id && bound.statement === objective.statement))) throw new Error("factory_context_binding_mismatch");
@@ -422,10 +437,12 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
   };
   // Why the last lesson was refused, as closed codes. Without this a second paid attempt repeats the first request word for word.
   let lessonRefusal: readonly string[] = [], lessonReply: string | null = null;
-  const lastReply = () => { const recorded = transcript.at(-1); return recorded?.kind === "COMPLETED" ? recorded.response.content : null; };
+  // Only the OpenAI pin enforces a format here; another writer keeps the plain JSON request.
+  const enforceFormat = roleProviders.LESSON_AUTHOR === "openai" && !!blueprint.instructionStandard;
+  const lastReply = () => { const recorded = transcript.at(-1); return recorded?.kind === "COMPLETED" ? enforceFormat ? withoutNulls(recorded.response.content) : recorded.response.content : null; };
   const execute = (role: FactoryRole) => async (task: ExecutorInput): Promise<ResourceDraft[]> => {
     if (role === "GOVERNANCE_RELEASE") return [];
-    bind(task);
+    bind({ ...task, role });
     if (role === "INDEPENDENT_QUALITY_REVIEWER") {
       reviewEvidence.push(await runFactoryReviewPanel({ artifacts: task.dependencies, authors,
         evaluate: roleProviders.INDEPENDENT_QUALITY_REVIEWER, critique: input.critiqueProvider ?? "grok", complete }));
@@ -436,9 +453,10 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
     // role. canary-1 dispatched the empty CURRICULUM_ARCHITECT, the model invented 11 plan-metadata resources twice, and the
     // run failed. The manager's set-equality check is unchanged (0 drafts expected, 0 returned); validation is not relaxed.
     if (!resources.length) return [];
+    if (input.lessonPractice && role !== "LESSON_AUTHOR") throw new Error("factory_lesson_practice_only");
     if (role === "LESSON_AUTHOR") {
       const lessonRules = lessonRequirementsOf(orderRules);
-      const options = { standard: blueprint.instructionStandard ? "V4" as const : "V2_LEGACY" as const,
+      const options = { standard: blueprint.instructionStandard ? "V4" as const : "V2_LEGACY" as const, enforceFormat,
         ...(lessonRules ? { lessonRequirements: lessonRequirementRules(lessonRules) } : {}), validation: teachingValidation, now: () => new Date(input.recordedAt), complete: (options: RouterOptions) => complete({ ...options, provider: roleProviders[role] }) };
       // The manager's own checks of the finished lesson, by code only (`<code>:<detail>`); a code outside the closed family is dropped.
       const managerCodes = (task.previousFailures.at(-1) ?? "").split(";").map(code => code.trim().split(":")[0])
@@ -461,7 +479,7 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
       lessonReply = lastReply();
       const unmetIn = (scenes: unknown) => lessonRules && input.refuseIncompleteLesson ? [...new Set(checkLessonCompleteness(resources[0].id, { scenes } as never, lessonRules).map(lessonFindingCode))] : [];
       if (outcome.status === "REJECTED" && lessonReply) {
-        // There are only two attempts, so the second is told the later checks' faults too, when the lesson could be read at all.
+        // Attempts are few, so the next one is told the later checks' faults too, when the lesson could be read at all.
         try { lessonRefusal = [...lessonRefusal, ...unmetIn(parseCandidateLessonV2(lessonReply, teachingValidation).scenes)]; } catch { /* not readable: the first codes say why */ }
       }
       if (outcome.status === "REJECTED") throw new Error(`factory_lesson_rejected:${outcome.errors.join(";")}`);
@@ -588,7 +606,7 @@ export async function runModelFactory(input: ModelFactoryInput): Promise<ModelPr
     modelId: PINNED_MODELS[provider].model, sessionId: `factory-model:${role}` });
   // Step 3e: authoring, the blind solver and the rubric reviewer all run through the gated completion, and the contract
   // post-check (checkPackageV2) runs on the evidence runPackageV2 issues for this run.
-  const run = await runPackageV2({ blueprint, runId, executors, actors, maxAttempts: 2,
+  const run = await runPackageV2({ blueprint, runId, executors, actors, maxAttempts: 2, maxAttemptsByRole: { LESSON_AUTHOR: lessonAttempts(input) },
     solver: { actor: identity(evaluate, "BLIND_SOLVER"), solve: async (projection) => solverOutput.parse(JSON.parse((await executors.complete({
       provider: evaluate, responseFormat: "json", forceSmartTier: true,
       messages: [{ role: "user", content: buildPrompt(solverPrompt.key, { brief: JSON.stringify(projection) }) }],

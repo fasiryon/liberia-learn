@@ -29,8 +29,9 @@ import {
   type AiConfidence,
   type AiExplainability,
 } from "@/lib/ai/trust";
-import { moderateText } from "@/lib/agents/moderation";
+import { moderateText, type ModerationResult } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 const MIN_TOP_SIMILARITY = 0.72;
 const MIN_AVG_SIMILARITY = 0.66;
@@ -184,13 +185,18 @@ function buildWeakRetrievalAnswerForInput(
 function buildModerationBlockedAnswer(
   chunks: RetrievedChunk[],
   input: Pick<QueryInput, "role" | "question" | "subject" | "grade" | "context" | "tutorContext" | "focusQuestion">,
-  fallbackReason: "input_moderation_blocked" | "output_moderation_unsafe"
+  fallbackReason: "input_moderation_blocked" | "output_moderation_unsafe" | "ai_limit_reached" | "safety_check_failed"
 ): GroundedAnswerResult {
   const weakSources = chunks.slice(0, 3).map((chunk) => toSource(chunk, "weak"));
   const groundingScore = computeGroundingScore(weakSources.map((source) => source.similarity));
   return {
-    answer:
-      "I can't help with that question. If you need support, please talk to your teacher or a trusted adult.",
+    answer: fallbackReason === "ai_limit_reached"
+      ? "The AI helper has reached its limit for now. Please ask your teacher, or try again later."
+      : fallbackReason === "safety_check_failed"
+      ? "The AI helper could not run its safety check just now, so there is no answer to show. Please try again in a few minutes."
+      : !["STUDENT", "GUARDIAN"].includes(input.role)
+      ? "I can't help with that just now, because the safety check did not clear it. Please ask in another way, or try again."
+      : "I can't help with that question. If you need support, please talk to your teacher or a trusted adult.",
     sources: weakSources,
     retrievalWeak: true,
     hadFallback: true,
@@ -409,12 +415,9 @@ function buildAudienceInstruction(role: SessionUser["role"]): string {
   return "Answer like a grounded school assistant for teachers and administrators.";
 }
 
-function isModerationBlockedForRole(
-  verdict: Awaited<ReturnType<typeof moderateText>>["verdict"],
-  role: SessionUser["role"]
-): boolean {
-  return verdict === "UNSAFE" || (role === "STUDENT" && verdict !== "SAFE");
-}
+/** Only text that was checked and found SAFE is released, whoever asks. */
+const isModerationBlocked = ({ verdict }: ModerationResult): boolean => verdict !== "SAFE";
+const notCheckedReason = ({ limitReached, notChecked }: ModerationResult) => (limitReached ? "ai_limit_reached" as const : notChecked ? "safety_check_failed" as const : null);
 
 function buildPrompt(question: string, chunks: RetrievedChunk[], role: SessionUser["role"], tutor?: TutorContextPackage, focusQuestion?: string): string {
   const context = chunks
@@ -455,14 +458,14 @@ ${context}`;
 }
 
 export async function answerGroundedQuestion(input: QueryInput): Promise<GroundedAnswerResult> {
-  const moderationOptions = input.role === "STUDENT" ? { audience: "minor" as const } : undefined;
+  const moderationOptions = { ...(input.role === "STUDENT" || input.role === "GUARDIAN" ? { audience: input.role === "STUDENT" ? "minor" as const : "guardian" as const } : {}), schoolId: input.schoolId };
   // Conversation focus is browser-controlled too, including action-carried follow-ups.
   // Moderate every question field before cache, retrieval or answer-model construction.
   const questionInputs = [...new Set([input.question, input.focusQuestion].filter((value): value is string => value !== undefined))];
   for (const questionInput of questionInputs) {
     const verdict = await moderateText(questionInput, "input", moderationOptions);
-    if (isModerationBlockedForRole(verdict.verdict, input.role)) {
-      return buildModerationBlockedAnswer([], input, "input_moderation_blocked");
+    if (isModerationBlocked(verdict)) {
+      return buildModerationBlockedAnswer([], input, notCheckedReason(verdict) ?? "input_moderation_blocked");
     }
   }
 
@@ -588,7 +591,14 @@ export async function answerGroundedQuestion(input: QueryInput): Promise<Grounde
     // attempt with an explicit K-12 safety instruction, then escalate and
     // return no raw content if still unsafe on retry.
     const out1 = await moderateText(parsed.answer, "output", moderationOptions);
-    if (isModerationBlockedForRole(out1.verdict, input.role)) {
+    const alertWhere = `(question hash: ${cacheKey})`;
+    const notChecked = notCheckedReason(out1);
+    if (notChecked) {
+      // Another try cannot help when the check itself did not run.
+      await enqueueEscalation({ agentName: "rag.groundedAnswerService", userId: input.usageContext?.userId ?? null, ...safetyAlert(out1, "", alertWhere), schoolId: input.schoolId });
+      return buildModerationBlockedAnswer(chunks, input, notChecked);
+    }
+    if (isModerationBlocked(out1)) {
       messages.push(
         { role: "user", content: parsed.answer },
         {
@@ -617,12 +627,11 @@ export async function answerGroundedQuestion(input: QueryInput): Promise<Grounde
       const out2 = retryParsed
         ? await moderateText(retryParsed.answer, "output", moderationOptions)
         : null;
-      if (!retryParsed || !out2 || isModerationBlockedForRole(out2.verdict, input.role)) {
+      if (!retryParsed || !out2 || isModerationBlocked(out2)) {
         await enqueueEscalation({
           agentName: "rag.groundedAnswerService",
           userId: input.usageContext?.userId ?? null,
-          reason: `AI tutor output flagged unsafe twice for a K-12 audience (question hash: ${cacheKey}).`,
-          priority: "HIGH",
+          ...safetyAlert(null, "AI tutor output flagged unsafe twice for a K-12 audience", alertWhere),
           schoolId: input.schoolId,
         });
         return buildModerationBlockedAnswer(chunks, input, "output_moderation_unsafe");

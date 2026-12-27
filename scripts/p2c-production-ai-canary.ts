@@ -136,6 +136,7 @@ async function main() {
     promptVersion: prompt.version,
     promptHash: prompt.hash,
     generationCorrelationId: effectiveCorrelationId,
+    callKey: completion.callKey,
     metadata: { proofRunId: RUN_ID, proofCase: "production-canary-case-a" },
     durable: true,
   }).then(() => ({ persisted: true, error: undefined as string | undefined }))

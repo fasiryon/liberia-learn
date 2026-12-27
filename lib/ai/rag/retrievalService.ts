@@ -1,3 +1,4 @@
+import { isAiLimitError } from "@/lib/ai/directSpend";
 import { Prisma } from "@prisma/client";
 import {
   embedTextForCacheScope,
@@ -552,7 +553,9 @@ export async function retrieveRelevantChunks(
   const questionEmbedding = await embedTextForCacheScope(trimmedQuestion, {
     tenantId: input.schoolId,
     role: (input.context?.role ?? "system").toLowerCase(),
-  });
+  }).catch((error) => { if (isAiLimitError(error)) return null; throw error; });
+  // The word search beside this one is free and still works, and the answer itself has its own limit check.
+  if (!questionEmbedding) return [];
   const vectorSql = buildVectorSql(questionEmbedding);
   const effectiveLimit = Math.max(1, Math.min(input.topK ?? input.limit ?? 5, 8));
   const rawLimit = Math.max(effectiveLimit * 3, 12);

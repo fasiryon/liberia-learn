@@ -92,6 +92,8 @@ export async function POST(
         observations,
         conclusions,
         gradeLevel: lab.grade,
+        schoolId: user.schoolId,
+        studentId: user.id,
       });
 
       // AT-R-LAB: the AI outcome is never learner attainment here. A withheld analysis has no score; a model

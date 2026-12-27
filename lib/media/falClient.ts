@@ -10,7 +10,10 @@ export type FalImageResult = {
   contentType: string;
 };
 
-export class FalGenerationError extends Error {}
+export class FalGenerationError extends Error {
+  /** The request may have been carried out and charged, although no image came back. */
+  constructor(message: string, readonly mayBeBilled = false) { super(message); }
+}
 
 function falKey(): string | undefined {
   const v = process.env.FAL_KEY;
@@ -47,7 +50,7 @@ export async function generateFalImage(input: {
       signal: input.signal,
     });
   } catch (e: any) {
-    throw new FalGenerationError(`Fal request failed: ${e?.message ?? "network error"}`);
+    throw new FalGenerationError(`Fal request failed: ${e?.message ?? "network error"}`, true);
   }
 
   if (!res.ok) {
@@ -55,9 +58,9 @@ export async function generateFalImage(input: {
     throw new FalGenerationError(`Fal returned ${res.status}: ${body.slice(0, 200)}`);
   }
 
-  const data: any = await res.json();
+  const data: any = await res.json().catch(() => null);
   const image = Array.isArray(data?.images) ? data.images[0] : null;
-  if (!image?.url) throw new FalGenerationError("Fal response contained no image url");
+  if (!image?.url) throw new FalGenerationError("Fal response contained no image url", true);
   return { url: image.url, contentType: image.content_type ?? "image/jpeg" };
 }
 

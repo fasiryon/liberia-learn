@@ -6,7 +6,8 @@
 // Prompt-side negative guidance (see stylePrompts) is the first line of defense;
 // the vision gate is a paid backstop, off by default to protect the budget.
 
-import { chatStopIssue, findModel, isCallable, isServedModel, openChatRoute, outputLimitFields } from "@/lib/ai/modelRegistry";
+import { recordDirectCall } from "@/lib/ai/directSpend";
+import { chatStopIssue, estimateModelCostUsd, findModel, isCallable, isServedModel, openChatRoute, outputLimitFields } from "@/lib/ai/modelRegistry";
 
 /** `skipped`: the check is switched off. `unchecked`: it is on but gave no verdict, so the image must not be used. */
 export type QAResult = { ok: boolean; reason?: string; skipped?: boolean; unchecked?: boolean };
@@ -86,7 +87,10 @@ async function checkWith(model: string, input: { imageUrl: string; subjectFocus:
     });
     if (!res.ok) return unchecked(`HTTP ${res.status}`);
     replied = true;
-    const data: any = await res.json();
+    const data: any = await res.json().catch(() => null);
+    // Paid, whatever the verdict. Without a count, the most that this small request can use is recorded.
+    const inputTokens = isCount(data?.usage?.prompt_tokens) ? data.usage.prompt_tokens : 2000, outputTokens = isCount(data?.usage?.completion_tokens) ? data.usage.completion_tokens : 60;
+    await recordDirectCall({ route: "lib/media", requestType: "image_check", provider: "openai", model, inputTokens, outputTokens, costUsd: estimateModelCostUsd(model, inputTokens, outputTokens) });
     if (!isServedModel(model, data?.model)) return unchecked("another model answered");
     if (!isCount(data?.usage?.prompt_tokens) || !isCount(data?.usage?.completion_tokens)) return unchecked("no valid usage");
     const stopIssue = chatStopIssue(data?.choices?.[0]);

@@ -27,6 +27,7 @@ export async function generateHomeworkRubric(
 ): Promise<HomeworkRubric> {
   const homework = await prisma.homework.findUnique({
     where: { id: homeworkId },
+    include: { Class: { select: { schoolId: true } } },
   });
 
   if (!homework) throw new Error(`Homework ${homeworkId} not found`);
@@ -62,7 +63,15 @@ Return ONLY valid JSON. No backticks, no explanation.`;
       { role: "user", content: prompt },
     ],
     maxTokens: 1500,
+    aiUsage: {
+      route: "lib/ai/rubric-generator",
+      feature: "grading",
+      schoolId: homework.Class?.schoolId ?? null,
+      requestType: "homework_rubric",
+    },
   });
+  // Stop before the save below: an empty rubric must not replace the one that is there.
+  if (completion.budgetBlocked) throw new Error("ai_limit_reached");
 
   const raw = completion.content ?? "{}";
   const parsed = JSON.parse(raw);

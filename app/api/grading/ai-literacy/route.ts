@@ -130,6 +130,7 @@ export async function POST(req: Request) {
       studentPromptInstruction: exercise.studentPromptInstruction,
       rubric: exercise.rubric as { criteria: Array<{ key: string; label: string; description: string; weight: number }> },
       grade: lesson.grade,
+      schoolId: user.schoolId,
     });
 
     if (gradeResult.tooShort) {

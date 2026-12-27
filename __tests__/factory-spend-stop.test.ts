@@ -22,6 +22,13 @@ describe("fixed-allocation factory spending stop",()=>{
     await expect(run.complete(input)).rejects.toThrow(/budget/);expect(complete).not.toHaveBeenCalled();
     await expect(run.complete({...input,maxTokens:1})).rejects.toThrow();expect(complete).not.toHaveBeenCalled();
   });
+  it("reserves for the text of an enforced format before the call, like any other input",async()=>{
+    const reserved=async(extra:object)=>{const run=guard();await run.complete({...input,...extra});return Object.values(readSpendLedger(path).calls)[0].reservedMicros;};
+    initialize();const plain=await reserved({});rmSync(path,{force:true});initialize();
+    const responseSchema={name:"x",schema:{type:"object",description:"d".repeat(10_000)}};
+    const extraMicros=Buffer.byteLength(JSON.stringify(responseSchema),"utf8")*PINNED_MODELS.anthropic.input;
+    expect(Math.abs(await reserved({responseSchema})-plain-extraMicros)).toBeLessThanOrEqual(1);
+  });
   it("keeps two pilot orders in non-overlapping durable allocations and refuses duplicate/resumed claims",async()=>{
     initialize();const a=guard();await a.complete(input);a.finish();
     expect(()=>guard()).toThrow(/claimed/);

@@ -20,13 +20,14 @@ function freezeDeep<T>(value: T): T {
 /** Local, single-executor production workflow. Approval and official writers are absent. */
 export async function runFactory(input: {
   blueprint: unknown; executors: FactoryExecutors; actors?: Partial<Record<FactoryRole, AgentIdentity>>;
-  maxAttempts?: number; appendAudit: (event: FactoryEvent) => Promise<void>;
+  maxAttempts?: number; /** A role listed here gets its own number of attempts, within the same 1 to 5. */
+  maxAttemptsByRole?: Partial<Record<FactoryRole, number>>; appendAudit: (event: FactoryEvent) => Promise<void>;
   persistArtifact?: (artifact: FactoryArtifact) => Promise<void>;
   authoringOnly?: boolean;
 }): Promise<FactoryResult> {
   const blueprint = freezeDeep(parseBlueprint(input.blueprint));
-  const maxAttempts = input.maxAttempts ?? 2;
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) throw new Error("factory_attempt_budget_invalid");
+  const attemptsOf = (role?: FactoryRole) => (role && input.maxAttemptsByRole?.[role]) ?? input.maxAttempts ?? 2;
+  if ([undefined, ...FACTORY_ROLES].some((role) => !Number.isInteger(attemptsOf(role)) || attemptsOf(role) < 1 || attemptsOf(role) > 5)) throw new Error("factory_attempt_budget_invalid");
   // Validate resource order against the fixed role graph before any executor runs.
   for (const resource of blueprint.resources) {
     if (resource.role === "INDEPENDENT_QUALITY_REVIEWER" || resource.role === "GOVERNANCE_RELEASE") throw new Error("review_roles_cannot_author_resources");
@@ -69,6 +70,7 @@ export async function runFactory(input: {
       }
     }
     let succeeded = false;
+    const maxAttempts = attemptsOf(role);
     const previousFailures: string[] = [];
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const dependencies = freezeDeep(structuredClone(artifacts));

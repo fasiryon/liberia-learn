@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { logger } from "@/lib/logger";
+import { recordDirectCall, requireAiLimit, type SpendContext } from "@/lib/ai/directSpend";
+import { estimateModelCostUsd } from "@/lib/ai/modelRegistry";
 import { CANVA_MCP_URL, hasAnthropicApiKey } from "@/lib/canva/config";
 import { resolveCanvaMcpAuthorizationToken } from "@/lib/canva/canvaOAuth";
 
@@ -36,8 +38,9 @@ function extractDesignId(canvaUrl: string): string {
   return match?.[1] ?? "";
 }
 
-export async function generateCanvaAsset(prompt: string): Promise<CanvaGenerationResult> {
+export async function generateCanvaAsset(prompt: string, spend: SpendContext = {}): Promise<CanvaGenerationResult> {
   const client = getAnthropicClient();
+  await requireAiLimit(spend);
   const model = process.env.ANTHROPIC_CANVA_MODEL ?? DEFAULT_MODEL;
   const authorizationToken = await resolveCanvaMcpAuthorizationToken();
   const response = await client.beta.messages.create({
@@ -63,6 +66,9 @@ export async function generateCanvaAsset(prompt: string): Promise<CanvaGeneratio
     ],
   } as any);
 
+  const inputTokens = Number((response as any).usage?.input_tokens ?? 0), outputTokens = Number((response as any).usage?.output_tokens ?? 0);
+  await recordDirectCall({ ...spend, route: "lib/canva", requestType: "canva_design", provider: "anthropic", model, inputTokens, outputTokens, costUsd: estimateModelCostUsd(model, inputTokens, outputTokens) });
+
   const text = response.content
     .filter((block: any) => block.type === "text")
     .map((block: any) => block.text)
@@ -78,10 +84,8 @@ export async function generateCanvaAsset(prompt: string): Promise<CanvaGeneratio
     designId: extractDesignId(canvaUrl),
     text,
     model,
-    inputTokens: Number((response as any).usage?.input_tokens ?? 0),
-    outputTokens: Number((response as any).usage?.output_tokens ?? 0),
-    tokensUsed:
-      Number((response as any).usage?.input_tokens ?? 0) +
-      Number((response as any).usage?.output_tokens ?? 0),
+    inputTokens,
+    outputTokens,
+    tokensUsed: inputTokens + outputTokens,
   };
 }

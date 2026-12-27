@@ -2,11 +2,11 @@
  * Owner 12-03: verify the $25-per-run and $50-aggregate limits against retries, failures and concurrent runs.
  * Real spend-stop ledger on disk, mock transport only (no key, no provider call, no spend).
  */
-import { mkdtempSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD } from "@/scripts/content-factory-v4/liveRunCli";
+import { assertJournalsReady, checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD, replyJournalPath, usageJournalPath } from "@/scripts/content-factory-v4/liveRunCli";
 import { initializeSpendLedger, readSpendLedger } from "@/lib/content-factory/v2/spendStop";
 import { PINNED_MODELS } from "@/lib/ai/pinnedCompletion";
 
@@ -42,6 +42,58 @@ describe("per-run cap ($25) includes retries", () => {
     const file = (usd: number) => ({ schemaVersion: LIVE_ALLOCATIONS_SCHEMA_VERSION, approvalId: "X", capUsd: 50, validFrom: "2026-12-01", validTo: "2026-12-31",
       allocations: [{ id: "A", orderId: "GO-X", sourceCommit: SHA, usd, status: "AVAILABLE" as const }] });
     expect(() => checkLiveAllocation(file(26), { orderId: "GO-X", allocationId: "A", budgetUsd: 25, sourceCommit: SHA, today: "2026-12-03" })).toThrow("budget_over_allocation");
+  });
+});
+
+describe("paid text is kept when a run stops part way", () => {
+  it("writes each reply as it arrives, so a later failed call does not lose it", async () => {
+    const p = ledger(1); let n = 0;
+    const complete = live(p, async (o) => { if (n++) throw new Error("timeout"); return { ...ok(o.provider as "openai"), content: "first reply" }; });
+    await complete(req("openai", 1000)); await expect(complete(req("openai", 1000))).rejects.toThrow();
+    const kept = readFileSync(replyJournalPath(p), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(kept).toHaveLength(1); expect(kept[0]).toMatchObject({ call: "ALLOC-1:1", content: "first reply", provider: "openai" });
+  });
+  it.each([["usage", usageJournalPath], ["reply", replyJournalPath]])("a %s record that cannot be written stops all buying, and the charge stays on the books", async (_name, fileOf) => {
+    const p = ledger(1), transport = vi.fn(async (o: { provider: string }) => ok(o.provider as "openai"));
+    mkdirSync(fileOf(p)); // a folder in the way: the write really fails
+    const complete = live(p, transport);
+    for (let attempt = 0; attempt < 3; attempt += 1) await expect(complete(req("openai", 1000))).rejects.toThrow("factory_live_record_failed");
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(Object.values(readSpendLedger(p).calls)).toMatchObject([{ status: "SETTLED" }]); expect(spentMicros(p)).toBeGreaterThan(0);
+    expect(complete.recordStop()).toBe("factory_live_record_failed"); expect(() => complete.finish()).toThrow("factory_live_record_failed");
+  });
+  it("a reply that holds a key never reaches the disk, and buying stops", async () => {
+    const p = ledger(1), key = "synthetic-key-marker-1234", transport = vi.fn(async (o: { provider: string }) => ({ ...ok(o.provider as "openai"), content: `text ${key}` }));
+    const complete = createLiveCompletion({ ledgerPath: p, requestId: "ALLOC-1", orderId: "GO-X", sourceCommit: SHA, requestHash: HASH, transport: transport as never, keys: { K: key } });
+    for (let attempt = 0; attempt < 2; attempt += 1) await expect(complete(req("openai", 1000))).rejects.toThrow("factory_live_key_material_in_reply");
+    expect(transport).toHaveBeenCalledTimes(1); expect(existsSync(replyJournalPath(p))).toBe(false);
+    expect(readFileSync(usageJournalPath(p), "utf8")).not.toContain(key);
+  });
+  it("the first copy goes only to a protected folder, and never onto an older journal", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "t1-journal-")), good = path.join(root, "artifacts", "factory-live", "ledgers", "a.json");
+    expect(() => assertJournalsReady(path.join(root, "public", "a.json"), root)).toThrow("factory_live_journal_not_protected");
+    expect(() => assertJournalsReady(path.join(tmpdir(), "elsewhere", "a.json"), root)).toThrow("factory_live_journal_not_protected");
+    expect(() => assertJournalsReady(good, root)).not.toThrow();
+    mkdirSync(path.dirname(good), { recursive: true }); writeFileSync(replyJournalPath(good), "");
+    expect(() => assertJournalsReady(good, root)).toThrow("factory_live_journal_exists");
+    const src = readFileSync("scripts/content-factory-v4/liveRunCli.ts", "utf8").split("export async function runLiveCli")[1];
+    expect(src.indexOf("assertJournalsReady(")).toBeGreaterThan(0); expect(src.indexOf("assertJournalsReady(")).toBeLessThan(src.indexOf("createLiveCompletion("));
+  });
+});
+
+describe("lesson practice buys the lesson prompt only", () => {
+  it("any other prompt is refused before the ledger and the provider; the lesson still goes through", async () => {
+    const p = ledger(1), transport = vi.fn(async (o: { provider: string }) => ok(o.provider as "openai"));
+    const complete = createLiveCompletion({ ledgerPath: p, requestId: "ALLOC-1", orderId: "GO-X", sourceCommit: SHA, requestHash: HASH, transport: transport as never, lessonPractice: true });
+    const ask = (promptKey?: string) => complete({ ...(req("openai", 1000) as object), ...(promptKey ? { aiUsage: { promptKey } } : {}) } as never);
+    for (const key of ["factory.v2.assessment", undefined]) await expect(ask(key)).rejects.toThrow("factory_live_practice_prompt_not_allowed");
+    expect(transport).not.toHaveBeenCalled(); expect(readSpendLedger(p).calls).toEqual({});
+    await ask("curriculum.v2.lesson"); expect(transport).toHaveBeenCalledTimes(1);
+  });
+  it("the launcher passes the practice scope to the balance and to the gate", async () => {
+    const src = (await import("node:fs")).readFileSync("scripts/content-factory-v4/liveRunCli.ts", "utf8");
+    expect(src).toContain('scope: options.lessonPractice ? "LESSON_PRACTICE" : "FULL_PACKAGE" }');
+    expect(src).toContain("lessonPractice: options.lessonPractice !== undefined, requestId: auth.allocation.id");
   });
 });
 

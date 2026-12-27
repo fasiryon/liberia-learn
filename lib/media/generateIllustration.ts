@@ -1,7 +1,8 @@
 // Phase 4A — orchestrate one illustration: prompt -> Fal -> QA -> retry-once.
 
 import { buildIllustrationPrompt } from "./stylePrompts";
-import { generateFalImage, fetchImageBytes, FAL_COST_PER_IMAGE } from "./falClient";
+import { isAiLimitError, recordDirectCall, requireAiLimit } from "@/lib/ai/directSpend";
+import { FalGenerationError, generateFalImage, fetchImageBytes, FAL_COST_PER_IMAGE } from "./falClient";
 import { structuralGate, visionQualityCheck } from "./imageQA";
 import type { GradeBand } from "./types";
 
@@ -20,12 +21,14 @@ export type IllustrationRejection = {
   reason: string;
   attempts: number;
   cost: number; // USD spent on failed attempts
+  limitReached?: true; // the AI limit stopped it, so it can be tried again later
 };
 
 /**
  * Generate one illustration with a single retry. Every Fal call is billed, so
  * `cost` accumulates across attempts regardless of outcome. Returns bytes on
  * success, or a rejection with the reason (for the rejection log).
+ * Each paid image is recorded here, so callers must not record `cost` again.
  */
 export async function generateLessonIllustration(input: {
   subjectFocus: string;
@@ -36,6 +39,10 @@ export async function generateLessonIllustration(input: {
 }): Promise<IllustrationResult | IllustrationRejection> {
   let cost = 0;
   let lastReason = "unknown";
+  const paid = async () => {
+    cost += FAL_COST_PER_IMAGE;
+    await recordDirectCall({ route: "lib/media", requestType: "image_generation", provider: "fal", model: "fal-ai/flux/schnell", costUsd: FAL_COST_PER_IMAGE });
+  };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     const prompt = buildIllustrationPrompt({
@@ -47,14 +54,22 @@ export async function generateLessonIllustration(input: {
       photoreal: input.photoreal,
     });
 
+    try {
+      await requireAiLimit();
+    } catch (e) {
+      if (!isAiLimitError(e)) throw e;
+      return { ok: false, bytes: null, reason: (e as Error).message, attempts: attempt - 1, cost, limitReached: true };
+    }
+
     let image;
     try {
       image = await generateFalImage({ prompt });
-      cost += FAL_COST_PER_IMAGE;
     } catch (e: any) {
+      if (e instanceof FalGenerationError && e.mayBeBilled) await paid();
       lastReason = e?.message ?? "generation failed";
-      continue; // retry (no cost added — request failed)
+      continue;
     }
+    await paid();
 
     let bytes: Buffer;
     try {

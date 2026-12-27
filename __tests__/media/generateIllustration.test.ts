@@ -8,6 +8,9 @@ import { structuralGate, isVisionQAEnabled } from "@/lib/media/imageQA";
 import { generateFalImage, FalGenerationError } from "@/lib/media/falClient";
 import { generateLessonIllustration } from "@/lib/media/generateIllustration";
 
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
+vi.mock("@/lib/ai/interactionLog", () => ({ logAIInteraction: vi.fn() }));
+
 describe("buildIllustrationPrompt", () => {
   it("applies K-3 cartoon style and bans text/people", () => {
     const p = buildIllustrationPrompt({ subjectFocus: "a plant cell", subject: "SCIENCE", band: "K-3" });

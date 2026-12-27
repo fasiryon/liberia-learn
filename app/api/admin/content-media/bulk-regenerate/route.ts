@@ -56,8 +56,9 @@ export async function POST(req: Request) {
       await logAssetGenerationTelemetry({
         provider: outcome.provider ?? "none", model: outcome.category === "PHOTO" ? "curated" : "flux-schnell",
         assetType: "lesson_media_bulk", tenantId: null, route: "admin.content-media.bulk-regenerate",
-        startTime: start, endTime: new Date(), success: outcome.status !== "FAILED",
-        estimatedCostUSD: outcome.cost, metadata: { contentId: lesson.contentId, category: outcome.category },
+        startTime: start, endTime: new Date(), success: outcome.status !== "FAILED" && outcome.status !== "PENDING",
+        estimatedCostUSD: 0, // Each paid picture was recorded when it was made.
+        metadata: { costUSD: outcome.cost, contentId: lesson.contentId, category: outcome.category },
       });
       cost += outcome.cost;
       if (outcome.status === "GENERATED") generated++;

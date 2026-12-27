@@ -77,6 +77,7 @@ export async function POST(req: Request) {
       essayText,
       grade: lesson.grade,
       subject: lesson.subject,
+      schoolId: user.schoolId,
       prompt: promptId ?? lesson.title ?? "Write an essay based on what you learned.",
     });
 
