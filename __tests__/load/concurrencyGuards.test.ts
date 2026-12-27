@@ -158,6 +158,8 @@ describe("Concurrency Guard 4 — 100 concurrent student submissions", () => {
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    // Sessions for a linked lab are made in one transaction, behind a lock.
+    $transaction:        async (work: (tx: unknown) => unknown) => work({ $executeRaw: async () => 0, labSession: { findMany: async () => [], createMany: mockLabSessionCreateMany } }),
     class:               { findUnique: mockClassFindUnique, findMany: mockClassFindMany },
     teacherAssignment:   { findMany: async () => [] },
     homework:            { findMany: async () => [] },
@@ -597,6 +599,8 @@ describe("Concurrency Guard 3 — Lab session race condition safety", () => {
     // School A gets 2 sessions, school B gets 3 — no cross-contamination
     expect(body1.sessionCount).toBe(2);
     expect(body2.sessionCount).toBe(3);
+    const made = mockLabSessionCreateMany.mock.calls.map(([args]: any) => args.data.map((row: any) => `${row.schoolId} ${row.studentId}`)).sort();
+    expect(made).toEqual([["school-A student-A1", "school-A student-A2"], ["school-B student-B1", "school-B student-B2", "school-B student-B3"]]);
   });
 });
 
