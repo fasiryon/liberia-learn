@@ -44,6 +44,7 @@ const NOT_MEASURED_REASONS = new Set([
   "lesson_lookup_failed",
   "budget_blocked",
   "ai_limit_reached",
+  "safety_check_failed",
   "llm_request_failed",
 ]);
 
