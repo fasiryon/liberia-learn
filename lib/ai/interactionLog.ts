@@ -46,6 +46,8 @@ export type LogAIInteractionInput = {
   originalTimestamp?: Date | string | null;
   syncReceivedAt?: Date | string | null;
   dedupeKey?: string | null;
+  /** Names one paid call. Every call has its own, so each cost is saved once. A second record of the same call must pass the same key. */
+  callKey?: string | null;
   sourceEventId?: string | null;
   metadata?: JsonObject | null;
   durable?: boolean;
@@ -211,6 +213,10 @@ export async function logAIInteraction(input: LogAIInteractionInput) {
   // dedupeKey rows (every call that mints neither) are unaffected by the
   // constraint.
   //
+  // callKey comes first. A job makes several paid calls under one correlation
+  // id, and a replayed request pays again under one dedupeKey. Keyed on either
+  // of those, only the first cost would be saved and count towards the caps.
+  //
   // Idempotent insert: try to create; if the database reports a unique
   // violation on dedupeKey, another writer already won -- fetch and reuse
   // that row instead of inserting a second one. This is atomic at the
@@ -219,8 +225,8 @@ export async function logAIInteraction(input: LogAIInteractionInput) {
   // number of concurrent processes, not just within one.
   //
   // A repeated *persistence attempt* for the same invocation (same
-  // dedupeKey) coalesces to one row. A genuine *new* provider call always
-  // gets its own correlation id from routedCompletion, so distinct real
+  // key) coalesces to one row. A genuine *new* provider call always gets
+  // its own callKey from routedCompletion, so distinct real
   // calls -- even with byte-identical prompt/model/evidence -- are never
   // coalesced; nothing here dedupes on content.
   function isDedupeKeyUniqueViolation(error: unknown): boolean {
@@ -278,7 +284,7 @@ export async function logAIInteraction(input: LogAIInteractionInput) {
   async function resolveInteractionRow(): Promise<{ id: string; isNew: boolean } | null> {
     if (!aiInteractionModel?.create) return null;
     const correlationId = input.generationCorrelationId?.trim() || null;
-    const dedupeKey = input.dedupeKey?.trim() || correlationId;
+    const dedupeKey = input.callKey?.trim() || input.dedupeKey?.trim() || correlationId;
 
     if (!dedupeKey) {
       // No idempotency key available for this call at all (e.g. a

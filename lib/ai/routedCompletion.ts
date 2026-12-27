@@ -77,6 +77,8 @@ export interface RouterResult {
    */
   stopIssue?: StopIssue;
   generationCorrelationId?: string;
+  /** Names this one call in the cost record. A caller that writes its own record of the call passes it on, so the cost counts once. */
+  callKey?: string;
 }
 
 function completionTimeoutMs(aiUsage?: AiUsageContext) {
@@ -149,6 +151,7 @@ function buildTelemetryInput(
     stopIssue?: StopIssue;
   },
   fallbackUsed: boolean,
+  callKey: string,
   attempts: readonly Attempt[] = []
 ): LogAIInteractionInput {
   const registeredPrompt = usage.promptKey
@@ -191,6 +194,7 @@ function buildTelemetryInput(
     originalTimestamp: usage.originalTimestamp ?? null,
     syncReceivedAt: usage.syncReceivedAt ?? null,
     dedupeKey: usage.dedupeKey ?? null,
+    callKey,
     sourceEventId: usage.sourceEventId ?? null,
     metadata: completion.stopIssue || attempts.length
       ? { ...usage.metadata, ...(completion.stopIssue ? { stopIssue: completion.stopIssue } : {}), ...(attempts.length ? { attempts } : {}) }
@@ -342,6 +346,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
     ? { tier: "smart" as Tier, reason: "forced" }
     : classifyMessage(lastUserMsg);
 
+  const callKey = `ai-call:${randomUUID()}`;
   const maxTokens = opts.maxTokens ?? 512;
   const timeoutMs = completionTimeoutMs(opts.aiUsage);
   if (opts.aiUsage) {
@@ -357,7 +362,8 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
             model: "budget_guard",
             tier: classification.tier,
           },
-          true
+          true,
+          callKey
         )
       );
       if (provenanceWritersEnabled()) {
@@ -379,6 +385,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
         estimatedCostUSD: 0,
         budgetBlocked: true,
         generationCorrelationId: opts.aiUsage.generationCorrelationId ?? undefined,
+        callKey,
       };
     }
   }
@@ -446,7 +453,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
 
   if (opts.aiUsage) {
     const interactionLog = logAIInteraction(
-      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, attempts)
+      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, callKey, attempts)
     );
     // An uncertain cost is written down before the caller continues, so the next budget check sees it.
     if (attempts.length || (opts.aiUsage.feature === "curriculum" && provenanceWritersEnabled())) {
@@ -461,5 +468,6 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   return {
     ...response,
     generationCorrelationId: opts.aiUsage?.generationCorrelationId ?? undefined,
+    callKey,
   };
 }

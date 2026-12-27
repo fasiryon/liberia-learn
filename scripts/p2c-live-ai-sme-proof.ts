@@ -221,6 +221,7 @@ async function persistTelemetry(input: {
   inputTokens: number;
   outputTokens: number;
   estimatedCostUSD: number;
+  callKey?: string;
 }): Promise<{ persisted: boolean; error?: string }> {
   try {
     await logAIInteraction({
@@ -236,6 +237,7 @@ async function persistTelemetry(input: {
       promptVersion: input.promptVersion,
       promptHash: input.promptHash,
       generationCorrelationId: input.invocationId,
+      callKey: input.callKey,
       metadata: { proofRunId: RUN_ID, proofCase: input.caseName },
       durable: true,
     });
@@ -314,6 +316,7 @@ async function callAndValidate(input: {
   const effectiveCorrelationId = completion.generationCorrelationId ?? invocationId;
   const telemetry = await persistTelemetry({
     invocationId: effectiveCorrelationId,
+    callKey: completion.callKey,
     caseName: input.caseName,
     promptKey: prompt.key,
     promptVersion: prompt.version,
