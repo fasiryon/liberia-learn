@@ -83,10 +83,12 @@ export async function processLessonMedia(
   const photoreal = category === "PHOTO";
   const hero = await generateLessonIllustration({ subjectFocus: input.title ?? input.subject, subject: input.subject, band, photoreal });
   budget -= hero.cost;
-  if (!hero.ok) {
+  if (hero.ok === false) {
+    // Not a failed picture: nothing about the lesson changes, and it can be tried again later.
+    if (hero.limitReached) return { category, status: "PENDING", cost: hero.cost, provider: "fal", inlineCount: 0, reason: hero.reason, update: {} };
     return {
       category, status: "FAILED", cost: hero.cost, provider: "fal", inlineCount: 0,
-      reason: "reason" in hero ? hero.reason : "unknown",
+      reason: hero.reason,
       update: { imageCategory: category, imageGenerationStatus: "FAILED", imageGenerationCost: hero.cost },
     };
   }

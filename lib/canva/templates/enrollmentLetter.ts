@@ -66,7 +66,8 @@ The letter should:
 - Use formal letter formatting
 - Include "LiberiaLearn" in the footer
 
-Return the Canva design URL.`
+Return the Canva design URL.`,
+      { schoolId, userId: requestedBy },
     );
 
     const updated = await prisma.generatedDocument.update({

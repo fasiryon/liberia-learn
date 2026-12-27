@@ -64,7 +64,8 @@ The permission slip should:
 - Be clear and easy to read
 - Include "LiberiaLearn" branding
 
-Return the Canva design URL.`
+Return the Canva design URL.`,
+      { schoolId, userId: requestedBy },
     );
 
     const updated = await prisma.generatedDocument.update({

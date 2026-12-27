@@ -144,6 +144,7 @@ export async function POST(req: Request) {
         subject: body.subject,
         completionDate: completedAt.toISOString().slice(0, 10),
         certificateId: certificate.certificateCode,
+        schoolId: student.user.schoolId,
       });
       await prisma.certificate.update({
         where: { id: certificate.id },

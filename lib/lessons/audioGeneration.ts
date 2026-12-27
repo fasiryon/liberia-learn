@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { isAiLimitError, recordDirectCall, requireAiLimit } from "@/lib/ai/directSpend";
 import { logAIInteraction } from "@/lib/ai/interactionLog";
 import { enqueueJob, isQueueConfigured, JobType } from "@/lib/queue";
 import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
@@ -144,9 +145,9 @@ export async function queueLessonAudioGeneration(input: {
     requestType: "tts_generation_queued",
     model: narrationModel(voice),
     provider: "openai",
-    estimatedCostUSD: estimatedCostUsd,
+    estimatedCostUSD: 0, // Nothing is paid yet. Each section is recorded when it is made.
     contentVersion: input.contentVersion,
-    metadata: { voice, status: "PENDING" },
+    metadata: { voice, status: "PENDING", expectedCostUSD: estimatedCostUsd },
   });
 
   if (isQueueConfigured()) {
@@ -203,6 +204,8 @@ export async function generateLessonAudioNow(input: {
     ? parseAudioParts(existing?.audioParts)
     : [];
 
+  if (chunks.some((chunk, index) => !isKept(existingParts.find((part) => part.partNumber === index + 1), chunk))) await requireAiLimit({ schoolId: input.schoolId });
+
   // Finished audio is replaced only by new audio that is ready, so a failure or a held clip leaves it playing.
   const keepsPrior = existing?.status === "GENERATED" && Boolean(existing.storageUrl);
   if (!keepsPrior) await prisma.lessonAudio.upsert({
@@ -244,6 +247,7 @@ export async function generateLessonAudioNow(input: {
     try {
       const { spoken } = applyPronunciations(chunks[index]);
       const audioBuffer = await provider.generateMp3({ text: spoken, voice });
+      await recordDirectCall({ route: "/worker/lesson-audio", requestType: "tts_section", schoolId: input.schoolId, userId: input.userId, contentId: input.lessonId, lessonId: input.lessonId, provider: "openai", model: narrationModel(voice), contentVersion: input.contentVersion, costUsd: estimateTtsCostUsd(spoken, voice), metadata: { voice, partNumber } });
       const check = provider.transcribe ? { ...checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)), assetSha256: sha256Bytes(audioBuffer) } : undefined;
       totalBytes += audioBuffer.byteLength;
       const path = lessonAudioObjectPath({
@@ -348,7 +352,7 @@ export async function generateLessonAudioNow(input: {
     requestType: "tts_generation_completed",
     model: narrationModel(voice),
     provider: "openai",
-    estimatedCostUSD: estimatedCostUsd,
+    estimatedCostUSD: 0, // Each section was recorded when it was made.
     contentVersion: input.contentVersion,
     metadata: { voice, byteLength: totalBytes, partCount: audioParts.length },
   });
@@ -405,6 +409,12 @@ export async function processPendingLessonAudio(limit = 1) {
       });
       results.push({ lessonId: row.lessonId, status: record.status });
     } catch (error: any) {
+      if (isAiLimitError(error)) {
+        // Back in the queue as it was. The other lessons would be stopped too.
+        await prisma.lessonAudio.update({ where: { id: row.id }, data: { status: "PENDING" } }).catch(() => {});
+        results.push({ lessonId: row.lessonId, status: "PENDING", error: error.message });
+        break;
+      }
       await prisma.lessonAudio.update({ where: { id: row.id }, data: { status: "FAILED" } }).catch(() => {});
       results.push({ lessonId: row.lessonId, status: "FAILED", error: error?.message ?? "Audio generation failed." });
     }

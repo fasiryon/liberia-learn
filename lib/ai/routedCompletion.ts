@@ -1,5 +1,6 @@
 import { getOpenAIClientOrThrow } from "@/lib/ai/openaiClient";
 import { checkBudget } from "@/lib/ai/budgetGuard";
+import { recordDirectCall, requireAiLimit, type SpendContext } from "@/lib/ai/directSpend";
 import {
   logAIInteraction,
   type AiBudgetFeature,
@@ -282,6 +283,7 @@ function normalizeEmbeddingText(input: string): string {
 }
 
 type RoutedEmbeddingOptions = {
+  spend?: SpendContext;
   input: string | string[];
   model?: string;
 };
@@ -295,7 +297,7 @@ export function routedEmbedding(
   opts: { input: string; model?: string }
 ): Promise<{ model: string; embedding: number[] }>;
 export function routedEmbedding(
-  opts: { input: string[]; model?: string }
+  opts: { input: string[]; model?: string; spend?: SpendContext }
 ): Promise<{ model: string; embedding: number[][] }>;
 export async function routedEmbedding(
   opts: RoutedEmbeddingOptions
@@ -305,10 +307,14 @@ export async function routedEmbedding(
     : normalizeEmbeddingText(opts.input);
 
   const client = getOpenAIClientOrThrow();
+  await requireAiLimit(opts.spend);
   const response = await client.embeddings.create({
     model: opts.model ?? EMBEDDING_MODEL,
     input: normalizedInput,
   });
+  const characters = Array.isArray(normalizedInput) ? normalizedInput.join("").length : normalizedInput.length;
+  const inputTokens = response.usage?.total_tokens ?? Math.ceil(characters / 3), model = opts.model ?? EMBEDDING_MODEL;
+  await recordDirectCall({ ...opts.spend, route: "lib/ai/embedding", requestType: "embedding", provider: "openai", model, inputTokens, outputTokens: 0, costUsd: estimateModelCostUsd(model, inputTokens, 0) });
 
   if (Array.isArray(normalizedInput)) {
     const embedding = response.data.map((item) => item.embedding);
