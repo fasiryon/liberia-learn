@@ -160,6 +160,17 @@ describe("POST /api/teacher/lessons", () => {
     });
   });
 
+  it.each(["curriculumV2", "lessonExperience"])("does not write over a lesson made of steps (%s)", async (key) => {
+    const stored = { id: "content-1", contentId: "lesson-1", teacherCreated: true, editedById: "teacher-1", schoolId: "school-1",
+      payload: { createdByUserId: "teacher-1", copiedByUserId: "teacher-1", [key]: { scenes: [{ id: "s1" }] } } };
+    mockCurriculumFindUnique.mockResolvedValue(stored);
+    mockCurriculumUpdate.mockResolvedValue(stored);
+    const res = await POST(makeReq({ ...wordsOnly, contentId: "lesson-1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This lesson is made of steps. Saving from this page would remove them, so nothing was changed." });
+    expect(mockCurriculumUpdate).not.toHaveBeenCalled();
+  });
+
   it("queues embeddings when SQS is configured", async () => {
     mockIsQueueConfigured.mockReturnValue(true);
 

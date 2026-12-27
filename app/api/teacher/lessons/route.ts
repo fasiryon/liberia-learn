@@ -25,6 +25,7 @@ import {
   provenanceWritersEnabled,
   updateCurriculumContent,
 } from "@/lib/curriculum/mutations/repository";
+import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import { appendCurriculumGovernanceEvent } from "@/lib/curriculum/mutations/governanceWriter";
 
 const TEACHER_SUBJECTS = [
@@ -213,6 +214,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "You can only update your own generated lesson" },
         { status: 403 }
+      );
+    }
+    // This form knows only title and text. On a lesson made of steps, its save would take the steps away.
+    if (existing && isNativeCurriculumV2Payload(existing.payload)) {
+      return NextResponse.json(
+        { error: "This lesson is made of steps. Saving from this page would remove them, so nothing was changed." },
+        { status: 409 }
       );
     }
     // What this save does not mention stays as it was.
