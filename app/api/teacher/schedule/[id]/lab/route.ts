@@ -5,6 +5,9 @@ import { authorizeClassAccess, isClassAccessDenied, isExactSubjectValue } from "
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { isVirtualLabsEnabled } from "@/lib/serverFlags";
+import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
+import { linkedLabEntry, openableLab } from "@/lib/interactive-labs/v2/writtenQuestions";
+import { createLessonSessions } from "@/lib/labs/createLessonSessions";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +51,13 @@ export async function POST(
     }
 
     // Validate lab access (platform-wide or school-specific)
-    const lab = await prisma.virtualLab.findUnique({ where: { labId } });
+    const interactive = getInteractiveLabDefinition(labId);
+    if (interactive && !openableLab(labId)) {
+      return NextResponse.json({ error: "This lab is not ready for pupils yet." }, { status: 409 });
+    }
+    const lab = interactive
+      ? { id: interactive.id, labId: interactive.id, title: interactive.title ?? interactive.id, subject: interactive.subject, schoolId: null, status: "published", labType: "interactive_3d", estimatedMinutes: null }
+      : await prisma.virtualLab.findUnique({ where: { labId } });
     if (!lab) {
       return NextResponse.json({ error: "Lab not found" }, { status: 404 });
     }
@@ -70,17 +79,7 @@ export async function POST(
     });
 
     // Create a LabSession for each enrolled student
-    const sessionData = enrollments.map((e) => ({
-      labId: lab.labId,
-      studentId: e.Student.userId,
-      scheduledWorkId: sw.id,
-      schoolId: user.schoolId!,
-    }));
-
-    const created = await prisma.labSession.createMany({
-      data: sessionData,
-      skipDuplicates: true,
-    });
+    const created = await createLessonSessions({ labId: lab.labId, scheduledWorkId: sw.id, schoolId: user.schoolId, userIds: enrollments.map((e) => e.Student.userId) });
 
     // Update ScheduledWork.suggestedLabs to include/replace this lab
     const currentLabs = (sw.suggestedLabs as any[]) ?? [];
@@ -90,6 +89,7 @@ export async function POST(
       title: lab.title,
       labType: lab.labType,
       estimatedMinutes: lab.estimatedMinutes,
+      ...(interactive ? linkedLabEntry(interactive) : {}),
     };
     const updatedLabs = [
       ...currentLabs.filter((l: any) => l.labId !== lab.labId),

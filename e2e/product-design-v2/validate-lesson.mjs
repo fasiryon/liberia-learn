@@ -121,7 +121,7 @@ for (const [grade, width] of [[6, 390], [2, 390], [6, 1440]]) {
   await next("worked"); await next("practice");
   // Delivered formative items carry no key: the choice is recorded, never judged on the device.
   await page.locator("input[name='p1']").first().check();
-  await page.getByText("Your choice is saved. This lesson does not mark it.").waitFor();
+  await page.getByText("Your choice is saved. Feedback is not available right now.").waitFor();
   await next("check");
   await page.locator("input[name='c1']").nth(1).check();
   await next("lab");

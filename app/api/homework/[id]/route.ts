@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { HOMEWORK_MARKED, recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 import { submissionForPupil } from "@/lib/homework/reviewedScore";
 
 export async function GET(
@@ -119,25 +120,10 @@ export async function POST(
       return NextResponse.json({ error: "Not enrolled in this class" }, { status: 403 });
     }
 
-    const submission = await prisma.homeworkSubmission.upsert({
-      where: {
-        homeworkId_studentId: {
-          homeworkId: params.id,
-          studentId: student.id,
-        },
-      },
-      update: {
-        answers: body.answers,
-        submittedAt: new Date(),
-      },
-      create: {
-        homeworkId: params.id,
-        studentId: student.id,
-        answers: body.answers,
-      },
-    });
+    const saved = await recordHomeworkSubmission({ homeworkId: params.id, studentId: student.id, answers: body.answers });
+    if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
-    return NextResponse.json({ success: true, submission: submissionForPupil(submission) });
+    return NextResponse.json({ success: true, submission: submissionForPupil(saved.submission) });
   } catch (err: any) {
     if (err?.status === 401 || err?.status === 403) {
       return NextResponse.json({ error: err.message }, { status: err.status });

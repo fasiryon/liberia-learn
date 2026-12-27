@@ -9,12 +9,14 @@ import type { AITrustSignal } from "@/lib/ai/trust";
 
 type Props = {
   submissionId: string;
+  /** The hand-in time of the answers shown beside this button. */
+  seenWork: string;
   alreadyReviewed: boolean;
 };
 
 const trustEnabled = process.env.NEXT_PUBLIC_ENABLE_AI_TRUST_INDICATORS === "true";
 
-export function AiReviewButton({ submissionId, alreadyReviewed }: Props) {
+export function AiReviewButton({ submissionId, seenWork, alreadyReviewed }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [reviewed, setReviewed] = useState(alreadyReviewed);
@@ -36,7 +38,7 @@ export function AiReviewButton({ submissionId, alreadyReviewed }: Props) {
       const res = await fetch("/api/homework/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ submissionId }),
+        body: JSON.stringify({ submissionId, seenWork }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

@@ -25,7 +25,10 @@ export const ASSESSMENT_EVIDENCE_KINDS = [
 ] as const;
 export type AssessmentEvidenceKind = (typeof ASSESSMENT_EVIDENCE_KINDS)[number];
 
-export type TaskTiming = "PRE_LESSON" | "IN_LESSON" | "END_OF_LESSON" | "DELAYED";
+export type TaskTiming = "PRE_LESSON" | "IN_LESSON" | "END_OF_LESSON" | "NEXT_SCHOOL_DAY" | "DELAYED";
+/** NEXT_SCHOOL_DAY (D-RET option A, T1 12-13): the lesson's closing evidence delivered in the next school day's follow-up
+ *  window. It counts exactly where END_OF_LESSON counts (mastery, end-of-lesson coverage and selected-response share). */
+const closesLesson = (task: { timing: TaskTiming }) => task.timing === "END_OF_LESSON" || task.timing === "NEXT_SCHOOL_DAY";
 
 export type PlannedAssessmentTask = Readonly<{
   id: string;
@@ -127,7 +130,7 @@ export type BlueprintEvaluation = Readonly<{
 }>;
 
 const isMastery = (task: PlannedAssessmentTask) =>
-  !task.optional && !task.diagnosticOnly && task.scaffold === "NONE" && (task.timing === "END_OF_LESSON" || task.timing === "DELAYED");
+  !task.optional && !task.diagnosticOnly && task.scaffold === "NONE" && (closesLesson(task) || task.timing === "DELAYED");
 
 type Blueprint = Readonly<{
   maxSelectedShare: number;
@@ -154,7 +157,7 @@ export function evaluateAssessmentBlueprint(input: {
   const family = subjectFamily(input.subject);
   const blueprint = SUBJECT_BLUEPRINTS[family];
   const mastery = input.tasks.filter(isMastery);
-  const endOfLesson = mastery.filter((task) => task.timing === "END_OF_LESSON");
+  const endOfLesson = mastery.filter(closesLesson);
   const rules: BlueprintRuleResult[] = [];
   const rule = (result: Omit<BlueprintRuleResult, "met"> & { met?: boolean }) =>
     rules.push(Object.freeze({ ...result, met: result.met ?? result.missing.length === 0, missing: Object.freeze([...result.missing]) }));
@@ -163,7 +166,7 @@ export function evaluateAssessmentBlueprint(input: {
 
   rule({ ruleId: "BP-COVERAGE", criterionId: "NF-ASM-1", layer: "NATIONAL_FOUNDATION", blocking: true,
     requirement: "Every objective has end-of-lesson mastery evidence at scaffold NONE.",
-    missing: input.objectiveIds.filter((id) => !covers(id, (task) => isMastery(task) && task.timing === "END_OF_LESSON")),
+    missing: input.objectiveIds.filter((id) => !covers(id, (task) => isMastery(task) && closesLesson(task))),
     detail: `${endOfLesson.length} end-of-lesson mastery task(s).` });
 
   const diagnosed = new Set(input.tasks.filter((task) => task.kind === "PREREQUISITE_DIAGNOSTIC" && task.prerequisiteIndex !== undefined && task.fallbackRoute?.trim()).map((task) => task.prerequisiteIndex));

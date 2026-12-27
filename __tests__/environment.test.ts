@@ -158,6 +158,7 @@ describe("environment detection", () => {
 });
 
 describe("demo route guards", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   afterEach(() => {
     if (originalEnv.NODE_ENV === undefined) {
       Reflect.deleteProperty(process.env, "NODE_ENV");
@@ -218,7 +219,8 @@ describe("demo route guards", () => {
     expect(mockRequireMoePlatformAdmin).not.toHaveBeenCalled();
   });
 
-  it("runs platform demo reset in production when explicitly enabled", async () => {
+  it("audits retention deletion when platform demo reset and retention are both enabled", async () => {
+    vi.stubEnv("DRET_ENABLED", "true");
     Object.assign(process.env, {
       NODE_ENV: "production",
       VERCEL_ENV: "production",

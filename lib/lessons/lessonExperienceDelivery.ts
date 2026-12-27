@@ -3,11 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { learnerMetadataAllowed, learnerLifecycleAllowed, learnerScopeAllows, loadLearnerScope } from "@/lib/curriculum/learnerEligibility";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { isNativeCurriculumV2Payload, CURRICULUM_V2_PAYLOAD_KEY, type CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
+import { formativeFeedbackFor } from "@/lib/curriculum/v2/compat";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
 import { buildCurriculumContentSnapshot, CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { publishedRelease } from "@/lib/learning-authority/publishedReleases";
-import { deterministicReleaseIdentity } from "@/lib/learning-authority/governedGrade4Math";
+import { deterministicReleaseIdentity, type CurriculumOntologyRelease } from "@/lib/learning-authority/governedGrade4Math";
+import type { AssessmentItemRef } from "@/lib/learner-experience/types";
 import { governedInventoryForRelease } from "@/lib/learning-authority/governedInventoryRuntime";
 import { lessonPayloadSha256 } from "@/lib/learning-authority/releases/grade4Math2026_2";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
@@ -49,6 +51,19 @@ export type LessonExperienceDelivery = DeliveryIdentity & Readonly<{
   provenance: Readonly<{ provenanceId: string | null; revisionId: string | null; approvalId: string | null; releaseSourceRef: string | null }>;
 }>;
 
+/**
+ * The learner-safe projection of one Assessment Player V2 handoff item from a release: a choice item gives prompt + options;
+ * an END_OF_LESSON constructed item (Q4 a1) gives prompt + limits only (no hash, spec, rubric or key). Unknown or
+ * version-mismatched refs give null (the caller refuses delivery).
+ */
+export function projectHandoffItem(release: CurriculumOntologyRelease, ref: Readonly<{ itemId: string; itemVersion: string }>): AssessmentItemRef | null {
+  const choice = release.items.find((candidate) => candidate.id === ref.itemId && candidate.version === ref.itemVersion);
+  if (choice) return { itemId: choice.id, itemVersion: choice.version, prompt: choice.prompt, options: [...choice.options] };
+  const text = (release.constructedItems ?? []).find((candidate) => candidate.id === ref.itemId && candidate.version === ref.itemVersion);
+  if (text) return { itemId: text.id, itemVersion: text.version, prompt: text.prompt, responseKind: "TEXT", maxChars: text.maxChars, optional: text.optional, phase: "END_OF_LESSON" };
+  return null;
+}
+
 export class LessonDeliveryError extends Error {
   constructor(public readonly status: number, public readonly code: "UNAVAILABLE" | "FORBIDDEN" | "INCOMPATIBLE_VERSION" | "GOVERNED_WORK_UNAVAILABLE" | "INVALID_GOVERNED_PIN", public readonly format?: "NATIVE_V2", public readonly reason?: "NOT_RELEASED" | "REVOKED" | "NOT_STUDENT_READY") { super(code); }
 }
@@ -81,6 +96,13 @@ export function resolveAuthorizedLabLinks(experience: LessonExperience, links: r
 export async function resolveLessonDelivery(
   tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string, routeKind?: LessonRouteTarget["kind"],
 ): Promise<LessonExperienceDelivery> {
+  return (await resolveDelivery(tx, user, lessonRef, requestedVersion, routeKind)).delivery;
+}
+
+/** The authorized delivery plus, for a native lesson, its server-side V2 artifact (keys stay here, never in `delivery`). */
+async function resolveDelivery(
+  tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string, routeKind?: LessonRouteTarget["kind"],
+): Promise<{ delivery: LessonExperienceDelivery; artifact: CurriculumLessonV2 | null }> {
   if (user.role !== "STUDENT") throw new LessonDeliveryError(403, "FORBIDDEN");
   if (!user.schoolId) unavailable();
   const scope = await loadLearnerScope(tx, user);
@@ -125,6 +147,7 @@ export async function resolveLessonDelivery(
   let scenes: LearnerScene[] = [];
   let approvalId: string | null = null;
   let releaseSourceRef: string | null = null;
+  let nativeArtifact: CurriculumLessonV2 | null = null;
   if (native) {
     try {
       experience = projected.lessonExperience as LessonExperience;
@@ -156,6 +179,7 @@ export async function resolveLessonDelivery(
       if (new Set(experience.objectives.map((objective) => objective.id)).size !== experience.objectives.length || experience.scenes.some((scene) => !scene.id.trim())) unavailable();
       experience = { ...experience, authority: { status: "APPROVED_RELEASE", note: "Server-resolved exact-revision release", candidateContentIds: [], releaseId: release.id, releaseIdentity: deterministicReleaseIdentity(release) } };
       const artifact = (row.payload as Record<string, unknown>)[CURRICULUM_V2_PAYLOAD_KEY] as CurriculumLessonV2;
+      nativeArtifact = artifact;
       authorizedLabLinks = resolveAuthorizedLabLinks(experience, artifact.labLinks.map((entry) => entry.link), target);
       scenes = experience.scenes.map((scene): LearnerScene => {
         if (scene.interaction.kind === "MULTIPLE_CHOICE") return { ...scene, interaction: { kind: "MULTIPLE_CHOICE", feedbackAuthority: "SERVER_REQUIRED", items: scene.interaction.items.map(({ id, prompt, options }) => ({ id, prompt, options })) } };
@@ -164,9 +188,9 @@ export async function resolveLessonDelivery(
         const ref = scene.interaction.assessment;
         // Every item must exist in this published release and map to a lesson objective.
         const items = ref.items.map((refItem) => {
-          const item = release.items.find((candidate) => candidate.id === refItem.itemId && candidate.version === refItem.itemVersion);
-          if (!item || !inventory.activities.some((activity) => activity.activityId === item.id && activity.activityVersion === item.version && ref.objectiveIds.includes(activity.objectiveId))) unavailable();
-          return { itemId: item.id, itemVersion: item.version, prompt: item.prompt, options: [...item.options] };
+          const projected = projectHandoffItem(release, refItem);
+          if (!projected || !inventory.activities.some((activity) => activity.activityId === refItem.itemId && activity.activityVersion === refItem.itemVersion && ref.objectiveIds.includes(activity.objectiveId))) unavailable();
+          return projected as AssessmentItemRef;
         });
         if (!items.length || ref.objectiveIds.some((id) => !lesson.objectiveIds.includes(id))) unavailable();
         const assessment: AssessmentHandoff = { assessmentId: ref.assessmentId, assessmentVersion: ref.assessmentVersion, player: "ASSESSMENT_PLAYER_V2", objectiveIds: ref.objectiveIds, scoring: "SERVER_AUTHORITY", items };
@@ -177,7 +201,7 @@ export async function resolveLessonDelivery(
       releaseSourceRef = release.provenanceRef;
     } catch { denyNative("NOT_RELEASED"); }
   }
-  return {
+  const delivery: LessonExperienceDelivery = {
     contractVersion: "lesson-experience-delivery/1.1.0", routeTarget: target, serverCompletion, compatibility: native ? "NATIVE_V2" : "LEGACY_COMPATIBLE",
     lessonId: row.contentId, lessonVersion: row.version, releaseId: experience?.authority.releaseId ?? null, releaseIdentity: experience?.authority.releaseIdentity ?? null,
     revisionId: row.provenance?.currentRevisionId ?? null, title: experience?.title ?? (typeof projected.title === "string" ? projected.title : row.contentId), subject: String(row.subject), grade: row.grade,
@@ -187,4 +211,48 @@ export async function resolveLessonDelivery(
     offlinePolicy: { presentation: "READ_ONLY_AFTER_AUTHORIZED_CACHE", authoritativeSubmission: false, reauthorizeOnReconnect: true, purgeOnAccessLoss: true, versionMismatch: "INCOMPATIBLE_VERSION", trust: "ONLINE_SERVER_RESOLUTION_REQUIRED" },
     provenance: { provenanceId: row.provenance?.id ?? null, revisionId: row.provenance?.currentRevisionId ?? null, approvalId, releaseSourceRef },
   };
+  return { delivery, artifact: nativeArtifact };
+}
+
+// ─── keyless formative feedback (T2 M1 ruling 12-18: same-item retry on the learner path) ────────────────────────────
+export type FormativeFeedbackRequest = Readonly<{ version: string; itemId: string; selectedIndex: number; kind?: LessonRouteTarget["kind"] }>;
+export type FormativeFeedbackResponse = Readonly<{ itemId: string; selectedIndex: number; matchesKey: boolean; feedback: string }>;
+
+function parseFormativeFeedbackRequest(value: unknown): FormativeFeedbackRequest {
+  const bad = (): never => { throw new LessonDeliveryError(400, "UNAVAILABLE"); };
+  if (!value || typeof value !== "object" || Array.isArray(value)) bad();
+  const { version, itemId, selectedIndex, kind } = value as Record<string, unknown>;
+  if (typeof version !== "string" || !version.trim() || version.length > 100) bad();
+  if (typeof itemId !== "string" || !itemId.trim() || itemId.length > 200) bad();
+  if (typeof selectedIndex !== "number" || !Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 25) bad();
+  if (kind !== undefined && kind !== "CONTENT" && kind !== "SCHEDULED_WORK") bad();
+  return { version: version as string, itemId: itemId as string, selectedIndex: selectedIndex as number, kind: kind as LessonRouteTarget["kind"] | undefined };
+}
+
+/**
+ * Releases the feedback for ONE option the learner chose on ONE keyless formative item, after the unchanged learner
+ * delivery authority passes for the exact requested version (Atlas F1 design: formativeFeedbackFor). Nothing is
+ * stored; it is never a score, evidence or mastery. Only items this delivery actually sends as keyless formative
+ * checks resolve (assessment handoff items stay server-scored elsewhere); every other case fails closed.
+ */
+export async function resolveFormativeFeedback(
+  tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, request: unknown,
+): Promise<FormativeFeedbackResponse> {
+  const { version, itemId, selectedIndex, kind } = parseFormativeFeedbackRequest(request);
+  const { delivery, artifact } = await resolveDelivery(tx, user, lessonRef, version, kind);
+  const unavailable = (): never => { throw new LessonDeliveryError(404, "UNAVAILABLE"); };
+  if (delivery.compatibility !== "NATIVE_V2" || !artifact) unavailable();
+  const delivered = delivery.scenes.filter((scene) => scene.interaction.kind === "MULTIPLE_CHOICE" && "feedbackAuthority" in scene.interaction && scene.interaction.feedbackAuthority === "SERVER_REQUIRED")
+    .flatMap((scene) => (scene.interaction as { items: readonly { id: string; options: readonly string[] }[] }).items.map((item) => ({ sceneId: scene.id, item })));
+  const target = delivered.filter((entry) => entry.item.id === itemId);
+  if (target.length !== 1) unavailable();
+  const sourceScene = artifact!.scenes.find((scene) => scene.id === target[0].sceneId);
+  const source = sourceScene?.interaction.kind === "SINGLE_CHOICE" ? sourceScene.interaction.items.find((item) => item.id === itemId) : undefined;
+  // The delivered options must be exactly the source options in order, so the index names the option the learner saw.
+  if (!sourceScene || !source || source.options.length !== target[0].item.options.length || source.options.some((option, i) => option.text !== target[0].item.options[i])) unavailable();
+  const option = source!.options[selectedIndex];
+  if (!option) unavailable();
+  let release: ReturnType<typeof formativeFeedbackFor>;
+  try { release = formativeFeedbackFor([sourceScene!], { itemId, selectedOptionId: option.id }); } catch { return unavailable(); }
+  return { itemId: release.itemId, selectedIndex, matchesKey: release.matchesKey, feedback: release.feedback };
 }

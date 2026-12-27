@@ -1,6 +1,7 @@
 -- Additive retention schedule. The owner applies this migration separately before activation.
 -- DRET_ENABLED defaults off. The production plan registry is empty. Review runtime grants before activation.
--- Two new tables and enums, their indexes, constraints and triggers, plus guards on Class and ScheduledWork.
+-- Adds two tables, two enums, indexes, constraints and triggers, including
+-- two guard triggers on the existing "Class" and "ScheduledWork" tables.
 -- Existing rows and columns are unchanged. Reparenting a class or lesson with review records is refused.
 -- CreateEnum
 CREATE TYPE "RetentionComponent" AS ENUM ('RETENTION_REVIEW', 'TRANSFER_TASK', 'HOMEWORK', 'EXTENSION');

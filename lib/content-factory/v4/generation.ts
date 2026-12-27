@@ -1,3 +1,5 @@
+import { assertFactoryContracts, validateFactoryBlocks, factoryValidation, factoryBlockText, TEACHING_BLOCK_REGISTRY_1_3, type FactoryContracts } from "./registryValidation";
+import { moeStructuredFile } from "@/lib/curriculum/moeStructuredFile";
 import { readFileSync } from "fs";
 import { createHash } from "crypto";
 import path from "path";
@@ -17,7 +19,7 @@ import { assertLearnerSafe, protectedStrings } from "@/lib/assessment/v2/project
 import type { AssessmentItemV2, ProtectedScoringSpec } from "@/lib/assessment/v2/types";
 import { sealBlueprint, UNIT_BLUEPRINT_V4_VERSION } from "../v2/blueprint";
 import type { FactoryExecutors, ResourceDraft } from "../v2/types";
-import { VISUAL_TEACHING_CONTRACT, sourcePinSchema, visualTeachingSidecarSchema, type VisualTeachingSidecar } from "./visualTeachingBlock";
+import { VISUAL_TEACHING_CONTRACT, sourcePinSchema, visualTeachingSidecarSchema, type VisualTeachingSidecar, visualTeachingSidecar12Schema, visualTeachingSidecar13Schema } from "./visualTeachingBlock";
 
 export const CANDIDATE_VERSION = "4.0.0-draft.4";
 export const hash = (value: unknown) => createHash("sha256").update(canonicalizeJson(value)).digest("hex");
@@ -38,7 +40,7 @@ export function verifyReferenceInputs(root = process.cwd(), pins = referenceInpu
     if (!file.startsWith(path.resolve(root) + path.sep)) throw new Error("source_path_outside_repository");
     if (textHash(normalizedFile(file)) !== pin.sha256) throw new Error(`source_pin_mismatch:${pin.path}`);
   }
-  const moe: unknown = JSON.parse(normalizedFile(path.join(root, "curriculum/structured/moe-structured-v1.json")));
+  const moe: unknown = JSON.parse(normalizedFile(moeStructuredFile(root)));
   const itemIds = new Set<string>();
   const collect = (value: unknown) => {
     if (!value || typeof value !== "object") return;
@@ -51,11 +53,12 @@ export function verifyReferenceInputs(root = process.cwd(), pins = referenceInpu
   }
 }
 
-export function misconceptionSignals(block: VisualBlock) {
+const optionMisconception = (option: unknown): string | undefined => option && typeof option === "object" && "misconceptionId" in option && typeof option.misconceptionId === "string" ? option.misconceptionId : undefined;
+export function misconceptionSignals(block: VisualBlock, perOption = false) {
   switch (block.type) {
     case "NUMERIC_RESPONSE": return block.parts.flatMap(p => p.misconceptions.flatMap(m => m.misconceptionId ? [{ misconceptionId: m.misconceptionId, responsePattern: `${p.id}:NUMBER:${m.value}`, feedback: m.feedback }] : []));
-    case "CHECK": return block.items.flatMap(item => item.misconceptionId ? item.options.filter(o => o.id !== item.formativeKey.expectedOptionId).map(o => ({ misconceptionId: item.misconceptionId!, responsePattern: `${item.id}:OPTION:${o.id}`, feedback: o.feedback })) : []);
-    case "MISTAKE_ANALYSIS": return block.misconceptionId ? block.options.filter(o => o.id !== block.formativeKey.expectedOptionId).map(o => ({ misconceptionId: block.misconceptionId!, responsePattern: `OPTION:${o.id}`, feedback: o.feedback })) : [];
+    case "CHECK": return block.items.flatMap(item => item.options.filter(o => o.id !== item.formativeKey.expectedOptionId).flatMap(o => { const id = perOption ? optionMisconception(o) : item.misconceptionId; return id ? [{ misconceptionId:id, responsePattern: `${item.id}:OPTION:${o.id}`, feedback: o.feedback }] : []; }));
+    case "MISTAKE_ANALYSIS": return block.options.filter(o => o.id !== block.formativeKey.expectedOptionId).flatMap(o => { const id=perOption?optionMisconception(o):block.misconceptionId; return id?[{misconceptionId:id,responsePattern:`OPTION:${o.id}`,feedback:o.feedback}]:[]; });
     case "SORT": return block.misconceptionId ? block.cards.map(c => ({ misconceptionId: block.misconceptionId!, responsePattern: `MISGROUP:${c.id}`, feedback: c.why })) : [];
     default: return [];
   }
@@ -74,30 +77,38 @@ export function v4GenerationBrief(context: { subject: string; grade: number }) {
   };
 }
 
-export function validateV4Draft(input: unknown, lesson: { grade: number; subject: string; objectives: readonly { id: string; statement: string }[] }) {
-  const candidate = parseCandidateLessonV2(JSON.stringify(input));
+export function validateV4Draft(input: unknown, lesson: { grade: number; subject: string; objectives: readonly { id: string; statement: string }[] }, contracts?: FactoryContracts) {
+  if(contracts) assertFactoryContracts(contracts);
+  const candidate = parseCandidateLessonV2(JSON.stringify(input),contracts?factoryValidation(contracts):undefined);
   if (candidate.contractVersion !== "candidate-lesson-v2/1.1.0") throw new Error("v4_lesson_contract_required");
+  if (contracts) {
+    assertFactoryContracts(contracts);
+    if (candidate.instruction?.standard !== contracts.instructionStandard) throw Error("factory_instruction_pin_mismatch");
+    const problems = validateFactoryBlocks(candidate.scenes.flatMap(s=>s.teaching?[...s.teaching.blocks,...(s.teaching.visual?[s.teaching.visual]:[])]:[]), lesson, contracts);
+    if(problems.length) throw Error(`factory_12_blocks_invalid:${problems.join(";")}`);
+  } else if(candidate.instruction?.standard!==V4_INSTRUCTION_STANDARD) throw Error("factory_explicit_contracts_required");
   const context = { ...lesson, ageBand: ageBandForGrade(lesson.grade) };
-  const academic = validateCandidateAgainstContext(candidate, context);
-  const standard = evaluateV4Standard(candidate, context);
+  const academic = validateCandidateAgainstContext(candidate, context, contracts?factoryValidation(contracts):undefined);
+  const standard = evaluateV4Standard(candidate, context, contracts?.registryVersion, contracts?.instructionalRole);
   const failures = [...academic.errors, ...standard.problems.filter(p => p.severity !== "ADVISORY").map(p => p.code)];
   if (failures.length) throw new Error(`v4_draft_invalid:${[...new Set(failures)].join(";")}`);
   return { candidate, academic, standard };
 }
 
-export function buildVisualSidecar(lesson: V4Lesson, candidate: CandidateLessonV2, pins = referenceInputs): VisualTeachingSidecar {
+export function buildVisualSidecar(lesson: V4Lesson, candidate: CandidateLessonV2, pins = referenceInputs, contracts?: FactoryContracts, authoringPlanPath?: string): VisualTeachingSidecar {
   const blocks = candidate.scenes.flatMap(scene => {
     const slots = [
       ...(scene.teaching?.blocks ?? []).map((block, index) => ({ block, slot: "blocks", index })),
       ...(scene.teaching?.visual ? [{ block: scene.teaching.visual, slot: "visual", index: 0 }] : []),
     ];
     return slots.map(({ block, slot, index }) => {
-      const entry = TEACHING_BLOCK_REGISTRY[block.type];
+      const entry = contracts?.registryVersion === "teaching-blocks/1.3.0" ? TEACHING_BLOCK_REGISTRY_1_3[block.type] : TEACHING_BLOCK_REGISTRY[block.type];
       // Orientation blocks introduce the whole lesson; later blocks use the scene's exact objectives.
       const objectiveIds = scene.objectiveIds.length ? scene.objectiveIds : lesson.objectives.map(o => o.id);
-      const alternative = blockTextAlternative(block);
-      const signals = misconceptionSignals(block);
-      const authorPin = pins.sources.find(p => p.path.endsWith("lessonAuthor.ts"));
+      const alternative = factoryBlockText(block, contracts);
+      const signals = misconceptionSignals(block,!!contracts);
+      if(contracts && signals.some(signal=>!candidate.misconceptions.some(m=>m.id===signal.misconceptionId))) throw Error("option_misconception_not_declared");
+      const authorPin = authoringPlanPath ? pins.sources.find(p => p.path === authoringPlanPath) : pins.sources.find(p => p.path.endsWith("lessonAuthor.ts"));
       if (!authorPin) throw new Error("author_source_pin_missing");
       return { sceneId: scene.id, slot, index, type: block.type, blockSha256: hash(block), objectiveIds,
         instructionalPurpose: `${entry.purpose} Learner action: ${scene.learnerAction}`,
@@ -108,17 +119,19 @@ export function buildVisualSidecar(lesson: V4Lesson, candidate: CandidateLessonV
           reducedMotion: "Use the static text equivalent and record each model state on paper." },
         offline: { mode: "TEXT_PAPER_CAPTURE_ONLY", instructions: `Read or copy this model: ${alternative}`,
           responsePrompt: `${scene.learnerAction} Write your response and reasoning on paper. Responses are capture only, never official scores.` },
-        feedback: { policy: "FORMATIVE_ONLY", reveal: feedbackReveal(block), canonicalMasteryMutation: false },
+        feedback: { policy: "FORMATIVE_ONLY", reveal: contracts?.registryVersion === "teaching-blocks/1.3.0" && ["DESIGN_CYCLE","MEASUREMENT_TABLE"].includes(block.type) ? "AFTER_ATTEMPT" : feedbackReveal(block), canonicalMasteryMutation: false },
         sourcePins: [authorPin,
           ...(block.type === "MAP_EXPLORER" ? pins.sources.filter(p => p.path.endsWith("liberiaCounties.ts")) : [])],
       };
     });
   });
-  return visualTeachingSidecarSchema.parse({ contractVersion: VISUAL_TEACHING_CONTRACT,
-    registryVersion: TEACHING_BLOCK_REGISTRY_VERSION, instructionStandard: V4_INSTRUCTION_STANDARD,
+  if(contracts) assertFactoryContracts(contracts);
+  return (contracts?.registryVersion === "teaching-blocks/1.3.0" ? visualTeachingSidecar13Schema : contracts ? visualTeachingSidecar12Schema : visualTeachingSidecarSchema).parse({ contractVersion: VISUAL_TEACHING_CONTRACT,
+    registryVersion: contracts?.registryVersion??TEACHING_BLOCK_REGISTRY_VERSION, instructionStandard: contracts?.instructionStandard??V4_INSTRUCTION_STANDARD,
     candidateSha256: hash(candidate), state: "DRAFT", approved: false, published: false, released: false, audience: "REVIEWER_ONLY",
     objectives: lesson.objectives.map(o => ({ id: o.id, statement: o.statement,
-      standards: o.moeReferences.map(r => ({ reference: r.moeItemId, statement: r.text, relation: r.relation, mapping: "PROPOSED" })) })),
+      standards: o.moeReferences.length ? o.moeReferences.map(r => ({ reference: r.moeItemId, statement: r.text, relation: r.relation, mapping: "PROPOSED" }))
+        : [{ reference: `UNMAPPED_AUTHOR_OBJECTIVE:${o.id}`, statement: o.statement, relation: "CONTENT_REFERENCE", mapping: "PROPOSED" }] })),
     blocks, assessmentBoundary: { player: "ASSESSMENT_PLAYER_V2", scoring: "SERVER_AUTHORITY", protectedKeysIncluded: false,
       canonicalMasteryMutation: false, offlineEvidence: "CAPTURE_ONLY_NOT_OFFICIAL" },
   });
@@ -131,9 +144,10 @@ export function feedbackReveal(block: VisualBlock): "MODEL" | "NONE" | "AFTER_AT
   return blockRequiresCompletion(block) ? "AFTER_ATTEMPT" : "NONE";
 }
 
-export function validateVisualSidecar(input: unknown, lesson: V4Lesson, candidate: CandidateLessonV2, pins = referenceInputs) {
-  const sidecar = visualTeachingSidecarSchema.parse(input);
-  if (hash(sidecar) !== hash(buildVisualSidecar(lesson, candidate, pins))) throw new Error("visual_sidecar_binding_mismatch");
+export function validateVisualSidecar(input: unknown, lesson: V4Lesson, candidate: CandidateLessonV2, pins = referenceInputs, contracts?: FactoryContracts, authoringPlanPath?: string) {
+  if(contracts) assertFactoryContracts(contracts);
+  const sidecar = (contracts?.registryVersion === "teaching-blocks/1.3.0" ? visualTeachingSidecar13Schema : contracts ? visualTeachingSidecar12Schema : visualTeachingSidecarSchema).parse(input);
+  if (hash(sidecar) !== hash(buildVisualSidecar(lesson, candidate, pins, contracts, authoringPlanPath))) throw new Error("visual_sidecar_binding_mismatch");
   return sidecar;
 }
 
@@ -143,14 +157,16 @@ export function assertV4AnswerIsolation(candidate: CandidateLessonV2, sidecar: V
   assertLearnerSafe({ candidate, sidecar }, protectedStrings(assessment.items, assessment.specs));
 }
 
-export function referenceBlueprint(lesson: V4Lesson, pins = referenceInputs, inputPath?: string) {
+export function referenceBlueprint(lesson: V4Lesson, pins = referenceInputs, inputPath?: string, contracts?: FactoryContracts) {
   const objectiveIds = lesson.objectives.map(o => o.id), resourceId = `${lesson.key}-lesson`;
   const pin = { id: "v4-reference-inputs", version: "1.0.0", sha256: hash(pins), sourceRef: inputPath ?? (pins === referenceInputs ? "curriculum/factory-v4/reference-inputs.json" : "curriculum/factory-v4/draft5-inputs.json") };
-  return sealBlueprint({ schemaVersion: UNIT_BLUEPRINT_V4_VERSION, instructionStandard: V4_INSTRUCTION_STANDARD,
+  return sealBlueprint({ schemaVersion: UNIT_BLUEPRINT_V4_VERSION, instructionStandard: contracts?.instructionStandard??V4_INSTRUCTION_STANDARD,
+    ...(contracts?{teachingRegistryVersion:contracts.registryVersion}:{}),
+    ...(contracts?.instructionalRole?{instructionalRole:contracts.instructionalRole}:{}),
     blueprintId: `${lesson.key}-v4`, version: "4.0.0", grade: lesson.grade, subject: lesson.subject, unitId: lesson.key,
     title: lesson.key, repositoryCommit: pins.frontendCommit, sources: [pin],
     objectives: lesson.objectives.map(o => ({ id: o.id, kind: "LIBERIALEARN_MASTERY", statement: o.statement,
-      sourceId: pin.id, sourcePointer: o.moeReferences[0].moeItemId, scope: "REQUIRED", mapping: "PROPOSED" })),
+      sourceId: pin.id, sourcePointer: o.moeReferences[0]?.moeItemId ?? `UNMAPPED_AUTHOR_OBJECTIVE:${o.id}`, scope: "REQUIRED", mapping: "PROPOSED" })),
     outcomes: [{ id: `${lesson.key}-outcome`, objectiveIds, demonstration: "Produce and explain an independent response and transfer it to a new context." }],
     prerequisites: [], misconceptions: [],
     resources: [{ id: resourceId, kind: "LESSON", role: "LESSON_AUTHOR", objectiveIds, dependsOn: [], audience: "REVIEWER_ONLY" }],
@@ -165,22 +181,22 @@ export function referenceBlueprint(lesson: V4Lesson, pins = referenceInputs, inp
 }
 
 /** Only replaces LESSON_AUTHOR in the existing role pipeline. Other executors and retry/audit machinery remain. */
-export function withV4LessonAuthor(executors: FactoryExecutors, author: FactoryExecutors["LESSON_AUTHOR"]): FactoryExecutors {
+export function withV4LessonAuthor(executors: FactoryExecutors, author: FactoryExecutors["LESSON_AUTHOR"], contracts?: FactoryContracts): FactoryExecutors {
   return { ...executors, LESSON_AUTHOR: async input => {
     const drafts = await author(input);
     for (const draft of drafts) {
       if (draft.payload.kind !== "LESSON") continue;
-      validateV4Draft(draft.payload.candidate, { grade: input.blueprint.grade, subject: input.blueprint.subject, objectives: input.blueprint.objectives });
+      validateV4Draft(draft.payload.candidate, { grade: input.blueprint.grade, subject: input.blueprint.subject, objectives: input.blueprint.objectives }, contracts);
     }
     return drafts;
   } };
 }
 
-export function referenceExecutors(lesson: V4Lesson, author = authorLesson): FactoryExecutors {
+export function referenceExecutors(lesson: V4Lesson, author = authorLesson, contracts?: FactoryContracts): FactoryExecutors {
   const noop = async (): Promise<ResourceDraft[]> => [];
   const empty: FactoryExecutors = { CURRICULUM_ARCHITECT: noop, LEARNING_SCIENCE_DESIGNER: noop, LESSON_AUTHOR: noop,
     ASSESSMENT_DESIGNER: noop, PROJECT_PRACTICAL_DESIGNER: noop, MEDIA_ACCESSIBILITY: noop, INDEPENDENT_QUALITY_REVIEWER: noop, GOVERNANCE_RELEASE: noop };
-  return withV4LessonAuthor(empty, async () => [{ id: `${lesson.key}-lesson`, version: "4.0.0", payload: { kind: "LESSON", candidate: author(lesson) } }]);
+  return withV4LessonAuthor(empty, async () => [{ id: `${lesson.key}-lesson`, version: "4.0.0", payload: { kind: "LESSON", candidate: author(lesson) } }], contracts);
 }
 
 export { V4_LESSONS };

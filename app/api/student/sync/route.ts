@@ -8,7 +8,7 @@ import { completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
 import { isLockedForStudent, labelStudentScore } from "@/lib/labs/labReview";
 import { logAudit } from "@/lib/audit";
-import { resolveSubmission } from "@/lib/offline-sync/policies";
+import { recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 import { recordMetricEvent } from "@/lib/metrics/events";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { recordStudentSubmission } from "@/lib/assignments/recordSubmission";
@@ -837,23 +837,10 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          const existing = await prisma.homeworkSubmission.findUnique({
-            where: { homeworkId_studentId: { homeworkId, studentId: persistedHomeworkStudentId } },
-          });
+          const saved = await recordHomeworkSubmission({ homeworkId, studentId: persistedHomeworkStudentId, answers, writtenAt: new Date(clientTime) });
 
-          const resolution = resolveSubmission(
-            existing
-              ? {
-                  homeworkId,
-                  submittedAt: existing.submittedAt,
-                  teacherScore: existing.teacherScore ?? null,
-                  aiReviewed: existing.aiReviewed ?? false,
-                }
-              : null,
-            { homeworkId, answers, clientUpdatedAt: clientTime }
-          );
-
-          if (resolution.action === "conflict") {
+          if (saved.ok === false) {
+            const resolutionHint = saved.refusal === "marked" ? "submission_graded_server_wins" : "submission_last_write_wins_by_timestamp";
             await logLearningEvent({
               schoolId: user.schoolId ?? null,
               userId: user.id,
@@ -869,25 +856,20 @@ export async function POST(req: NextRequest) {
               metadata: {
                 entity,
                 homeworkId,
-                resolutionHint: resolution.hint,
+                resolutionHint,
               },
             });
             results.push({
               status: "conflict",
               opId: opKey,
               entity,
-              serverState: existing && submissionForPupil(existing),
+              serverState: submissionForPupil(saved.current),
               clientState: submission,
-              resolutionHint: resolution.hint,
+              resolutionHint,
             });
             continue;
           }
 
-          await prisma.homeworkSubmission.upsert({
-            where: { homeworkId_studentId: { homeworkId, studentId: persistedHomeworkStudentId } },
-            update: { answers, submittedAt: resolution.submittedAt },
-            create: { homeworkId, studentId: persistedHomeworkStudentId, answers, submittedAt: resolution.submittedAt },
-          });
           synced++;
           await logLearningEvent({
             schoolId: user.schoolId ?? null,

@@ -7,6 +7,7 @@ import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { markProblem, typedMark } from "@/lib/assignments/marks";
 import { markRefusalMessage } from "@/lib/gam/markMessages";
 import type { MarkingRow } from "@/lib/teacher/marking";
+import { LabRuns } from "@/components/teacher/LabRuns";
 import "@/components/student/StudentHome.css";
 import "@/components/staff/TeacherMarking.css";
 
@@ -64,8 +65,8 @@ export default function MarkingPage() {
     setBusy(true); setSaid(null);
     try {
       const answer = open.kind === "assignment"
-        ? await post(`/api/teacher/assignments/submissions/${encodeURIComponent(open.id)}/grade`, { grade: mark, feedback: draft.comment.trim(), expectedScore: open.saved.score })
-        : await post("/api/homework/grade", { submissionId: open.id, teacherScore: mark, teacherNotes: draft.comment.trim() || null, expectedTeacherScore: open.saved.score, expectedRevision: open.saved.revision ?? null });
+        ? await post(`/api/teacher/assignments/submissions/${encodeURIComponent(open.id)}/grade`, { grade: mark, feedback: draft.comment.trim(), expectedScore: open.saved.score, seenWork: open.seenWork })
+        : await post("/api/homework/grade", { submissionId: open.id, teacherScore: mark, teacherNotes: draft.comment.trim() || null, expectedTeacherScore: open.saved.score, expectedRevision: open.saved.revision ?? null, seenWork: open.seenWork });
       if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, NOT_SAVED), problem: true }); return; }
       const next = work[work.indexOf(open) + 1] ?? work[work.indexOf(open) - 1];
       setDrafts(({ [open.key]: _saved, ...rest }) => rest);
@@ -80,7 +81,7 @@ export default function MarkingPage() {
   async function saveTogether(rows: MarkingRow[]) {
     setBusy(true); setSaid(null);
     try {
-      const answer = await post("/api/teacher/assignments/bulk-approve", { assignmentId: rows[0].workId, marks: Object.fromEntries(rows.map((row) => [row.id, row.suggestion!.mark])) });
+      const answer = await post("/api/teacher/assignments/bulk-approve", { assignmentId: rows[0].workId, marks: Object.fromEntries(rows.map((row) => [row.id, row.suggestion!.mark])), seenWork: Object.fromEntries(rows.map((row) => [row.id, row.seenWork])) });
       if (!answer.ok) { setSaid({ words: markRefusalMessage(answer.body, "The marks were not saved. Please try again."), problem: true }); return; }
       const left = rows.length - answer.body.approved;
       setSaid({ words: `${answer.body.approved} ${answer.body.approved === 1 ? "mark is" : "marks are"} saved.${left > 0 ? ` ${left} had changed, so nothing was saved there.` : ""}` });
@@ -115,6 +116,7 @@ export default function MarkingPage() {
           {open.unreadable ? <p>These answers are kept in an older form that cannot be shown here. They are not lost. Please tell your administrator before you mark this work.</p>
             : open.answers.length === 0 ? <p>No questions are stored for this homework, so there are no answers to show.</p>
             : <dl>{open.answers.map((row, index) => <div key={index}><dt>{row.question === null ? "Answer" : `${index + 1}. ${row.question}`}</dt><dd className="marking-answer">{row.answer || "No answer"}</dd></div>)}</dl>}
+          <LabRuns runs={open.labRuns} className="marking-idea" />
           {open.suggestion && <div className="marking-idea"><p><b>The computer suggests {open.suggestion.mark === null ? "no mark for this work" : `${outOf(open.suggestion.mark, open.points)} (${open.suggestion.percent}%)`}.</b> You decide the mark.</p>
             {open.suggestion.reason && <p>Its reason: {open.suggestion.reason}</p>}{open.suggestion.comment && <p>Its comment: {open.suggestion.comment}</p>}
             <div className="marking-buttons">{open.suggestion.mark !== null && <InteractiveButton onClick={() => write({ mark: String(open.suggestion!.mark) })}>Use this mark</InteractiveButton>}{open.suggestion.comment && <InteractiveButton onClick={() => write({ comment: open.suggestion!.comment! })}>Use this comment</InteractiveButton>}</div></div>}

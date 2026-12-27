@@ -6,7 +6,7 @@ import { buildStudentProgressSummary } from "@/lib/student/progressSummary";
 import { prisma } from "@/lib/db";
 import { buildStudentSkillBadges } from "@/lib/badges/studentBadges";
 import { buildStudentExamReadiness } from "@/lib/outcomes/examReadiness";
-import { buildPathwayHooks } from "@/lib/outcomes/pathways";
+import { visiblePathwayHooks } from "@/lib/outcomes/pathways";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +31,7 @@ export async function GET() {
         ? buildStudentExamReadiness(student.id).catch(() => null)
         : Promise.resolve(null),
     ]);
-    const pathwayHooks =
-      isOutcomeFlagEnabled("ENABLE_PATHWAY_HOOKS") && examReadiness
-        ? buildPathwayHooks(examReadiness, badges)
-        : [];
+    const pathwayHooks = visiblePathwayHooks(examReadiness, badges);
 
     return NextResponse.json({
       ...summary,

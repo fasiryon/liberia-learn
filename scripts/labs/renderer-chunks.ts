@@ -6,7 +6,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import { RENDERER_CHUNK_CEILINGS } from "../../lib/interactive-labs/v2/production/budgets";
 
 export type ChunkSize = { storageBytes: number; gzipBytes: number; transferBytes: number };
@@ -26,11 +26,15 @@ function size(code: Uint8Array): ChunkSize {
   };
 }
 
+// Data a lab fetches with import() (scanned shapes) is its own chunk, loaded only by the lab that needs it. It is
+// counted in that lab's own budget through the assets in its production record, so it is left out here.
+const lazyLabData: Plugin = { name: "lazy-lab-data", setup: (setup) => { setup.onResolve({ filter: /\.json$/ }, (args) => args.kind === "dynamic-import" ? { path: args.path, external: true } : undefined); } };
+
 async function bundle(root: string, entry: string, externalThree: boolean): Promise<Uint8Array> {
   const result = await build({
     absWorkingDir: root, entryPoints: [path.join(root, entry)], bundle: true, minify: true, treeShaking: true, write: false,
     format: "esm", platform: "browser", target: "es2020", jsx: "automatic", logLevel: "silent", legalComments: "none",
-    tsconfig: path.join(root, "tsconfig.json"), define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [lazyLabData], tsconfig: path.join(root, "tsconfig.json"), define: { "process.env.NODE_ENV": '"production"' },
     external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", ...(externalThree ? ["three"] : [])],
   });
   return result.outputFiles[0].contents;

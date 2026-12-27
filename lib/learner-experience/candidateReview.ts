@@ -11,7 +11,7 @@ import { resolveAuthoredRuntime } from "@/lib/content-factory/v2/runtimeBindings
 import { verifyFirstThreeRuntimeSources } from "@/lib/content-factory/v2/runtimeSource";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { resolveLabProposal } from "@/lib/curriculum/v2/labs";
-import { toLessonExperience } from "@/lib/curriculum/v2/compat";
+import { toReviewerLessonExperience } from "@/lib/curriculum/v2/compat";
 import { projectItemForLearner } from "@/lib/assessment/v2/projection";
 import { scoreResponse } from "@/lib/assessment/v2/scoring";
 import type { LearnerResponse } from "@/lib/assessment/v2/itemTypes";
@@ -79,7 +79,7 @@ export function candidateReviewEntry(candidateId: string) {
   if (!resolved) return null;
   const { candidate, blueprint, summary, pin } = resolved;
   const labLinks = candidate.labProposals.map(proposal => resolveLabProposal({ proposal, scenes: candidate.scenes, lesson: { lessonId: candidateId, version: summary.candidateVersion }, context: { grade: blueprint.grade, objectives: blueprint.objectives, concepts: [], prerequisiteConceptIds: [] } }));
-  const projected = toLessonExperience({ identity: { lessonId: candidateId, version: summary.candidateVersion, title: candidate.title, grade: blueprint.grade, subject: blueprint.subject, unitId: blueprint.unitId }, ageBand: candidate.ageBand, scenes: candidate.scenes, labLinks, assessmentHandoffs: [], objectives: blueprint.objectives.map(o => ({ id: o.id, statement: o.statement, conceptIds: [], standardCodes: [], skillIds: [] })), authoring: { releaseId: null, releaseIdentity: null } });
+  const projected = toReviewerLessonExperience({ identity: { lessonId: candidateId, version: summary.candidateVersion, title: candidate.title, grade: blueprint.grade, subject: blueprint.subject, unitId: blueprint.unitId }, ageBand: candidate.ageBand, scenes: candidate.scenes, labLinks, assessmentHandoffs: [], objectives: blueprint.objectives.map(o => ({ id: o.id, statement: o.statement, conceptIds: [], standardCodes: [], skillIds: [] })), authoring: { releaseId: null, releaseIdentity: null } });
   const handoff: Scene = { id: "review-assessment-handoff", type: "MASTERY_CHECK", title: "Assessment handoff", objectiveIds: projected.objectives.map(o => o.id), content: { body: "Synthetic review sequence complete. Independent assessment requires separate authorization and exact item review. Official grades, mastery writes and production release are disabled." }, interaction: { kind: "ASSESSMENT_HANDOFF", assessment: { assessmentId: `${candidateId}--summative`, assessmentVersion: summary.candidateVersion, player: "ASSESSMENT_PLAYER_V2", scoring: "SERVER_AUTHORITY", objectiveIds: projected.objectives.map(o => o.id), items: [] } }, tools: { allowed: [], prohibited: [] }, accessibility: { textAlternative: "Assessment handoff is disabled pending review.", keyboardOperable: true, reducedMotionSafe: true, captionsRequired: false }, offline: { mode: "ONLINE_ONLY", fallback: "Connect to the authorized review runtime." }, evidence: { kind: "MASTERY_RESPONSE", evidenceType: "QUIZ", objectiveIds: projected.objectives.map(o => o.id) }, completion: { kind: "VIEWED" } };
   const scenes = projected.scenes.map(scene => {
     const media = resolved.authored.assets.filter(a => a.sceneId === scene.id).map(a => ({ kind: "IMAGE" as const, ref: `/lab-review/experience/${candidateId}/media/${a.sha256}`, alt: a.altText }));

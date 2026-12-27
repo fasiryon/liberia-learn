@@ -19,7 +19,7 @@ const PUPIL = { id: "student-1", userId: "pupil", user: { name: "Musu", email: n
 vi.mock("@/lib/db", async () => {
   const { lockedAuthorityReads } = await import("./helpers/lockedAuthorityTx");
   const fits = (row: Row, where: Row = {}) => ["id", "schoolId", "teacherId"].every((key) => where[key] === undefined || row[key] === where[key]);
-  const whole = (hw?: Row) => hw ? { ...hw, submissions: world.sent.filter((s) => s.homeworkId === hw.id), Class: { ...CLASSES.find((c) => c.id === hw.classId), School: { name: "School" }, enrollments: hw.classId === "class-1" ? [{ Student: PUPIL }] : [] } } : null;
+  const whole = (hw?: Row) => hw ? { ...hw, submissions: world.sent.filter((s) => s.homeworkId === hw.id).map((s) => ({ ...s, Student: PUPIL })), Class: { ...CLASSES.find((c) => c.id === hw.classId), School: { name: "School" }, enrollments: hw.classId === "class-1" ? [{ Student: PUPIL }] : [] } } : null;
   const classOf = async ({ where }: Row) => CLASSES.find((c) => fits(c, where)) ?? null, coTeaches = async ({ where }: Row) => world.coTeaches.filter((a) => a.teacherId === where.teacherId && a.classId === where.classId);
   const prisma: Row = {
     ...lockedAuthorityReads({ user: () => world.user, cls: classOf, assignments: coTeaches }), $executeRaw: async () => 0, $transaction: async (work: (tx: Row) => unknown) => work(prisma),
@@ -31,12 +31,15 @@ vi.mock("@/lib/db", async () => {
     homeworkSubmission: {
       findUnique: async ({ where }: Row) => { const s = world.sent.find((x) => x.id === where.id); return s ? { ...s, Homework: { classId: world.homework.find((h) => h.id === s.homeworkId)!.classId } } : null; },
       findMany: async ({ where }: Row) => world.sent.filter((s) => !where.teacherScore || s.teacherScore !== null).map((s) => ({ ...s, Homework: world.homework.find((h) => h.id === s.homeworkId), Student: PUPIL })),
-      updateMany: async ({ where, data }: Row) => { const s = world.sent.find((x) => x.id === where.id && x.teacherScore === where.teacherScore); if (s) Object.assign(s, data); return { count: s ? 1 : 0 }; },
-      upsert: async ({ create, update }: Row) => { const old = world.sent.find((s) => s.homeworkId === create.homeworkId); if (old) return Object.assign(old, update); const row = { id: "sub-1", teacherScore: null, teacherNotes: null, aiReviewed: false, ...create }; world.sent.push(row); return row; } },
+      updateMany: async ({ where, data }: Row) => { const same = (x: Row, key: string) => where[key] === undefined || (where[key]?.equals ? JSON.stringify(x[key]) === JSON.stringify(where[key].equals) : where[key] instanceof Date ? x[key].getTime() === where[key].getTime() : (x[key] ?? null) === where[key]);
+        const s = world.sent.find((x) => Object.keys(where).every((key) => same(x, key))); if (s) Object.assign(s, data); return { count: s ? 1 : 0 }; },
+      createMany: async ({ data: [first] }: Row) => { if (!world.sent.some((s) => s.homeworkId === first.homeworkId)) world.sent.push({ id: "sub-1", teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false, ...first }); },
+      findUniqueOrThrow: async ({ where: { homeworkId_studentId: key } }: Row) => ({ ...world.sent.find((s) => s.homeworkId === key.homeworkId)! }) },
   };
   return { prisma };
 });
 
+import { homeworkWork } from "@/lib/gam/seenWork";
 import NewHomeworkForm from "@/app/teacher/homework/new/NewHomeworkForm";
 import StudentHomeworkTake from "@/app/student/homework/[id]/page";
 import TeacherHomeworkDetail from "@/app/teacher/homework/[id]/page";
@@ -120,6 +123,7 @@ describe("one homework, from the teacher to the student and back", () => {
     Object.assign(row, { teacherScore: 80, teacherNotes: "Good start. Check part two." }); await openAsStudent();
     expect(box.textContent).toContain("80%"); expect(box.textContent).toContain("Good start. Check part two."); expect(box.textContent).not.toContain("has not marked this yet"); expect(box.textContent).not.toContain("91");
     Object.assign(row, { teacherScore: 0, teacherNotes: null }); await openAsStudent(); expect(box.textContent).toContain("0%");
+    expect(box.textContent).toContain("They cannot be changed now"); expect(sendButton()).toBeUndefined(); expect(answers()[0].disabled).toBe(true);
   });
   it("keeps a half-written answer for that pupil only, and forgets it once the server has it", async () => {
     world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }, { prompt: "B" }] });
@@ -137,6 +141,11 @@ describe("one homework, from the teacher to the student and back", () => {
     await openAsStudent(); expect(answers()[0].value).toBe("mine");
     world.sent.push({ id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["sent from another phone"], teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false });
     await openAsStudent(); expect(answers()[0].value).toBe("sent from another phone");
+  });
+  it("a mark given while the page was open closes the homework, and the pupil is told, not promised a later sending", async () => {
+    world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] }); const row: Row = { id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["first"], submittedAt: new Date(), teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false }; world.sent.push(row);
+    await openAsStudent(); await type(answers()[0], "second"); row.teacherScore = 70; await act(async () => { sendButton()!.click(); }); await settle();
+    expect(row).toMatchObject({ answers: ["first"], teacherScore: 70 }); expect(box.textContent).toContain("already marked this homework"); expect(box.textContent).not.toContain("Saved offline");
   });
   it("tells the teacher why nothing was saved, and keeps the form", async () => {
     await fillForm(" \n "); expect(world.homework).toHaveLength(0); expect(world.push).not.toHaveBeenCalled(); expect(box.querySelector('[role="alert"]')?.textContent).toBe("Add at least one question."); expect(box.querySelector<HTMLInputElement>('[name="title"]')!.value).toBe("Fractions");
@@ -172,18 +181,18 @@ describe("the same homework in GAM", () => {
   });
   it("tells the teacher in plain words that the mark changed, and leaves the form usable", async () => {
     await marked(null); world.sent[0].teacherScore = 90; world.user = TEACHER;
-    await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} />);
+    await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} seenWork={homeworkWork(world.sent[0] as never)} />);
     await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(box.querySelector('[role="alert"]')?.textContent).toBe("This mark changed after you opened the page. Reload the page to see the current mark.");
     expect(world.sent[0].teacherScore).toBe(90); expect(official()).toHaveLength(0); expect(box.querySelector("button")!.disabled).toBe(false);
   });
   it("lets the teacher correct a mark that was just saved", async () => {
-    await marked(null); world.user = TEACHER; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={null} initialNotes={null} initialRevision={null} />);
+    await marked(null); world.user = TEACHER; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={null} initialNotes={null} initialRevision={null} seenWork={homeworkWork(world.sent[0] as never)} />);
     await type(box.querySelector('input[type="number"]')!, "60"); await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(world.sent[0].teacherScore).toBe(60); expect(box.querySelector("button")!.disabled).toBe(false);
   });
   it.each([["a demo school", "school-cha", "This is a demo school. Homework cannot be marked here yet."]])("explains a refusal in %s", async (_name, demoSchool, message) => {
-    await marked(null); world.user = { ...TEACHER, schoolId: demoSchool }; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} />);
+    await marked(null); world.user = { ...TEACHER, schoolId: demoSchool }; await show(<GradeSubmissionForm submissionId="sub-1" initialScore={50} initialNotes={null} initialRevision={null} seenWork={homeworkWork(world.sent[0] as never)} />);
     await act(async () => { box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle();
     expect(box.querySelector('[role="alert"]')?.textContent).toBe(message); expect(world.sent[0].teacherScore).toBeNull();
   });

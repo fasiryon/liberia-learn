@@ -133,6 +133,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "warm-hundreds",
@@ -141,16 +142,6 @@
               "3",
               "300",
               "30"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. The 3 is in the hundreds place, so it is worth 3 × 100 = 300.",
-              "incorrect": "That is the digit itself. Its place makes it worth more: the 3 is in the hundreds place, so it is worth 300."
-            },
-            "optionFeedback": [
-              "That is the digit itself. Its place makes it worth more: the 3 is in the hundreds place, so it is worth 300.",
-              "Yes. The 3 is in the hundreds place, so it is worth 3 × 100 = 300.",
-              "30 would need the 3 in the tens place. Count from the right: ones (4), tens (8), hundreds (3)."
             ]
           },
           {
@@ -160,16 +151,6 @@
               "5 tenths",
               "5 hundredths",
               "5 ones"
-            ],
-            "correctIndex": 0,
-            "feedback": {
-              "correct": "Yes. The first place after the decimal point is the tenths place, so 0.5 is 5 tenths.",
-              "incorrect": "5 hundredths is written 0.05. In 0.5 the 5 is in the first place after the point: tenths."
-            },
-            "optionFeedback": [
-              "Yes. The first place after the decimal point is the tenths place, so 0.5 is 5 tenths.",
-              "5 hundredths is written 0.05. In 0.5 the 5 is in the first place after the point: tenths.",
-              "5 ones is just 5. The decimal point shows that this 5 is smaller than one."
             ]
           },
           {
@@ -179,16 +160,6 @@
               "700",
               "7,000",
               "70,000"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. 7 × 1,000 = 7,000: the 7 moves three places to the left, into the thousands place.",
-              "incorrect": "700 is 7 × 100. Multiplying by 1,000 moves each digit three places to the left: 7 becomes 7,000."
-            },
-            "optionFeedback": [
-              "700 is 7 × 100. Multiplying by 1,000 moves each digit three places to the left: 7 becomes 7,000.",
-              "Yes. 7 × 1,000 = 7,000: the 7 moves three places to the left, into the thousands place.",
-              "70,000 is 7 × 10,000. Count the zeros in 1,000: three, so the answer has three zeros after the 7."
             ]
           }
         ]
@@ -528,6 +499,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "guided-hundredths",
@@ -537,17 +509,6 @@
               "0.7",
               "0.07",
               "70"
-            ],
-            "correctIndex": 2,
-            "feedback": {
-              "correct": "Yes. The 7 is in the hundredths place, so it is worth 7 hundredths, which is 0.07.",
-              "incorrect": "7 would be in the ones place. The 7 is two places after the decimal point."
-            },
-            "optionFeedback": [
-              "7 would be in the ones place. The 7 is two places after the decimal point.",
-              "0.7 is 7 tenths. Count the places after the point: tenths (2), hundredths (7).",
-              "Yes. The 7 is in the hundredths place, so it is worth 7 hundredths, which is 0.07.",
-              "70 would need the 7 in the tens place, left of the point."
             ]
           },
           {
@@ -557,16 +518,6 @@
               "6 + 0.4 + 0.08",
               "6 + 0.4 + 0.008",
               "6 + 4 + 8"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. 6 ones, 4 tenths, 0 hundredths and 8 thousandths. The zero is not written as a part.",
-              "incorrect": "Check the 8: it is the third digit after the point, the thousandths place, so it is 0.008."
-            },
-            "optionFeedback": [
-              "Check the 8: it is the third digit after the point, the thousandths place, so it is 0.008.",
-              "Yes. 6 ones, 4 tenths, 0 hundredths and 8 thousandths. The zero is not written as a part.",
-              "Each digit after the point is worth less than one. The 4 is 4 tenths, not 4."
             ]
           }
         ]
@@ -682,6 +633,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "mis-longer-decimal",
@@ -689,15 +641,6 @@
             "options": [
               "Yes, because 45 is more than 5",
               "No, 0.5 is greater"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Right. Write 0.5 as 0.50: 50 hundredths is more than 45 hundredths. More digits does not mean a bigger number.",
-              "incorrect": "Compare place by place instead. In the tenths place 0.5 has 5 tenths and 0.45 has only 4 tenths, so 0.5 is greater."
-            },
-            "optionFeedback": [
-              "Compare place by place instead. In the tenths place 0.5 has 5 tenths and 0.45 has only 4 tenths, so 0.5 is greater.",
-              "Right. Write 0.5 as 0.50: 50 hundredths is more than 45 hundredths. More digits does not mean a bigger number."
             ]
           },
           {
@@ -707,16 +650,6 @@
               "2,400,700",
               "2,040,700",
               "240,700"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. The zero holds the hundred-thousands place so the 4 stays in the ten-thousands place.",
-              "incorrect": "2,400,700 has 4 hundred thousands. Forty thousand is 4 ten thousands, so the hundred-thousands place holds a zero."
-            },
-            "optionFeedback": [
-              "2,400,700 has 4 hundred thousands. Forty thousand is 4 ten thousands, so the hundred-thousands place holds a zero.",
-              "Yes. The zero holds the hundred-thousands place so the 4 stays in the ten-thousands place.",
-              "240,700 has no millions. Two million needs a 2 in the millions place: 2,040,700."
             ]
           },
           {
@@ -726,16 +659,6 @@
               "4.6",
               "4.06",
               "4.600"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. The 6 is in the hundredths place, so the tenths place holds a zero.",
-              "incorrect": "4.6 is four and six tenths. Hundredths end two places after the point: 4.06."
-            },
-            "optionFeedback": [
-              "4.6 is four and six tenths. Hundredths end two places after the point: 4.06.",
-              "Yes. The 6 is in the hundredths place, so the tenths place holds a zero.",
-              "4.600 is the same as 4.6, which is six tenths, not six hundredths."
             ]
           },
           {
@@ -744,15 +667,6 @@
             "options": [
               "Yes, 0.3 has only tenths",
               "No, 0.37 is greater"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Right. The tenths are equal (3 and 3), so the hundredths decide: 0.37 has 7 hundredths and 0.3 has none.",
-              "incorrect": "Both numbers have 3 tenths. Write 0.3 as 0.30: 30 hundredths is less than 37 hundredths, so 0.37 is greater."
-            },
-            "optionFeedback": [
-              "Both numbers have 3 tenths. Write 0.3 as 0.30: 30 hundredths is less than 37 hundredths, so 0.37 is greater.",
-              "Right. The tenths are equal (3 and 3), so the hundredths decide: 0.37 has 7 hundredths and 0.3 has none."
             ]
           }
         ]
@@ -797,6 +711,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "p-value-7",
@@ -805,16 +720,6 @@
               "7,000",
               "700,000",
               "70,000"
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. The 7 is in the hundred-thousands place, so it is worth 7 × 100,000 = 700,000.",
-              "incorrect": "7,000 would need the 7 in the thousands place. Count from the right: ones, tens, hundreds, thousands, ten thousands, hundred thousands."
-            },
-            "optionFeedback": [
-              "7,000 would need the 7 in the thousands place. Count from the right: ones, tens, hundreds, thousands, ten thousands, hundred thousands.",
-              "Yes. The 7 is in the hundred-thousands place, so it is worth 7 × 100,000 = 700,000.",
-              "70,000 is one place too far right. The 7 sits next to the millions digit."
             ]
           },
           {
@@ -824,16 +729,6 @@
               "3,000,000 + 60,000 + 500",
               "3,000,000 + 600,000 + 50",
               "300,000 + 60,000 + 500"
-            ],
-            "correctIndex": 0,
-            "feedback": {
-              "correct": "Yes. 3 millions, 6 ten thousands and 5 hundreds. Zeros hold the empty places and are not written as parts.",
-              "incorrect": "Check where the 6 is: it is in the ten-thousands place, not the hundred-thousands place."
-            },
-            "optionFeedback": [
-              "Yes. 3 millions, 6 ten thousands and 5 hundreds. Zeros hold the empty places and are not written as parts.",
-              "Check where the 6 is: it is in the ten-thousands place, not the hundred-thousands place.",
-              "The first digit is in the millions place, so it is worth 3,000,000."
             ]
           },
           {
@@ -843,16 +738,6 @@
               "5,409",
               "5,400,009",
               "5,040,009"
-            ],
-            "correctIndex": 2,
-            "feedback": {
-              "correct": "Yes. Five million is 5,000,000, forty thousand is 40,000 and nine is 9. Together: 5,040,009.",
-              "incorrect": "Each period name (million, thousand) needs its own group of three digits."
-            },
-            "optionFeedback": [
-              "Each period name (million, thousand) needs its own group of three digits.",
-              "Forty thousand is 40,000, not 400,000.",
-              "Yes. Five million is 5,000,000, forty thousand is 40,000 and nine is 9. Together: 5,040,009."
             ]
           },
           {
@@ -862,16 +747,6 @@
               "June (2.75 tonnes)",
               "July (2.705 tonnes)",
               "They sold the same"
-            ],
-            "correctIndex": 0,
-            "feedback": {
-              "correct": "Yes. Both have 2 ones and 7 tenths. In the hundredths 5 is more than 0, so 2.75 is greater than 2.705.",
-              "incorrect": "More digits does not mean more. Compare place by place: the hundredths are 5 and 0, so June is greater."
-            },
-            "optionFeedback": [
-              "Yes. Both have 2 ones and 7 tenths. In the hundredths 5 is more than 0, so 2.75 is greater than 2.705.",
-              "More digits does not mean more. Compare place by place: the hundredths are 5 and 0, so June is greater.",
-              "They share 2 ones and 7 tenths, but the hundredths are different: 5 and 0."
             ]
           },
           {
@@ -882,17 +757,6 @@
               "0.04",
               "0.004",
               "0.4"
-            ],
-            "correctIndex": 2,
-            "feedback": {
-              "correct": "Yes. The 4 is in the thousandths place, so it is worth 4 thousandths, which is 0.004.",
-              "incorrect": "4 would be in the ones place. The 4 is the third digit after the point."
-            },
-            "optionFeedback": [
-              "4 would be in the ones place. The 4 is the third digit after the point.",
-              "0.04 is 4 hundredths. The 4 is one place further right.",
-              "Yes. The 4 is in the thousandths place, so it is worth 4 thousandths, which is 0.004.",
-              "0.4 is 4 tenths, the first place after the point. Here the 3 is in the tenths place."
             ]
           }
         ]

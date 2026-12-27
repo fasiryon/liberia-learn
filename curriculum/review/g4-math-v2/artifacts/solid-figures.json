@@ -13,7 +13,7 @@
     "releaseIdentity": "de256495ec6f72fe8160179331c7f891d0574a2087a21163fbe28b93f9d88540",
     "cellId": "cell-g4-math-v1",
     "cellVersion": "1.1.0",
-    "contextHash": "768bcf5d558665c8b3ae39849892030209dcd7b433aff69107d3ae6f858d7c9a",
+    "contextHash": "720a62599a849fe3b23ca760ca84c93e62208bd3cd0e77fe3c3f5aadf4d24ec2",
     "source": {
       "archiveChecksum": "82b95c17bf5bdbcdf8614c0c1b2c09f0a103c05fe50b5cb8bedf3cb3d9e429a0",
       "sourceMember": "GRADE-1-6/Math 1-6.pdf",
@@ -652,6 +652,11 @@
       "code": "SOURCE_CONFIDENCE_MEDIUM",
       "severity": "ADVISORY",
       "detail": "moe-math-g4-s2-p6-geometry-and-statistics-obj5 text was extracted at MEDIUM confidence; the reviewer confirms the wording."
+    },
+    {
+      "code": "MISCONCEPTION_CATALOGUE_UNCOVERED",
+      "severity": "ADVISORY",
+      "detail": "No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound."
     },
     {
       "code": "SCENE_USES_FALLBACK",

@@ -1,0 +1,37 @@
+{
+  "name": "factory-p2b-config-validation-2026-11-05T23-24-38-676Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58",
+    "lib/curriculum/review/aiReview.ts": "aba68054fb7a584cc0bf8bf110db59df7e6895e82c5df0d15d398fbb3bbc3add",
+    "app/api/admin/review-operations/ai/run/route.ts": "ffef02cf930a11086af937bddd445fc07a3e69795df6faf467b06f93f374eb58"
+  },
+  "checks": [
+    {
+      "name": "P2B configuration validate changed",
+      "exit": 0,
+      "pid": 17632,
+      "diagnostic": "Warning: A vi.hoisted() call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.hoisted() call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.mock(\"@/lib/curriculum/mutations/repository\") call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.mock(\"@/lib/audit\") call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\n6:25:03 PM [vite] (ssr) warning: invalid import \"../app/api/discussion/threads/[threadId]/${mod}/route\". A file extension must be included in the static part of the import. For example: import(`./foo/${bar}.js`).\n  Plugin: vite:dynamic-import-vars\n  File: C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/sprint7.discussion.test.ts\nBrowserslist: browsers data (caniuse-lite) is 9 months old. Please run:\n  npx update-browserslist-db@latest\n  Why you should do it regularly: https://github.com/browserslist/update-db#readme\n",
+      "stdoutTail": "validate:changed source: 87621240...HEAD\nvalidate:changed files: 4\n  __tests__/p2b/ai-provider-configuration.test.ts\n  app/api/admin/review-operations/ai/run/route.ts\n  docs/qa/FACTORY_MODEL_PROOF_HANDOFF.md\n  lib/curriculum/review/aiReview.ts\nAPI route policy audit PASS: 94 changed routes declared; 500 legacy routes frozen at 84dd5417.\n\n RUN  v4.1.9 C:/liberia-learn/.task-worktrees/t2-factory-model-proof\n\n\n Test Files  1 passed (1)\n      Tests  9 passed (9)\n   Start at  18:24:49\n   Duration  3.06s (transform 1.78s, setup 0ms, import 2.55s, tests 59ms, environment 0ms)\n\n\n RUN  v4.1.9 C:/liberia-learn/.task-worktrees/t2-factory-model-proof\n\n\n Test Files  2 passed (2)\n      Tests  12 passed (12)\n   Start at  18:25:18\n   Duration  1.24s (transform 740ms, setup 0ms, import 1.80s, tests 56ms, environment 0ms)\n\nvalidate:changed PASS\n"
+    },
+    {
+      "name": "Expanded AI academic authority guard",
+      "exit": 0,
+      "pid": 20624,
+      "diagnostic": "✔ factory, governed generation and AI evaluation cannot grant human or release authority (349.2511ms)\n✔ guard rejects injected authority: const x = {approvalBasis: \"HUMAN_REVIEW\"}; (0.88ms)\n✔ guard rejects injected authority: const x = {actorType: \"USER\"}; (0.481ms)\n✔ guard rejects injected authority: const x = {published: true}; (0.3652ms)\n✔ guard rejects injected authority: const x = {approved: true}; (0.3255ms)\n✔ guard rejects injected authority: const x = {released: true}; (0.3188ms)\n✔ guard rejects injected authority: const x = {official: true}; (0.258ms)\n✔ guard rejects injected authority: const x = {eventType: ok ? \"APPROVED\" : \"SUBMITTED\"}; (0.3175ms)\n✔ guard rejects injected authority: import {generate} from \"@/lib/ai/curriculum-factory\"; (0.3558ms)\n✔ guard rejects injected authority: const x = require(\"@/lib/curriculum/regenerationQueue\"); (0.4605ms)\n✔ guard rejects injected authority: payload.approved = true; (0.2978ms)\n✔ guard rejects injected authority: payload[\"released\"] = true; (0.412ms)\n✔ draft status and required future human review are not approval grants (0.3635ms)\nℹ tests 13\nℹ suites 0\nℹ pass 13\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 781.2952\n",
+      "stdoutTail": "✔ factory, governed generation and AI evaluation cannot grant human or release authority (349.2511ms)\n✔ guard rejects injected authority: const x = {approvalBasis: \"HUMAN_REVIEW\"}; (0.88ms)\n✔ guard rejects injected authority: const x = {actorType: \"USER\"}; (0.481ms)\n✔ guard rejects injected authority: const x = {published: true}; (0.3652ms)\n✔ guard rejects injected authority: const x = {approved: true}; (0.3255ms)\n✔ guard rejects injected authority: const x = {released: true}; (0.3188ms)\n✔ guard rejects injected authority: const x = {official: true}; (0.258ms)\n✔ guard rejects injected authority: const x = {eventType: ok ? \"APPROVED\" : \"SUBMITTED\"}; (0.3175ms)\n✔ guard rejects injected authority: import {generate} from \"@/lib/ai/curriculum-factory\"; (0.3558ms)\n✔ guard rejects injected authority: const x = require(\"@/lib/curriculum/regenerationQueue\"); (0.4605ms)\n✔ guard rejects injected authority: payload.approved = true; (0.2978ms)\n✔ guard rejects injected authority: payload[\"released\"] = true; (0.412ms)\n✔ draft status and required future human review are not approval grants (0.3635ms)\nℹ tests 13\nℹ suites 0\nℹ pass 13\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 781.2952\n"
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 1947,
+  "afterHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58",
+    "lib/curriculum/review/aiReview.ts": "aba68054fb7a584cc0bf8bf110db59df7e6895e82c5df0d15d398fbb3bbc3add",
+    "app/api/admin/review-operations/ai/run/route.ts": "ffef02cf930a11086af937bddd445fc07a3e69795df6faf467b06f93f374eb58"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T23-25-20-988Z-T2-OFFLINE-20261105"
+  }
+}

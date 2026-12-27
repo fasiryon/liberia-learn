@@ -1,0 +1,46 @@
+{
+  "name": "factory-final-focused-2026-11-05T19-19-07-612Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "__tests__/factory-model-executors.test.ts": "9cbfee325833634613e6d5feee40f265debf64395593d89bc7b49aa8d2d852e0",
+    "__tests__/factory-independent-review.test.ts": "631ef59ef1678652bfb8048f126ac0b1d988923d16176797ff21f9431818588b",
+    "__tests__/factory-pinned-provider.test.ts": "ad90f56b6ddb4665cd58491615bd38cda84b871f82ed9687a11b7b11b481953a",
+    "__tests__/curriculum-v2/pipeline-runtime.test.ts": "ba44e015f947be4cff953d964a07a4f168970398a528c13378804d18991328ca",
+    "__tests__/p2b/ai-authority-boundary.test.ts": "a572463dcc928fe491d70e0643326c9d3191a55809d01e682df127e6e5853a75",
+    "__tests__/fullpack.moe.autolookup.test.ts": "258763ba4780c8c4975964c31c9f85abbfdc8fc98264ef26cd02f99b2f8c7f8f",
+    "__tests__/content-factory-v4/generation.test.ts": "02880f8f7eae6a392fa0a84091bbb3ca28fb5c81ef8be7cf62a6cc01aae9d338",
+    "__tests__/factory-proof-cli.test.ts": "bc0b8d1e1db7cd9f8d3531a1aecfb6537688f70b843ebd8750b6262b4bb275cf",
+    "__tests__/ai.usage.recording.test.ts": "90d6970b243450eabd7b613116d5f5a0d15dcbf09f2ac3374baa7347186e0b29"
+  },
+  "checks": [
+    {
+      "name": "Factory focused regression with CLI and legacy routing",
+      "exit": 0,
+      "pid": 26144,
+      "total": 84,
+      "pass": 84,
+      "fail": 0,
+      "skip": 0,
+      "failures": [],
+      "fileErrors": []
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 2218,
+  "afterHashes": {
+    "__tests__/factory-model-executors.test.ts": "9cbfee325833634613e6d5feee40f265debf64395593d89bc7b49aa8d2d852e0",
+    "__tests__/factory-independent-review.test.ts": "631ef59ef1678652bfb8048f126ac0b1d988923d16176797ff21f9431818588b",
+    "__tests__/factory-pinned-provider.test.ts": "ad90f56b6ddb4665cd58491615bd38cda84b871f82ed9687a11b7b11b481953a",
+    "__tests__/curriculum-v2/pipeline-runtime.test.ts": "ba44e015f947be4cff953d964a07a4f168970398a528c13378804d18991328ca",
+    "__tests__/p2b/ai-authority-boundary.test.ts": "a572463dcc928fe491d70e0643326c9d3191a55809d01e682df127e6e5853a75",
+    "__tests__/fullpack.moe.autolookup.test.ts": "258763ba4780c8c4975964c31c9f85abbfdc8fc98264ef26cd02f99b2f8c7f8f",
+    "__tests__/content-factory-v4/generation.test.ts": "02880f8f7eae6a392fa0a84091bbb3ca28fb5c81ef8be7cf62a6cc01aae9d338",
+    "__tests__/factory-proof-cli.test.ts": "bc0b8d1e1db7cd9f8d3531a1aecfb6537688f70b843ebd8750b6262b4bb275cf",
+    "__tests__/ai.usage.recording.test.ts": "90d6970b243450eabd7b613116d5f5a0d15dcbf09f2ac3374baa7347186e0b29"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T19-19-18-073Z-T2-OFFLINE-20261105"
+  }
+}

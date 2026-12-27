@@ -1,0 +1,681 @@
+{
+  "schemaVersion": "liberialearn-governed-factory-order/1.1.0",
+  "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1",
+  "status": "SPEC_ONLY",
+  "labels": {
+    "demoOnly": true,
+    "humanApproved": false,
+    "approved": false,
+    "published": false
+  },
+  "authority": {
+    "grade": 4,
+    "subject": "MATH",
+    "objectiveIds": [
+      "moe-math-g4-s1-p3-number-theory-and-fraction-obj4"
+    ],
+    "releaseId": "lr-moe-g4-math-fractions-2026.1",
+    "note": "Objective statement, concepts, prerequisites and misconception signals are NOT written here: the builder resolves them from the governed AuthoringContext and refuses anything else."
+  },
+  "unit": {
+    "unitId": "g4-math-fractions-obj4",
+    "title": "Fractions of a collection: finding parts of a set"
+  },
+  "decisions": {
+    "owner": "2026-11-18: G4 pilot = fractions, obj4 primary for the regular lesson; obj5 only as a conditional 90-minute extension with its own evidence.",
+    "duration": "TRADITIONAL_45 instructional plan delivered inside the 50-minute regular period (same principle as owner ruling D-G9-1); the 90-minute BLOCK_90 order is separate and accepted independently.",
+    "academicRevision": "2026-12-07 AR1: responds to the ChatGPT (GPT-6) specification review of RET3 (sha256 f215c092..., REVISE). Objective, scope, evidence architecture and protection boundaries preserved. Not an approval of any generated lesson. AR1 v2 (2026-12-07): phase rename applied in the phase list; unequal-groups and count-as-fraction are a NON-GOVERNED teacher watch-for list (governing them needs a release/curriculum governance decision); retention dueRule is descriptive until the D-RET anchor is moved to the quiz part A attempt. AR1 v6 (2026-12-07): the written explanation item moves from g4-frac-obj4-quiz to its own resource g4-frac-obj4-quiz-followup (FOLLOW_UP_15), so each delivery window has exactly one assessment form; quiz part A = 5 items (2 selected + 3 produced) in CORE_45. Same 6 assessment items in total; no content change. AR1 v9 (2026-12-13, T1 D-RET option A, CoS GO): the two FOLLOW_UP_15 tasks (quiz-explain, transfer-new) were labelled END_OF_LESSON while their approved window is \"next school day, before new teaching\"; their timing now states NEXT_SCHOOL_DAY so the window is delivered by the school-day follow-up placement as its Assessment V2 form. Window, items, scoring and content unchanged; academic review of v9 pending. AR1 v10 (2026-12-13, T2 academic ruling on homework, T1): g4-frac-obj4-hw-practice is assigned at the close of the lesson day for independent practice and collected the next school day, before new teaching, in its own keyed HOMEWORK window (timing NEXT_SCHOOL_DAY; the window states when). It is never added to the FOLLOW_UP_15 budget, never an in-class quiz and never the seven-day retrieval. Window, items, scoring and content otherwise unchanged; academic review of v10 pending (v9 packet on hold). AR1 v11 (2026-12-13, owner Q4 ruling): HOMEWORK states expected home practice of about 10-15 minutes as guidance, not a limit (no minutes allowance is set), with offline/paper access, accommodations and non-punitive handling of non-completion; collection is at the beginning of the next school day's Mathematics period, before new teaching. No new assessment or mastery authority. Items, scoring and content unchanged; academic review of v11 pending.",
+    "integration.note": "Descriptive only. Enforcement is carried by structured 1.1.0 fields and code: requirements.assessments[0].markingAuthority (ASSESSMENT_V2), requirements.deliveryWindows + evidence[*].deliveryWindow, sequence[retention].dependsOn/dueRule + D-RET QUIZ_PART_A_ATTEMPT anchor, and G0 governed admission.",
+    "integration.assessmentAuthority": "ASSESSMENT_V2 (GAM authority adapter) for all scored evidence; moderation-gated evidence for rubric items",
+    "integration.retentionScheduler": "D-RET: retention due >= 7 days after the qualifying learning event (quiz part A attempt), independent of homework completion; homework noncompletion recorded separately and never suppresses the delayed check",
+    "integration.delivery": "lesson runtime; constructed items via the protected projection; END_OF_LESSON follow-up window delivered by the runtime",
+    "integration.admission": "G0 governed admission (owner decision) before any learner visibility"
+  },
+  "distinctions": {
+    "D1": "Identifying a fraction of a set: when some objects of a set are selected, the denominator is the total number of objects (each object is one equal part of the set) and the numerator is the number selected",
+    "D2": "Finding a stated fraction of a collection: divide the total into as many equal groups as the denominator, then take as many groups as the numerator (a computation method, distinct from D1)",
+    "D3": "The role of numerator and denominator in BOTH representations (D1 set-of-objects and D2 equal-groups), named explicitly each time",
+    "D4": "Equal groups and visual models",
+    "D5": "Explaining the reasoning behind an answer"
+  },
+  "resources": [
+    {
+      "id": "g4-frac-obj4-lesson",
+      "kind": "LESSON",
+      "role": "LESSON_AUTHOR",
+      "dependsOn": [],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-classwork",
+      "kind": "CLASSWORK",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-quiz",
+      "kind": "QUIZ",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-quiz-followup",
+      "kind": "QUIZ",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-homework",
+      "kind": "HOMEWORK",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-retention",
+      "kind": "RETENTION",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-transfer",
+      "kind": "TRANSFER",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-extension",
+      "kind": "EXTENSION",
+      "role": "ASSESSMENT_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-teacher-guide",
+      "kind": "TEACHER_GUIDE",
+      "role": "PROJECT_PRACTICAL_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-answer-key",
+      "kind": "ANSWER_KEY",
+      "role": "PROJECT_PRACTICAL_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "audience": "REVIEWER_ONLY"
+    },
+    {
+      "id": "g4-frac-obj4-rubric",
+      "kind": "RUBRIC",
+      "role": "PROJECT_PRACTICAL_DESIGNER",
+      "dependsOn": [
+        "g4-frac-obj4-quiz",
+        "g4-frac-obj4-quiz-followup"
+      ],
+      "audience": "REVIEWER_ONLY"
+    }
+  ],
+  "sequence": [
+    {
+      "resourceId": "g4-frac-obj4-lesson",
+      "dependsOn": [],
+      "scaffold": "FULL"
+    },
+    {
+      "resourceId": "g4-frac-obj4-classwork",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "scaffold": "NONE"
+    },
+    {
+      "resourceId": "g4-frac-obj4-quiz",
+      "dependsOn": [
+        "g4-frac-obj4-classwork"
+      ],
+      "scaffold": "NONE"
+    },
+    {
+      "resourceId": "g4-frac-obj4-quiz-followup",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE",
+      "window": "FOLLOW_UP_15"
+    },
+    {
+      "resourceId": "g4-frac-obj4-homework",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE"
+    },
+    {
+      "resourceId": "g4-frac-obj4-retention",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE",
+      "dueRule": ">=7 days after the learner's quiz part A attempt; independent of homework (DESCRIPTIVE until D-RET anchors at the quiz part A attempt; current code anchors at lesson completion)"
+    },
+    {
+      "resourceId": "g4-frac-obj4-transfer",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE",
+      "window": "FOLLOW_UP_15"
+    },
+    {
+      "resourceId": "g4-frac-obj4-extension",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE",
+      "window": "ENRICHMENT_OPTIONAL"
+    },
+    {
+      "resourceId": "g4-frac-obj4-teacher-guide",
+      "dependsOn": [
+        "g4-frac-obj4-lesson"
+      ],
+      "scaffold": "NONE"
+    },
+    {
+      "resourceId": "g4-frac-obj4-answer-key",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE"
+    },
+    {
+      "resourceId": "g4-frac-obj4-rubric",
+      "dependsOn": [
+        "g4-frac-obj4-quiz"
+      ],
+      "scaffold": "NONE"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "g4-frac-obj4-lesson-guided",
+      "resourceId": "g4-frac-obj4-lesson",
+      "items": 0,
+      "kind": "SHORT_CONSTRUCTED_RESPONSE",
+      "scaffold": "FULL",
+      "timing": "IN_LESSON",
+      "context": "REHEARSED",
+      "scoring": "NOT_SCORED",
+      "contextTags": [
+        "classroom-counters"
+      ],
+      "distinctions": [
+        "D1",
+        "D3",
+        "D4"
+      ],
+      "evidence": "Guided modelling with counters and equal groups inside the lesson scene (formative, unscored).",
+      "measuredEvidence": false,
+      "note": "Instructional activity with feedback; items 0; never counted as measured learning."
+    },
+    {
+      "id": "g4-frac-obj4-cw-identify",
+      "resourceId": "g4-frac-obj4-classwork",
+      "items": 3,
+      "kind": "SHORT_CONSTRUCTED_RESPONSE",
+      "scaffold": "NONE",
+      "timing": "IN_LESSON",
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "contextTags": [
+        "classroom-counters"
+      ],
+      "distinctions": [
+        "D1",
+        "D3"
+      ],
+      "evidence": "Name the fraction of a set when some objects are selected (e.g. 3 of 4 counters is 3/4): the denominator is the total number of objects in the set, the numerator is the number selected. Do not describe this as dividing into groups; that is the separate D2 method in cw-find.",
+      "misconceptionDetection": {
+        "representation": "COUNTERS_SET",
+        "items": 1
+      },
+      "deliveryWindow": "CORE_45"
+    },
+    {
+      "id": "g4-frac-obj4-cw-find",
+      "resourceId": "g4-frac-obj4-classwork",
+      "items": 2,
+      "kind": "SHORT_CONSTRUCTED_RESPONSE",
+      "scaffold": "NONE",
+      "timing": "IN_LESSON",
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "contextTags": [
+        "fruit-sharing"
+      ],
+      "distinctions": [
+        "D2",
+        "D4"
+      ],
+      "evidence": "Find a stated fraction of a collection (e.g. 3/4 of 12): make as many equal groups as the denominator, take as many groups as the numerator, and count. Groups must be equal; record the grouping, not only the answer.",
+      "deliveryWindow": "CORE_45"
+    },
+    {
+      "id": "g4-frac-obj4-quiz-selected",
+      "resourceId": "g4-frac-obj4-quiz",
+      "items": 2,
+      "kind": "SELECTED_RESPONSE",
+      "scaffold": "NONE",
+      "timing": "END_OF_LESSON",
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "contextTags": [
+        "school-supplies"
+      ],
+      "distinctions": [
+        "D1",
+        "D3"
+      ],
+      "evidence": "Choose the fraction for a pictured collection; one distractor is the reversed fraction.",
+      "misconceptionDetection": {
+        "representation": "PICTURE_DIAGRAM",
+        "items": 1
+      },
+      "deliveryWindow": "CORE_45"
+    },
+    {
+      "id": "g4-frac-obj4-quiz-produced",
+      "resourceId": "g4-frac-obj4-quiz",
+      "items": 3,
+      "kind": "SHORT_CONSTRUCTED_RESPONSE",
+      "scaffold": "NONE",
+      "timing": "END_OF_LESSON",
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "contextTags": [
+        "fruit-sharing",
+        "school-supplies"
+      ],
+      "distinctions": [
+        "D1",
+        "D2",
+        "D4"
+      ],
+      "evidence": "Write the fraction of a set and find a stated fraction of a set, with no picture provided for one item.",
+      "deliveryWindow": "CORE_45",
+      "requiresProducedReversalProbe": true
+    },
+    {
+      "id": "g4-frac-obj4-quiz-explain",
+      "resourceId": "g4-frac-obj4-quiz-followup",
+      "items": 1,
+      "kind": "EXTENDED_REASONING",
+      "scaffold": "NONE",
+      "timing": "NEXT_SCHOOL_DAY",
+      "context": "REHEARSED",
+      "scoring": "ANALYTIC_RUBRIC",
+      "contextTags": [
+        "classroom-counters"
+      ],
+      "distinctions": [
+        "D3",
+        "D5"
+      ],
+      "evidence": "Explain why a classmate who wrote 4/3 for 3 of 4 counters is wrong, and what each number means.",
+      "deliveryWindow": "FOLLOW_UP_15"
+    },
+    {
+      "id": "g4-frac-obj4-hw-practice",
+      "resourceId": "g4-frac-obj4-homework",
+      "items": 3,
+      "kind": "SHORT_CONSTRUCTED_RESPONSE",
+      "scaffold": "NONE",
+      "timing": "NEXT_SCHOOL_DAY",
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "contextTags": [
+        "home-chores"
+      ],
+      "distinctions": [
+        "D1",
+        "D2",
+        "D4"
+      ],
+      "evidence": "Paper-based practice with household objects: identify and find fractions of collections.",
+      "deliveryWindow": "HOMEWORK"
+    },
+    {
+      "id": "g4-frac-obj4-retention-7d",
+      "resourceId": "g4-frac-obj4-retention",
+      "items": 3,
+      "kind": "DELAYED_RETRIEVAL",
+      "scaffold": "NONE",
+      "timing": "DELAYED",
+      "delayDays": 7,
+      "context": "REHEARSED",
+      "scoring": "KEYED",
+      "distinctions": [
+        "D2",
+        "D3"
+      ],
+      "evidence": "Independent delayed retrieval after at least 7 days (owner retention element 9); scheduling by D-RET when it resumes.",
+      "deliveryWindow": "DELAYED_7D"
+    },
+    {
+      "id": "g4-frac-obj4-transfer-new",
+      "resourceId": "g4-frac-obj4-transfer",
+      "items": 1,
+      "kind": "TRANSFER_TASK",
+      "scaffold": "NONE",
+      "timing": "NEXT_SCHOOL_DAY",
+      "context": "NEW",
+      "scoring": "ANALYTIC_RUBRIC",
+      "contextTags": [
+        "market-sharing"
+      ],
+      "distinctions": [
+        "D2",
+        "D5"
+      ],
+      "evidence": "Apply parts-of-a-set reasoning in an unfamiliar context (a market seller shares a set of oranges among families; the context is described fully in the item so no prior familiarity is needed) and justify the answer; obj4 transfer, not obj5.",
+      "deliveryWindow": "FOLLOW_UP_15"
+    },
+    {
+      "id": "g4-frac-obj4-extension-optional",
+      "resourceId": "g4-frac-obj4-extension",
+      "items": 1,
+      "kind": "EXTENSION",
+      "scaffold": "NONE",
+      "timing": "END_OF_LESSON",
+      "context": "NEW",
+      "scoring": "NOT_SCORED",
+      "optional": true,
+      "distinctions": [
+        "D2",
+        "D5"
+      ],
+      "evidence": "Optional challenge: find the whole collection when a fraction of it is known (obj4 deepening).",
+      "deliveryWindow": "ENRICHMENT_OPTIONAL",
+      "note": "Enrichment only (infer a whole from a known part); no MOE mastery claim."
+    }
+  ],
+  "misconceptions": {
+    "g4-fractions-numerator-denominator-reversal": {
+      "instructionResourceId": "g4-frac-obj4-lesson",
+      "assessmentResourceId": "g4-frac-obj4-quiz",
+      "responsePattern": "Writes the number of parts named as the denominator and the total number of equal parts as the numerator (e.g. 4/3 for 3 of 4 counters).",
+      "minimumDistinctDetections": 2,
+      "resolutionRule": "Never resolved from one correct response or from a selected-response item alone: requires correct independent PRODUCED responses on at least two detection probes with different representations (counters, picture) plus a correct delayed probe (retention-7d item tagged DELAYED_RESOLUTION_PROBE), each bound to an exact validated attempt in the assessment authority. Teacher notes alone never resolve it.",
+      "detectionProbes": [
+        {
+          "evidenceId": "g4-frac-obj4-cw-identify",
+          "representation": "COUNTERS_SET",
+          "items": 1,
+          "responseType": "PRODUCED"
+        },
+        {
+          "evidenceId": "g4-frac-obj4-quiz-produced",
+          "representation": "PICTURE_SET",
+          "items": 1,
+          "responseType": "PRODUCED"
+        },
+        {
+          "evidenceId": "g4-frac-obj4-quiz-explain",
+          "representation": "WRITTEN_EXPLANATION",
+          "items": 1,
+          "responseType": "EXPLANATION",
+          "role": "confirms understanding vs lucky selection"
+        },
+        {
+          "evidenceId": "g4-frac-obj4-retention-7d",
+          "representation": "PICTURE_SET",
+          "items": 1,
+          "responseType": "PRODUCED",
+          "role": "DELAYED_RESOLUTION_PROBE"
+        }
+      ]
+    }
+  },
+  "requirements": {
+    "mode": "TRADITIONAL_45",
+    "durationMinutes": 45,
+    "phases": [
+      {
+        "phase": "retrieval-and-misconception-check",
+        "minutes": 5,
+        "what": "Quick counters check on equal parts; watch for numerator/denominator reversal."
+      },
+      {
+        "phase": "explicit-teaching",
+        "minutes": 10,
+        "what": "Model BOTH representations with counters: (a) a set with some objects selected -> fraction of the set (D1); (b) a stated fraction of a larger set via equal groups (D2). Name numerator and denominator in each (D3). Model a one-sentence explanation (D5: 'I made 4 equal groups because...')."
+      },
+      {
+        "phase": "guided-practice",
+        "minutes": 10,
+        "what": "Pairs build and name fractions of sets with counters in both representations; teacher corrects reversal and unequal grouping with an alternative explanation; pairs practise saying the D5 explanation sentence frame."
+      },
+      {
+        "phase": "independent-classwork",
+        "minutes": 10,
+        "what": "Independent cw-identify (3 items) and cw-find (2 items): planned about 2 minutes per item; unfinished items continue in the follow-up window, never rushed into the quiz."
+      },
+      {
+        "phase": "quiz-part-a",
+        "minutes": 10,
+        "what": "Quiz part A only: 2 selected-response + 3 produced-response items (about 2 minutes each). The written explanation is NOT in the 45-minute core; it is in the FOLLOW_UP_15 window."
+      }
+    ],
+    "assessments": [
+      {
+        "id": "quiz",
+        "resourceId": "g4-frac-obj4-quiz",
+        "items": 5,
+        "keyRequired": true,
+        "rubricRequired": false,
+        "onlineScoring": true,
+        "teacherObservationOnly": false,
+        "secondMarkerRequired": false,
+        "markingAuthority": {
+          "authority": "ASSESSMENT_V2",
+          "teacherMarkAuthoritative": false,
+          "bindTo": [
+            "learnerId",
+            "attemptId",
+            "exactContentVersion",
+            "answerKeyVersion",
+            "markingPolicy"
+          ],
+          "rubricGraders": "not applicable (keyed); Assessment V2 applies the key, teacher review only for flagged ambiguous responses under the marking policy",
+          "partialCredit": "none for single-answer keyed items; the key lists acceptable equivalent answers (e.g. 3/4, three quarters, 3 out of 4 where the item asks for a fraction of a set) and each equivalent scores as correct",
+          "rule": "No free-standing teacher mark establishes mastery or official record; evidence becomes authoritative only after Assessment V2 validation.",
+          "scoringPolicy": "KEYED: every item is scored against the protected answer key; no rubric is used for quiz part A"
+        }
+      },
+      {
+        "id": "quiz-followup",
+        "resourceId": "g4-frac-obj4-quiz-followup",
+        "items": 1,
+        "keyRequired": false,
+        "rubricRequired": true,
+        "onlineScoring": true,
+        "teacherObservationOnly": false,
+        "secondMarkerRequired": false,
+        "markingAuthority": {
+          "authority": "ASSESSMENT_V2",
+          "teacherMarkAuthoritative": false,
+          "bindTo": [
+            "learnerId",
+            "attemptId",
+            "exactContentVersion",
+            "rubricVersion",
+            "markingPolicy"
+          ],
+          "rubricGraders": "teacher of the learner's class with the marking capability; moderation per the Assessment V2 marking policy",
+          "partialCredit": "required: the rubric defines levels, point values and partial-credit descriptors for the explanation",
+          "rule": "No free-standing teacher mark establishes mastery or official record; evidence becomes authoritative only after Assessment V2 validation.",
+          "scoringPolicy": "ANALYTIC_RUBRIC: the written explanation is scored with the protected analytic rubric"
+        }
+      }
+    ],
+    "answerValidation": {
+      "keyedItemsMin": 4,
+      "solverFamilyMustDifferFromAuthor": true
+    },
+    "safety": [
+      {
+        "id": "S1-ANSWER-FREE-LEARNER",
+        "check": "learner projection, slides, hints, explanations and offline exports contain no key, rubric, model answer or correctness field (keyless projection sentinel + checker)",
+        "enforcedBy": "protected-answer checker (factory stage) + learner projection sentinel"
+      },
+      {
+        "id": "S2-PROTECTED-RESOURCES",
+        "check": "g4-frac-obj4-answer-key and g4-frac-obj4-rubric are teacher/reviewer-only in every delivery path incl. offline packs and RAG indexing, independent of declared audience fields",
+        "enforcedBy": "delivery projection + RAG policy C exclusion + pack builder"
+      },
+      {
+        "id": "S3-FORM-B",
+        "check": "no protected assessment form leaves the protected environment",
+        "enforcedBy": "export rules"
+      },
+      {
+        "id": "S4-AGE",
+        "check": "upper-primary reading level and vocabulary; Liberian English; contexts suitable for urban and inland learners (no reliance on fishing familiarity)",
+        "enforcedBy": "age-appropriateness checker (factory stage) + academic review"
+      },
+      {
+        "id": "S5-MATH",
+        "check": "every key and worked example verified by a blind solver of a different model family",
+        "enforcedBy": "answerValidation.solverFamilyMustDifferFromAuthor"
+      },
+      {
+        "id": "S6-DRAFT-ONLY",
+        "check": "output is AI_DRAFT_ONLY until package-specific academic acceptance and a separate G0 admission decision",
+        "enforcedBy": "factory receipt + G0 admission"
+      }
+    ],
+    "integrationRequirements": {},
+    "deliveryWindows": {
+      "CORE_45": {
+        "minutes": 45,
+        "evidence": [
+          "g4-frac-obj4-cw-identify",
+          "g4-frac-obj4-cw-find",
+          "g4-frac-obj4-quiz-selected",
+          "g4-frac-obj4-quiz-produced"
+        ]
+      },
+      "FOLLOW_UP_15": {
+        "minutes": 15,
+        "when": "next school day, before new teaching",
+        "evidence": [
+          "g4-frac-obj4-quiz-explain",
+          "g4-frac-obj4-transfer-new"
+        ],
+        "note": "Also completes any unfinished classwork."
+      },
+      "HOMEWORK": {
+        "when": "next school day, at the beginning of the Mathematics period, before new teaching, collect the independent practice assigned at the end of the preceding lesson day",
+        "note": "Expected home practice: about 10-15 minutes. This is guidance for teachers and families, not a time limit. Offline and paper copies are always available; standard accommodations apply. Unfinished or missing homework is handled without penalty and is never used to change mastery; the separate 7-day retention check is unaffected.",
+        "evidence": [
+          "g4-frac-obj4-hw-practice"
+        ]
+      },
+      "DELAYED_7D": {
+        "evidence": [
+          "g4-frac-obj4-retention-7d"
+        ]
+      },
+      "ENRICHMENT_OPTIONAL": {
+        "evidence": [
+          "g4-frac-obj4-extension-optional"
+        ],
+        "note": "Enrichment only; not MOE-required mastery; never counted toward the objective."
+      },
+      "accommodations": [
+        "Extended time: +50% in any window; items may move to the follow-up window without penalty.",
+        "Large class (40-60): paper version; collect by row; teacher reads prompts aloud on request.",
+        "Large-print and text-described pictures.",
+        "FOLLOW_UP_15 overflow: if the explanation or transfer task is not finished in 15 minutes, it may be extended or reassigned to the next available session without penalty; overflow is recorded and the 15-minute budget is to be validated in the pilot."
+      ]
+    }
+  },
+  "support": {
+    "differentiation": [
+      "Concrete counters before pictures before symbols; smaller collections for learners who need them.",
+      "Sentence frames for the written explanation."
+    ],
+    "accessibility": [
+      "Every picture has a text description of the collection.",
+      "Keyboard paths for all interactions; large-print paper version."
+    ],
+    "offline": {
+      "mode": "TEXT_PAPER_CAPTURE_ONLY",
+      "requirements": [
+        "Printable worksheet and quiz; counters or bottle caps, stones or beans as substitutes."
+      ],
+      "maxBytes": 2000000
+    },
+    "contexts": "Counters, bottle caps, beans, stones, oranges, school supplies, market items; avoid relying on familiarity with fishing or any single region.",
+    "teacherGuideMustInclude": [
+      "timed cues per phase and window",
+      "alternative explanations for each misconception",
+      "model answers (protected, teacher-only)",
+      "rubric anchors and partial-credit rules",
+      "accommodations",
+      "feedback and intervention guidance",
+      "offline/paper collection steps",
+      "teacher-mark -> Assessment V2 workflow"
+    ],
+    "watchFor": [
+      {
+        "id": "g4-fractions-unequal-groups",
+        "governed": false,
+        "pattern": "Splits a collection into groups of different sizes when finding a stated fraction (e.g. 3/4 of 12 as groups of 3, 3, 3, 4 or any unequal split).",
+        "whereToWatch": [
+          "g4-frac-obj4-cw-find"
+        ],
+        "teacherResponse": "Use the alternative explanation in the teacher guide; NOT a governed misconception signal, never used for mastery or resolution."
+      },
+      {
+        "id": "g4-fractions-count-as-fraction",
+        "governed": false,
+        "pattern": "Reports the number of selected objects (e.g. 3) as the fraction of the set instead of 3/4.",
+        "whereToWatch": [
+          "g4-frac-obj4-quiz-produced"
+        ],
+        "teacherResponse": "Use the alternative explanation in the teacher guide; NOT a governed misconception signal, never used for mastery or resolution."
+      }
+    ]
+  },
+  "classroomFeasibility": {
+    "classSize": "40-60 learners",
+    "materials": "Counters substitutes (bottle caps, stones, beans): about 12 per pair; no purchase required.",
+    "electricity": "Not required (paper path complete).",
+    "teacherPreparationMinutes": 15,
+    "status": "DECLARED_NOT_VALIDATED: prep time and large-class feasibility unvalidated until piloted."
+  }
+}

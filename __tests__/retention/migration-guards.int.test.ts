@@ -155,7 +155,15 @@ describe.skipIf(!admitted)("D-RET migration guards (native)", () => {
   it("validator P1-a: TRUNCATE can never bypass the delete basis (direct or cascaded from School)", async () => {
     expect(await state(`TRUNCATE "RetentionScheduleItem"`)).toBe("23514");
     expect(await state(`TRUNCATE "SchoolClosure"`)).toBe("23514");
-    expect(await state(`TRUNCATE "School" CASCADE`)).toBe("23514");
+    // On the canonical schema the content-bundle trigger can reject the cascade first.
+    // Require a known refusal, and keep both direct retention checks above.
+    const refusal = await db.$executeRawUnsafe('TRUNCATE "School" CASCADE').then(
+      () => null, (error: { meta?: { code?: string; message?: string } }) => error.meta
+    );
+    expect([
+      ["23514", "ERROR: retention_truncate_refused"],
+      ["P0001", "ERROR: ContentBundleRecord is append-only: TRUNCATE is not permitted"],
+    ]).toContainEqual([refusal?.code, refusal?.message]);
     expect(await db.school.count({ where: { id: { in: [A.school, B.school] } } })).toBe(2);
   });
 
