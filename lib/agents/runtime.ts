@@ -450,14 +450,18 @@ export async function runAgent(
 
   // 8. Translation out.
   if (status === "SUCCESS" && response !== null && userLang !== "en") {
-    response = await translateFromEnglish(response, userLang, ctx.schoolId);
-    if (publicAudience) {
-      const translatedVerdict = await moderateAgentText(response, "output");
-      if (blocksRelease(translatedVerdict)) {
+    const checkedEnglish = response;
+    response = await translateFromEnglish(checkedEnglish, userLang, ctx.schoolId);
+    const translatedVerdict = await moderateAgentText(response, "output");
+    if (blocksRelease(translatedVerdict)) {
+      if (publicAudience) {
         status = "ESCALATED";
         response = null;
         error = "output_moderation_translation_blocked";
         escalationReason = notCheckedReason(translatedVerdict) ?? error;
+      } else {
+        // Staff get the English text, which passed its own check above.
+        response = checkedEnglish;
       }
     }
   }
