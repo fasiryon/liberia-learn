@@ -37,12 +37,12 @@ function under120Words(value: string): string {
   return words.slice(0, 120).join(" ");
 }
 
+/** For a request that ended without a call. routedCompletion records each call itself. */
 async function logExplainerCall(params: {
   input: ExplainLabStateParams;
   labId: string;
   promptVersion?: string | null;
   promptHash?: string | null;
-  result?: Awaited<ReturnType<typeof routedCompletion>> | null;
   fallbackUsed: boolean;
   latencyMs: number;
 }) {
@@ -54,11 +54,11 @@ async function logExplainerCall(params: {
     studentId: params.input.studentId ?? params.input.userId ?? null,
     lessonId: params.input.lessonId ?? null,
     requestType: "lab_state_explainer",
-    inputTokens: params.result?.inputTokens ?? 0,
-    outputTokens: params.result?.outputTokens ?? 0,
-    estimatedCostUSD: params.result?.estimatedCostUSD ?? 0,
-    model: params.result?.model ?? null,
-    tier: params.result?.tier ?? "smart",
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedCostUSD: 0,
+    model: null,
+    tier: "smart",
     promptKey: "lab.state.explainer",
     promptVersion: params.promptVersion ?? null,
     promptHash: params.promptHash ?? null,
@@ -109,7 +109,22 @@ export async function explainLabState(input: ExplainLabStateParams): Promise<str
         },
         { role: "user", content: userPrompt },
       ],
+      aiUsage: {
+        route: input.route ?? "/api/labs/[labId]/explain",
+        feature: "labs",
+        schoolId: input.schoolId ?? null,
+        userId: input.userId ?? null,
+        studentId: input.studentId ?? input.userId ?? null,
+        lessonId: input.lessonId ?? null,
+        requestType: "lab_state_explainer",
+        promptKey: "lab.state.explainer",
+        promptVersion,
+        promptHash,
+        metadata: { labId: lab.id, actionType: input.actionType ?? null },
+      },
     });
+    // The reply of a stopped call is a note for the program, never words for a pupil.
+    if (result.budgetBlocked) return FALLBACK_EXPLANATION;
 
     const explanation = (!result.stopIssue && under120Words(result.content)) || FALLBACK_EXPLANATION;
     const outputVerdict = await moderateText(explanation, "output", { audience: "minor" });
@@ -121,35 +136,16 @@ export async function explainLabState(input: ExplainLabStateParams): Promise<str
         priority: "HIGH",
         schoolId: input.schoolId ?? null,
       });
-      await logExplainerCall({
-        input,
-        labId: lab.id,
-        promptVersion,
-        promptHash,
-        result,
-        fallbackUsed: true,
-        latencyMs: Date.now() - startedAt,
-      });
       return FALLBACK_EXPLANATION;
     }
 
-    await logExplainerCall({
-      input,
-      labId: lab.id,
-      promptVersion,
-      promptHash,
-      result,
-      fallbackUsed: Boolean(result.stopIssue),
-      latencyMs: Date.now() - startedAt,
-    });
     return explanation;
   } catch {
-    await logExplainerCall({
+    if (!result) await logExplainerCall({
       input,
       labId: input.labId,
       promptVersion,
       promptHash,
-      result,
       fallbackUsed: true,
       latencyMs: Date.now() - startedAt,
     });

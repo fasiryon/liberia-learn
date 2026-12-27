@@ -23,10 +23,12 @@ export type LabAnalysis = z.infer<typeof LabAnalysisSchema>;
  * from student assistance (aiAssistUsed), which this module does not decide.
  */
 export type LabScoreProvenance = { scorer: "AI_MODEL"; status: "PROVISIONAL"; model: string | null };
+/** AI_LIMIT: the spending limit was reached. The pupil's work is still handed in, for the teacher to review. */
+export type WithheldReason = "INPUT_MODERATION" | "OUTPUT_MODERATION" | "AI_LIMIT";
 export type LabAnalysisResult = Omit<LabAnalysis, "suggestedScore"> & {
   status: "ANALYZED" | "WITHHELD";
   suggestedScore: number | null;
-  withheldReason: "INPUT_MODERATION" | "OUTPUT_MODERATION" | null;
+  withheldReason: WithheldReason | null;
   scoreProvenance: LabScoreProvenance | null;
 };
 
@@ -39,7 +41,7 @@ export type LabDefinition = {
   connectionToLesson?: string;
 };
 
-function safeFallbackAnalysis(reason: "INPUT_MODERATION" | "OUTPUT_MODERATION"): LabAnalysisResult {
+function safeFallbackAnalysis(reason: WithheldReason): LabAnalysisResult {
   return {
     status: "WITHHELD",
     withheldReason: reason,
@@ -50,7 +52,9 @@ function safeFallbackAnalysis(reason: "INPUT_MODERATION" | "OUTPUT_MODERATION"):
     whatWentWell: ["Your teacher will review this lab directly."],
     areasToImprove: ["Ask your teacher for feedback on this submission."],
     connectionToStandard: "Not available. Please ask your teacher.",
-    teacherNote: "AI feedback was blocked by the safety moderation check and needs manual review.",
+    teacherNote: reason === "AI_LIMIT"
+      ? "There is no AI feedback because the AI limit was reached. Please review this work directly."
+      : "AI feedback was blocked by the safety moderation check and needs manual review.",
   };
 }
 
@@ -69,7 +73,18 @@ export async function analyzeLabSession(params: {
   observations: Record<string, any>;
   conclusions: string;
   gradeLevel: number;
+  schoolId?: string | null;
+  studentId?: string | null;
 }): Promise<LabAnalysisResult> {
+  const aiUsage = {
+    route: "lib/ai/lab/labAnalyzer",
+    feature: "labs" as const,
+    schoolId: params.schoolId ?? null,
+    userId: params.studentId ?? null,
+    studentId: params.studentId ?? null,
+    requestType: "lab_analysis",
+    promptKey: "lab.analysis.user",
+  };
   const inputVerdict = await moderateText(params.conclusions, "input", { audience: "minor" });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
@@ -102,7 +117,9 @@ export async function analyzeLabSession(params: {
     forceSmartTier: true,
     maxTokens: 900,
     messages,
+    aiUsage,
   });
+  if (result.budgetBlocked) return safeFallbackAnalysis("AI_LIMIT");
 
   function parseAnalysis(raw: string): LabAnalysis {
     let text = raw.trim();
@@ -135,7 +152,8 @@ export async function analyzeLabSession(params: {
       }
     );
     try {
-      const retryResult = await routedCompletion({ forceSmartTier: true, maxTokens: 900, messages });
+      const retryResult = await routedCompletion({ forceSmartTier: true, maxTokens: 900, messages, aiUsage });
+      if (retryResult.budgetBlocked) throw new Error("ai_limit_reached");
       const retryAnalysis = parseAnalysis(retryResult.content);
       const out2 = await moderateText(extractFeedbackText(retryAnalysis), "output", { audience: "minor" });
       if (out2.verdict !== "SAFE") {

@@ -150,6 +150,7 @@ export function normalizeAiFeature(feature: string | null | undefined): AiBudget
     case "teacherAssist":
     case "grading":
     case "curriculum":
+    case "labs":
       return feature;
     default:
       return "curriculum";

@@ -193,7 +193,17 @@ const started = Date.now();try {
           },
         ],
         maxTokens: 800,
+        aiUsage: {
+          route: "lib/ai/homework-grader",
+          feature: "grading",
+          schoolId: submission.Student.user.schoolId,
+          studentId: submission.Student.user.id,
+          requestType: "homework_grade",
+        },
       });
+      if (completion.budgetBlocked) {
+        throw Object.assign(new Error("The AI grader has reached its limit for now. You can still mark this work yourself."), { status: 503 });
+      }
 
       const raw = completion.content ?? "{}";
 
