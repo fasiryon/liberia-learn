@@ -172,6 +172,8 @@ export type ModelFactoryInput = { blueprint: UnitBlueprint; context?: AuthoringC
   /** Owner 12-25: practise the lesson step only, with this many tries (2 to 5). Every later role stops before any call, so
    * such a run can never produce a package. Without it a role keeps its two attempts. */
   lessonPractice?: { attempts: number };
+  /** A full run may give the lesson step 2 to 5 tries, inside the same calls and money. Every other role keeps its two. */
+  lessonAttempts?: number;
   complete: ModelComplete; recordedAt: string };
 export type ModelReceipt = { sequence: number; provider: PinnedProvider; model: string; family: string;
   promptKey: string; promptVersion: string; promptHash: string; requestHash: string; responseHash: string;
@@ -208,9 +210,12 @@ export function withoutFormativeKeys(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([k]) => k !== "formativeKey").map(([k, v]) => [k, withoutFormativeKeys(v)]));
 }
-/** Two attempts, or the owner-approved practice number; anything outside 2 to 5 is refused. */
-const lessonAttempts = (input: Pick<ModelFactoryInput, "lessonPractice">): number => {
-  const attempts = input.lessonPractice ? input.lessonPractice.attempts : 2;
+/** All calls of one run together. 39 calls of 90 seconds are 58.5 minutes, so the time limit never stops a run that its call limit allows. */
+export const RUN_TIME_LIMIT_MS = 60 * 60_000;
+/** Two attempts, or the number set for a practice or a full run (never both); anything outside 2 to 5 is refused. */
+const lessonAttempts = (input: Pick<ModelFactoryInput, "lessonPractice" | "lessonAttempts">): number => {
+  if (input.lessonPractice && input.lessonAttempts !== undefined) throw new Error("factory_lesson_practice_invalid");
+  const attempts = input.lessonPractice?.attempts ?? input.lessonAttempts ?? 2;
   if (!Number.isInteger(attempts) || attempts < 2 || attempts > 5) throw new Error("factory_lesson_practice_invalid");
   return attempts;
 };
@@ -290,7 +295,7 @@ export function createModelExecutors(input: ModelFactoryInput): FactoryExecutors
     const inputBound = Buffer.byteLength(JSON.stringify(options.messages), "utf8") + 1024 + (options.responseSchema ? Buffer.byteLength(JSON.stringify(options.responseSchema), "utf8") : 0);
     const tokenBound = inputBound + maxTokens;
     const costBound = (inputBound * config.input + maxTokens * config.output) / 1e6;
-    if (Date.now() - started > 30 * 60_000 || calls + 1 > budget.calls || tokens + tokenBound > budget.tokens || usd + costBound > budget.usd) throw new Error("factory_budget_exhausted");
+    if (Date.now() - started > RUN_TIME_LIMIT_MS || calls + 1 > budget.calls || tokens + tokenBound > budget.tokens || usd + costBound > budget.usd) throw new Error("factory_budget_exhausted");
     // Failed calls retain the reservation: their actual provider charge is unknown.
     calls++; tokens += tokenBound; usd += costBound;
     const request = { ...options, maxTokens, modelOverride: config.model };
@@ -601,7 +606,7 @@ export async function runModelFactory(input: ModelFactoryInput): Promise<ModelPr
     modelId: PINNED_MODELS[provider].model, sessionId: `factory-model:${role}` });
   // Step 3e: authoring, the blind solver and the rubric reviewer all run through the gated completion, and the contract
   // post-check (checkPackageV2) runs on the evidence runPackageV2 issues for this run.
-  const run = await runPackageV2({ blueprint, runId, executors, actors, maxAttempts: 2, ...(input.lessonPractice ? { maxAttemptsByRole: { LESSON_AUTHOR: lessonAttempts(input) } } : {}),
+  const run = await runPackageV2({ blueprint, runId, executors, actors, maxAttempts: 2, maxAttemptsByRole: { LESSON_AUTHOR: lessonAttempts(input) },
     solver: { actor: identity(evaluate, "BLIND_SOLVER"), solve: async (projection) => solverOutput.parse(JSON.parse((await executors.complete({
       provider: evaluate, responseFormat: "json", forceSmartTier: true,
       messages: [{ role: "user", content: buildPrompt(solverPrompt.key, { brief: JSON.stringify(projection) }) }],

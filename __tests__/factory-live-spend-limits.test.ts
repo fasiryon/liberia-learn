@@ -2,11 +2,11 @@
  * Owner 12-03: verify the $25-per-run and $50-aggregate limits against retries, failures and concurrent runs.
  * Real spend-stop ledger on disk, mock transport only (no key, no provider call, no spend).
  */
-import { mkdtempSync } from "fs";
+import { mkdtempSync, readFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD } from "@/scripts/content-factory-v4/liveRunCli";
+import { checkLiveAllocation, createLiveCompletion, LIVE_ALLOCATIONS_SCHEMA_VERSION, LIVE_MAX_RUN_USD, LIVE_MAX_TOTAL_USD, replyJournalPath } from "@/scripts/content-factory-v4/liveRunCli";
 import { initializeSpendLedger, readSpendLedger } from "@/lib/content-factory/v2/spendStop";
 import { PINNED_MODELS } from "@/lib/ai/pinnedCompletion";
 
@@ -42,6 +42,16 @@ describe("per-run cap ($25) includes retries", () => {
     const file = (usd: number) => ({ schemaVersion: LIVE_ALLOCATIONS_SCHEMA_VERSION, approvalId: "X", capUsd: 50, validFrom: "2026-12-01", validTo: "2026-12-31",
       allocations: [{ id: "A", orderId: "GO-X", sourceCommit: SHA, usd, status: "AVAILABLE" as const }] });
     expect(() => checkLiveAllocation(file(26), { orderId: "GO-X", allocationId: "A", budgetUsd: 25, sourceCommit: SHA, today: "2026-12-03" })).toThrow("budget_over_allocation");
+  });
+});
+
+describe("paid text is kept when a run stops part way", () => {
+  it("writes each reply as it arrives, so a later failed call does not lose it", async () => {
+    const p = ledger(1); let n = 0;
+    const complete = live(p, async (o) => { if (n++) throw new Error("timeout"); return { ...ok(o.provider as "openai"), content: "first reply" }; });
+    await complete(req("openai", 1000)); await expect(complete(req("openai", 1000))).rejects.toThrow();
+    const kept = readFileSync(replyJournalPath(p), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(kept).toHaveLength(1); expect(kept[0]).toMatchObject({ content: "first reply", provider: "openai" });
   });
 });
 

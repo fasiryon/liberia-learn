@@ -104,10 +104,12 @@ const liveOptions = z.strictObject({ mode: z.literal("LIVE"), order: z.string().
   maxOutputTokens: z.number().int().min(1).max(8000), maxCalls: z.number().int().min(1).max(HARD_CALL_CEILING),
   callTimeoutMs: z.number().int().min(DEFAULT_CALL_TIMEOUT_MS).max(MAX_CALL_TIMEOUT_MS), envFile: z.string().min(1), out: z.string().min(1),
   /** Owner 12-25: the lesson step only, with this many tries. Must match an allocation scoped LESSON_PRACTICE. */
-  lessonPractice: z.number().int().min(2).max(5).optional() });
+  lessonPractice: z.number().int().min(2).max(5).optional(),
+  /** A full run: how many tries the lesson step gets. Never together with practice. */
+  lessonAttempts: z.number().int().min(2).max(5).optional() });
 export type LiveOptions = z.infer<typeof liveOptions>;
 
-const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out", "--lesson-practice"];
+const FLAGS = ["--order", "--allocation", "--budget-usd", "--providers", "--max-output-tokens", "--max-calls", "--call-timeout-ms", "--env-file", "--out", "--lesson-practice", "--lesson-attempts"];
 
 export function parseLiveArguments(args: string[]): LiveOptions {
   if (args[0] !== "--live") throw new Error("factory_live_flag_required");
@@ -123,12 +125,14 @@ export function parseLiveArguments(args: string[]): LiveOptions {
     pairs.some((pair) => !["author", "evaluate", "critique"].includes(pair[0]))) throw new Error("factory_cli_providers_invalid");
   const routes = Object.fromEntries(pairs) as Record<"author" | "evaluate" | "critique", string>;
   for (const role of ["author", "evaluate", "critique"] as const) if (routes[role] !== LIVE_ROLE_PROVIDERS[role]) throw new Error(`factory_live_provider_not_allowed:${role}=${routes[role]}`);
+  if (values.has("--lesson-practice") && values.has("--lesson-attempts")) throw new Error("factory_cli_argument_invalid");
   return liveOptions.parse({ mode: "LIVE", order: values.get("--order"), allocation: values.get("--allocation"), ...routes,
     usd: Number(values.get("--budget-usd")), maxOutputTokens: Number(values.get("--max-output-tokens") ?? 8000),
     maxCalls: Number(values.get("--max-calls") ?? 30),
     // T2 ruling 2026-12-22 #2: 30 s unless this order pins its own deadline, never above 90 s. The value is part of requestHash.
     callTimeoutMs: Number(values.get("--call-timeout-ms") ?? DEFAULT_CALL_TIMEOUT_MS), envFile: values.get("--env-file"), out: values.get("--out"),
-    ...(values.has("--lesson-practice") ? { lessonPractice: Number(values.get("--lesson-practice")) } : {}) });
+    ...(values.has("--lesson-practice") ? { lessonPractice: Number(values.get("--lesson-practice")) } : {}),
+    ...(values.has("--lesson-attempts") ? { lessonAttempts: Number(values.get("--lesson-attempts")) } : {}) });
 }
 
 /** The factory's own independence rule, unchanged: a reviewer must not share the author's model family. */
@@ -222,17 +226,22 @@ export function createLiveCompletion(input: { ledgerPath: string; requestId: str
     // stop is unchanged, so usage lives in a sidecar journal next to the ledger).
     appendUsageRecord(input.ledgerPath, { provider: options.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
       estimatedCostUSD: result.estimatedCostUSD });
+    // Paid text is kept at once, so a run that stops later still shows what was written. Same protected, git-ignored folder.
+    appendLine(replyJournalPath(input.ledgerPath), { promptKey: options.aiUsage?.promptKey ?? null, provider: options.provider, model: result.model, unusable: result.unusable ?? null, content: result.content });
     return result;
   };
   return Object.assign(complete, { finish: spending.finish });
 }
 
 export const usageJournalPath = (ledgerPath: string) => `${ledgerPath}.usage.jsonl`;
-type UsageRecord = { provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
-function appendUsageRecord(ledgerPath: string, record: UsageRecord) {
-  const fd = openSync(usageJournalPath(ledgerPath), "a", 0o600);
+/** Holds answers: protected like the lesson itself, and never part of a pupil's files. */
+export const replyJournalPath = (ledgerPath: string) => `${ledgerPath}.replies.jsonl`;
+function appendLine(file: string, record: unknown) {
+  const fd = openSync(file, "a", 0o600);
   try { writeSync(fd, JSON.stringify(record) + "\n"); fsyncSync(fd); } finally { closeSync(fd); }
 }
+type UsageRecord = { provider: string; model: string; inputTokens: number; outputTokens: number; estimatedCostUSD: number };
+const appendUsageRecord = (ledgerPath: string, record: UsageRecord) => appendLine(usageJournalPath(ledgerPath), record);
 export function readUsageJournal(ledgerPath: string): UsageRecord[] {
   if (!existsSync(usageJournalPath(ledgerPath))) return [];
   return readFileSync(usageJournalPath(ledgerPath), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as UsageRecord);
@@ -334,7 +343,7 @@ export async function runLiveCli(args: string[]) {
   const roleProviders = Object.fromEntries(FACTORY_ROLES.map((role) => [role, role === "INDEPENDENT_QUALITY_REVIEWER" ? options.evaluate : options.author])) as Parameters<typeof runModelFactory>[0]["roleProviders"];
   let factory: Awaited<ReturnType<typeof runModelFactory>> | null = null, failure: string | null = null;
   try {
-    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, ...(options.lessonPractice ? { lessonPractice: { attempts: options.lessonPractice } } : {}), blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
+    factory = await runModelFactory({ manifestProvenance: "MODEL", refuseIncompleteLesson: true, ...(options.lessonPractice ? { lessonPractice: { attempts: options.lessonPractice } } : {}), ...(options.lessonAttempts ? { lessonAttempts: options.lessonAttempts } : {}), blueprint: auth.resolved.blueprint, context: auth.resolved.context, roleProviders, critiqueProvider: options.critique, complete, orderRulesRoot: ".", // the same root authorizeLiveRun resolved the order and its rules from
       budget: { usd: options.usd, calls: options.maxCalls, tokens: 6_000_000, maxOutputTokens: options.maxOutputTokens, lessonMaxOutputTokens: LESSON_MAX_OUTPUT_TOKENS }, recordedAt: new Date().toISOString() });
     complete.finish();
   } catch (error) {
@@ -388,9 +397,10 @@ export async function runLiveCli(args: string[]) {
       allocationStatus: ledger.allocations[auth.allocation.id].status, ledgerHash: ledger.hash, calls },
     tokens: usage.tokens, usage: usage.usage, pilotSettlement,
     models: [...new Set(calls.map((call) => call.model))], outputFingerprint: factory ? factory.proofHash : null,
-    // No proof is returned on failure, so no partial output exists to fingerprint: stated, not implied.
-    partialOutput: factory ? "NONE" : "UNAVAILABLE", generation }, factory);
-  const files: Record<string, string> = { "summary.json": bytes(summary), ...(factory ? { "proof.json": bytes(factory), "receipts.json": bytes(receipts) } : {}) };
+    // Without a proof, the replies that were paid for are still in replies.jsonl: unchecked text, never a package.
+    partialOutput: factory ? "NONE" : existsSync(replyJournalPath(ledgerPath)) ? "UNCHECKED_REPLIES" : "UNAVAILABLE", generation }, factory);
+  const replies = existsSync(replyJournalPath(ledgerPath)) ? readFileSync(replyJournalPath(ledgerPath), "utf8") : null;
+  const files: Record<string, string> = { "summary.json": bytes(summary), ...(replies ? { "replies.jsonl": replies } : {}), ...(factory ? { "proof.json": bytes(factory), "receipts.json": bytes(receipts) } : {}) };
   assertNoKeyMaterial(files, auth.keys);
   mkdirSync(options.out, { recursive: true });
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(options.out, name), content, { flag: "wx" });

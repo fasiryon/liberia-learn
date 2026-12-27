@@ -11,7 +11,7 @@ import { generateCurriculumLessonV2 } from "@/lib/curriculum/v2/pipeline";
 import { completePinned, PINNED_MODELS } from "@/lib/ai/pinnedCompletion";
 import { buildGovernedOrder } from "@/lib/content-factory/v2/governedOrder";
 import { FACTORY_ROLES } from "@/lib/content-factory/v2/blueprint";
-import { replayModelProof, runModelFactory } from "@/lib/content-factory/v2/modelExecutors";
+import { replayModelProof, RUN_TIME_LIMIT_MS, runModelFactory } from "@/lib/content-factory/v2/modelExecutors";
 import { checkLiveAllocation, parseLiveArguments } from "../scripts/content-factory-v4/liveRunCli";
 import { ar1ReferenceLessonCandidate } from "./fixtures/factory/reference/ar1ReferenceLesson";
 
@@ -100,11 +100,11 @@ describe("a refused label comes back with the labels allowed there", () => {
 });
 
 const ORDER = "curriculum/factory-orders/g4-fractions-obj4/order-ret3-ar1.json";
-const practise = async (attempts: number, goodFrom: number) => {
+const practise = async (attempts: number, goodFrom: number, tries: object = { lessonPractice: { attempts } }) => {
   const { blueprint } = buildGovernedOrder({ orderPath: ORDER, repositoryCommit: "0".repeat(40), orderBytes: readFileSync(ORDER, "utf8") });
   const roleProviders = Object.fromEntries(FACTORY_ROLES.map((role) => [role, role === "INDEPENDENT_QUALITY_REVIEWER" ? "anthropic" : "openai"])) as never;
   const keys: string[] = [];
-  const proof = await runModelFactory({ manifestProvenance: "FIXTURE", refuseIncompleteLesson: true, lessonPractice: { attempts }, blueprint, roleProviders, critiqueProvider: "anthropic", recordedAt: "2026-12-25T00:00:00.000Z",
+  const proof = await runModelFactory({ manifestProvenance: "FIXTURE", refuseIncompleteLesson: true, ...tries, blueprint, roleProviders, critiqueProvider: "anthropic", recordedAt: "2026-12-25T00:00:00.000Z",
     complete: (async (req: Node) => {
       keys.push(req.aiUsage.promptKey);
       const lesson = JSON.parse(JSON.stringify(ar1ReferenceLessonCandidate())); if (keys.length < goodFrom) delete lesson.estimatedMinutes;
@@ -114,6 +114,23 @@ const practise = async (attempts: number, goodFrom: number) => {
     }) as never, budget: { usd: 1, tokens: 6_000_000, calls: 5, maxOutputTokens: 8000, lessonMaxOutputTokens: 16_000 } });
   return { proof, keys };
 };
+describe("lesson tries in a full run (T1 review, 2026-12-27)", () => {
+  it("gives the lesson step the set number of tries, then goes on to the other documents", async () => {
+    const { proof, keys } = await practise(0, 4, { lessonAttempts: 4 });
+    expect(keys.slice(0, 4)).toEqual(Array(4).fill("curriculum.v2.lesson"));
+    expect(keys.length).toBeGreaterThan(4); expect(keys.slice(4)).not.toContain("curriculum.v2.lesson");
+    expect(proof.result.artifacts.map((a) => a.payload.kind)).toContain("LESSON");
+    await expect(replayModelProof(proof)).resolves.toMatchObject({ proofHash: proof.proofHash });
+  });
+  it("keeps two tries without the setting, and refuses six or a mix with practice", async () => {
+    expect((await practise(0, 99, {})).keys).toHaveLength(2);
+    await expect(practise(0, 1, { lessonAttempts: 6 })).rejects.toThrow("factory_");
+    await expect(practise(0, 1, { lessonAttempts: 3, lessonPractice: { attempts: 3 } })).rejects.toThrow("factory_");
+  });
+  it("leaves enough time for every call the order allows", () => {
+    expect(RUN_TIME_LIMIT_MS).toBeGreaterThan(39 * 90_000);
+  });
+});
 describe("lesson practice (owner, 2026-12-25)", () => {
   it("tries up to five times, keeps the lesson that passes, and pays for nothing after it", async () => {
     const { proof, keys } = await practise(5, 5);
@@ -139,5 +156,8 @@ describe("lesson practice (owner, 2026-12-25)", () => {
     const args = (n: string) => ["--live", "--order", "GO-A", "--allocation", "p1", "--budget-usd", "0.2", "--env-file", "e", "--out", "o", "--lesson-practice", n];
     expect(parseLiveArguments(args("5")).lessonPractice).toBe(5);
     for (const n of ["1", "6", "2.5"]) expect(() => parseLiveArguments(args(n))).toThrow();
+    const full = (n: string) => args(n).map((arg) => (arg === "--lesson-practice" ? "--lesson-attempts" : arg));
+    expect(parseLiveArguments(full("4"))).toMatchObject({ lessonAttempts: 4 }); expect(parseLiveArguments(full("4")).lessonPractice).toBeUndefined();
+    for (const bad of [full("1"), full("6"), [...args("3"), "--lesson-attempts", "3"]]) expect(() => parseLiveArguments(bad)).toThrow();
   });
 });

@@ -69,6 +69,6 @@ describe("usage survives a partial failure", () => {
     expect(summary.length).toBeGreaterThan(100); // the marker must be found (a -1 slice would silently test nothing)
     expect(summary).toContain("tokens: usage.tokens");
     expect(summary).not.toMatch(/receipts\.reduce/);
-    expect(summary).toMatch(/partialOutput: factory \? "NONE" : "UNAVAILABLE"/);
+    expect(summary).toMatch(/partialOutput: factory \? "NONE" : existsSync\(replyJournalPath\(ledgerPath\)\) \? "UNCHECKED_REPLIES" : "UNAVAILABLE"/);
   });
 });
