@@ -8,6 +8,7 @@ import {
 } from "@/lib/labs/ai/prompts";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 /**
  * NR-9.5: output-only moderation. There is no free-text student input into
@@ -127,13 +128,12 @@ export async function explainLabState(input: ExplainLabStateParams): Promise<str
     if (result.budgetBlocked) return FALLBACK_EXPLANATION;
 
     const explanation = (!result.stopIssue && under120Words(result.content)) || FALLBACK_EXPLANATION;
-    const outputVerdict = await moderateText(explanation, "output", { audience: "minor" });
+    const outputVerdict = await moderateText(explanation, "output", { audience: "minor", schoolId: input.schoolId });
     if (outputVerdict.verdict !== "SAFE") {
       await enqueueEscalation({
         agentName: "lib.labs.ai.explainLabState",
         userId: input.userId ?? null,
-        reason: `Lab state explainer output flagged unsafe for a K-12 audience (lab: ${lab.id}).`,
-        priority: "HIGH",
+        ...safetyAlert(outputVerdict, "Lab state explainer output flagged unsafe for a K-12 audience", `(lab: ${lab.id})`),
         schoolId: input.schoolId ?? null,
       });
       return FALLBACK_EXPLANATION;

@@ -4,8 +4,10 @@ import { prisma } from "@/lib/db";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 import { assertLegacyRecordWriteAllowed } from "@/lib/academic-records/demo/legacyGuard";
 const AGENT_ID = "homework-grader";
+const limitReached = () => Object.assign(new Error("The AI grader has reached its limit for now. You can still mark this work yourself."), { status: 503 });
 
 
 export type QuestionFeedback = {
@@ -150,15 +152,14 @@ const started = Date.now();try {
       };
       const scrubbedPayload = scrubPII(payload) as typeof payload;
 
-      const inputVerdict = await moderateText(JSON.stringify(scrubbedPayload.submission), "input", { audience: "minor" });
+      const inputVerdict = await moderateText(JSON.stringify(scrubbedPayload.submission), "input", { audience: "minor", schoolId: submission.Student.user.schoolId });
       if (inputVerdict.verdict !== "SAFE") {
         await enqueueEscalation({
           agentName: "lib.ai.homework-grader",
           userId: submission.Student.user.id,
-          reason: `Homework submission flagged unsafe on input moderation (submissionId: ${submissionId}).`,
-          priority: "HIGH",
+          ...safetyAlert(inputVerdict, "Homework submission flagged unsafe on input moderation", `(submissionId: ${submissionId})`),
         });
-        throw new Error("content_moderation_blocked_input");
+        throw inputVerdict.limitReached ? limitReached() : new Error("content_moderation_blocked_input");
       }
 
       // Ask the model to grade
@@ -202,7 +203,7 @@ const started = Date.now();try {
         },
       });
       if (completion.budgetBlocked) {
-        throw Object.assign(new Error("The AI grader has reached its limit for now. You can still mark this work yourself."), { status: 503 });
+        throw limitReached();
       }
 
       const raw = completion.content ?? "{}";
@@ -227,15 +228,14 @@ const started = Date.now();try {
         parsed.overallFeedback,
         ...parsed.questions.map((q) => q.feedback),
       ].join("\n");
-      const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor" });
+      const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor", schoolId: submission.Student.user.schoolId });
       if (outputVerdict.verdict !== "SAFE") {
         await enqueueEscalation({
           agentName: "lib.ai.homework-grader",
           userId: submission.Student.user.id,
-          reason: `Homework grading output flagged unsafe for a K-12 audience (submissionId: ${submissionId}).`,
-          priority: "HIGH",
+          ...safetyAlert(outputVerdict, "Homework grading output flagged unsafe for a K-12 audience", `(submissionId: ${submissionId})`),
         });
-        throw new Error("content_moderation_blocked_output");
+        throw outputVerdict.limitReached ? limitReached() : new Error("content_moderation_blocked_output");
       }
 
       // Save back to DB

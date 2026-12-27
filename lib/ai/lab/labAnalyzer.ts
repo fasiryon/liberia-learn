@@ -3,6 +3,7 @@ import { routedCompletion } from "@/lib/ai/router";
 import { buildPrompt } from "@/lib/ai/promptRegistry";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 const LabAnalysisSchema = z.object({
   suggestedScore: z.number().min(0).max(100),
@@ -85,14 +86,13 @@ export async function analyzeLabSession(params: {
     requestType: "lab_analysis",
     promptKey: "lab.analysis.user",
   };
-  const inputVerdict = await moderateText(params.conclusions, "input", { audience: "minor" });
+  const inputVerdict = await moderateText(params.conclusions, "input", { audience: "minor", schoolId: params.schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.ai.lab.labAnalyzer",
-      reason: `Lab session conclusions flagged unsafe on input moderation (lab: ${params.lab.title}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "Lab session conclusions flagged unsafe on input moderation", `(lab: ${params.lab.title})`),
     });
-    return safeFallbackAnalysis("INPUT_MODERATION");
+    return safeFallbackAnalysis(inputVerdict.limitReached ? "AI_LIMIT" : "INPUT_MODERATION");
   }
 
   const messages = [
@@ -141,7 +141,7 @@ export async function analyzeLabSession(params: {
   // Output moderation, same pattern as runtime.ts and groundedAnswerService:
   // one regeneration attempt with an explicit K-12 safety instruction, then
   // escalate and return a safe fallback if still unsafe on retry.
-  const out1 = await moderateText(extractFeedbackText(analysis), "output", { audience: "minor" });
+  const out1 = await moderateText(extractFeedbackText(analysis), "output", { audience: "minor", schoolId: params.schoolId });
   if (out1.verdict !== "SAFE") {
     messages.push(
       { role: "user" as const, content: JSON.stringify(analysis) },
@@ -152,22 +152,24 @@ export async function analyzeLabSession(params: {
       }
     );
     try {
+      // Another try cannot help when the check itself did not run.
+      if (out1.limitReached) throw new Error("ai_limit_reached");
       const retryResult = await routedCompletion({ forceSmartTier: true, maxTokens: 900, messages, aiUsage });
       if (retryResult.budgetBlocked) throw new Error("ai_limit_reached");
       const retryAnalysis = parseAnalysis(retryResult.content);
-      const out2 = await moderateText(extractFeedbackText(retryAnalysis), "output", { audience: "minor" });
+      const out2 = await moderateText(extractFeedbackText(retryAnalysis), "output", { audience: "minor", schoolId: params.schoolId });
       if (out2.verdict !== "SAFE") {
         throw new Error("still_unsafe_after_retry");
       }
       analysis = retryAnalysis;
       model = typeof retryResult.model === "string" ? retryResult.model : model;
     } catch {
+      // Told by the first check: a finding stays a finding, even when the limit then stopped the second try.
       await enqueueEscalation({
         agentName: "lib.ai.lab.labAnalyzer",
-        reason: `Lab session AI feedback flagged unsafe twice for a K-12 audience (lab: ${params.lab.title}).`,
-        priority: "HIGH",
+        ...safetyAlert(out1, "Lab session AI feedback flagged unsafe twice for a K-12 audience", `(lab: ${params.lab.title})`),
       });
-      return safeFallbackAnalysis("OUTPUT_MODERATION");
+      return safeFallbackAnalysis(out1.limitReached ? "AI_LIMIT" : "OUTPUT_MODERATION");
     }
   }
 

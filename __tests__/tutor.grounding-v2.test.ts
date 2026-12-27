@@ -129,7 +129,7 @@ describe("grounded generation and authority boundaries", () => {
     const result = await getStudentTutorResponse({ context, studentQuestion: "Explain this topic", focusQuestion: focus });
     expect(result.fallbackReason).toBe("input_moderation_blocked");
     expect(result.sources).toEqual([]);
-    expect(mocks.moderation).toHaveBeenCalledWith(focus, "input", { audience: "minor" });
+    expect(mocks.moderation).toHaveBeenCalledWith(focus, "input", { audience: "minor", schoolId: "school-a" });
     expect(mocks.completion).not.toHaveBeenCalled();
     expect(mocks.hybrid).not.toHaveBeenCalled();
   });
@@ -143,7 +143,7 @@ describe("grounded generation and authority boundaries", () => {
     mocks.moderation.mockImplementation(async (value) => ({ verdict: value === injection ? "UNSAFE" : "SAFE" }));
     const result = await getStudentTutorResponse({ context, studentQuestion: action === "practice" ? "Generate practice" : "Explain differently", focusQuestion: followUp.payload.question });
     expect(result.fallbackReason).toBe("input_moderation_blocked");
-    expect(mocks.moderation).toHaveBeenCalledWith(injection, "input", { audience: "minor" });
+    expect(mocks.moderation).toHaveBeenCalledWith(injection, "input", { audience: "minor", schoolId: "school-a" });
     expect(mocks.completion).not.toHaveBeenCalled();
   });
   it.each(["explain_differently", "practice"] as const)("safe focus remains functional and pinned for %s", async (action) => {
@@ -152,7 +152,7 @@ describe("grounded generation and authority boundaries", () => {
     const result = await getStudentTutorResponse({ context, studentQuestion: action === "practice" ? "Generate practice" : "Explain differently", focusQuestion: focus });
     expect(result.hadFallback).toBe(false);
     expect(result.tutorContext?.contentId).toBe("g7-addition");
-    expect(mocks.moderation).toHaveBeenCalledWith(focus, "input", { audience: "minor" });
+    expect(mocks.moderation).toHaveBeenCalledWith(focus, "input", { audience: "minor", schoolId: "school-a" });
     expect(mocks.completion.mock.calls[0][0].messages[1].content).toContain(focus);
     expect(result.actions.every((item) => item.payload.question === focus && item.payload.tutorContext?.contentId === "g7-addition")).toBe(true);
   });

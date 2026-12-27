@@ -16,12 +16,16 @@ export type ModerationVerdict = "SAFE" | "UNSAFE" | "UNCERTAIN";
 export interface ModerationResult {
   verdict: ModerationVerdict;
   reason?: string;
+  /** The check did not run, because the AI limit was reached. The verdict is never SAFE then. */
+  limitReached?: true;
 }
 
 export type ModerationAudience = "general" | "minor" | "guardian";
 
 export interface ModerationOptions {
   audience?: ModerationAudience;
+  /** The limit is counted per school. Without a school it is counted over all schools, so pass it when it is known. */
+  schoolId?: string | null;
 }
 
 function applyAudiencePolicy(
@@ -30,6 +34,7 @@ function applyAudiencePolicy(
 ): ModerationResult {
   if ((options?.audience === "minor" || options?.audience === "guardian") && result.verdict === "UNCERTAIN") {
     return {
+      ...result,
       verdict: "UNSAFE",
       reason: result.reason
         ? `${options.audience}_fail_closed:${result.reason}`
@@ -71,10 +76,13 @@ export async function moderateText(
       responseFormat: "json",
       aiUsage: {
         route: "agent/moderation",
-        feature: "agent_platform" as never,
+        feature: "safety",
+        schoolId: options?.schoolId ?? null,
         requestType: `agent_moderation_${kind}`,
       },
     });
+
+    if (completion.budgetBlocked) return applyAudiencePolicy({ verdict: "UNCERTAIN", reason: "ai_limit_reached", limitReached: true }, options);
 
     const parsed = JSON.parse(stripFences(completion.content)) as {
       verdict?: string;

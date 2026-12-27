@@ -6,9 +6,11 @@ import {
   buildLabActionPlannerSystemPrompt,
   getLabPlannerPromptMetadata,
 } from "@/lib/labs/ai/prompts";
+import { logger } from "@/lib/logger";
 import type { LabAction, LabId, PlannedLabAction } from "@/lib/labs/types";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 type PlanLabActionParams = {
   labId: string;
@@ -63,6 +65,14 @@ function parsePlannedAction(content: string): PlannedLabAction {
   };
 }
 
+const limitReached = () => rejected("The lab helper has reached its limit for now. You can still use the lab controls yourself.", "ai_limit_reached");
+
+/** A paid call has its own row already. This keeps why its plan was not used, without a second row. */
+function noteUnused(labId: string, plan: PlannedLabAction): PlannedLabAction {
+  logger.info("[LAB_PLANNER] plan not used", { labId, reason: plan.reason });
+  return plan;
+}
+
 /** For a request that ended without a call. routedCompletion records each call itself. */
 async function logPlannerCall(params: {
   input: PlanLabActionParams;
@@ -105,15 +115,15 @@ export async function planLabAction(input: PlanLabActionParams): Promise<Planned
   let result: Awaited<ReturnType<typeof routedCompletion>> | null = null;
   let labIdForLog = input.labId;
 
-  const inputVerdict = await moderateText(input.studentRequest, "input", { audience: "minor" });
+  const inputVerdict = await moderateText(input.studentRequest, "input", { audience: "minor", schoolId: input.schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.labs.ai.planLabAction",
       userId: input.userId ?? null,
-      reason: `Lab action request flagged unsafe on input moderation (lab: ${input.labId}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "Lab action request flagged unsafe on input moderation", `(lab: ${input.labId})`),
       schoolId: input.schoolId ?? null,
     });
+    if (inputVerdict.limitReached) return limitReached();
     return rejected("I can't help with that. If you need support, please talk to your teacher or a trusted adult.", "input_moderation_blocked");
   }
 
@@ -164,28 +174,27 @@ export async function planLabAction(input: PlanLabActionParams): Promise<Planned
           metadata: { labId: lab.id, attempt: attempt + 1 },
         },
       });
-      if (result.budgetBlocked) return rejected("The lab helper has reached its limit for now. You can still use the lab controls yourself.", "ai_limit_reached");
+      if (result.budgetBlocked) return noteUnused(lab.id, limitReached());
 
       try {
         const planned = parsePlannedAction(result.content);
-        const outputVerdict = await moderateText(planned.userFacingMessage, "output", { audience: "minor" });
+        const outputVerdict = await moderateText(planned.userFacingMessage, "output", { audience: "minor", schoolId: input.schoolId });
         if (outputVerdict.verdict !== "SAFE") {
           await enqueueEscalation({
             agentName: "lib.labs.ai.planLabAction",
             userId: input.userId ?? null,
-            reason: `Lab action planner output flagged unsafe for a K-12 audience (lab: ${lab.id}).`,
-            priority: "HIGH",
+            ...safetyAlert(outputVerdict, "Lab action planner output flagged unsafe for a K-12 audience", `(lab: ${lab.id})`),
             schoolId: input.schoolId ?? null,
           });
-          const blocked = rejected("I can't help with that. If you need support, please talk to your teacher or a trusted adult.", "output_moderation_unsafe");
-          return blocked;
+          const blocked = outputVerdict.limitReached ? limitReached() : rejected("I can't help with that. If you need support, please talk to your teacher or a trusted adult.", "output_moderation_unsafe");
+          return noteUnused(lab.id, blocked);
         }
         return planned;
       } catch (error) {
         if (attempt === 0) {
           continue;
         }
-        return rejected("I could not turn that request into a safe lab action.", "invalid_planner_json");
+        return noteUnused(lab.id, rejected("I could not turn that request into a safe lab action.", "invalid_planner_json"));
       }
     }
 
@@ -201,6 +210,7 @@ export async function planLabAction(input: PlanLabActionParams): Promise<Planned
       reason: planned.reason,
       latencyMs: Date.now() - startedAt,
     });
+    else noteUnused(labIdForLog, planned);
     return planned;
   }
 }

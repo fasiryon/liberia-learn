@@ -3,7 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 
-export type AiBudgetFeature = "tutor" | "teacherAssist" | "grading" | "curriculum" | "labs";
+/** `safety`: the checks on what pupils write and read. They have their own count, so other work cannot use up their limit. */
+export type AiBudgetFeature = "tutor" | "teacherAssist" | "grading" | "curriculum" | "labs" | "safety";
 
 type JsonObject = Record<string, unknown>;
 
@@ -151,6 +152,7 @@ export function normalizeAiFeature(feature: string | null | undefined): AiBudget
     case "grading":
     case "curriculum":
     case "labs":
+    case "safety":
       return feature;
     default:
       return "curriculum";

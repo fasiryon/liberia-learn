@@ -103,6 +103,7 @@ function emptyByFeature(): ByFeatureSummary {
     grading: { costUsd: 0, tokensUsed: 0, requestCount: 0, fallbackCount: 0 },
     curriculum: { costUsd: 0, tokensUsed: 0, requestCount: 0, fallbackCount: 0 },
     labs: { costUsd: 0, tokensUsed: 0, requestCount: 0, fallbackCount: 0 },
+    safety: { costUsd: 0, tokensUsed: 0, requestCount: 0, fallbackCount: 0 },
   };
 }
 

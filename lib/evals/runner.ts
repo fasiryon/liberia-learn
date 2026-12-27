@@ -43,6 +43,7 @@ const NOT_MEASURED_REASONS = new Set([
   "lesson_not_open_to_test_learner",
   "lesson_lookup_failed",
   "budget_blocked",
+  "ai_limit_reached",
   "llm_request_failed",
 ]);
 

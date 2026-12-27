@@ -114,6 +114,29 @@ describe("runAgent — cross-cutting wiring", () => {
     expect(routedCompletion).not.toHaveBeenCalled();
   });
 
+  it("tells staff that an answer could not be checked, and does not show it or pay for a second try", async () => {
+    const stopped = { verdict: "UNCERTAIN", reason: "ai_limit_reached", limitReached: true };
+    routedCompletion.mockResolvedValue(final("unchecked answer"));
+    moderateText.mockResolvedValueOnce({ verdict: "SAFE" }).mockResolvedValue(stopped);
+    const r = await runAgent("cc-agent", "hi", { ...ctx, schoolId: "school-1" });
+    expect(r).toMatchObject({ status: "ESCALATED", response: expect.stringContaining("AI limit was reached") });
+    expect(JSON.stringify(persistInvocation.mock.calls)).not.toContain("unchecked answer");
+    expect(routedCompletion).toHaveBeenCalledTimes(1);
+    expect(enqueueEscalation).toHaveBeenCalledWith(expect.objectContaining({ priority: "MEDIUM", reason: expect.stringContaining("not a safety finding") }));
+    expect(moderateText.mock.calls.every(([, , options]) => options.schoolId === "school-1")).toBe(true);
+
+    routedCompletion.mockClear();
+    const typed = await runAgent("cc-agent", "hi", ctx);
+    expect(typed).toMatchObject({ status: "FAILURE", response: expect.stringContaining("AI limit was reached") });
+    expect(routedCompletion).not.toHaveBeenCalled();
+  });
+
+  it("still lets a staff answer through when the check failed for another reason", async () => {
+    routedCompletion.mockResolvedValue(final("answer"));
+    moderateText.mockResolvedValue({ verdict: "UNCERTAIN", reason: "moderation_error" });
+    expect(await runAgent("cc-agent", "hi", ctx)).toMatchObject({ status: "SUCCESS", response: "answer" });
+  });
+
   it("regenerates once when output is UNSAFE, then succeeds if the retry is SAFE", async () => {
     routedCompletion
       .mockResolvedValueOnce(final("bad answer"))
@@ -150,10 +173,10 @@ describe("runAgent — cross-cutting wiring", () => {
     translateToEnglish.mockResolvedValue("english question");
     translateFromEnglish.mockResolvedValue("réponse française");
     routedCompletion.mockResolvedValue(final("english answer"));
-    const r = await runAgent("cc-agent", "question française", ctx);
+    const r = await runAgent("cc-agent", "question française", { ...ctx, schoolId: "school-1" });
     expect(r.status).toBe("SUCCESS");
-    expect(translateToEnglish).toHaveBeenCalledWith("question française", "fr");
-    expect(translateFromEnglish).toHaveBeenCalledWith("english answer", "fr");
+    expect(translateToEnglish).toHaveBeenCalledWith("question française", "fr", "school-1");
+    expect(translateFromEnglish).toHaveBeenCalledWith("english answer", "fr", "school-1");
     expect(r.response).toBe("réponse française");
     // the LLM saw the English translation, not the French original
     const firstUserMsg = routedCompletion.mock.calls[0][0].messages.find(

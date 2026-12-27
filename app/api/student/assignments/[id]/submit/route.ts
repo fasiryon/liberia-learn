@@ -101,6 +101,7 @@ export async function POST(
         const gradeResult = await gradeHomework(
           { content },
           { title: assignment.title, description: assignment.description ?? null },
+          assignment.Class.schoolId,
         );
         await prisma.assignmentSubmission.updateMany({
           // A delayed proposal belongs only to this still-pending revision.
