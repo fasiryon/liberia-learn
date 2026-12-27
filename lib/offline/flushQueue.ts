@@ -19,7 +19,7 @@ import { OFFLINE_SYNC_PROTOCOL_VERSION, validateOfflineOperation } from "@/lib/o
 
 export type FlushResult = { flushed: number; failed: number; conflicts: number; blocked: number; deferred: number };
 
-type SyncResult = { status?: string; resolutionHint?: string; entity?: string; serverState?: unknown; clientState?: unknown };
+type SyncResult = { opId?: unknown; status?: string; resolutionHint?: string; entity?: string; serverState?: unknown; clientState?: unknown };
 
 const RETRYABLE_HINTS = new Set(["retryable_server_failure", "concurrent_duplicate_retry"]);
 
@@ -98,6 +98,13 @@ async function drain(partition?: Parameters<typeof getReadyQueue>[0]): Promise<F
     }
 
     if (response.ok) {
+      // Older one-operation replies omit opId. An explicit foreign identity
+      // can never acknowledge this request, even when its status says synced.
+      if (syncResult && typeof syncResult === "object" && "opId" in syncResult && syncResult.opId !== operation.operationId) {
+        await markSyncFailure([item.id], "sync_response_operation_mismatch", partition);
+        result.failed++;
+        continue;
+      }
       if (syncResult?.status === "conflict") {
         await markSyncConflict([{
           id: item.id,

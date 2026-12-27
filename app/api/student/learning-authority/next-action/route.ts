@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-// route-policy: auth=session; scope=tenant; authority=governed-learning-orchestrator; rationale=the sealed item is bound to a persisted decision and server-scored evidence
+// route-policy: auth=session; scope=tenant; authority=governed-learning-orchestrator; rationale=the sealed item is bound to a persisted decision and server-scored evidence; with DRET_ENABLED an optional retentionItemId (only the learner's own DUE/MISSED retention item, server-resolved, else non-disclosing 404) restricts that decision to the item objective's governed candidates under its own idempotency key
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { publishedReleaseForLearner } from "@/lib/learning-authority/publishedReleases";
@@ -11,9 +11,24 @@ import { createGovernedEvidence } from "@/lib/learning-evidence/evidenceContract
 import { toLearnerSafeStudentConceptState } from "@/lib/learning-state/studentLearningModel";
 import { governedInventoryForRelease, resolveInventoryActivity } from "@/lib/learning-authority/governedInventoryRuntime";
 import { lessonPayloadSha256 } from "@/lib/learning-authority/releases/grade4Math2026_2";
+import { isDretEnabled } from "@/lib/retention/scheduleItems";
+import { resolveRetentionReviewTarget, type RetentionReviewTarget } from "@/lib/retention/reviewTarget";
 
 export const dynamic = "force-dynamic";
 const cookieName = "governed_learning_action";
+const ORDINARY_DECISION_KEY = "student-next-action-v2";
+
+/**
+ * D-RET targeted review (founder 2026-11-14): with DRET_ENABLED, a learner's own DUE/MISSED retention item restricts the
+ * decision to its objective's governed candidates under the item's own idempotency key. Flag off: never consulted.
+ * Returns null when no hint applies (ordinary decision), or the resolved target (ok or refusal).
+ */
+async function reviewTargetFor(hint: unknown, scope: { schoolId: string; studentId: string },
+  release: NonNullable<ReturnType<typeof publishedReleaseForLearner>>): Promise<RetentionReviewTarget | null> {
+  if (!isDretEnabled() || hint === undefined || hint === null) return null;
+  return resolveRetentionReviewTarget(prisma, scope, typeof hint === "string" ? hint : "", new Date(), release);
+}
+const reviewUnavailable = () => NextResponse.json({ error: "retention_review_unavailable" }, { status: 404 });
 
 async function context() {
   const user = await requireRole("STUDENT");
@@ -35,12 +50,19 @@ function failure(error: unknown) {
   return NextResponse.json({ error: message }, { status });
 }
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   try {
     const { user, student, release } = await context();
     if (!release) return NextResponse.json({ available: false });
+    const target = await reviewTargetFor(request?.nextUrl.searchParams.get("retentionItemId") ?? undefined,
+      { schoolId: user.schoolId!, studentId: student.id }, release);
+    if (target && target.ok === false) {
+      if (target.code === "NO_RESOURCE") return NextResponse.json({ available: false, status: "RETENTION_REVIEW_NO_RESOURCE" });
+      return reviewUnavailable();
+    }
     const result = await decideLearningAction({ schoolId: user.schoolId!, studentId: student.id,
-      studentUserId: user.id, idempotencyKey: "student-next-action-v2", release });
+      studentUserId: user.id, idempotencyKey: target?.ok ? target.idempotencyKey : ORDINARY_DECISION_KEY, release,
+      ...(target?.ok ? { availableCandidateIds: target.candidateIds } : {}) });
     const action = result.decision.action;
     if (result.decision.status === "NO_VALID_RESOURCE" || !action) {
       return NextResponse.json({ available: false, status: "NO_VALID_RESOURCE", interventionRequired: true,
@@ -74,7 +96,8 @@ export async function GET() {
       releaseIdentity: result.decision.ontologyReleaseIdentity,
       grade: release.grade, subject: release.subject, action, conceptLabel: release.concepts.find((concept) => concept.id === action.conceptId)?.label,
       item: learnerItem, toolPolicy: policy, sessionId,
-      lessonHref });
+      lessonHref,
+      ...(target?.ok ? { retentionReview: { itemId: target.itemId, state: target.state, earnsRetentionCredit: target.earnsRetentionCredit } } : {}) });
     response.cookies.set(cookieName, sealDiagnosticSession({ sessionId, decisionId: result.decision.id,
       kind: "CONTINUOUS", schoolId: user.schoolId!, studentId: student.id, studentUserId: user.id,
       ontologyReleaseId: release.id, ontologyReleaseIdentity: deterministicReleaseIdentity(release),
@@ -91,7 +114,8 @@ export async function POST(request: NextRequest) {
     const { user, student, release } = await context();
     if (!release) return NextResponse.json({ error: "governed_release_unavailable" }, { status: 404 });
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-    if (!body || Object.keys(body).some((key) => !["decisionId", "sessionId", "itemId", "itemVersion", "answerIndex", "toolsUsed"].includes(key)) ||
+    if (!body || Object.keys(body).some((key) => !["decisionId", "sessionId", "itemId", "itemVersion", "answerIndex", "toolsUsed",
+      ...(isDretEnabled() ? ["retentionItemId"] : [])].includes(key)) ||
       typeof body.decisionId !== "string" || typeof body.sessionId !== "string" ||
       typeof body.itemId !== "string" || typeof body.itemVersion !== "string" || !Number.isInteger(body.answerIndex) ||
       (body.toolsUsed !== undefined && (!Array.isArray(body.toolsUsed) || body.toolsUsed.length > 8 ||
@@ -106,8 +130,12 @@ export async function POST(request: NextRequest) {
       session.itemId !== body.itemId || session.itemVersion !== body.itemVersion) {
       return NextResponse.json({ error: "action_session_invalid_or_expired" }, { status: 400 });
     }
+    const target = await reviewTargetFor(body.retentionItemId, { schoolId: user.schoolId!, studentId: student.id }, release);
+    if (target && !target.ok) return reviewUnavailable();
+    // The sealed decision binds the session: a review session can only be answered with its hint, and the reverse.
     const current = await decideLearningAction({ schoolId: user.schoolId!, studentId: student.id,
-      studentUserId: user.id, idempotencyKey: "student-next-action-v2", release });
+      studentUserId: user.id, idempotencyKey: target?.ok ? target.idempotencyKey : ORDINARY_DECISION_KEY, release,
+      ...(target?.ok ? { availableCandidateIds: target.candidateIds } : {}) });
     if (current.decision.id !== session.decisionId || current.decision.action.itemId !== session.itemId) {
       return NextResponse.json({ error: "decision_stale" }, { status: 409 });
     }
@@ -154,7 +182,8 @@ export async function POST(request: NextRequest) {
     });
     const mastery = await appendCanonicalMasteryUpdate({ release, schoolId: user.schoolId!, studentId: student.id,
       studentUserId: user.id, sessionId: session.sessionId, itemId: item.id, itemVersion: item.version,
-      selectedAnswerIndex: body.answerIndex as number, occurredAt, admission, governedEvidence });
+      selectedAnswerIndex: body.answerIndex as number, occurredAt, admission, governedEvidence,
+      serverTimeProof: { source: "/api/student/learning-authority/next-action", observedAt: occurredAt, decisionId: session.sessionId } });
     // A replayed decision keeps its first sealed attempt; scoring the replay
     // would let a learner probe the answer key without generating evidence.
     if (mastery.duplicate) return NextResponse.json({ error: "attempt_already_recorded" }, { status: 409 });

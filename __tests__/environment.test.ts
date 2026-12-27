@@ -5,6 +5,7 @@ const mockRequireMoePlatformAdmin = vi.hoisted(() => vi.fn());
 const mockStudentFindMany = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
 const mockDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
+const mockResetAudit = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 const mockSeedNationalDemo = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({
@@ -26,7 +27,9 @@ vi.mock("@/lib/db", () => ({
     guardianMessage: { deleteMany: mockDeleteMany },
     sMSDeliveryLog: { deleteMany: mockDeleteMany },
     notificationLog: { deleteMany: mockDeleteMany },
-    auditLog: { deleteMany: mockDeleteMany },
+    auditLog: { deleteMany: mockDeleteMany, createMany: mockResetAudit },
+    retentionScheduleItem: { deleteMany: mockDeleteMany },
+    $executeRaw: vi.fn(() => ({ mocked: true })),
     scheduledWork: { deleteMany: mockDeleteMany, findMany: vi.fn() },
     $transaction: mockTransaction,
   },
@@ -155,6 +158,7 @@ describe("environment detection", () => {
 });
 
 describe("demo route guards", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   afterEach(() => {
     if (originalEnv.NODE_ENV === undefined) {
       Reflect.deleteProperty(process.env, "NODE_ENV");
@@ -215,7 +219,8 @@ describe("demo route guards", () => {
     expect(mockRequireMoePlatformAdmin).not.toHaveBeenCalled();
   });
 
-  it("runs platform demo reset in production when explicitly enabled", async () => {
+  it("audits retention deletion when platform demo reset and retention are both enabled", async () => {
+    vi.stubEnv("DRET_ENABLED", "true");
     Object.assign(process.env, {
       NODE_ENV: "production",
       VERCEL_ENV: "production",
@@ -232,6 +237,9 @@ describe("demo route guards", () => {
 
     expect(response.status).toBe(200);
     expect(mockRequireMoePlatformAdmin).toHaveBeenCalledTimes(1);
+    expect(mockResetAudit).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ userId: "moe-admin-1", schoolId: "school-cha", action: "demo.reset.retention" })],
+    });
     expect(mockSeedNationalDemo).toHaveBeenCalledWith(
       expect.objectContaining({
         schoolIds: ["school-cha"],
