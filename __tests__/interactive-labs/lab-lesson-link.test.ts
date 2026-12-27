@@ -21,7 +21,7 @@ vi.mock("@/lib/db", () => {
       findFirst: async ({ where }: any) => h.sessions.find((s) => s.id === where.id && s.studentId === where.studentId && s.schoolId === where.schoolId) ?? null,
       update: async ({ data }: any) => { h.saved.push(data); return {}; },
     },
-    $executeRaw: async () => { h.order.push("lock"); return 1; }, $transaction: async (run: any) => run(db),
+    $queryRaw: async () => [], $executeRaw: async () => { h.order.push("lock"); return 1; }, $transaction: async (run: any) => run(db),
   };
   return { prisma: db };
 });
@@ -35,8 +35,8 @@ import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry"
 const post = (body: unknown) => new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) });
 const linkLab = async () => { h.user = { id: "ann", role: "TEACHER", schoolId: "school-1" }; const res = await link(post({ labId: LAB }), { params: { id: "work-1" } }); return { status: res.status, body: await res.json() }; };
 const definition = getInteractiveLabDefinition(LAB)!;
-const answer = async (sessionId = "s-1") => { h.user = { id: "user-1", role: "STUDENT", schoolId: "school-1" };
-  const res = await event(post({ mode: "PREVIEW", sessionId, action: { type: "check", checkId: definition.checks[0].id, response: {} } }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
+const answer = async (sessionId = "s-1", more: object = {}) => { h.user = { id: "user-1", role: "STUDENT", schoolId: "school-1" };
+  const res = await event(post({ sessionId, batchId: "batch-0001", revision: null, actions: [{ type: "check", checkId: definition.checks[0].id, response: {} }], ...more }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
 const db = () => ({ ...(prisma as any), homework: { findFirst: async () => null }, assignment: { findFirst: async () => null } });
 beforeEach(() => { Object.assign(h, { open: true, enrolled: true, deleted: false, sessions: [], order: [], saved: [],
   work: { id: "work-1", classId: "class-1", contentId: "lesson-1", isDelivered: true, bundleId: null, itemId: null, suggestedLabs: null, content: { title: "Rivers", payload: { homework: ["Name one river."] }, moeAlignments: null } } }); });
@@ -77,6 +77,9 @@ describe("what a pupil's try records", () => {
     expect(status).toBe(200); expect(body.mastery).toBe("not_mutated");
     const evidence = h.saved.flatMap((row) => row.aiAnalysis?.interactiveLabEvidence ?? []);
     expect(evidence.map((e: any) => e.learner)).toEqual([{ studentId: "student-1", studentUserId: "user-1" }]);
+  });
+  it("never saves a preview", async () => {
+    await linkLab(); expect((await answer("s-1", { mode: "PREVIEW" })).status).toBe(422); expect(h.saved).toEqual([]);
   });
   it.each([["has left the class", () => { h.enrolled = false; }], ["was removed", () => { h.deleted = true; }], ["has a session with no lesson", () => { h.sessions[0].scheduledWorkId = null; }]])("saves nothing when the pupil %s", async (_why, change) => {
     await linkLab(); change(); expect((await answer()).status).toBe(403); expect(h.saved).toEqual([]);

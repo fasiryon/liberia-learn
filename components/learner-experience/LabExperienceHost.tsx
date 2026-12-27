@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
+import type { SavedLab } from "@/lib/student/labSession";
+import { SavedLabPlayer } from "./SavedLabPlayer";
 import type { CapabilityProfile, LabState } from "@/lib/interactive-labs/v2/types";
 import { labReturnStorageKey, type LabLaunchContext, type LabReturnObservation } from "@/lib/learner-experience/labLaunch";
 
@@ -14,7 +16,7 @@ type Tracking = { startedAt: number; tripped: boolean; reset: boolean; latest: L
  * host only observes presentation state to build a return summary, and always
  * returns to the originating lesson scene (never the Labs library).
  */
-export function LabExperienceHost({ context, lessonTitle, sceneTitle, labVersion, totalChecks, returnHref, internalPreview }: {
+export function LabExperienceHost({ context, lessonTitle, sceneTitle, labVersion, totalChecks, returnHref, internalPreview, saved = null }: {
   context: LabLaunchContext;
   /** Optional: a student lab page does not reload the lesson just to name it. */
   lessonTitle?: string;
@@ -23,6 +25,7 @@ export function LabExperienceHost({ context, lessonTitle, sceneTitle, labVersion
   totalChecks: number;
   returnHref: string;
   internalPreview: boolean;
+  saved?: SavedLab | null;
 }) {
   const router = useRouter();
   // Global status toasts clear the lab's phone bottom sheet (its peek is at least 176px).
@@ -76,7 +79,8 @@ export function LabExperienceHost({ context, lessonTitle, sceneTitle, labVersion
         </div>
       </div>
       <div className="px-2 py-4 sm:px-4">
-        <InteractiveLabPlayer labId={context.labId} internalPreview={internalPreview} onStateChange={onStateChange} />
+        {internalPreview ? <InteractiveLabPlayer labId={context.labId} internalPreview onStateChange={onStateChange} />
+          : <SavedLabPlayer labId={context.labId} saved={saved} onStateChange={onStateChange} />}
       </div>
     </div>
   );
