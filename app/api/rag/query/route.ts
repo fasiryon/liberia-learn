@@ -90,6 +90,10 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await requireUser();
+    // Families have no helper: the page does not offer it, and nothing is searched, answered or counted for them here.
+    if (user.role === "GUARDIAN") {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
     const rateLimit = await checkAiRateLimit({
       userId: user.id,
       role: user.role,

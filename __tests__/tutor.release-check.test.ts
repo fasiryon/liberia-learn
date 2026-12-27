@@ -71,6 +71,18 @@ describe("the helper reads only a lesson that this pupil can open", () => {
     expect(JSON.stringify(context)).not.toContain("QUESTION_TEXT");
   });
 
+  it("a step the pupil does alone is refused, and its words reach no other step", async () => {
+    const fold = row.payload.curriculumV2.scenes.find((scene: any) => scene.id === "fold");
+    fold.content.body = "WORDS_OF_THE_FOLD_STEP";
+    pin();
+    expect(JSON.stringify(await resolveTutorContext(learner as never, step()))).toContain("WORDS_OF_THE_FOLD_STEP");
+    await expect(resolveTutorContext(learner as never, step("fold"))).resolves.toBeTruthy();
+    fold.type = "PRACTICE";
+    pin();
+    expect(JSON.stringify(await resolveTutorContext(learner as never, step()))).not.toContain("WORDS_OF_THE_FOLD_STEP");
+    await expect(resolveTutorContext(learner as never, step("fold"))).rejects.toMatchObject({ status: 403 });
+  });
+
   it.each(["check", "practice", "reflect", "mastery"])("stays closed on the question step %s", async (sceneId) => {
     await expect(resolveTutorContext(learner as never, step(sceneId))).rejects.toMatchObject({ status: 403 });
   });
@@ -128,8 +140,15 @@ describe("which steps count as questions", () => {
   const plain = { type: "EXPLANATION", interaction: { kind: "NONE" }, tools: { allowed: [], prohibited: [] } } as any;
   it("a teaching block with an answer is a question; a worked picture is not", () => {
     expect(sceneAllowsTutor(plain)).toBe(true);
-    expect(sceneAllowsTutor({ ...plain, teaching: { blocks: [{ type: "AREA_MODEL" }] } })).toBe(true);
-    for (const type of ["CHECK", "NUMERIC_RESPONSE", "MISTAKE_ANALYSIS", "A_BLOCK_NOBODY_KNOWS"]) expect(sceneAllowsTutor({ ...plain, teaching: { blocks: [{ type }] } })).toBe(false);
+    expect(sceneAllowsTutor({ ...plain, teaching: { phase: "DEMONSTRATE", blocks: [{ type: "AREA_MODEL" }] } })).toBe(true);
+    for (const type of ["CHECK", "NUMERIC_RESPONSE", "MISTAKE_ANALYSIS", "A_BLOCK_NOBODY_KNOWS"]) expect(sceneAllowsTutor({ ...plain, teaching: { phase: "DEMONSTRATE", blocks: [{ type }] } })).toBe(false);
+  });
+  it.each(["PRACTICE_INDEPENDENTLY", "APPLY", "BUILD_INDEPENDENTLY", "TEST", "A_PHASE_NOBODY_KNOWS", "", undefined])("a step with the phase %s is closed, even with no question and no answer in it", (phase) => {
+    for (const type of ["PRACTICE", "EXPLANATION"]) expect(sceneAllowsTutor({ ...plain, type, teaching: { phase, blocks: [{ type: "AREA_MODEL" }] } })).toBe(false);
+  });
+  it("practice with help is open only when its phase says so", () => {
+    expect(sceneAllowsTutor({ ...plain, type: "PRACTICE", teaching: { phase: "SOLVE_WITH_SUPPORT", blocks: [{ type: "AREA_MODEL" }] } })).toBe(true);
+    for (const type of ["PRACTICE", "REFLECTION", "LAB", "A_TYPE_NOBODY_KNOWS"]) expect(sceneAllowsTutor({ ...plain, type })).toBe(false);
   });
   it("a choice question is closed on any kind of step", () => {
     expect(sceneAllowsTutor({ ...plain, interaction: { kind: "MULTIPLE_CHOICE" } })).toBe(false);
