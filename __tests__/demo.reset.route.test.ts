@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireUser = vi.hoisted(() => vi.fn());
 const mockStudentFindMany = vi.hoisted(() => vi.fn());
@@ -39,6 +39,8 @@ vi.mock("@/scripts/seed-demo", () => ({
 }));
 
 describe("POST /api/demo/reset", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -88,7 +90,8 @@ describe("POST /api/demo/reset", () => {
     expect(await response.json()).toEqual({ error: "DEMO_SCHOOL_IDS not configured" });
   }, 15_000);
 
-  it("deletes demo activity data and reseeds authorized demo schools", async () => {
+  it.each([undefined, "false", "true"])("resets authorized schools with DRET_ENABLED=%s", async (flag) => {
+    vi.stubEnv("DRET_ENABLED", flag);
     const { POST } = await import("@/app/api/demo/reset/route");
     const response = await POST(
       new Request("http://localhost/api/demo/reset", {
@@ -107,7 +110,16 @@ describe("POST /api/demo/reset", () => {
         },
       })
     );
-    expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
+    const { prisma } = await import("@/lib/db");
+    if (flag === "true") {
+      expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.auditLog.createMany).toHaveBeenCalledTimes(1);
+    } else {
+      expect(mockRetentionDeleteMany).not.toHaveBeenCalled();
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.auditLog.createMany).not.toHaveBeenCalled();
+    }
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(mockSeedNationalDemo).toHaveBeenCalledWith(
       expect.objectContaining({

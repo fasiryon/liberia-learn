@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type Transcript = {
   id: string;
@@ -60,120 +62,43 @@ export default function StudentTranscriptPage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <Link href="/dashboard" className="text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-          &larr; Back to Dashboard
-        </Link>
-
-        <div>
-          <h1 className="text-3xl font-semibold">My Transcript</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">Your official school-year record, ready for promotion and graduation workflows.</p>
-        </div>
-
-        {loading ? <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-sm text-[var(--ll-text-muted)]">Loading transcript...</div> : null}
-        {error ? <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-6 text-sm text-red-200">{error}</div> : null}
-        {!loading && !error && transcripts.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-            No transcript records are available yet. Your school will see them as soon as your academic-year enrollment is recorded.
-          </div>
-        ) : null}
-
-        <div className="grid gap-4">
-          {transcripts.map((transcript) => {
-            const entries = summaryEntries(transcript.summary);
-            const examAuthority = getExamAuthoritySummary(transcript.summary);
-            return (
-              <section key={transcript.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-[var(--ll-yellow)]">Transcript Record</p>
-                    <h2 className="mt-2 text-xl font-semibold">{transcript.academicYearLabel ?? "Academic Year"}</h2>
-                    <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-                      Recorded {new Date(transcript.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-4 py-3">
-                      <p className="text-xs uppercase tracking-wide text-[var(--ll-text-faint)]">Grade</p>
-                      <p className="mt-1 text-lg font-semibold text-[var(--ll-text)]">Grade {transcript.grade}</p>
-                    </div>
-                    <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-4 py-3">
-                      <p className="text-xs uppercase tracking-wide text-[var(--ll-text-faint)]">GPA</p>
-                      <p className="mt-1 text-lg font-semibold text-[var(--ll-text)]">
-                        {transcript.gpa != null ? transcript.gpa.toFixed(2) : "Pending"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-5">
-                  <h3 className="text-sm font-semibold text-[var(--ll-text)]">Summary</h3>
-                  {examAuthority ? (
-                    <div className="mt-3 rounded-xl border border-emerald-400/20 bg-[var(--ll-yellow)]/10 p-4">
-                      <div className="grid gap-3 md:grid-cols-4">
-                        <div>
-                          <p className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">Published Exams</p>
-                          <p className="mt-1 text-lg font-semibold text-[var(--ll-text)]">{examAuthority.publishedExamCount ?? 0}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">Passed Exams</p>
-                          <p className="mt-1 text-lg font-semibold text-[var(--ll-text)]">{examAuthority.passedExamCount ?? 0}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">Average Score</p>
-                          <p className="mt-1 text-lg font-semibold text-[var(--ll-text)]">
-                            {examAuthority.averageScorePct != null ? `${examAuthority.averageScorePct}%` : "Pending"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-wide text-[var(--ll-yellow)]">Last Release</p>
-                          <p className="mt-1 text-sm font-semibold text-[var(--ll-text)]">
-                            {examAuthority.latestPublishedResultAt
-                              ? new Date(examAuthority.latestPublishedResultAt).toLocaleDateString()
-                              : "Pending"}
-                          </p>
-                        </div>
-                      </div>
-                      {(examAuthority.results?.length ?? 0) > 0 ? (
-                        <div className="mt-4 grid gap-3 md:grid-cols-2">
-                          {examAuthority.results?.map((result) => (
-                            <div key={result.examId} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 p-4">
-                              <p className="text-sm font-semibold text-[var(--ll-text)]">{result.title}</p>
-                              <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
-                                {result.subject} · Grade {result.grade}
-                              </p>
-                              <p className="mt-2 text-sm text-[var(--ll-text)]">
-                                Score {result.scorePct}% · {result.passed ? "Passed" : "Not passed"}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {entries.length === 0 ? (
-                    <p className="mt-2 text-sm text-[var(--ll-text-muted)]">No summary has been published for this year yet.</p>
-                  ) : (
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
-                      {entries.map(([key, value]) => (
-                        <div key={key} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-4">
-                          <p className="text-xs uppercase tracking-wide text-[var(--ll-text-faint)]">{key.replace(/_/g, " ")}</p>
-                          <p className="mt-2 text-sm text-[var(--ll-text)]">
-                            {typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-                              ? String(value)
-                              : JSON.stringify(value)}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      </div>
+    <main className="home" aria-labelledby="transcript-heading">
+      <header className="home-top"><div><h1 id="transcript-heading">My Transcript</h1><p>Your school-year record.</p></div></header>
+      {loading ? <p className="home-panel" role="status">Loading your transcript…</p>
+        : error ? <p className="home-panel home-late" role="alert">{error}</p>
+        : transcripts.length === 0 ? <p className="home-panel">No transcript records are available yet. They appear when your school records your year.</p>
+        : <div className="pages-stack">{transcripts.map((transcript) => <TranscriptCard key={transcript.id} transcript={transcript} />)}</div>}
     </main>
+  );
+}
+
+const day = (value: string | null | undefined) => (value ? new Date(value).toLocaleDateString("en-LR", { year: "numeric", month: "long", day: "numeric" }) : "Pending");
+/** A saved value as words. A group becomes "name: value" pairs, never raw computer text. */
+function words(value: unknown): string {
+  if (Array.isArray(value)) return value.map(words).join("; ");
+  if (value && typeof value === "object") return Object.entries(value).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${label(k)}: ${words(v)}`).join(", ");
+  return typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "");
+}
+const label = (key: string) => { const text = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return text.charAt(0).toUpperCase() + text.slice(1); };
+
+function TranscriptCard({ transcript }: { transcript: Transcript }) {
+  const entries = summaryEntries(transcript.summary);
+  const exams = getExamAuthoritySummary(transcript.summary);
+  return (
+    <section className="home-panel" aria-labelledby={`transcript-${transcript.id}`}>
+      <div><h2 id={`transcript-${transcript.id}`}>{transcript.academicYearLabel ?? "Academic Year"}</h2><small>Recorded {day(transcript.createdAt)}</small></div>
+      <dl className="pages-facts">
+        <div><dt>Grade</dt><dd>{transcript.grade}</dd></div>
+        <div><dt>GPA</dt><dd>{transcript.gpa != null ? transcript.gpa.toFixed(2) : "Pending"}</dd></div>
+        {exams && <><div><dt>Published exams</dt><dd>{exams.publishedExamCount ?? 0}</dd></div>
+          <div><dt>Passed exams</dt><dd>{exams.passedExamCount ?? 0}</dd></div>
+          <div><dt>Average exam score</dt><dd>{exams.averageScorePct != null ? `${exams.averageScorePct}%` : "Pending"}</dd></div>
+          <div><dt>Last results</dt><dd>{day(exams.latestPublishedResultAt)}</dd></div></>}
+        {entries.map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{words(value)}</dd></div>)}
+      </dl>
+      {(exams?.results?.length ?? 0) > 0 && <><h3>Exam results</h3><ul className="home-list">{exams?.results?.map((result) => <li key={result.examId} className="pages-note">
+        <b>{result.title}</b><small>{subjectLabel(result.subject)}, Grade {result.grade}</small>{result.scorePct}%, {result.passed ? "passed" : "not passed"}</li>)}</ul></>}
+      {entries.length === 0 && !exams && <p>No summary has been published for this year yet.</p>}
+    </section>
   );
 }

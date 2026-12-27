@@ -5,6 +5,8 @@ import RetentionStatus, { type RetentionStatusState } from "./RetentionStatus";
 import { useRetentionOfflineContext } from "@/lib/retention/offlineContext";
 
 import { RefusedWorkText } from "@/components/student/RefusedWorkText";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 import { getQueue, retryFailedOperations, subscribeToQueueChanges } from "@/lib/offline-queue";
 import { flushSubmissionQueue } from "@/lib/offline/flushQueue";
 import { learnerItemLabel, studentConflictMessage } from "@/lib/offline/conflictCopy";
@@ -68,66 +70,49 @@ export default function StudentOfflineStatusPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--ll-yellow)]">LiberiaLearn</p>
-          <h1 className="mt-3 text-3xl font-semibold text-[var(--ll-text)]">Offline Status</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">{online ? "Online" : "Offline"}</p>
-        </header>
+    <main className="home" aria-labelledby="sync-heading">
+      <header className="home-top"><h1 id="sync-heading">Was my work sent?</h1><p role="status">{online ? "You are online" : "You are offline"}</p></header>
+      <div className="pages-stack">
         <RetentionStatus onState={retentionChanged} />
-
-        <div role="status" aria-live="polite" aria-atomic="false" className="space-y-6">
-        {conflicts.length > 0 && (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6" data-offline-conflicts="">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Kept for your teacher</h2>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ll-text)]">
-              {conflicts.map((item) => (
-                <li key={item.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3" data-conflict-hint={item.conflict?.resolutionHint}>
-                  <span className="font-semibold">{learnerItemLabel(item)}</span>: {studentConflictMessage(item.conflict?.resolutionHint)}
+        <div role="status" aria-live="polite" aria-atomic="false" className="pages-stack">
+          {conflicts.length > 0 && (
+            <section className="home-panel" aria-labelledby="sync-kept" data-offline-conflicts="">
+              <h2 id="sync-kept">Kept for your teacher</h2>
+              <ul className="home-list">{conflicts.map((item) => (
+                <li key={item.id} className="pages-note" data-conflict-hint={item.conflict?.resolutionHint}>
+                  <b>{learnerItemLabel(item)}</b>: {studentConflictMessage(item.conflict?.resolutionHint)}
                   <RefusedWorkText item={item} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+                </li>))}</ul>
+            </section>
+          )}
+          {failed.length > 0 && (
+            <section className="home-panel" aria-label={RECOVERY_COPY.notSent}>
+              <h2 className="text-sm font-semibold">{RECOVERY_COPY.notSent}</h2>
+              <p className="mt-2 text-sm">{RECOVERY_COPY.couldNotSend}</p>
+              <ul className="home-list">
+                {failed.map((item) => (
+                  <li key={item.id} className="pages-note">
+                    {learnerItemLabel(item)}. {RECOVERY_COPY.savedOnDevice}{" "}
+                    <button type="button" className="font-semibold underline" disabled={retrying !== null} onClick={() => { void retry(item.id); }}>
+                      {retrying === item.id ? RECOVERY_COPY.retrying : RECOVERY_COPY.retry}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {retryError && <p>{retryError}</p>}
 
-        {failed.length > 0 && (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6" aria-label={RECOVERY_COPY.notSent}>
-            <h2 className="text-sm font-semibold">{RECOVERY_COPY.notSent}</h2>
-            <p className="mt-2 text-sm">{RECOVERY_COPY.couldNotSend}</p>
-            <ul className="mt-4 space-y-2 text-sm">
-              {failed.map((item) => (
-                <li key={item.id} className="rounded-xl border border-[var(--ll-border)] px-4 py-3">
-                  {learnerItemLabel(item)}. {RECOVERY_COPY.savedOnDevice}{" "}
-                  <button type="button" className="underline font-semibold" disabled={retrying !== null} onClick={() => { void retry(item.id); }}>
-                    {retrying === item.id ? RECOVERY_COPY.retrying : RECOVERY_COPY.retry}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {retryError && <p>{retryError}</p>}
-
-        {!loaded && <p>{RECOVERY_COPY.checking}</p>}
-        {waiting.length > 0 ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6">
-            <h2 className="text-sm font-semibold">{RECOVERY_COPY.waiting}</h2>
-            <p className="mt-2 text-sm">{waiting.length} item{waiting.length === 1 ? "" : "s"}. {RECOVERY_COPY.savedOnDevice}</p>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ll-text)]">
-              {waiting.map((item) => (
-                <li key={item.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3">
-                  {learnerItemLabel(item)}. {RECOVERY_COPY.savedOnDevice}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : loaded && conflicts.length === 0 && failed.length === 0 && retentionState.loaded && !retentionState.attention && retentionState.userId === retentionContext.userId ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-6 text-sm text-[var(--ll-text)]">
-            {RECOVERY_COPY.sent}
-          </section>
-        ) : null}
+          {!loaded && <p>{RECOVERY_COPY.checking}</p>}
+          {waiting.length > 0 ? (
+            <section className="home-panel" aria-labelledby="sync-waiting">
+              <h2 id="sync-waiting">{RECOVERY_COPY.waiting}: {waiting.length}</h2>
+              <p>This work is safe on this device. It is sent when you are online.</p>
+              <ul className="home-list">{waiting.map((item) => <li key={item.id} className="pages-note"><b>{learnerItemLabel(item)}</b>: {RECOVERY_COPY.savedOnDevice}</li>)}</ul>
+            </section>
+          ) : loaded && conflicts.length === 0 && failed.length === 0 && retentionState.loaded && !retentionState.attention && retentionState.userId === retentionContext.userId ? (
+            <p className="home-panel">{RECOVERY_COPY.sent}</p>
+          ) : null}
         </div>
       </div>
     </main>

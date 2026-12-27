@@ -1,12 +1,7 @@
--- D-RET retention schedule (spec artifacts/v4-coordination/T1-D-RET-SPEC-20261113.md, CoS-approved 2026-11-13;
--- policy liberialearn-retention-schedule/1.0.0). Creates two enums, two new tables, their indexes, foreign keys, CHECK
--- constraints, row/statement/constraint triggers on the new tables, and
--- two guard triggers on the existing "Class" and "ScheduledWork" tables (founder gate-3 R2: no re-parenting under review records). No existing column, row or constraint
--- is changed; the guard triggers only refuse an update that would re-parent a class or scheduled work with review records.
--- DISPOSABLE POSTGRES ONLY. No hosted or Production migration is authorized; DRET_ENABLED defaults off and the
--- production retention-plan registry is empty. The hosted write path would also need runtime grants on these tables
--- (A2 grant-list amendment, Atlas acceptance). Note: `prisma db push` does not create the CHECKs below; native tests
--- apply them from this file after the push.
+-- Additive retention schedule. The owner applies this migration separately before activation.
+-- DRET_ENABLED defaults off. The production plan registry is empty. Review runtime grants before activation.
+-- Two new tables and enums, their indexes, constraints and triggers, plus guards on Class and ScheduledWork.
+-- Existing rows and columns are unchanged. Reparenting a class or lesson with review records is refused.
 -- CreateEnum
 CREATE TYPE "RetentionComponent" AS ENUM ('RETENTION_REVIEW', 'TRANSFER_TASK', 'HOMEWORK', 'EXTENSION');
 

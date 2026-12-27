@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Download, Loader2, AlertCircle } from "lucide-react";
 import { DownloadPackButton } from "@/components/packs/DownloadPackButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type Pack = {
   id: string;
@@ -31,72 +31,28 @@ function weekLabel(start: string) {
 export default function StudentPacksPage() {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetch("/api/packs/history", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error("packs"); return r.json(); })
       .then((d) => setPacks(d.packs ?? []))
-      .catch(() => null)
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, []);
 
   return (
-    <main className="ll-dashboard-shell px-4 py-5">
-      <div className="mx-auto max-w-2xl space-y-5">
-        <div>
-          <Link href="/student/today" className="text-sm text-[var(--ll-yellow)] hover:opacity-80">
-            &larr; Today
-          </Link>
-          <h1 className="mt-2 text-xl font-semibold text-[var(--ll-text)]">My Offline Packs</h1>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-            Download this week&apos;s lessons for offline use &mdash; works without internet at school.
-          </p>
-        </div>
-
-        <DownloadPackButton audience="student" />
-
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--ll-text-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading…
-          </div>
-        ) : packs.length === 0 ? (
-          <p className="text-sm text-[var(--ll-text-muted)]">
-            No packs yet. Tap the button above to generate your first pack.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {packs.map((pack) => (
-              <div
-                key={pack.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ll-text)]">{weekLabel(pack.weekStart)}</p>
-                  <p className="mt-0.5 text-xs text-[var(--ll-text-faint)]">
-                    {pack.lessonCount ?? "?"} lessons
-                    {pack.sizeBytes ? ` · ${formatBytes(pack.sizeBytes)}` : ""}
-                  </p>
-                </div>
-                {pack.status === "ready" && pack.blobUrl ? (
-                  <a
-                    href={pack.blobUrl}
-                    download
-                    className="flex items-center gap-1.5 rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--ll-text)]"
-                  >
-                    <Download className="h-3 w-3" />
-                    Download
-                  </a>
-                ) : pack.status === "failed" ? (
-                  <span className="flex items-center gap-1.5 text-xs text-[var(--ll-danger)]">
-                    <AlertCircle className="h-3 w-3" />
-                    Failed
-                  </span>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
+    <main className="home" aria-labelledby="packs-heading">
+      <header className="home-top"><div><h1 id="packs-heading">My Offline Packs</h1><p>Download this week&apos;s lessons and use them without internet.</p></div></header>
+      <div className="pages-stack">
+        <section className="home-panel" aria-label="This week"><DownloadPackButton audience="student" /></section>
+        {loading ? <p className="home-panel" role="status">Loading your packs…</p>
+          : failed ? <p className="home-panel home-late" role="alert">Your earlier packs could not load. Try again when you are online.</p>
+          : packs.length === 0 ? <p className="home-panel">No packs yet. Use the button above to make your first one.</p>
+          : <ul className="pages-list">{packs.map((pack) => <li key={pack.id} className="home-panel"><div className="pages-top">
+            <div><b>{weekLabel(pack.weekStart)}</b><small>{pack.lessonCount != null ? `${pack.lessonCount} lessons` : "Lesson count not known"}{pack.sizeBytes ? `, ${formatBytes(pack.sizeBytes)}` : ""}</small></div>
+            {pack.status === "ready" && pack.blobUrl ? <a className="pdv2-action" href={pack.blobUrl} download>Download</a>
+              : pack.status === "failed" ? <span className="home-late">This pack failed</span> : null}</div></li>)}</ul>}
       </div>
     </main>
   );

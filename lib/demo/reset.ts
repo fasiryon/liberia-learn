@@ -1,3 +1,4 @@
+import { isDretEnabled } from "@/lib/retention/scheduleItems";
 import type { PrismaClient } from "@prisma/client";
 import { SCHOOL_DEFS, seedNationalDemo } from "@/scripts/seed-demo";
 import { isProduction, isStaging } from "@/lib/environment";
@@ -121,18 +122,21 @@ export async function resetDemoSchools(params: {
     }),
     // AuditLog is intentionally excluded — immutable by DB trigger (NR-9).
     // Audit records persist through demo resets by design.
-    // D-RET timed tasks reference ScheduledWork/Student/Class with RESTRICT, so clear them first. The database refuses
-    // deleting retention items without an explicit basis (founder REVISE 2026-11-15): this synthetic reset declares
-    // DEMO_RESET, transaction-local to this batch.
-    prisma.$executeRaw`SELECT set_config('liberialearn.retention_delete_basis', 'DEMO_RESET', true)`,
-    // founder gate-3 R2: one platform-admin audit row per school, in this transaction, before D-RET records are deleted
-    prisma.auditLog.createMany({ data: schoolIds.map((schoolId) => ({ userId: actorId, schoolId, action: "demo.reset.retention",
-      resourceType: "School", resourceId: schoolId, details: { basis: "DEMO_RESET" } })) }),
-    prisma.retentionScheduleItem.deleteMany({
-      where: {
-        schoolId: { in: schoolIds },
-      },
-    }),
+    // Before the owner applies the migration, even a delete matching zero rows would fail.
+    ...(isDretEnabled() ? [
+      // D-RET timed tasks reference ScheduledWork/Student/Class with RESTRICT, so clear them first. The database refuses
+      // deleting retention items without an explicit basis (founder REVISE 2026-11-15): this synthetic reset declares
+      // DEMO_RESET, transaction-local to this batch.
+      prisma.$executeRaw`SELECT set_config('liberialearn.retention_delete_basis', 'DEMO_RESET', true)`,
+      // founder gate-3 R2: one platform-admin audit row per school, in this transaction, before D-RET records are deleted
+      prisma.auditLog.createMany({ data: schoolIds.map((schoolId) => ({ userId: actorId, schoolId, action: "demo.reset.retention",
+        resourceType: "School", resourceId: schoolId, details: { basis: "DEMO_RESET" } })) }),
+      prisma.retentionScheduleItem.deleteMany({
+        where: {
+          schoolId: { in: schoolIds },
+        },
+      }),
+    ] : []),
     prisma.scheduledWork.deleteMany({
       where: {
         class: {

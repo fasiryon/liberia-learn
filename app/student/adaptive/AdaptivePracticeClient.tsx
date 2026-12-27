@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
 
 type Gap = {
   strand: string;
@@ -38,9 +43,16 @@ function inferTier(averageScore: number): string {
   return "stretch";
 }
 
+const LEVEL: Record<string, string> = { remedial: "Start from the basics", standard: "Keep building", stretch: "A bigger challenge" };
+
 function formatPercent(score: number): string {
   return `${Math.round(score * 100)}%`;
 }
+
+const NOT_LOADED = "Your practice did not load. Check your connection and try again.";
+const NOT_SENT = "Your answers were not sent. They are still here. Check your connection, then tap your last answer again.";
+/** A lost connection is a TypeError whose words differ in each browser, so the pupil reads ours. */
+const problemText = (error: unknown, fallback: string) => error instanceof Error && !(error instanceof TypeError) && error.message ? error.message : fallback;
 
 export default function AdaptivePracticeClient() {
   const [gaps, setGaps] = useState<Gap[]>([]);
@@ -62,7 +74,7 @@ export default function AdaptivePracticeClient() {
         setError(null);
         const response = await fetch("/api/student/adaptive/gaps", { cache: "no-store" });
         if (!response.ok) {
-          throw new Error("Practice unavailable offline - gaps will load when reconnected");
+          throw new Error(NOT_LOADED);
         }
         const payload = await response.json();
         if (!cancelled) {
@@ -71,7 +83,7 @@ export default function AdaptivePracticeClient() {
       } catch (fetchError: any) {
         if (!cancelled) {
           setError(
-            fetchError?.message ?? "Practice unavailable offline - gaps will load when reconnected"
+            problemText(fetchError, NOT_LOADED)
           );
         }
       } finally {
@@ -116,7 +128,7 @@ export default function AdaptivePracticeClient() {
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(
-          payload?.error ?? "Practice unavailable offline - gaps will load when reconnected"
+          payload?.error ?? NOT_LOADED
         );
       }
 
@@ -125,7 +137,7 @@ export default function AdaptivePracticeClient() {
     } catch (practiceError: any) {
       console.error("[student.adaptive.startPractice]", practiceError);
       setError(
-        practiceError?.message ?? "Practice unavailable offline - gaps will load when reconnected"
+        problemText(practiceError, NOT_LOADED)
       );
     }
   }
@@ -145,6 +157,7 @@ export default function AdaptivePracticeClient() {
     }
 
     try {
+      setError(null);
       setSubmitting(true);
       const response = await fetch("/api/student/adaptive/submit", {
         method: "POST",
@@ -159,7 +172,7 @@ export default function AdaptivePracticeClient() {
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(
-          payload?.error ?? "Practice unavailable offline - gaps will load when reconnected"
+          payload?.error ?? NOT_SENT
         );
       }
 
@@ -168,7 +181,7 @@ export default function AdaptivePracticeClient() {
     } catch (submitError: any) {
       console.error("[student.adaptive.submit]", submitError);
       setError(
-        submitError?.message ?? "Practice unavailable offline - gaps will load when reconnected"
+        problemText(submitError, NOT_SENT)
       );
     } finally {
       setSubmitting(false);
@@ -176,115 +189,37 @@ export default function AdaptivePracticeClient() {
   }
 
   return (
-    <div className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-      <div className="ll-shell max-w-4xl space-y-6">
-        <header className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ll-yellow)]">
-            Adaptive Learning
-          </p>
-          <h1 className="text-3xl font-bold">My Practice</h1>
-          <p className="max-w-2xl text-base leading-7 text-[var(--ll-text)]">
-            Targeted practice for your weakest strands, updated from your latest results.
-          </p>
-        </header>
-
-        {error && (
-          <div className="rounded-xl border border-amber-500/30 bg-[var(--ll-yellow-soft)] px-4 py-3 text-sm text-[var(--ll-yellow)]">
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="h-24 animate-pulse rounded-xl bg-[var(--ll-bg)]/70" />
-            ))}
-          </div>
-        ) : practice && currentQuestion ? (
-          <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5 sm:p-6">
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-wide text-[var(--ll-text)]">
-                  {activeGap?.subject} - {practice.difficultyTier}
-                </p>
-                <h2 className="text-xl font-semibold text-[var(--ll-text)]">{practice.strand}</h2>
-              </div>
-              <div className="rounded-full bg-[var(--ll-bg)]/60 px-3 py-1 text-xs text-[var(--ll-yellow)]">
-                Question {questionIndex + 1} / {practice.questions.length}
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/55 p-4">
-                <p className="text-xl leading-8 text-[var(--ll-text)]">{currentQuestion.prompt}</p>
-              </div>
-              <div className="grid gap-3">
-                {currentQuestion.options.map((option, optionIndex) => (
-                  <button
-                    key={`${currentQuestion.id}-${optionIndex}`}
-                    type="button"
-                    onClick={() => selectAnswer(optionIndex)}
-                    disabled={submitting}
-                    className="w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-4 text-left text-base leading-7 text-[var(--ll-text)] hover:border-emerald-500/40 hover:bg-[var(--ll-bg)] disabled:cursor-not-allowed disabled:opacity-60"
-                    style={{ minHeight: "52px" }}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {result && (
-              <div className="mt-6 rounded-xl border border-emerald-500/30 bg-[var(--ll-yellow)]/10 px-4 py-3 text-sm text-[var(--ll-text)]">
-                Score {formatPercent(result.score)}.{" "}
-                {result.passed ? "Passed" : "Needs more practice"}. Next tier: {result.nextTier}.
-              </div>
-            )}
-          </section>
-        ) : (
-          <section className="grid gap-4 md:grid-cols-2">
-            {gaps.length === 0 ? (
-              <div className="ll-empty rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 text-sm text-[var(--ll-text)]">
-                No active mastery gaps yet.
-              </div>
-            ) : (
-              gaps.map((gap) => (
-                <article
-                  key={`${gap.subject}-${gap.strand}`}
-                  className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6"
-                >
-                  <p className="text-xs uppercase tracking-wide text-[var(--ll-text)]">{gap.subject}</p>
-                  <h2 className="mt-2 text-xl font-semibold text-[var(--ll-text)]">{gap.strand}</h2>
-                  <p className="mt-2 text-sm leading-7 text-[var(--ll-text)]">
-                    This strand needs extra support. Start with a short practice set and close the gap before your next exam.
-                  </p>
-                  <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-xl bg-[var(--ll-bg)]/60 p-3">
-                      <p className="text-xs text-[var(--ll-text)]">Average score</p>
-                      <p className="mt-1 text-lg font-semibold text-[var(--ll-yellow)]">
-                        {formatPercent(gap.averageScore)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-[var(--ll-bg)]/60 p-3">
-                      <p className="text-xs text-[var(--ll-text)]">Difficulty tier</p>
-                      <p className="mt-1 text-lg font-semibold text-[var(--ll-silver)]">
-                        {inferTier(gap.averageScore)}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => startPractice(gap)}
-                    className="ll-touch-target mt-5 w-full rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-3 text-sm font-semibold text-[var(--ll-text-faint)] hover:bg-[var(--ll-yellow-soft)]"
-                  >
-                    Start Practice
-                  </button>
-                </article>
-              ))
-            )}
-          </section>
-        )}
+    <main className="home pages-narrow" aria-labelledby="practice-heading">
+      <header className="home-top"><div><h1 id="practice-heading">My practice</h1><p>Short practice for the topics where you need it most.</p></div>
+        {practice && <InteractiveButton onClick={() => { setPractice(null); setResult(null); setError(null); }}>All my topics</InteractiveButton>}</header>
+      <div className="pages-stack">
+        {error && <p className="home-panel home-late" role="alert">{error}</p>}
+        {loading ? <p className="home-panel" role="status">Loading your topics…</p>
+          : practice && result ? (
+            <section className="home-panel" aria-labelledby="practice-result" role="status">
+              <h2 id="practice-result">{result.passed ? "Well done" : "Good try. A little more practice will help"}</h2>
+              <p>You got {formatPercent(result.score)} on this practice.</p>
+              {LEVEL[result.nextTier] && <p>Next time: {LEVEL[result.nextTier].toLowerCase()}.</p>}
+              <InteractiveButton primary onClick={() => { setPractice(null); setResult(null); }}>Choose another topic</InteractiveButton>
+            </section>
+          ) : practice && currentQuestion ? (
+            <section className="home-panel" aria-labelledby="practice-question">
+              <div className="pages-top"><b>{practice.strand}</b><span>Question {questionIndex + 1} of {practice.questions.length}</span></div>
+              <h2 id="practice-question">{currentQuestion.prompt}</h2>
+              <div className="pages-choices" role="group" aria-labelledby="practice-question">{currentQuestion.options.map((option, optionIndex) => (
+                <button key={`${currentQuestion.id}-${optionIndex}`} type="button" onClick={() => selectAnswer(optionIndex)} disabled={submitting}><b>{String.fromCharCode(65 + optionIndex)}</b><span>{option}</span></button>
+              ))}</div>
+              {submitting && <p role="status">Sending your answers…</p>}
+            </section>
+          ) : gaps.length === 0 ? !error && <p className="home-panel">Nothing to practise right now. New topics appear here after your quizzes.</p>
+          : <ul className="pages-list">{gaps.map((gap) => (
+            <li key={`${gap.subject}-${gap.strand}`} className="pages-row">
+              <SubjectPicture subject={gap.subject} />
+              <div><b>{gap.strand}</b><br /><small>{subjectLabel(gap.subject)}. Your average so far is {formatPercent(gap.averageScore)}. {LEVEL[inferTier(gap.averageScore)]}.</small></div>
+              <InteractiveButton primary aria-label={`Practise ${gap.strand}`} onClick={() => startPractice(gap)}>Practise</InteractiveButton>
+            </li>
+          ))}</ul>}
       </div>
-    </div>
+    </main>
   );
 }

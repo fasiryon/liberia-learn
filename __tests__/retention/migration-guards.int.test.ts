@@ -131,6 +131,19 @@ describe.skipIf(!admitted)("D-RET migration guards (native)", () => {
     expect(await state(`DELETE FROM "RetentionScheduleItem" WHERE id='${it2.id}'`)).toBe("23514");
   });
 
+  it("allows ordinary class and scheduled lesson edits even with a linked review", async () => {
+    const item = insertItem();
+    await db.$executeRawUnsafe(item.sql);
+    // Include the unchanged parent keys so both UPDATE OF triggers actually run.
+    const cls = await db.class.update({ where: { id: A.cls }, data: { name: "Renamed", schoolId: A.school } });
+    const scheduledDate = new Date("2026-11-03T00:00:00Z");
+    const work = await db.scheduledWork.update({ where: { id: A.work }, data: { scheduledDate, classId: A.cls } });
+    expect(cls.name).toBe("Renamed");
+    expect(work.scheduledDate).toEqual(scheduledDate);
+    expect(await db.retentionScheduleItem.findUniqueOrThrow({ where: { id: item.id } }))
+      .toMatchObject({ schoolId: A.school, classId: A.cls, scheduledWorkId: A.work });
+  });
+
   it("1. a parent id change cannot cascade into a frozen identity (FK ON UPDATE RESTRICT)", async () => {
     const err = await db.$executeRawUnsafe(`UPDATE "Class" SET id='${p}-renamed' WHERE id='${A.cls}'`).then(() => null, (e: Error) => e);
     expect(err, "the rename must be refused").not.toBeNull();

@@ -61,7 +61,8 @@ describe("migration: additive only", () => {
     expect(s).toMatch(/CHECK \("delayDays" >= 7\)/);
     expect(s).toMatch(/CHECK \(NOT \("component" = 'EXTENSION' AND "required"\)\)/);
     expect(s.match(/~ '\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$'/g)?.length).toBe(5);
-    expect(s).toMatch(/DISPOSABLE POSTGRES ONLY/);
+    expect(s).toContain("The owner applies this migration separately before activation.");
+    expect(s).toContain("DRET_ENABLED defaults off.");
   });
   it("founder 2026-11-13: preserves the original due date and the actual completion time (never overwritten)", () => {
     const s = sql();
