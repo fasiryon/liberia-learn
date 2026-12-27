@@ -1,6 +1,8 @@
 // lib/ai/homework-grader.ts
 import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
+import { homeworkStillHolds, homeworkWork, workChangedError } from "@/lib/gam/seenWork";
+import { UNMARKED_HOMEWORK } from "@/lib/homework/recordSubmission";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
@@ -80,15 +82,24 @@ async function getOrCreateGraderAgent() {
 }
 
 export class HomeworkGrader {
+  /** Asks for a suggestion and saves it, only while the row still holds the answers that were graded and nobody has marked or reviewed them. */
+  static async gradeSubmission(submissionId: string): Promise<GradingResult> {
+    const work = await prisma.homeworkSubmission.findUnique({ where: { id: submissionId }, select: { submittedAt: true, answers: true } });
+    if (!work) throw new Error(`HomeworkSubmission ${submissionId} not found`);
+    const suggestion = await HomeworkGrader.suggest(submissionId, homeworkWork(work));
+    const saved = await prisma.homeworkSubmission.updateMany({
+      where: { id: submissionId, ...UNMARKED_HOMEWORK, ...homeworkStillHolds(work) },
+      data: { aiScore: suggestion.overallScore, aiFeedback: suggestion },
+    });
+    if (saved.count !== 1) throw workChangedError();
+    return suggestion;
+  }
+
   /**
-   * Grade a homework submission using OpenAI and save results to the database.
-   * - Reads Homework + HomeworkSubmission
-   * - Calls OpenAI to grade
-   * - Updates aiScore + aiFeedback JSON on HomeworkSubmission
+   * Asks the model for a suggested score and saves nothing on the submission: the caller saves it, on its own terms.
+   * `seenWork` names the answers it is for (lib/gam/seenWork.ts). Other answers are refused before any call.
    */
-  static async gradeSubmission(
-    submissionId: string
-  ): Promise<GradingResult> {
+  static async suggest(submissionId: string, seenWork: string): Promise<GradingResult> {
     // FD-2: refuse a Records V2 governed (demo) school before any AgentTask row or model call (system writer: no user).
     const owner = await prisma.homeworkSubmission.findUnique({
       where: { id: submissionId },
@@ -125,6 +136,7 @@ const started = Date.now();try {
       if (!submission) {
         throw new Error(`HomeworkSubmission ${submissionId} not found`);
       }
+      if (homeworkWork(submission) !== seenWork) throw workChangedError();
 
       const homework = submission.Homework;
       if (!homework) {
@@ -227,15 +239,6 @@ const started = Date.now();try {
         });
         throw new Error("content_moderation_blocked_output");
       }
-
-      // Save back to DB
-      const updated = await prisma.homeworkSubmission.update({
-        where: { id: submissionId },
-        data: {
-          aiScore: parsed.overallScore,
-          aiFeedback: parsed,
-        },
-      });
 
       const durationMs = Date.now() - started;
 

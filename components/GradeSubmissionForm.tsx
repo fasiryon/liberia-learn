@@ -11,6 +11,8 @@ type Props = {
   initialNotes: string | null;
   /** The submission's official revision (latest official-mark audit id; null before the first official mark). */
   initialRevision: string | null;
+  /** The hand-in time of the answers shown beside this form. */
+  seenWork: string;
 };
 
 export function GradeSubmissionForm({
@@ -18,6 +20,7 @@ export function GradeSubmissionForm({
   initialScore,
   initialNotes,
   initialRevision,
+  seenWork,
 }: Props) {
   const router = useRouter();
   const [score, setScore] = useState(
@@ -50,6 +53,7 @@ export function GradeSubmissionForm({
           // The mark this form was loaded with; the server refuses the write if it has changed since (409).
           expectedTeacherScore: initialScore,
           expectedRevision: initialRevision,
+          seenWork,
         }),
       });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const eligibility = vi.hoisted(() => vi.fn());
+const record = vi.hoisted(() => vi.fn());
 const canonicalCompletion = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
 vi.mock("@/lib/student/labEligibility", async () => {
@@ -7,6 +8,7 @@ vi.mock("@/lib/student/labEligibility", async () => {
   return { ...actual, loadAuthorizedPracticalSessions: eligibility };
 });
 
+vi.mock("@/lib/homework/recordSubmission", async (real) => ({ ...(await real<typeof import("@/lib/homework/recordSubmission")>()), recordHomeworkSubmission: record }));
 vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn().mockResolvedValue({
     id: "student-1",
@@ -31,10 +33,6 @@ vi.mock("@/lib/db", () => ({
       upsert: vi.fn(),
     },
     attendanceRecord: {
-      findUnique: vi.fn(),
-      upsert: vi.fn(),
-    },
-    homeworkSubmission: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
     },
@@ -73,12 +71,22 @@ describe("student sync conflict detection", () => {
 
   it.each([[false, null, null], [true, 41, "AI ONLY"]])("homework already marked, AI score reviewed %s: sends the pupil only reviewed AI scores", async (aiReviewed, aiScore, aiFeedback) => {
     (prisma.learningEvent.findFirst as any).mockResolvedValue(null);
-    (prisma.homeworkSubmission.findUnique as any).mockResolvedValue({ id: "sub-1", homeworkId: "hw-1", answers: ["old"], submittedAt: new Date("2026-02-20T12:00:00.000Z"), teacherScore: 80, aiReviewed, aiScore: 41, aiFeedback: "AI ONLY" });
+    record.mockResolvedValue({ ok: false, refusal: "marked", current: { id: "sub-1", homeworkId: "hw-1", answers: ["old"], submittedAt: new Date("2026-02-20T12:00:00.000Z"), teacherScore: 80, aiReviewed, aiScore: 41, aiFeedback: "AI ONLY" } });
     const res = await POST(new Request("http://localhost/api/student/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       items: [{ entity: "submission", opId: "op-hw-1", payload: { homeworkId: "hw-1", answers: ["new"], clientUpdatedAt: "2026-02-20T13:00:00.000Z" } }],
     }) }) as any);
     const { results } = await res.json();
     expect(results[0]).toMatchObject({ status: "conflict", resolutionHint: "submission_graded_server_wins", serverState: { id: "sub-1", answers: ["old"], teacherScore: 80, aiScore, aiFeedback } });
+  });
+
+  it("hands homework to its one writer with the device's time, and says when newer answers were kept", async () => {
+    (prisma.learningEvent.findFirst as any).mockResolvedValue(null);
+    record.mockResolvedValue({ ok: false, refusal: "newer", current: { id: "sub-1", answers: ["newer"], aiReviewed: false } });
+    const res = await POST(new Request("http://localhost/api/student/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      items: [{ entity: "submission", opId: "op-hw-2", payload: { homeworkId: "hw-1", answers: ["old"], clientUpdatedAt: "2026-02-20T11:00:00.000Z" } }],
+    }) }) as any);
+    expect((await res.json()).results[0]).toMatchObject({ status: "conflict", resolutionHint: "submission_last_write_wins_by_timestamp", serverState: { answers: ["newer"] } });
+    expect(record).toHaveBeenCalledWith({ homeworkId: "hw-1", studentId: "student-1", answers: ["old"], writtenAt: new Date("2026-02-20T11:00:00.000Z") });
   });
 
   function observation(overrides: Record<string, unknown> = {}) {

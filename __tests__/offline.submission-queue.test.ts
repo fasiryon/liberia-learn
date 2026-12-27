@@ -44,7 +44,7 @@ vi.mock("@/lib/offline-session", () => ({
 
 // ── Prisma mock (for test 11 — server idempotency) ────────────────────────────
 const mockFindUnique = vi.hoisted(() => vi.fn());
-const mockUpsert = vi.hoisted(() => vi.fn());
+const mockRecord = vi.hoisted(() => vi.fn());
 const mockStudentFindFirst = vi.hoisted(() => vi.fn());
 const mockHomeworkFindFirst = vi.hoisted(() => vi.fn());
 const mockRequireRole = vi.hoisted(() => vi.fn());
@@ -54,12 +54,12 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     homeworkSubmission: {
       findUnique: mockFindUnique,
-      upsert: mockUpsert,
     },
     student: { findFirst: mockStudentFindFirst },
     homework: { findFirst: mockHomeworkFindFirst },
   },
 }));
+vi.mock("@/lib/homework/recordSubmission", async (real) => ({ ...(await real<typeof import("@/lib/homework/recordSubmission")>()), recordHomeworkSubmission: mockRecord }));
 vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
 vi.mock("@/lib/tenant", () => ({ requireTenant: mockRequireTenant }));
 
@@ -71,7 +71,7 @@ beforeEach(() => {
 
   // Reset mock call histories (but NOT implementations — vi.mock factories stay intact)
   mockFindUnique.mockReset();
-  mockUpsert.mockReset();
+  mockRecord.mockReset();
   mockStudentFindFirst.mockReset();
   mockHomeworkFindFirst.mockReset();
   mockRequireRole.mockReset();
@@ -82,6 +82,22 @@ beforeEach(() => {
 });
 
 // ── Queue CRUD — tests 1-4 ────────────────────────────────────────────────────
+
+describe("homework the server will never take", () => {
+  const send = async (status: number, body: object) => {
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status })));
+    const { submitWithQueue } = await import("@/lib/offline/submitWithQueue");
+    const result = await submitWithQueue({ type: "homework", endpoint: "/api/homework/submit", body: { homeworkId: "hw-1", answers: ["a"] } });
+    return { result, waiting: (await (await import("@/lib/offline-queue")).getQueue()).length };
+  };
+  it("already marked: the pupil gets the reason and nothing is kept for later", async () => {
+    expect(await send(409, { code: "HOMEWORK_MARKED", error: "Already marked." })).toEqual({ result: { status: "refused", message: "Already marked." }, waiting: 0 });
+  });
+  it("any other refusal is still kept", async () => {
+    expect(await send(409, { error: "Idempotency key" })).toMatchObject({ result: { status: "queued" }, waiting: 1 });
+  });
+});
 
 describe("Queue CRUD", () => {
   it("1. enqueueOfflineRequest stores an action retrievable by getQueue", async () => {
@@ -387,11 +403,11 @@ describe("Server idempotency", () => {
     mockStudentFindFirst.mockResolvedValueOnce({ id: "student-1", userId: "user-1" });
     mockFindUnique.mockResolvedValueOnce(null); // clientSubmissionId not seen before
     mockHomeworkFindFirst.mockResolvedValueOnce(homeworkWithEnrollment);
-    mockUpsert.mockResolvedValueOnce(existingSubmission);
+    mockRecord.mockResolvedValueOnce({ ok: true, submission: existingSubmission });
 
     const res1 = await POST(makeReq(body));
     expect(res1.status).toBe(200);
-    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(mockRecord).toHaveBeenCalledTimes(1);
 
     // ── Second POST — same clientSubmissionId → short-circuit, no second write ──
     mockRequireTenant.mockResolvedValueOnce({ schoolId: "school-1" });
@@ -404,7 +420,7 @@ describe("Server idempotency", () => {
 
     const data2 = await res2.json();
     expect(data2.submission.id).toBe("sub-existing");
-    // upsert must NOT have been called a second time — idempotency guard short-circuited
-    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    // the writer must NOT have been called a second time — idempotency guard short-circuited
+    expect(mockRecord).toHaveBeenCalledTimes(1);
   });
 });

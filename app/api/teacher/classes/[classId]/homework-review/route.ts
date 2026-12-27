@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { authorizeClassAccess, isClassAccessAllowed } from "@/lib/authz/classAuthority";
 import { PROVISIONAL_LABEL, aiFeedbackText, type HomeworkReviewRow } from "@/lib/gam/teacherReview";
+import { homeworkWork } from "@/lib/gam/seenWork";
 import { loadOfficialRevisions } from "@/lib/gam/officialRevision";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
       orderBy: { submittedAt: "desc" },
       take: MAX_ROWS,
       select: {
-        id: true, homeworkId: true, studentId: true, submittedAt: true,
+        id: true, homeworkId: true, studentId: true, submittedAt: true, answers: true,
         aiScore: true, aiFeedback: true, teacherScore: true, teacherNotes: true,
         Homework: { select: { title: true } },
         Student: { select: { user: { select: { name: true } } } },
@@ -42,6 +43,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
       studentId: r.studentId,
       studentName: r.Student?.user?.name ?? null,
       submittedAt: new Date(r.submittedAt).toISOString(),
+      seenWork: homeworkWork(r),
       ai: typeof r.aiScore === "number" ? { score: r.aiScore, feedback: aiFeedbackText(r.aiFeedback), status: "PROVISIONAL" } : null,
       official: typeof r.teacherScore === "number" ? { score: r.teacherScore, notes: r.teacherNotes ?? null, status: "TEACHER_SCORED" } : null,
       revision: revisions.get(r.id) ?? null,
