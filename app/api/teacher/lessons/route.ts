@@ -42,8 +42,9 @@ const SaveLessonSchema = z.object({
   classId: z.string().min(1),
   title: z.string().trim().min(3).max(200),
   content: z.string().trim().min(50).max(12000),
-  assessmentQuestions: z.array(z.string().trim().min(3).max(500)).min(1).max(10),
-  estimatedMinutes: z.number().int().min(15).max(180),
+  // Left out when the teacher wrote none. The lesson then says nothing about them; no value is made up.
+  assessmentQuestions: z.array(z.string().trim().min(3).max(500)).max(10).optional(),
+  estimatedMinutes: z.number().int().min(15).max(180).optional(),
   status: z.enum(["draft", "published"]),
   standardCode: z.string().trim().min(1).max(100).optional(),
   contentId: z.string().trim().min(1).optional(),
@@ -160,8 +161,8 @@ export async function POST(req: NextRequest) {
     const payload = {
       title: body.title,
       body: body.content,
-      assessmentQuestions: body.assessmentQuestions,
-      estimatedMinutes: body.estimatedMinutes,
+      ...(body.assessmentQuestions ? { assessmentQuestions: body.assessmentQuestions } : {}),
+      ...(body.estimatedMinutes ? { estimatedMinutes: body.estimatedMinutes } : {}),
       approvalStatus: "DRAFT",
       createdByRole: "TEACHER",
       createdByUserId: user.id,
@@ -214,8 +215,10 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    const copiedByUserId = (existing?.payload as { copiedByUserId?: string } | null)?.copiedByUserId;
-    if (copiedByUserId) updateData.payload = { ...payload, copiedByUserId };
+    // What this save does not mention stays as it was.
+    const stored = (existing?.payload ?? {}) as Record<string, unknown>;
+    const kept = Object.fromEntries(["copiedByUserId", "assessmentQuestions", "estimatedMinutes"].filter((name) => stored[name] != null).map((name) => [name, stored[name]]));
+    updateData.payload = { ...kept, ...payload } as any;
 
     const lineage = body.generationLineage;
     const governed = existing
