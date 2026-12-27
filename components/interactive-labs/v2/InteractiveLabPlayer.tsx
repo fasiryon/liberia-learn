@@ -43,6 +43,12 @@ function getProfileStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
 
+/** True when something in this lab keeps moving by itself: flows, beating parts, moving surfaces or spray. */
+function labMoves(definition: InteractiveLabDefinition<LabState>): boolean {
+  const spec = definition.fidelity;
+  return !!spec && [spec.flows, spec.motions, spec.pulses, spec.surfaces, spec.emitters].some((list) => !!list?.length);
+}
+
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -100,7 +106,10 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   const onSceneReady = useCallback(() => setSceneReadyProfile(profile), [profile]);
   // A3: while the HIGH/STANDARD renderer loads, prefetch the LOW chunk so an offline downgrade still has a renderer.
   useEffect(() => { if (profile === "HIGH" || profile === "STANDARD") void loadWebGLScene().catch(() => undefined); }, [profile]);
-  const reducedMotion = usePrefersReducedMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  // One Pause for every lab and all three renderers: a paused lab is drawn exactly as it is for a learner who asks for less motion.
+  const [paused, setPaused] = useState(false);
+  const reducedMotion = prefersReducedMotion || paused;
   const deviceHints = typeof navigator === "undefined" ? {} : { ...readDeviceHints(navigator), webgl2: typeof window !== "undefined" && typeof window.WebGL2RenderingContext === "function" };
   // A performance downgrade in this session, or remembered from an earlier one, blocks every later auto-upgrade.
   const performanceDowngraded = useRef(false);
@@ -226,11 +235,11 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   const onUpgradeReady = useCallback(() => {
     setProfile((current) => {
       if (current !== "LOW" || !canUpgrade) return current;
-      const next = upgradeTarget({ reducedMotion });
+      const next = upgradeTarget({ reducedMotion: prefersReducedMotion });
       rememberProfile(getProfileStorage(), next);
       return next;
     });
-  }, [canUpgrade, reducedMotion]);
+  }, [canUpgrade, prefersReducedMotion]);
   const onRendererLoadError = useCallback(() => {
     const next: CapabilityProfile = profile === "HIGH" || profile === "STANDARD" ? "LOW" : "FALLBACK_2D";
     downgradePath.current = [...downgradePath.current, `${profile}>${next}:load`];
@@ -286,7 +295,10 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
                   ? <ThreeScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} cameraLeg={cameraLeg} recenter={recenter} initialPose={cameraPose.current} onPoseChange={onPoseChange} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
                   : <WebGLScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} railActive={!!rail} recenter={recenter} initialPose={cameraPose.current} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}
               </ScanGate></SceneLoadBoundary>}
-          {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="absolute right-2 top-2 z-20 min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
+          <div className="absolute right-2 top-2 z-20 flex gap-2">
+            {labMoves(definition) && !prefersReducedMotion && <button type="button" onClick={() => setPaused((value) => !value)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{paused ? "Play" : "Pause"}</button>}
+            {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
+          </div>
           {profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>}
           {rail && definition.fidelity && <CameraRailBar spec={definition.fidelity} position={rail} onNext={nextRailStop} onSkip={skipRail} />}
           <SceneHud definition={definition} state={state} dispatch={dispatch} />

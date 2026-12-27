@@ -226,7 +226,7 @@ export const heartG4Definition = heartLab({
     { id: "apart", prompt: "Here it is taken apart. Tap a part to read its job. Can you find four rooms?", cameraPresetId: "apart", view: { ...closed, explode: { heart: 0.8 } } },
     { id: "open", prompt: "Look inside. Blood fills these rooms, then the walls squeeze it out.", cameraPresetId: "inside", view: { ...closed, cutawayId: "open-heart" } },
     { id: "blood", prompt: "Blue shows used blood going to the lungs. Red shows fresh blood going to your body. Real blood is always red.", cameraPresetId: "inside", view: { ...closed, cutawayId: "open-heart", shownFlowIds: ["poor", "rich"] } },
-    { id: "pulse", prompt: "Feel your pulse. Count the beats for 15 seconds, then multiply by 4. Make this heart beat like yours. Now jump 10 times and count again!", cameraPresetId: "front", view: closed },
+    { id: "pulse", prompt: "Feel your pulse. Count the beats for 15 seconds, then multiply by 4. Make this heart beat like yours. If you feel well, jump 10 times and count again, or count for a friend who jumps!", cameraPresetId: "front", view: closed },
   ],
   checks: [
     { id: "whole-body", prompt: "Tap the room that pushes blood to your whole body.", answer: { componentId: "lv" }, fidelity: { kind: "identify-component", componentId: "lv" }, hints: ["It is the strongest room, at the bottom.", "The heart faces you, so its left side is on your right."] },
