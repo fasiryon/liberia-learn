@@ -55,6 +55,9 @@ function PostWords({ post }: { post: Post }) {
   );
 }
 
+/** `fetch` that gives null when there is no connection, so every caller can say so in one place. */
+const ask = (url: string, init?: RequestInit): Promise<Response | null> => fetch(url, init).catch(() => null);
+
 export default function StudentClassDiscussionPage() {
   const params = useParams();
   const classId = params.classId as string;
@@ -74,8 +77,8 @@ export default function StudentClassDiscussionPage() {
   const loadThreads = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/discussion/threads?classId=${classId}`);
-      if (res.ok) setThreads(await res.json());
+      const res = await ask(`/api/discussion/threads?classId=${classId}`);
+      if (res?.ok) setThreads(await res.json());
       else setError("The questions did not load. Check your connection and open this page again.");
     } finally {
       setLoading(false);
@@ -92,10 +95,13 @@ export default function StudentClassDiscussionPage() {
       return;
     }
     setExpandedThreadId(threadId);
+    setPosts([]);
+    setError(null);
     setPostsLoading(true);
     try {
-      const res = await fetch(`/api/discussion/threads/${threadId}/posts`);
-      if (res.ok) setPosts(await res.json());
+      const res = await ask(`/api/discussion/threads/${threadId}/posts`);
+      if (res?.ok) setPosts(await res.json());
+      else setError("The replies did not load. Check your connection and open the question again.");
     } finally {
       setPostsLoading(false);
     }
@@ -107,12 +113,12 @@ export default function StudentClassDiscussionPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/discussion/threads", {
+      const res = await ask("/api/discussion/threads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ classId, title: newTitle, body: newBody }),
       });
-      if (res.ok) {
+      if (res?.ok) {
         setNewTitle("");
         setNewBody("");
         setShowNewThread(false);
@@ -128,16 +134,17 @@ export default function StudentClassDiscussionPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/discussion/posts", {
+      const res = await ask("/api/discussion/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ threadId, body: replyBody, parentPostId }),
       });
-      if (res.ok) {
+      if (res?.ok) {
         setReplyBody("");
         setReplyingTo(null);
-        const postsRes = await fetch(`/api/discussion/threads/${threadId}/posts`);
-        if (postsRes.ok) setPosts(await postsRes.json());
+        const postsRes = await ask(`/api/discussion/threads/${threadId}/posts`);
+        if (postsRes?.ok) setPosts(await postsRes.json());
+        else setError("Your reply was sent, but the replies did not load. Open the question again to see it.");
       } else setError("Your reply was not sent. Try again.");
     } finally {
       setSubmitting(false);
@@ -145,10 +152,10 @@ export default function StudentClassDiscussionPage() {
   };
 
   const handleUpvote = async (postId: string) => {
-    await fetch(`/api/discussion/posts/${postId}/upvote`, { method: "PATCH" });
+    await ask(`/api/discussion/posts/${postId}/upvote`, { method: "PATCH" });
     if (expandedThreadId) {
-      const res = await fetch(`/api/discussion/threads/${expandedThreadId}/posts`);
-      if (res.ok) setPosts(await res.json());
+      const res = await ask(`/api/discussion/threads/${expandedThreadId}/posts`);
+      if (res?.ok) setPosts(await res.json());
     }
   };
 
@@ -188,7 +195,7 @@ export default function StudentClassDiscussionPage() {
                   <InteractiveButton aria-expanded={open} aria-label={`${open ? "Close" : "Read"}: ${thread.title}`} onClick={() => openThread(thread.id)}>{open ? "Close" : "Read"}</InteractiveButton>
                 </div>
                 {open && (postsLoading ? <p role="status">Loading replies…</p> : <>
-                  {posts.length === 0 && <p>No replies yet.</p>}
+                  {posts.length === 0 && !error && <p>No replies yet.</p>}
                   <ul className="pages-stack disc-posts">{posts.map((post) => (
                     <li key={post.id} className="pages-note">
                       <PostWords post={post} />

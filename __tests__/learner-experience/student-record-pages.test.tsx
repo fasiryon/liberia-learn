@@ -3,9 +3,11 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useParams: () => ({ classId: "class-1" }) }));
 import ReportCards from "@/app/student/report-cards/page";
 import Messages from "@/app/student/messages/page";
 import { WaecPracticeClient } from "@/components/waec/WaecPracticeClient";
+import Discussion from "@/app/student/class/[classId]/discussion/page";
 import AdaptivePractice from "@/app/student/adaptive/AdaptivePracticeClient";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,6 +57,48 @@ describe("pupil record pages in the approved look", () => {
     await act(async () => button("Finish (1 of 1 answered)").click());
     expect(sent).toEqual([{ answers: [{ id: "q1", chosen: 1 }] }, { answers: [{ id: "q1", chosen: 1 }] }]);
     expect(host.textContent).toContain("100%");
+  });
+
+  // Chrome says "Failed to fetch"; Firefox and Safari use other words. The pupil must never read either.
+  it.each(["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."])("extra practice says the answers were not sent, and sends them on the next tap (%s)", async (words) => {
+    let tries = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/submit") && ++tries === 1) throw new TypeError(words);
+      return new Response(JSON.stringify(url.endsWith("/gaps") ? { gaps: [{ strand: "Fractions", subject: "MATHEMATICS", grade: 4, averageScore: 0.3, attemptCount: 1, lastAttemptAt: "2026-12-01" }] }
+        : url.endsWith("/practice") ? { practice: { strand: "Fractions", difficultyTier: "remedial", practiceSetId: "p", generatedAt: "", questions: [{ id: "q", prompt: "Which is one half?", options: ["1/2", "2/1"], hintText: "" }] } }
+        : { score: 1, passed: true, nextTier: "standard" }));
+    }));
+    await show(<AdaptivePractice />);
+    await act(async () => button("Practise").click());
+    await act(async () => button("A1/2").click());
+    expect(host.querySelector("[role=alert]")!.textContent).toBe("Your answers were not sent. They are still here. Check your connection, then tap your last answer again.");
+    await act(async () => button("A1/2").click());
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(host.textContent).toContain("You got 100%");
+  });
+
+  it("class discussion says when replies did not load, and never calls a sent reply unsent", async () => {
+    const thread = { id: "t1", title: "What is a delta?", body: "", createdAt: new Date().toISOString(), pinned: false, locked: false, author: { id: "a", name: "Pupil One", role: "STUDENT" }, _count: { posts: 1 } };
+    let connected = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/threads?")) return new Response(JSON.stringify([thread]));
+      if (init?.method === "POST") return new Response("{}");
+      if (!connected) throw new TypeError("Load failed");
+      return new Response("[]");
+    }));
+    await show(<Discussion />);
+    await act(async () => button("Read").click());
+    expect(host.querySelector("[role=alert]")!.textContent).toContain("The replies did not load.");
+    expect(host.textContent).not.toContain("No replies yet.");
+    connected = true;
+    await act(async () => button("Close").click()); await act(async () => button("Read").click());
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    connected = false;
+    const box = host.querySelector("textarea")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Where a river meets the sea."); box.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => button("Send reply").click());
+    expect(host.querySelector("[role=alert]")!.textContent).toContain("Your reply was sent, but");
+    expect(host.querySelector("textarea")!.value).toBe("");
   });
 
   it("extra practice shows the result in place of the last question, so it cannot be sent twice", async () => {

@@ -62,7 +62,7 @@ export function WaecPracticeClient({ slug, subjectName }: { slug: string; subjec
       const payload = await res.json();
       if (!res.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Could not submit. Reload to start a new attempt.");
       setResult(payload);
-    } catch (error) { setSendError(error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Your answers were not sent. They are still here. Check your connection and try again."); }
+    } catch (error) { setSendError(error instanceof Error && !(error instanceof TypeError) ? error.message : "Your answers were not sent. They are still here. Check your connection and try again."); }
     finally { setSubmitting(false); }
   }, [session, answers, slug]);
 

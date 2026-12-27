@@ -49,6 +49,11 @@ function formatPercent(score: number): string {
   return `${Math.round(score * 100)}%`;
 }
 
+const NOT_LOADED = "Your practice did not load. Check your connection and try again.";
+const NOT_SENT = "Your answers were not sent. They are still here. Check your connection, then tap your last answer again.";
+/** A lost connection is a TypeError whose words differ in each browser, so the pupil reads ours. */
+const problemText = (error: unknown, fallback: string) => error instanceof Error && !(error instanceof TypeError) && error.message ? error.message : fallback;
+
 export default function AdaptivePracticeClient() {
   const [gaps, setGaps] = useState<Gap[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,7 +74,7 @@ export default function AdaptivePracticeClient() {
         setError(null);
         const response = await fetch("/api/student/adaptive/gaps", { cache: "no-store" });
         if (!response.ok) {
-          throw new Error("Your practice did not load. Check your connection and try again.");
+          throw new Error(NOT_LOADED);
         }
         const payload = await response.json();
         if (!cancelled) {
@@ -78,7 +83,7 @@ export default function AdaptivePracticeClient() {
       } catch (fetchError: any) {
         if (!cancelled) {
           setError(
-            fetchError?.message ?? "Your practice did not load. Check your connection and try again."
+            problemText(fetchError, NOT_LOADED)
           );
         }
       } finally {
@@ -123,7 +128,7 @@ export default function AdaptivePracticeClient() {
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(
-          payload?.error ?? "Your practice did not load. Check your connection and try again."
+          payload?.error ?? NOT_LOADED
         );
       }
 
@@ -132,7 +137,7 @@ export default function AdaptivePracticeClient() {
     } catch (practiceError: any) {
       console.error("[student.adaptive.startPractice]", practiceError);
       setError(
-        practiceError?.message ?? "Your practice did not load. Check your connection and try again."
+        problemText(practiceError, NOT_LOADED)
       );
     }
   }
@@ -152,6 +157,7 @@ export default function AdaptivePracticeClient() {
     }
 
     try {
+      setError(null);
       setSubmitting(true);
       const response = await fetch("/api/student/adaptive/submit", {
         method: "POST",
@@ -166,7 +172,7 @@ export default function AdaptivePracticeClient() {
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(
-          payload?.error ?? "Your practice did not load. Check your connection and try again."
+          payload?.error ?? NOT_SENT
         );
       }
 
@@ -175,7 +181,7 @@ export default function AdaptivePracticeClient() {
     } catch (submitError: any) {
       console.error("[student.adaptive.submit]", submitError);
       setError(
-        submitError?.message ?? "Your practice did not load. Check your connection and try again."
+        problemText(submitError, NOT_SENT)
       );
     } finally {
       setSubmitting(false);
