@@ -1,17 +1,20 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 import { acceptLabAction, initializeLab } from "@/lib/interactive-labs/v2/kernel";
 import { SECTION_CREAM } from "@/lib/interactive-labs/v2/fidelity/palette";
 import { LAB_REVIEW_SCENARIO_SETS } from "@/lib/interactive-labs/v2/review/referenceScenarios";
 import { replayReviewScenario } from "@/lib/interactive-labs/v2/review/scenarios";
 import { buildRenderList, type RenderItem, type RenderList } from "@/lib/interactive-labs/v2/fidelity/renderList";
-import { activeTraceFlowId, planLowFrame, planThreeFrame, THREE_GROUND_TRIANGLES, THREE_PRIMITIVE_TRIANGLES, THREE_SKY_TRIANGLES } from "@/lib/interactive-labs/v2/fidelity/framePlan";
+import { loadScan } from "@/lib/interactive-labs/v2/fidelity/geometry/scans";
+import { activeTraceFlowId, planLowFrame, planThreeFrame, rigCastsShadows, THREE_GROUND_TRIANGLES, THREE_PRIMITIVE_TRIANGLES, THREE_SKY_TRIANGLES } from "@/lib/interactive-labs/v2/fidelity/framePlan";
 import { createLowBatchCache, MAX_LOW_BATCH_VERTICES, planLowBatches, syncLowBatchCache } from "@/lib/interactive-labs/v2/fidelity/lowBatch";
 import { compareFramePlan } from "@/lib/interactive-labs/v2/review/framePlanEvidence";
 import { createThreeSceneStores, disposeThreeSceneStores, primitiveGeometry, REVEALED_FILL, syncThreeScene } from "@/components/interactive-labs/v2/threeSceneSync";
 import { skyGeometry } from "@/components/interactive-labs/v2/threeEnvironment";
 import type { GeometryKind, InteractiveLabDefinition, LabState } from "@/lib/interactive-labs/v2/types";
+
+beforeAll(async () => { await Promise.all((["HIGH", "STANDARD"] as const).map((detail) => loadScan("human-heart", detail))); });
 
 const triangles = (geometry: THREE.BufferGeometry) => (geometry.index ? geometry.index.count : geometry.getAttribute("position").count) / 3;
 
@@ -47,8 +50,9 @@ function reviewStates(labId: string): { definition: InteractiveLabDefinition<Lab
 /** The scene ThreeScene builds for one frame: environment (ground, daylight sky) plus the synced render list. */
 function buildFrameScene(list: RenderList, profile: "HIGH" | "STANDARD", traceFlowId: string | null) {
   const scene = new THREE.Scene();
-  const daylight = list.environment === "DAYLIGHT", shadows = daylight && profile === "HIGH";
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial()));
+  const daylight = list.environment === "DAYLIGHT", shadows = rigCastsShadows(list.environment, profile);
+  // SPECIMEN has no floor.
+  if (list.environment !== "SPECIMEN") scene.add(new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial()));
   if (daylight) scene.add(new THREE.Mesh(skyGeometry(140), new THREE.MeshBasicMaterial()));
   const stores = createThreeSceneStores(scene, shadows);
   const plan = syncThreeScene(stores, list, { profile, time: 1.25, reducedMotion: false, traceFlowId });
@@ -72,8 +76,8 @@ describe("RX-005 A8: the three.js frame planner", () => {
       const main = countDraws(scene, "main"), shadow = countDraws(scene, "shadow");
       const parity = compareFramePlan({ renderer: "three", planned, measured: { drawCalls: main.drawCalls, triangles: main.triangles, shadowDrawCalls: planned.shadowDrawCalls === 0 ? 0 : shadow.drawCalls, shadowTriangles: planned.shadowDrawCalls === 0 ? 0 : shadow.triangles } });
       expect(parity.mismatches, `${labId}/${id}/${profile}`).toEqual([]);
-      // STANDARD and STUDIO rigs never draw a shadow pass.
-      if (profile === "STANDARD" || list.environment !== "DAYLIGHT") expect(shadow.drawCalls, `${labId}/${id}/${profile} casters`).toBe(0);
+      // STANDARD, STUDIO and DARK_FIELD never draw a shadow pass.
+      if (!rigCastsShadows(list.environment, profile)) expect(shadow.drawCalls, `${labId}/${id}/${profile} casters`).toBe(0);
       disposeThreeSceneStores(stores);
       frames += 1;
     }

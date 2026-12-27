@@ -6,6 +6,7 @@ import type { RenderItem, RenderList } from "./renderList";
 import { planLowBatches, type LowBatchPlan } from "./lowBatch";
 import { parametricTriangleCount } from "./geometry/builders";
 import { flowTubeTriangles } from "./flowTubes";
+import { isLightRig } from "./palette";
 
 /** One planned frame. Shadow figures are the extra sun-shadow pass ThreeScene draws only when casters moved (A7). */
 export type FramePlan = { drawCalls: number; triangles: number; shadowDrawCalls: number; shadowTriangles: number; textures: { id: string; px: number }[] };
@@ -36,8 +37,13 @@ export const threeTransparent = (item: RenderItem) => item.alpha < 0.95;
 /**
  * Main-pass draws per mesh: three.js draws a transparent DoubleSide material in two passes (back faces, then front
  * faces; WebGLRenderer renderObject, forceSinglePass false), so such a part costs two draws and twice its triangles.
+ * A finished part is forced to a single pass.
  */
-export const threePasses = (item: RenderItem) => threeTransparent(item) ? 2 : 1;
+export const threePasses = (item: RenderItem) => threeTransparent(item) && !item.finish ? 2 : 1;
+/** A15 caps. A finished part paints its own cut face in the same draw, so it needs none. */
+export const needsSectionCap = (item: RenderItem) => !!item.clip && !item.finish;
+/** Rigs that light HIGH with an environment map and one shadow-casting lamp. */
+export const rigCastsShadows = (rig: RenderList["environment"], profile: CapabilityProfile) => profile === "HIGH" && isLightRig(rig);
 
 /** The shadow-caster rule ThreeScene applies to individually drawn parts; batches of opaque static parts always cast. */
 export const castsShadow = (item: RenderItem) => !item.spin && !item.translation && !item.clip && item.alpha >= 0.9 && item.detail !== "decor";
@@ -80,21 +86,21 @@ export function planLowFrame(list: RenderList, options: { traceFlowId: string | 
  */
 export function planThreeFrame(list: RenderList, options: { profile: "HIGH" | "STANDARD"; traceFlowId: string | null; plan?: LowBatchPlan }): FramePlan {
   const plan = options.plan ?? planLowBatches(list);
-  const daylight = list.environment === "DAYLIGHT", shadows = daylight && options.profile === "HIGH";
+  const daylight = list.environment === "DAYLIGHT", shadows = rigCastsShadows(list.environment, options.profile), ground = list.environment !== "SPECIMEN";
   const surfaces = activeSurfaces(list);
   const particleFlows = list.flows.filter((flow) => flow.active && flow.particleCount > 0 && flow.rate > 0 && flow.points.length >= 2).length;
   const markerCloud = list.markers.length > 0 || hasTraceNodes(list, options.traceFlowId) ? 1 : 0;
   const itemDraws = plan.batches.reduce((sum, batch) => sum + threePasses(batch.items[0]), 0) + plan.singles.reduce((sum, item) => sum + threePasses(item), 0);
   // A15: every clipped part also draws its opaque back-face section cap.
-  const caps = plan.singles.filter((item) => item.clip);
+  const caps = plan.singles.filter(needsSectionCap);
   // A10/A18: all flows draw as two merged meshes (dark casing, then coloured core).
   const tubeTriangles = flowTubeTriangles(list.flows.filter((flow) => flow.points.length >= 2), options.profile);
-  const drawCalls = 1 + (daylight ? 1 : 0) + itemDraws + caps.length + surfaces.length + (tubeTriangles ? 2 : 0) + particleFlows + runningEmitters(list).length + markerCloud;
+  const drawCalls = (ground ? 1 : 0) + (daylight ? 1 : 0) + itemDraws + caps.length + surfaces.length + (tubeTriangles ? 2 : 0) + particleFlows + runningEmitters(list).length + markerCloud;
   const tri = (item: RenderItem) => itemTriangles(item, options.profile);
   // The shadow pass draws each caster once; the main pass draws transparent DoubleSide parts twice.
   const shadowBatchTriangles = plan.batches.reduce((sum, batch) => sum + tri(batch.items[0]) * batch.items.length, 0);
   const batchTriangles = plan.batches.reduce((sum, batch) => sum + tri(batch.items[0]) * batch.items.length * threePasses(batch.items[0]), 0);
-  const triangles = THREE_GROUND_TRIANGLES + (daylight ? THREE_SKY_TRIANGLES : 0) + batchTriangles + plan.singles.reduce((sum, item) => sum + tri(item) * threePasses(item), 0)
+  const triangles = (ground ? THREE_GROUND_TRIANGLES : 0) + (daylight ? THREE_SKY_TRIANGLES : 0) + batchTriangles + plan.singles.reduce((sum, item) => sum + tri(item) * threePasses(item), 0)
     + caps.reduce((sum, item) => sum + tri(item), 0) + tubeTriangles * 2
     + surfaces.reduce((sum, surface) => sum + (surface.points.length - 1) * 2, 0);
   const casters = shadows ? plan.singles.filter(castsShadow) : [];

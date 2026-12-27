@@ -1,24 +1,24 @@
 {
   "fixture-simple-circuit": {
     "HIGH": {
-      "offlinePackageBytes": 689628,
-      "transferBytes": 166161,
+      "offlinePackageBytes": 707600,
+      "transferBytes": 170425,
       "triangles": 4242,
       "drawCalls": 14,
       "particles": 36,
       "maxTexturePx": 0
     },
     "STANDARD": {
-      "offlinePackageBytes": 689628,
-      "transferBytes": 166161,
+      "offlinePackageBytes": 707600,
+      "transferBytes": 170425,
       "triangles": 4170,
       "drawCalls": 14,
       "particles": 20,
       "maxTexturePx": 0
     },
     "LOW": {
-      "offlinePackageBytes": 80337,
-      "transferBytes": 33319,
+      "offlinePackageBytes": 83055,
+      "transferBytes": 34071,
       "triangles": 1044,
       "drawCalls": 6,
       "particles": 8,
@@ -33,26 +33,60 @@
       "maxTexturePx": 0
     }
   },
+  "g4-human-heart": {
+    "HIGH": {
+      "offlinePackageBytes": 1386380,
+      "transferBytes": 849205,
+      "triangles": 84544,
+      "drawCalls": 32,
+      "particles": 36,
+      "maxTexturePx": 1024
+    },
+    "STANDARD": {
+      "offlinePackageBytes": 1181572,
+      "transferBytes": 644397,
+      "triangles": 29391,
+      "drawCalls": 20,
+      "particles": 20,
+      "maxTexturePx": 0
+    },
+    "LOW": {
+      "offlinePackageBytes": 228931,
+      "transferBytes": 179947,
+      "triangles": 12286,
+      "drawCalls": 19,
+      "particles": 8,
+      "maxTexturePx": 0
+    },
+    "FALLBACK_2D": {
+      "offlinePackageBytes": 35905,
+      "transferBytes": 35905,
+      "triangles": 0,
+      "drawCalls": 0,
+      "particles": 12,
+      "maxTexturePx": 0
+    }
+  },
   "g4-solid-figures": {
     "HIGH": {
-      "offlinePackageBytes": 693703,
-      "transferBytes": 170236,
+      "offlinePackageBytes": 711675,
+      "transferBytes": 174500,
       "triangles": 2914,
       "drawCalls": 11,
       "particles": 0,
       "maxTexturePx": 0
     },
     "STANDARD": {
-      "offlinePackageBytes": 693703,
-      "transferBytes": 170236,
+      "offlinePackageBytes": 711675,
+      "transferBytes": 174500,
       "triangles": 2914,
       "drawCalls": 11,
       "particles": 0,
       "maxTexturePx": 0
     },
     "LOW": {
-      "offlinePackageBytes": 84412,
-      "transferBytes": 37394,
+      "offlinePackageBytes": 87130,
+      "transferBytes": 38146,
       "triangles": 300,
       "drawCalls": 5,
       "particles": 0,
@@ -67,34 +101,68 @@
       "maxTexturePx": 0
     }
   },
+  "g9-human-heart": {
+    "HIGH": {
+      "offlinePackageBytes": 1388892,
+      "transferBytes": 851717,
+      "triangles": 84544,
+      "drawCalls": 32,
+      "particles": 18,
+      "maxTexturePx": 1024
+    },
+    "STANDARD": {
+      "offlinePackageBytes": 1184084,
+      "transferBytes": 646909,
+      "triangles": 27663,
+      "drawCalls": 19,
+      "particles": 10,
+      "maxTexturePx": 0
+    },
+    "LOW": {
+      "offlinePackageBytes": 231443,
+      "transferBytes": 182459,
+      "triangles": 11134,
+      "drawCalls": 19,
+      "particles": 4,
+      "maxTexturePx": 0
+    },
+    "FALLBACK_2D": {
+      "offlinePackageBytes": 38417,
+      "transferBytes": 38417,
+      "triangles": 0,
+      "drawCalls": 0,
+      "particles": 6,
+      "maxTexturePx": 0
+    }
+  },
   "mount-coffee-hydropower": {
     "HIGH": {
-      "offlinePackageBytes": 738406,
-      "transferBytes": 214939,
-      "triangles": 12816,
-      "drawCalls": 76,
+      "offlinePackageBytes": 757256,
+      "transferBytes": 220081,
+      "triangles": 12160,
+      "drawCalls": 74,
       "particles": 162,
       "maxTexturePx": 1024
     },
     "STANDARD": {
-      "offlinePackageBytes": 738406,
-      "transferBytes": 214939,
-      "triangles": 9872,
-      "drawCalls": 56,
+      "offlinePackageBytes": 757256,
+      "transferBytes": 220081,
+      "triangles": 9560,
+      "drawCalls": 55,
       "particles": 90,
       "maxTexturePx": 0
     },
     "LOW": {
-      "offlinePackageBytes": 129115,
-      "transferBytes": 82097,
-      "triangles": 2410,
-      "drawCalls": 27,
+      "offlinePackageBytes": 132711,
+      "transferBytes": 83727,
+      "triangles": 2242,
+      "drawCalls": 25,
       "particles": 36,
       "maxTexturePx": 0
     },
     "FALLBACK_2D": {
-      "offlinePackageBytes": 59837,
-      "transferBytes": 59837,
+      "offlinePackageBytes": 60715,
+      "transferBytes": 60715,
       "triangles": 0,
       "drawCalls": 0,
       "particles": 54,

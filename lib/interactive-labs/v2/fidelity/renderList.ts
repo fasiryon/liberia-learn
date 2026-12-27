@@ -1,13 +1,14 @@
 // Renderer-agnostic scene presentation. WebGL (HIGH/STANDARD/LOW) and the SVG fallback draw the same list,
 // which is what keeps FALLBACK_2D instructionally equivalent.
 import type { CapabilityProfile, GeometryKind, InteractiveLabDefinition, LabState, Transform } from "../types";
-import type { ExplanationLine, FidelityAction, FidelityState, FlowNode, HighFidelitySpec, ParticleTranslation } from "./types";
+import type { ExplanationLine, FidelityAction, FidelityState, FlowNode, HighFidelitySpec, ParticleTranslation, SurfaceFinish } from "./types";
 import type { GeometrySilhouette, ParametricDescriptor } from "./geometry/types";
 import { resolveGeometryVariant } from "./geometry/builders";
 import { assemblyOf, deriveSimulation, explainState, isAssemblyOpen, isComponentRevealed } from "./engine";
 import { flowPoints, presetPose, type CameraPose } from "./presentation";
 import { RENDER_BUDGETS, type RenderBudget } from "./profiles";
-import { MARKER_COLOR, statusVisual } from "./palette";
+import { extensions } from "./extensions";
+import { MARKER_COLOR, statusVisual, type EnvironmentRigId } from "./palette";
 import { resolveSurfaces, type RenderSurface } from "./surfaces";
 import { resolveCues, resolveEmitters, type RenderCue, type RenderEmitter } from "./emitters";
 import { controlAction, controlSelected, dragAxisEnds } from "./controls";
@@ -23,6 +24,8 @@ export type RenderItem = {
   parametricGeometry?: ParametricDescriptor;
   fallbackSilhouette?: GeometrySilhouette;
   matrix: Mat4;
+  /** Set on a moving part once presented: where it is at rest, so names do not shake with it. */
+  restMatrix?: Mat4;
   center: Vec3;
   color: string;
   alpha: number;
@@ -38,6 +41,9 @@ export type RenderItem = {
   detail?: "decor";
   spin?: ItemSpin;
   translation?: ParticleTranslation;
+  /** A beat about `centre` (world space), `hz` times a second. */
+  pulse?: { centre: Vec3; amount: number; window: [number, number]; hz: number };
+  finish?: SurfaceFinish;
   /** RX-005c: the action this control part would dispatch now (null = disabled), and whether it is selected. */
   /** A19 / G3: the status glyph and text a status lamp carries besides its colour. */
   status?: { glyph: string; text: string };
@@ -54,7 +60,7 @@ export type RenderItem = {
 export type RenderMarker = { id: string; position: Vec3; color: string; label?: string };
 export type RenderFlow = { id: string; label: string; color: string; points: Vec3[]; active: boolean; rate: number; direction: 1 | -1; particleCount: number; nodes: FlowNode[]; traced: string[] };
 export type RenderMotion = { id: string; label: string; active: boolean; center: Vec3 };
-export type RenderList = { items: RenderItem[]; markers: RenderMarker[]; flows: RenderFlow[]; surfaces: RenderSurface[]; emitters: RenderEmitter[]; cues: RenderCue[]; motions: RenderMotion[]; camera: CameraPose | null; budget: RenderBudget; explanation: ExplanationLine[]; quantities: Record<string, number>; environment: "DAYLIGHT" | "STUDIO" | "DARK_FIELD" };
+export type RenderList = { items: RenderItem[]; markers: RenderMarker[]; flows: RenderFlow[]; surfaces: RenderSurface[]; emitters: RenderEmitter[]; cues: RenderCue[]; motions: RenderMotion[]; camera: CameraPose | null; budget: RenderBudget; explanation: ExplanationLine[]; quantities: Record<string, number>; environment: EnvironmentRigId };
 
 /** Paint decorative 2D scenery first so trace nodes, labels and controls remain above it. */
 export function orderFallbackItems(items: readonly RenderItem[]): RenderItem[] {
@@ -145,6 +151,8 @@ export function buildRenderList(input: { definition: InteractiveLabDefinition<La
     if (component.layerId && fidelity.hiddenLayerIds.includes(component.layerId)) continue;
     const removed = !!cutaway?.removesComponentIds.includes(component.id);
     if (removed && !budget.shaderClipping) continue;
+    // A sliced part keeps its place on every profile; only the flat view, which cannot cut, fades it instead.
+    const sliced = !!cutaway?.slicesComponentIds?.includes(component.id), flat = budget.meshDetail === "svg";
     // Opening an assembly by explosion or disassembly exposes its internal parts too.
     const rootBackedAssemblyOpen = !!assembly && (!!assembly.rootObjectId || !!assembly.rootComponentId) && isAssemblyOpen(spec, display, assembly.id);
     if (component.internal && !cutaway?.revealsComponentIds.includes(component.id) && !rootBackedAssemblyOpen) continue;
@@ -169,13 +177,14 @@ export function buildRenderList(input: { definition: InteractiveLabDefinition<La
     const matrix = multiply(rootMatrix, localMatrix);
     const motion = motionByComponent.get(component.id);
     const spin = motion && motionActive.get(motion.id) ? { pre: rootMatrix, local: localMatrix, pivot: motion.pivot, axis: motion.axis, radPerSec: motion.rpm * Math.PI / 30 } : undefined;
+    const pulse = spec.pulses && extensions.pulseOf!(spec, component.id, simulation.quantities, rootMatrix, addVec3(localTransform.position, scaleVec3(component.transform.position, -1)));
     const pending = !!component.control && input.pendingControlId === component.id;
     const highlighted = fidelity.inspectedComponentId === component.id || guided.includes(component.id) || pending;
     const resolvedGeometry = component.geometryVariants ? resolveGeometryVariant(component.geometryVariants, profile) : undefined;
     // Internal mechanisms retain their instructional materials; the housing lamp and HUD carry unit status.
     const warningStatus = componentState?.status === "tripped" || componentState?.status === "out-for-repair";
     const visual = statusVisual(component.internal && !warningStatus ? undefined : componentState?.status);
-    items.push({ ...(translation ? { translation } : {}), id: component.id, label: component.label, kind: "component", geometry: component.geometry, ...(resolvedGeometry?.descriptor ? { parametricGeometry: resolvedGeometry.descriptor } : {}), ...(resolvedGeometry?.silhouette ? { fallbackSilhouette: resolvedGeometry.silhouette } : {}), matrix, center: transformPoint(matrix, [0, 0, 0]), ...(component.labelOffset ? { labelOffset: component.labelOffset } : {}), ...(component.mobileLabel === false ? { mobileLabel: false } : {}), color: componentState?.color ?? visual.color ?? component.material.color, alpha: !inFocus ? 0.12 : removed ? 0.35 : componentState?.alpha ?? component.material.opacity ?? 0.96, emissive: Math.max(componentState?.intensity ?? 0, visual.emissive), clip: removed && cutaway ? cutaway.plane : null, highlighted, selectable: component.detail !== "decor" && component.selectable !== false && !removed && isComponentRevealed(spec, fidelity, component.id), showLabel: component.detail !== "decor" && component.showLabel !== false && fidelity.labelsVisible && component.selectable !== false && !removed, inFocus, detail: component.detail, spin , ...(cutaway?.revealsComponentIds.includes(component.id) ? { revealed: true as const } : {}), ...(visual.cue && !component.internal ? { status: visual.cue } : {}), ...(component.semanticCues?.includes("label") ? { labelCritical: true as const } : {}), ...(component.control ? { control: { label: component.control.label, group: component.control.group ?? component.control.variableId, variableId: component.control.variableId, kind: component.control.kind, action: controlAction(spec, fidelity, component.control), selected: controlSelected(fidelity, component.control), pending, ...(component.control.kind === "drag-variable" ? { dragAxis: dragAxisEnds(component.control, transformPoint(matrix, [0, 0, 0])) } : {}) } } : {}) });
+    items.push({ ...(translation ? { translation } : {}), ...(pulse ? { pulse } : {}), ...(component.finish ? { finish: component.finish } : {}), id: component.id, label: component.label, kind: "component", geometry: component.geometry, ...(resolvedGeometry?.descriptor ? { parametricGeometry: resolvedGeometry.descriptor } : {}), ...(resolvedGeometry?.silhouette ? { fallbackSilhouette: resolvedGeometry.silhouette } : {}), matrix, center: transformPoint(matrix, [0, 0, 0]), ...(component.labelOffset ? { labelOffset: component.labelOffset } : {}), ...(component.mobileLabel === false ? { mobileLabel: false } : {}), color: componentState?.color ?? visual.color ?? component.material.color, alpha: !inFocus ? 0.12 : removed || (sliced && flat) ? 0.35 : componentState?.alpha ?? component.material.opacity ?? 0.96, emissive: Math.max(componentState?.intensity ?? 0, visual.emissive), clip: cutaway && (removed || (sliced && !flat)) ? cutaway.plane : null, highlighted, selectable: component.detail !== "decor" && component.selectable !== false && !removed && isComponentRevealed(spec, fidelity, component.id), showLabel: component.detail !== "decor" && component.showLabel !== false && fidelity.labelsVisible && component.selectable !== false && !removed, inFocus, detail: component.detail, spin , ...(cutaway?.revealsComponentIds.includes(component.id) ? { revealed: true as const } : {}), ...(visual.cue && !component.internal ? { status: visual.cue } : {}), ...(component.semanticCues?.includes("label") ? { labelCritical: true as const } : {}), ...(component.control ? { control: { label: component.control.label, group: component.control.group ?? component.control.variableId, variableId: component.control.variableId, kind: component.control.kind, action: controlAction(spec, fidelity, component.control), selected: controlSelected(fidelity, component.control), pending, ...(component.control.kind === "drag-variable" ? { dragAxis: dragAxisEnds(component.control, transformPoint(matrix, [0, 0, 0])) } : {}) } } : {}) });
   }
 
   // Inspection hides instructional route overlays; simulation, motion and water surfaces remain authoritative.

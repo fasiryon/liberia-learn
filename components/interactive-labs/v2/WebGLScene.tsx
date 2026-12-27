@@ -1,4 +1,5 @@
 "use client";
+import { extensions } from "@/lib/interactive-labs/v2/fidelity/extensions";
 import { presentRenderList, hasTranslationMotion } from "@/lib/interactive-labs/v2/fidelity/presentation";
 
 import { useEffect, useRef } from "react";
@@ -59,23 +60,22 @@ type Props = {
   onDragControl?: (componentId: string, t: number) => void;
 };
 
-const vertexShader = `attribute vec3 position; attribute vec3 normal; attribute vec3 vcolor; attribute float vemissive; uniform mat4 mvp; uniform mat4 model; uniform float pointSize; uniform float useVertexColor; uniform float useVertexEmissive; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vertexColor; varying float vertexEmissive;
-void main(){ vec4 world = model * vec4(position, 1.0); vWorld = world.xyz; vNormal = mat3(model) * normal; vertexColor = mix(vec3(1.0), vcolor, useVertexColor); vertexEmissive = vemissive * useVertexEmissive; gl_Position = mvp * vec4(position, 1.0); gl_PointSize = pointSize; }`;
-const fragmentShader = `precision mediump float; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vertexColor; varying float vertexEmissive; uniform vec3 color; uniform vec3 highlightColor; uniform float highlightMix; uniform float hasHighlight; uniform float alpha; uniform float emissive; uniform float lighting; uniform vec4 clipPlane; uniform float clipEnabled;
+// Shader text ships as written, so it is kept tight. vC and vE are the vertex colour and emission; hl is the highlight.
+const vertexShader = `attribute vec3 position,normal,vcolor;attribute float vemissive;uniform mat4 mvp,model;uniform float pointSize,useVertexColor,useVertexEmissive;varying vec3 vN,vW,vC;varying float vE;
+void main(){vW=(model*vec4(position,1.)).xyz;vN=mat3(model)*normal;vC=mix(vec3(1.),vcolor,useVertexColor);vE=vemissive*useVertexEmissive;gl_Position=mvp*vec4(position,1.);gl_PointSize=pointSize;}`;
+// State emission must brighten an item without washing the full surface to white.
+const fragmentShader = `precision mediump float;varying vec3 vN,vW,vC;varying float vE;uniform vec3 color,highlightColor;uniform float highlightMix,hasHighlight,alpha,emissive,lighting,clipEnabled;uniform vec4 clipPlane;
 void main(){
-  if (clipEnabled > 0.5 && dot(clipPlane.xyz, vWorld) > clipPlane.w) discard;
-  vec3 n = normalize(vNormal); if (!gl_FrontFacing) n = -n;
-  vec3 l = normalize(vec3(-0.35, 0.7, 1.0));
-  float diffuse = max(dot(n, l), 0.0);
-  float ambient = lighting > 2.5 ? 0.38 : 0.5;
-  float shade = lighting < 0.5 ? 1.0 : ambient + (1.0 - ambient) * diffuse;
-  float spec = lighting > 2.5 ? pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), 28.0) * 0.28 : 0.0;
-  // State emission must brighten an item without washing the full surface to white.
-  vec3 glow = (emissive + vertexEmissive) * vec3(0.22, 0.19, 0.10);
-  vec3 base = color * vertexColor * shade + spec + glow;
-  float rim = pow(1.0 - abs(dot(n, normalize(vec3(0.0, 0.0, 1.0)))), 3.0);
-  vec3 highlighted = mix(base, highlightColor, clamp(highlightMix + rim * 0.55, 0.0, 0.9));
-  gl_FragColor = vec4(mix(base, highlighted, hasHighlight), clamp(alpha + (emissive + vertexEmissive) * 0.4, 0.0, 1.0));
+if(clipEnabled>.5&&dot(clipPlane.xyz,vW)>clipPlane.w)discard;
+vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
+vec3 l=normalize(vec3(-.35,.7,1.));
+float ambient=lighting>2.5?.38:.5;
+float shade=lighting<.5?1.:ambient+(1.-ambient)*max(dot(n,l),0.);
+float spec=lighting>2.5?pow(max(dot(n,normalize(l+vec3(0.,0.,1.))),0.),28.)*.28:0.;
+float e=emissive+vE;
+vec3 base=color*vC*shade+spec+e*vec3(.22,.19,.1);
+vec3 hl=mix(base,highlightColor,clamp(highlightMix+pow(1.-abs(n.z),3.)*.55,0.,.9));
+gl_FragColor=vec4(mix(base,hl,hasHighlight),clamp(alpha+e*.4,0.,1.));
 }`;
 const LIGHTING = { full: 3, simplified: 2, minimal: 1, none: 0 } as const;
 
@@ -176,6 +176,7 @@ export function WebGLScene({ definition, state, profile, reducedMotion, traceFlo
       }
       return mesh;
     };
+    const callouts = extensions.overlay?.();
     const lineBuffer = gl.createBuffer()!;
     const pointStorage = createPointBatchStorage();
     let pointGpuCapacity = 0;
@@ -415,10 +416,13 @@ export function WebGLScene({ definition, state, profile, reducedMotion, traceFlo
         labelTick = labelNow;
         const status = list.motions.filter((motion) => motion.active).map((motion) => `${motion.label}: turning`).join(". ");
         if (motionStatus.current && motionStatus.current.textContent !== status) motionStatus.current.textContent = status;
-        const project = (p: Vec3) => { const c = transformPoint(viewProj, p); return c[2] > 1 ? null : { x: (c[0] * 0.5 + 0.5) * el.clientWidth, y: (0.5 - c[1] * 0.5) * el.clientHeight }; };
+        const project = (p: Vec3) => { const c = transformPoint(viewProj, p); return c[2] > 1 ? null : { x: (c[0] * 0.5 + 0.5) * el.clientWidth, y: (0.5 - c[1] * 0.5) * el.clientHeight, depth: c[2] }; };
+        // A specimen has names at its sides and no controls, lamps or cues of its own.
+        if (list.environment === "SPECIMEN") callouts?.update(labels.current, list, project, el.clientWidth, el.clientHeight);
+        else {
         // Spin glyphs are placed first and act as obstacles; labels then go only where they fit wholly on screen
         // without overlapping a glyph or another label (R3 visual: LOW pile-ups and edge fragments).
-        const glyphs = list.motions.filter((motion) => motion.active).map((motion) => ({ text: "↻", at: project(motion.center), title: `${motion.label}: turning`, glyph: true, mobileLabel: true }));
+        const glyphs = list.motions.filter((motion) => motion.active).map((motion) => ({ text: "↻", at: project(motion.center), title: `${motion.label}: turning` }));
         const glyphBoxes = glyphs.flatMap((glyph) => glyph.at ? [{ left: glyph.at.x - 10, top: glyph.at.y - 12, right: glyph.at.x + 10, bottom: glyph.at.y + 12 }] : []);
         const narrowViewport = typeof window !== "undefined" && window.innerWidth <= 500;
         const labelItems = list.items.filter((item) => item.showLabel && item.inFocus && !(narrowViewport && item.mobileLabel === false));
@@ -431,14 +435,14 @@ export function WebGLScene({ definition, state, profile, reducedMotion, traceFlo
           return at ? [{ id: item.id, text: item.label, x: at.x, y: at.y - 12, highlighted: item.highlighted, critical: !!item.labelCritical }] : [];
         }), { width: el.clientWidth, height: el.clientHeight }, 8, glyphBoxes);
         const entries = [
-          ...placed.map((label) => ({ text: label.text, at: { x: label.x, y: label.y + 12 }, title: undefined, glyph: false, mobileLabel: true })),
+          ...placed.map((label) => ({ text: label.text, at: { x: label.x, y: label.y + 12 }, title: "" })),
           ...glyphs,
         ];
         labels.current.replaceChildren(...entries.filter((entry) => entry.at).map((entry) => {
           const node = document.createElement("span");
           node.textContent = entry.text; node.dataset.labSceneLabel = "";
           if (entry.title) { node.title = entry.title; node.setAttribute("aria-label", entry.title); node.setAttribute("role", "img"); }
-          node.className = entry.glyph ? "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-lg font-bold text-fuchsia-300 drop-shadow" : `pointer-events-none absolute -translate-x-1/2 -translate-y-[160%] whitespace-nowrap rounded-full bg-slate-950/70 px-2 py-0.5 text-[11px] font-semibold text-slate-100${entry.mobileLabel === false ? " max-[500px]:hidden" : ""}`;
+          node.className = entry.title ? "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-lg font-bold text-fuchsia-300 drop-shadow" : "pointer-events-none absolute -translate-x-1/2 -translate-y-[160%] whitespace-nowrap rounded-full bg-slate-950/70 px-2 py-0.5 text-[11px] font-semibold text-slate-100";
           // Whole pixels: a fractional position rasterises its pill edge differently run to run (A9 determinism).
           node.style.left = `${Math.round(entry.at!.x)}px`; node.style.top = `${Math.round(entry.at!.y)}px`;
           return node;
@@ -449,6 +453,7 @@ export function WebGLScene({ definition, state, profile, reducedMotion, traceFlo
         controlTargets.current?.replaceChildren(...controlTargetElements(list.items, project, el.clientWidth, el.clientHeight, (pick) => onPickRef.current(pick), el.getBoundingClientRect().top, el.getBoundingClientRect().left));
         if (focusedControl) controlTargets.current?.querySelector<HTMLButtonElement>(`[data-lab-hit-proxy="${focusedControl}"]`)?.focus();
         labels.current.append(...cueElements([...(motionless ? list.cues : []), ...glyphProxies], project), ...statusBadgeElements(list.items, project), ...controlAffordanceElements(list.items, project));
+        }
       }
       const fidelityMoving = !!(spec && current.fidelity && displayRef.current && !isSettled(displayRef.current, current.fidelity));
       const cameraMoving = !motionless && (Math.abs(camera.distance - targetPose.distance) > 1e-4 || Math.abs(camera.yaw - targetPose.yaw) > 1e-4 || Math.abs(camera.pitch - targetPose.pitch) > 1e-4 || camera.target.some((value, index) => Math.abs(value - targetPose.target[index]) > 1e-4));
@@ -482,6 +487,7 @@ export function WebGLScene({ definition, state, profile, reducedMotion, traceFlo
       resizeObserver.disconnect();
       stopWatching();
       cancelAnimationFrame(frame);
+      callouts?.dispose();
       el.removeEventListener("webglcontextlost", handleContextLost);
       meshes.forEach((mesh) => { gl.deleteBuffer(mesh.position); gl.deleteBuffer(mesh.normal); });
       lowBatchBuffers.forEach((buffers) => { gl.deleteBuffer(buffers.position); gl.deleteBuffer(buffers.normal); gl.deleteBuffer(buffers.color); gl.deleteBuffer(buffers.emissive); });
