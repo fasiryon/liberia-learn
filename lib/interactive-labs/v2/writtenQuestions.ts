@@ -1,0 +1,41 @@
+import { fromInteractiveLab, isCertifiedStudentLab } from "@/lib/learner-experience/labExperience";
+import { getInteractiveLabDefinition } from "./registry";
+import type { InteractiveLabDefinition, LabState } from "./types";
+
+/** Written questions a teacher marks. The lab never marks them. Change a prompt only with a new version number. */
+type WrittenQuestion = Readonly<{ id: string; version: number; grades: readonly number[]; prompt: string }>;
+export type LabQuestion = Readonly<{ prompt: string; lab: { labId: string; labVersion: string; questionId: string; questionVersion: number } }>;
+
+const WRITTEN_QUESTIONS: Readonly<Record<string, readonly WrittenQuestion[]>> = Object.freeze({
+  "mount-coffee-hydropower": [
+    { id: "low-river", version: 1, grades: [4], prompt: "In which months was it hardest to keep the lights on? Why?" },
+    { id: "same-height-less-power", version: 1, grades: [4], prompt: "In the dry months the water behind the dam looks just as high. Why does the station make less electricity?" },
+    { id: "fair-choice", version: 1, grades: [4], prompt: "Who did you switch off first? Was that fair? Say why." },
+    { id: "power-sum", version: 1, grades: [9], prompt: "Work out the power when 49 m³ of water falls 23.1 m each second and 90% of its energy becomes electricity. Show your steps." },
+    { id: "river-and-machines", version: 1, grades: [9], prompt: "In the flood, why can the station not use all the water? Use numbers from the lab." },
+    { id: "who-keeps-power", version: 1, grades: [9], prompt: "Which places would you keep on in January and February, and why?" },
+  ],
+});
+
+/** A teacher's link to a 3D lab, kept on the scheduled lesson. Automatic suggestions never carry `runtime`. */
+export type LinkedLab = { labId: string; labVersion: string; title: string; runtime: "INTERACTIVE_V2" };
+
+/** The lab, only when pupils may really open this version. */
+export function openableLab(labId: unknown): InteractiveLabDefinition<LabState> | null {
+  const definition = typeof labId === "string" ? getInteractiveLabDefinition(labId) : null;
+  return definition && isCertifiedStudentLab(fromInteractiveLab(definition)) ? definition : null;
+}
+
+export const linkedLabEntry = (lab: InteractiveLabDefinition<LabState>): LinkedLab =>
+  ({ labId: lab.id, labVersion: lab.version, title: lab.title ?? lab.id, runtime: "INTERACTIVE_V2" });
+
+/** Questions from the 3D labs a teacher linked to this lesson. A lab whose version has changed since then gives none. */
+export function linkedLabQuestions(suggestedLabs: unknown, grade: number | null | undefined): LabQuestion[] {
+  if (!Array.isArray(suggestedLabs) || typeof grade !== "number") return [];
+  return suggestedLabs.flatMap((entry: Partial<LinkedLab> | null) => {
+    const lab = entry?.runtime === "INTERACTIVE_V2" ? openableLab(entry.labId) : null;
+    if (!lab || lab.version !== entry?.labVersion) return [];
+    return (WRITTEN_QUESTIONS[lab.id] ?? []).filter((question) => question.grades.includes(grade))
+      .map((question) => ({ prompt: question.prompt, lab: { labId: lab.id, labVersion: lab.version, questionId: question.id, questionVersion: question.version } }));
+  });
+}
