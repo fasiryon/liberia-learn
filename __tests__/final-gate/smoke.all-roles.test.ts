@@ -310,8 +310,9 @@ describe("Final gate all-roles smoke", () => {
     setUser("TEACHER");
     expect((await teacherDashboardGet()).status).toBe(200);
     expect((await (await teacherScheduleGet(req("GET", "http://localhost/api/teacher/schedule?weekOf=2026-03-24"))).json()).items[0].classId).toBe("class-a-1");
-    expect((await (await teacherAssignmentsGet()).json()).submissions[0].assignmentTitle).toBe("Fractions HW");
-    expect((await (await teacherGradePatch(req("PATCH", "http://localhost/api/teacher/assignments/submission-1/grade", { grade: 88, feedback: "Good work" }), { params: { id: "submission-1" } })).json()).submission.score).toBe(88);
+    const [toMark] = (await (await teacherAssignmentsGet()).json()).submissions;
+    expect(toMark.assignmentTitle).toBe("Fractions HW");
+    expect((await (await teacherGradePatch(req("PATCH", "http://localhost/api/teacher/assignments/submission-1/grade", { grade: 88, feedback: "Good work", seenWork: toMark.seenWork }), { params: { id: "submission-1" } })).json()).submission.score).toBe(88);
     expect((await teacherPerformanceGet()).status).toBe(200);
     expect((await (await teacherConfusionsGet(req("GET", "http://localhost/api/teacher/confusions"))).json())[0].studentId).toBe("student-rec-1");
     expect((await (await teacherInterventionsGet()).json())[0].workflowState).toBeTruthy();
