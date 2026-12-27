@@ -88,7 +88,7 @@ function trust(observation: ExperienceObservation, server: ServerLesson): Truste
     sceneId: scene.id, kind: scene.evidence.kind, evidenceType: scene.evidence.evidenceType, objectiveIds: scene.evidence.objectiveIds,
     activity, payload: observation.payload, link,
     // The lab's release state is read on the server now, so a lab withdrawn since the learner used it stays raw.
-    disposition: observationDisposition(scene.evidence.kind, experience, link, link ? findLabExperience(link.experience.labId) : null),
+    disposition: observationDisposition(scene.evidence.kind, experience, link, link ? findLabExperience(link.experience.labId) : null, scene),
   };
 }
 

@@ -1,0 +1,37 @@
+{
+  "name": "factory-cos-f4-corrected-request-2026-11-05T23-08-08-635Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "scripts/content-factory-v4/modelProofHarness.ts": "0e20b2710163b560fb1ef24513870362b4e8cd792b95d47896242ecd161253b8",
+    "scripts/content-factory-v4/run-model-proof.cjs": "e0e4d80841cfe337115eca6ba2e3ee5022af9df4837ffa9916480d7742080bea",
+    "scripts/content-factory-v4/replay-model-proof.cjs": "38880c9d0408c1bd52a7c5834c5c13c959165d7d2426cbad8e01f2aab28beab7"
+  },
+  "checks": [
+    {
+      "name": "CoS original request validator (corrected suite metadata)",
+      "exit": 0,
+      "pid": 22600,
+      "diagnostic": "{\"mode\":\"fixture\",\"output_dir\":\"curriculum/factory-v4/model-proof/f4-t2-fixture-20261105\",\"record_dir\":\"model-proof-record\",\"node_version\":\"24.21.0\",\"wall_minutes\":30}\n",
+      "stdoutTail": "{\"mode\":\"fixture\",\"output_dir\":\"curriculum/factory-v4/model-proof/f4-t2-fixture-20261105\",\"record_dir\":\"model-proof-record\",\"node_version\":\"24.21.0\",\"wall_minutes\":30}\n"
+    },
+    {
+      "name": "CoS original checker against archived exact-byte outputs",
+      "exit": 0,
+      "pid": 27140,
+      "diagnostic": "factory-model evidence: PASS\n",
+      "stdoutTail": "factory-model evidence: PASS\n"
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 2123,
+  "afterHashes": {
+    "scripts/content-factory-v4/modelProofHarness.ts": "0e20b2710163b560fb1ef24513870362b4e8cd792b95d47896242ecd161253b8",
+    "scripts/content-factory-v4/run-model-proof.cjs": "e0e4d80841cfe337115eca6ba2e3ee5022af9df4837ffa9916480d7742080bea",
+    "scripts/content-factory-v4/replay-model-proof.cjs": "38880c9d0408c1bd52a7c5834c5c13c959165d7d2426cbad8e01f2aab28beab7"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T23-08-09-286Z-T2-OFFLINE-20261105"
+  }
+}

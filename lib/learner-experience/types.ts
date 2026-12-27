@@ -85,7 +85,14 @@ export type KeylessFormativeItem = Readonly<{ id: string; prompt: string; option
 
 export type DiagramStep = Readonly<{ id: string; label: string; description: string }>;
 
-export type AssessmentItemRef = Readonly<{ itemId: string; itemVersion: string; prompt: string; options: readonly string[] }>;
+export type ChoiceItemRef = Readonly<{ itemId: string; itemVersion: string; prompt: string; options: readonly string[] }>;
+/**
+ * Q4 (a1): an END_OF_LESSON constructed-response item (transfer, or an optional extension). The ref carries the prompt and
+ * limits only: the scoring spec (rubric, guide) stays server-side, so it cannot reach a learner. Scored only by moderation.
+ */
+export type TextItemRef = Readonly<{ itemId: string; itemVersion: string; prompt: string; responseKind: "TEXT"; maxChars: number; optional: boolean; phase: "END_OF_LESSON" }>;
+export type AssessmentItemRef = ChoiceItemRef | TextItemRef;
+export const isTextItemRef = (item: AssessmentItemRef): item is TextItemRef => (item as { responseKind?: unknown }).responseKind === "TEXT";
 
 /**
  * The integration seam for Assessment Player V2. A lesson hands off to an

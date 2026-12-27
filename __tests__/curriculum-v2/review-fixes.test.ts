@@ -3,7 +3,7 @@
 import { readFileSync } from "fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { projectStudentLabPayload, projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { toLessonExperience } from "@/lib/curriculum/v2/compat";
+import { toLessonExperience, toReviewerLessonExperience } from "@/lib/curriculum/v2/compat";
 import { runG4Proof, g4ProofContext } from "@/lib/curriculum/v2/g4Proof";
 import { parseCandidateLessonV2 } from "@/lib/curriculum/v2/parse";
 import { validateCandidateAgainstContext } from "@/lib/curriculum/v2/validate";
@@ -78,8 +78,8 @@ describe("compat renders the fallback the review package reports", () => {
     expect(bars.offline.packageable).toBe(false);
   });
 
-  it("every distractor keeps its own authored feedback", () => {
-    const experience = toLessonExperience(lesson("equivalent-fractions.json", FRACTIONS));
+  it("every distractor keeps its own authored feedback (reviewer projection; learners get it per answered item, Atlas F1)", () => {
+    const experience = toReviewerLessonExperience(lesson("equivalent-fractions.json", FRACTIONS));
     const check = experience.scenes.find((scene) => scene.id === "check")!;
     if (check.interaction.kind !== "MULTIPLE_CHOICE" || "feedbackAuthority" in check.interaction) throw new Error();
     const item = check.interaction.items[0];

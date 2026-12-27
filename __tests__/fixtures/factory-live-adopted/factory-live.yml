@@ -1,0 +1,303 @@
+name: Factory live (LIVE-1)
+
+# Controlled live Content Factory execution on the Atlas-accepted source (d8cb8036). CoS; R2 2026-11-08 addresses
+# Atlas FL-1..FL-5 (ATLAS-COS-MAILBOX-R2-20261106.md). Separate from validate-commit.yml. Started ONLY by manual
+# workflow_dispatch naming one request under factory-live-requests/ and the typed confirmation phrase.
+#   mode=mock : synthetic keys, mock TLS providers on the identical path; no secrets, no spend.
+#   mode=live : environment factory-live (main-only branch rule); started by the founder from the Actions tab.
+# FL-1: every allocation (live, or a mock allocation used for the proof) is reserved once by creating
+#        allocation/<id>; the key-bearing step re-checks run_attempt == 1 and that the reservation is this run's.
+# FL-2: exact-value secret scans read values from the environment in-process (scan-secrets.cjs), never argv.
+# FL-3: transport/live require a sealed proof AND a byte-identical keyless replay; a missing proof is NOT_PASSED.
+# FL-4: the entry creates only the parent of its output; evidence copied with sudo is re-owned for upload.
+# FL-5: authorization (date + attempt) is re-checked immediately before the key-bearing step and in the entry.
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: "Request file, e.g. factory-live-requests/2026-11-08-mock-transport.json"
+        required: true
+      confirm:
+        description: "Type exactly: I authorize this factory-live run"
+        required: true
+
+permissions:
+  contents: read
+
+# One group per request file: GitHub keeps only one pending run per group and silently cancels older pending
+# runs, so a shared group dropped queued controls. Each live request has its own fixed allocation (reserved once),
+# so parallel requests cannot exceed the aggregate ceiling; a re-dispatch of the same request still queues behind it.
+concurrency:
+  group: factory-live-${{ inputs.request }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      mode: ${{ steps.v.outputs.mode }}
+      sha: ${{ steps.v.outputs.sha }}
+      scenario: ${{ steps.v.outputs.scenario }}
+      requires_proof: ${{ steps.v.outputs.requires_proof }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            .github/validation/factory-live
+            factory-live-requests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - id: v
+        env:
+          REQUEST: ${{ inputs.request }}
+          CONFIRM: ${{ inputs.confirm }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM" = "I authorize this factory-live run" ] || { echo "REFUSED: confirmation phrase does not match"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "REFUSED: only main may dispatch factory-live"; exit 1; }
+          [ "$GITHUB_RUN_ATTEMPT" = "1" ] || { echo "REFUSED: plan never re-runs (attempt $GITHUB_RUN_ATTEMPT)"; exit 1; }
+          node .github/validation/factory-live/live-request.cjs . "$REQUEST" plan "$EVENT" | tee -a "$GITHUB_STEP_SUMMARY"
+          p() { node -p "const v=require('./plan/plan.json')[process.argv[1]]; v===null||v===undefined?'':String(v)" "$1"; }
+          { echo "mode=$(p mode)"; echo "sha=$(p sha)"; echo "scenario=$(p mock_scenario)"; echo "requires_proof=$(p requires_proof)"; } >> "$GITHUB_OUTPUT"
+      - name: Reserve the allocation once (fails if already reserved)
+        run: |
+          set -euo pipefail
+          id="$(node -p 'require("./plan/plan.json").allocation_id || ""')"
+          if [ -z "$id" ]; then echo "no allocation named (mock control without reservation)" | tee plan/reservation.txt; exit 0; fi
+          git config user.name "factory-live-ledger"; git config user.email "factory-live-ledger@users.noreply.github.com"
+          tree="$(git mktree < /dev/null)"
+          c="$(git commit-tree "$tree" -m "reserve $id for run ${GITHUB_RUN_ID} attempt 1 (request ${{ inputs.request }})")"
+          git push origin "$c:refs/heads/allocation/$id" || { echo "REFUSED: allocation $id is already reserved (no second spend)"; exit 1; }
+          echo "$c" > plan/reservation.sha
+          echo "reserved allocation/$id -> $c" | tee plan/reservation.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-live-plan
+          path: plan
+          retention-days: 30
+
+  generate:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Secrets are released only to live runs; mock runs never reference the environment.
+    environment: ${{ needs.plan.outputs.mode == 'live' && 'factory-live' || '' }}
+    env:
+      EV: ${{ github.workspace }}/evidence
+      MODE: ${{ needs.plan.outputs.mode }}
+      SCENARIO: ${{ needs.plan.outputs.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.sha }}', path: wf, sparse-checkout: .github/validation/factory-live, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: factory-live-plan, path: plan }
+      - name: "FL-1/FL-5 admission before anything else (attempt, reservation ownership, date)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EV"; cp plan/* "$EV/" 2>/dev/null || true
+          node wf/.github/validation/factory-live/authorization-check.cjs plan/plan.json 2>&1 | tee "$EV/admission.txt"
+          if [ -f plan/reservation.sha ]; then
+            id="$(node -p 'require("./plan/plan.json").allocation_id')"
+            remote="$(git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/heads/allocation/$id" | cut -f1)"
+            [ "$remote" = "$(cat plan/reservation.sha)" ] || { echo "REFUSED: allocation/$id is not this run's reservation" | tee -a "$EV/admission.txt"; exit 1; }
+            echo "reservation verified: allocation/$id = $remote" | tee -a "$EV/admission.txt"
+          fi
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.plan.outputs.sha }}', path: source, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.21.0' }
+      - name: Dependencies before any egress restriction
+        working-directory: source
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "${{ needs.plan.outputs.sha }}" ] || { echo "REFUSED: wrong source"; exit 1; }
+          npm ci --no-audit --no-fund > "$EV/npm-ci.log" 2>&1
+          node node_modules/prisma/build/index.js generate > "$EV/prisma-generate.log" 2>&1
+      - name: Egress allowlist (selected hosts only) and, in mock mode, mock TLS providers
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq tinyproxy >/dev/null
+          sudo useradd --system --create-home factorygen
+          if [ "$MODE" = mock ]; then
+            mkdir -p "$RUNNER_TEMP/mock"; cd "$RUNNER_TEMP/mock"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=factory-live-mock" -keyout key.pem -out cert.pem \
+              -addext "subjectAltName=DNS:api.anthropic.com,DNS:api.openai.com,DNS:api.groq.com" 2>/dev/null
+            sudo install -m 0644 cert.pem /usr/local/share/factory-live-mock-ca.pem
+            for host in $(cat "$GITHUB_WORKSPACE/plan/hosts.txt"); do echo "127.0.0.1 $host" | sudo tee -a /etc/hosts >/dev/null; done
+            { echo "LL_FACTORY_ANTHROPIC_API_KEY=sk-ant-SYNTHETIC-$(openssl rand -hex 12)"
+              echo "LL_FACTORY_OPENAI_API_KEY=sk-proj-SYNTHETIC-$(openssl rand -hex 12)"
+              echo "LL_FACTORY_GROQ_API_KEY=gsk_SYNTHETIC$(openssl rand -hex 12)"; } > "$RUNNER_TEMP/syn.env"
+            chmod 600 "$RUNNER_TEMP/syn.env"
+            set -a; . "$RUNNER_TEMP/syn.env"; set +a
+            sudo --preserve-env=LL_FACTORY_ANTHROPIC_API_KEY,LL_FACTORY_OPENAI_API_KEY,LL_FACTORY_GROQ_API_KEY sh -c \
+              'SYN_ANTHROPIC="$LL_FACTORY_ANTHROPIC_API_KEY" SYN_OPENAI="$LL_FACTORY_OPENAI_API_KEY" SYN_GROQ="$LL_FACTORY_GROQ_API_KEY" exec node "$0" cert.pem key.pem "$1" "$2"' \
+              "$GITHUB_WORKSPACE/wf/.github/validation/factory-live/mock-provider.cjs" "$EV/mock-requests.jsonl" "$SCENARIO" > "$EV/mock-server.log" 2>&1 &
+            sleep 2
+            sudo chmod a+r "$EV/mock-requests.jsonl" 2>/dev/null || true
+          fi
+          { for host in $(cat "$GITHUB_WORKSPACE/plan/hosts.txt"); do printf '^%s$\n' "${host//./\\.}"; done; } | sudo tee /etc/tinyproxy/allow.txt >/dev/null
+          printf '%s\n' 'User tinyproxy' 'Group tinyproxy' 'Port 8888' 'Listen 127.0.0.1' 'Timeout 120' 'MaxClients 8' \
+            'Filter "/etc/tinyproxy/allow.txt"' 'FilterExtended On' 'FilterDefaultDeny Yes' 'ConnectPort 443' 'LogLevel Connect' \
+            'LogFile "/var/log/tinyproxy/tinyproxy.log"' | sudo tee /etc/tinyproxy/tinyproxy.conf >/dev/null
+          sudo systemctl restart tinyproxy
+          uid="$(id -u factorygen)"
+          sudo iptables -A OUTPUT -m owner --uid-owner "$uid" -o lo -p tcp --dport 8888 -j ACCEPT
+          sudo iptables -A OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -A OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          refuse() { echo "REFUSED: $1" | tee "$EV/refusal.txt"; exit 1; }
+          if sudo -u factorygen curl -s --max-time 10 https://example.com -o /dev/null; then refuse "direct egress open"; fi
+          if sudo -u factorygen curl -s --max-time 10 -x http://127.0.0.1:8888 https://example.com -o /dev/null; then refuse "proxy allows a non-provider host"; fi
+          if sudo -u factorygen curl -s --max-time 10 -x http://127.0.0.1:8888 https://api.x.ai -o /dev/null; then refuse "proxy allows an unselected provider host"; fi
+          echo "egress probes: direct refused; example.com refused; api.x.ai refused" | tee "$EV/egress.txt"
+      - name: Generate (mock = synthetic keys; live = factory-live secrets, present only in this step)
+        working-directory: source
+        env:
+          LIVE_ANTHROPIC: ${{ needs.plan.outputs.mode == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
+          LIVE_OPENAI: ${{ needs.plan.outputs.mode == 'live' && secrets.OPENAI_API_KEY || '' }}
+          LIVE_GROQ: ${{ needs.plan.outputs.mode == 'live' && secrets.GROQ_API_KEY || '' }}
+          PLAN: ${{ github.workspace }}/source/.factory-live/plan.json
+          PROXY_URL: http://127.0.0.1:8888
+          GEN_HOME: /home/factorygen
+          LL_FACTORY_MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          set -euo pipefail
+          # FL-5: re-check immediately before keys are used (also re-checked inside the entry).
+          if [ "$MODE" = mock ]; then export FACTORY_LIVE_TEST_NOW="$(node -p 'require("../plan/plan.json").test_now || ""')"; [ -n "$FACTORY_LIVE_TEST_NOW" ] || unset FACTORY_LIVE_TEST_NOW; fi
+          set +e; node ../wf/.github/validation/factory-live/authorization-check.cjs ../plan/plan.json > "$EV/authorization-recheck.txt" 2>&1; auth=$?; set -e
+          cat "$EV/authorization-recheck.txt"
+          if [ "$SCENARIO" = expiry ]; then echo "$auth" > "$EV/authorization-recheck-exit.txt"; echo "expiry control: generator NOT started"; exit 0; fi
+          [ "$auth" -eq 0 ] || exit 1
+          mkdir -p .factory-live; cp ../wf/.github/validation/factory-live/entry.ts .factory-live/entry.ts; cp ../wf/.github/validation/factory-live/spend-stop.ts .factory-live/spend-stop.ts; cp ../wf/.github/validation/factory-live/allocations.json .factory-live/allocations.json; cp ../plan/plan.json .factory-live/plan.json
+          sha256sum .factory-live/entry.ts .factory-live/spend-stop.ts .factory-live/allocations.json | tee "$EV/entry-sha256.txt"
+          if [ "$MODE" = mock ]; then
+            set -a; . "$RUNNER_TEMP/syn.env"; set +a
+            export NODE_EXTRA_CA_CERTS=/usr/local/share/factory-live-mock-ca.pem
+          else
+            export LL_FACTORY_ANTHROPIC_API_KEY="$LIVE_ANTHROPIC" LL_FACTORY_OPENAI_API_KEY="$LIVE_OPENAI" LL_FACTORY_GROQ_API_KEY="$LIVE_GROQ"
+          fi
+          unset LIVE_ANTHROPIC LIVE_OPENAI LIVE_GROQ
+          sudo chown -R factorygen "$GITHUB_WORKSPACE/source"
+          # The generator user must traverse (execute only, no read/list) the runner's parent directories to reach source.
+          sudo chmod o+x "$HOME" "$HOME/work" "$(dirname "$GITHUB_WORKSPACE")" "$GITHUB_WORKSPACE"
+          # sudo resets PATH (secure_path) to the system Node; run the setup-node 24 binary by absolute path.
+          NODE_BIN="$(command -v node)"; "$NODE_BIN" --version | tee "$EV/generator-node.txt"
+          WALL_SECONDS="$(node -p 'require("../plan/plan.json").wall_seconds')"; export WALL_SECONDS
+          out="$(node -p 'require("../plan/plan.json").out')"
+          # Mock only: sample every process argv during generation so the scan can prove no key value appears in argv.
+          if [ "$MODE" = mock ]; then ( while :; do ps -eo args= >> "$EV/argv-samples.txt" 2>/dev/null; sleep 0.5; done ) & sampler=$!; fi
+          set +e; bash ../wf/.github/validation/factory-live/run-live-gate.sh generate "$EV" "$NODE_BIN" node_modules/tsx/dist/cli.mjs .factory-live/entry.ts .factory-live/plan.json; code=$?; set -e
+          [ -n "${sampler:-}" ] && kill "$sampler" 2>/dev/null || true
+          echo "$code" > "$EV/generate-exit.txt"
+          sudo cp /var/log/tinyproxy/tinyproxy.log "$EV/proxy-connect.log" 2>/dev/null || true
+          if [ -d "$out" ]; then sudo cp -r "$out" "$EV/output"; fi
+          sudo chown -R "$(id -u):$(id -g)" "$EV"; chmod -R u+rwX,go+rX "$EV"
+          [ "$SCENARIO" = noproof ] && rm -f "$EV/output/proof.json" && echo "negative control: proof removed" | tee "$EV/negative-control.txt"
+          [ "$SCENARIO" = leak ] && printf '%s\n' "$LL_FACTORY_OPENAI_API_KEY" > "$EV/planted-leak.txt" && echo "negative control: synthetic key planted" | tee "$EV/negative-control.txt"
+          # FL-2: values are read from this process's environment by the scanner; no value is ever an argv.
+          set +e; SCAN_VARS="LL_FACTORY_ANTHROPIC_API_KEY,LL_FACTORY_OPENAI_API_KEY,LL_FACTORY_GROQ_API_KEY" node ../wf/.github/validation/factory-live/scan-secrets.cjs "$EV" "$out" > "$EV/secret-scan.txt" 2>&1; scan=$?; set -e
+          unset LL_FACTORY_ANTHROPIC_API_KEY LL_FACTORY_OPENAI_API_KEY LL_FACTORY_GROQ_API_KEY
+          if [ "$scan" -ne 0 ]; then find "$EV" -mindepth 1 -delete; echo "secret-scan: FAIL (evidence destroyed before upload)" > "$EV/refusal.txt"; exit 1; fi
+          cat "$EV/secret-scan.txt"
+          [ "$SCENARIO" = fail-after-calls ] && { echo "scenario fail-after-calls: deliberate failure after provider calls (FL-1 rerun proof)"; exit 1; }
+          if [ "$MODE" = live ]; then exit "$code"; fi
+      - name: Assert the control proof for this scenario (mock; reason-specific; empty check lists are a failure)
+        if: always() && needs.plan.outputs.mode == 'mock'
+        run: |
+          set -euo pipefail
+          mkdir -p "$EV"
+          node "$GITHUB_WORKSPACE/wf/.github/validation/factory-live/assert-control.cjs" "$EV" "$SCENARIO" "$GITHUB_RUN_ATTEMPT" | tee "$EV/assertions.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ev-factory-live-generate, path: '${{ github.workspace }}/evidence', retention-days: 30 }
+
+  replay:
+    needs: [plan, generate]
+    if: always() && needs.plan.outputs.requires_proof == 'true' && needs.generate.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EV: ${{ github.workspace }}/evidence
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.sha }}', path: wf, sparse-checkout: .github/validation/factory-live, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.plan.outputs.sha }}', path: source, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.21.0' }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: ev-factory-live-generate, path: gen }
+      - name: "Keyless replay (no network, no keys); a missing proof is a FAILURE (FL-3)"
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p "$EV"
+          proof="../gen/output/proof.json"
+          [ -f "$proof" ] || { echo "replay: FAIL - no sealed proof (FL-3)" | tee "$EV/replay.txt"; exit 1; }
+          npm ci --no-audit --no-fund > "$EV/npm-ci.log" 2>&1
+          mkdir -p .factory-live; cp ../wf/.github/validation/factory-live/replay.ts .factory-live/replay.ts
+          for k in ANTHROPIC_API_KEY OPENAI_API_KEY GROQ_API_KEY XAI_API_KEY; do [ -z "${!k:-}" ] || { echo "REFUSED: $k present"; exit 1; }; done
+          sudo -n unshare -n -- sudo -n -u "$(id -un)" env -i PATH="$PATH" HOME="$HOME" node node_modules/tsx/dist/cli.mjs .factory-live/replay.ts "$proof" "$EV/replay.json"
+          cat "$EV/replay.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ev-factory-live-replay, path: '${{ github.workspace }}/evidence', retention-days: 30 }
+
+  publish:
+    needs: [plan, generate, replay]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { path: evidence }
+      - name: Push evidence/factory-live-${{ github.run_id }}-${{ github.run_attempt }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          SCENARIO: ${{ needs.plan.outputs.scenario }}
+          REQUIRES_PROOF: ${{ needs.plan.outputs.requires_proof }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          REQUEST: ${{ inputs.request }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node -e '
+            const needs = JSON.parse(process.env.NEEDS), e = process.env;
+            const jobs = Object.fromEntries(Object.entries(needs).map(([k, v]) => [k, v.result]));
+            const fs = require("fs"), rd = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
+            const assertions = (() => { try { return JSON.parse(rd("evidence/ev-factory-live-generate/assertions.json")); } catch { return null; } })();
+            const replay = (() => { try { return JSON.parse(rd("evidence/ev-factory-live-replay/replay.json")); } catch { return null; } })();
+            const replayText = rd("evidence/ev-factory-live-replay/replay.txt") || "";
+            let required, failed;
+            if (e.MODE === "live") { required = ["plan", "generate", "replay"]; failed = required.filter((k) => jobs[k] !== "success"); }
+            else {
+              const sc = e.SCENARIO, attempt = Number(e.GITHUB_RUN_ATTEMPT);
+              const controlOk = !!assertions && assertions.pass === true && Array.isArray(assertions.checks) && assertions.checks.length > 0;
+              const replayOk = sc === "transport" || (sc === "fail-after-calls" && attempt === 1) ? !!replay && replay.byteIdentical === true
+                : sc === "noproof" ? /no sealed proof/.test(replayText) : true;
+              required = ["control-assertions", "expected-replay-outcome"];
+              failed = [...(controlOk ? [] : ["control-assertions"]), ...(replayOk ? [] : ["expected-replay-outcome"])];
+            }
+            const expectedNotPassed = false;
+            require("fs").writeFileSync("evidence/RUN.json", JSON.stringify({
+              run: `${e.GITHUB_SERVER_URL}/${e.GITHUB_REPOSITORY}/actions/runs/${e.GITHUB_RUN_ID}/attempts/${e.GITHUB_RUN_ATTEMPT}`,
+              workflow: "factory-live", workflow_sha: e.GITHUB_SHA, request: e.REQUEST, mode: e.MODE, scenario: e.SCENARIO || null, sha: e.SHA,
+              jobs, required, failed, verdict: failed.length ? "NOT_PASSED" : (e.MODE === "live" ? "ALL_REQUIRED_JOBS_PASSED" : "CONTROL_PASSED"),
+              note: e.MODE === "live" ? null : "mock control: verdict = the scenario's specific expected behaviour (see assertions.json), not job colour" }, null, 1) + "\n");'
+          cd evidence
+          git init -q; git config user.name "validation-evidence"; git config user.email "validation-evidence@users.noreply.github.com"
+          git add -A; git commit -q -m "factory-live evidence ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} (${MODE} ${SCENARIO})"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/evidence/factory-live-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

@@ -172,6 +172,8 @@ export type AssessmentItemV2 = Readonly<{
   difficulty: 1 | 2 | 3 | 4 | 5;
   cognitiveDemand: CognitiveDemand;
   context: ItemContext;
+  /** Package Contract v2 A6: the contexts this item uses (kebab-case). Optional and additive: absent, the hash is unchanged. */
+  contextTags?: readonly string[];
   hints: readonly Hint[];
   feedbackPolicy: FeedbackReleasePolicy;
   /** Hash of the protected scoring spec this item version was authored with. */
@@ -224,6 +226,23 @@ export type ProtectedScoringSpec = Readonly<{
   misconceptionSignals: readonly Readonly<{ responsePattern: string; misconceptionId: string }>[];
   /** Exemplars and moderation notes for human scorers. Never projected. */
   moderationNotes: readonly string[];
+  /**
+   * Targeted feedback per WRONG option of a selected-response item (Package Contract v2, CoS ruling 2026-11-12).
+   * Optional and additive: a spec without it hashes as before. Protected, because feedback on a wrong option reveals
+   * the key; released only for the option a learner chose, under the item's explanation policy.
+   */
+  optionFeedback?: readonly Readonly<{ optionId: string; text: string }>[];
+  /**
+   * The written model answer of a RUBRIC item (Package Contract v2 A9; audit P2-b, 2026-11-12). Optional and additive:
+   * a spec without it hashes as before. Protected: never projected to a learner before release.
+   */
+  modelAnswer?: string;
+  /**
+   * Package Contract v2 AR-SECOND-MARKER (CoS ruling 4): a qualified human second marker is required and the item is
+   * never part of an auto-published mark. Optional and additive: absent, the spec hash is unchanged. Valid only on
+   * human-scored items (RUBRIC, or SHORT_CONSTRUCTED with autoScore HUMAN_ONLY).
+   */
+  marking?: Readonly<{ secondMarker: "REQUIRED_QUALIFIED_HUMAN"; autoPublish: false; tolerancePoints?: number }>;
 }>;
 
 // ─── AssessmentForm ─────────────────────────────────────────────────────────────────────────────

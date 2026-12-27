@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { parseCandidateLessonV2 } from "@/lib/curriculum/v2/parse";
+import { parseCandidateLessonV2, type TeachingBlockValidation } from "@/lib/curriculum/v2/parse";
+import { factoryValidation } from "../v4/registryValidation";
 import { parseActivityDefinition } from "@/lib/activity-definition/v1/validator";
 import { hashActivityDefinition } from "@/lib/activity-definition/v1/hash";
 import { validateDefinition, validateForm, validateItem } from "@/lib/assessment/v2/validator";
@@ -14,7 +15,8 @@ import { subjectFamily, validateBlock } from "@/lib/learner-experience/teaching/
 import type { AssessmentCandidate, FactoryArtifact, QualityReport, ResourceDraft, ResourcePayload } from "./types";
 
 const nonempty = z.string().trim().min(1).max(16000);
-const documentSchema = z.strictObject({ kind: z.literal("DOCUMENT"), title: nonempty,
+/** Exported for the C2 authoring contract (one source: the prompt contract is generated from this exact schema). */
+export const documentSchema = z.strictObject({ kind: z.literal("DOCUMENT"), title: nonempty,
   sections: z.array(z.strictObject({ heading: nonempty, text: nonempty })).min(1).max(30),
   textAlternative: nonempty, keyboardPath: nonempty, offlineInstructions: nonempty, references: z.array(nonempty),
 });
@@ -24,13 +26,13 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
 const exactKeys = (value: object, keys: string[]) => Object.keys(value).every(k => keys.includes(k)) && keys.every(k => k in value);
 
 /** File-backed authors use the same owner parsers as generated candidates. */
-export function parseResourceDraft(input: unknown): ResourceDraft {
+export function parseResourceDraft(input: unknown, validation?: TeachingBlockValidation): ResourceDraft {
   const envelope = z.strictObject({ id: nonempty, version: z.string().regex(/^\d+\.\d+\.\d+$/), payload: z.unknown() }).parse(input);
   const tagged = z.object({ kind: z.enum(["LESSON", "ACTIVITY", "ASSESSMENT", "DOCUMENT"]) }).parse(envelope.payload);
   let payload: ResourcePayload;
   if (tagged.kind === "LESSON") {
     const p = z.strictObject({ kind: z.literal("LESSON"), candidate: z.unknown() }).parse(envelope.payload);
-    payload = { kind: "LESSON", candidate: parseCandidateLessonV2(JSON.stringify(p.candidate)) };
+    payload = { kind: "LESSON", candidate: parseCandidateLessonV2(JSON.stringify(p.candidate), validation) };
   } else if (tagged.kind === "ACTIVITY") {
     const p = z.strictObject({ kind: z.literal("ACTIVITY"), definition: z.unknown() }).parse(envelope.payload);
     const definition = parseActivityDefinition(p.definition);
@@ -64,13 +66,18 @@ export function validateArtifact(blueprint: UnitBlueprint, artifact: FactoryArti
     if (!plan || plan.role !== artifact.role) { fail("resource_not_in_role_plan"); return failures; }
     const p = artifact.payload;
     if (plan.kind === "LESSON" && p.kind !== "LESSON") fail("lesson_payload_required");
+    // Package Contract v2 step 2: classwork, homework or an extension that the plan binds items to is an ASSESSMENT
+    // (its items are scored or keyed). Without bound items the earlier payload rules are unchanged.
+    const itemBound = blueprint.assessmentPlan.some(t => t.resourceId === artifact.id && t.itemIds.length > 0);
+    const boundAssessment = itemBound && (activities.has(plan.kind) || plan.kind === "EXTENSION") && p.kind === "ASSESSMENT";
     if (assessments.has(plan.kind) && p.kind !== "ASSESSMENT") fail("assessment_payload_required");
-    if (activities.has(plan.kind) && p.kind !== "ACTIVITY") fail("activity_payload_required");
-    if (!assessments.has(plan.kind) && !activities.has(plan.kind) && plan.kind !== "LESSON" && p.kind !== "DOCUMENT") fail("document_payload_required");
+    if (activities.has(plan.kind) && p.kind !== "ACTIVITY" && !boundAssessment) fail("activity_payload_required");
+    if (!assessments.has(plan.kind) && !activities.has(plan.kind) && plan.kind !== "LESSON" && p.kind !== "DOCUMENT" && !boundAssessment) fail("document_payload_required");
     if (["ANSWER_KEY", "RUBRIC"].includes(plan.kind) && plan.audience !== "REVIEWER_ONLY") fail("protected_resource_audience");
     if (p.kind === "LESSON") {
       if (!exactKeys(p, ["kind", "candidate"])) fail("payload_fields_invalid");
-      const candidate = parseCandidateLessonV2(JSON.stringify(p.candidate));
+      const validation = blueprint.teachingRegistryVersion ? factoryValidation({registryVersion:blueprint.teachingRegistryVersion,instructionStandard:"liberialearn-v4-instruction/1.1.0",...(blueprint.instructionalRole?{instructionalRole:blueprint.instructionalRole}:{})}) : undefined;
+      const candidate = parseCandidateLessonV2(JSON.stringify(p.candidate), validation);
       const covered = [...new Set(candidate.scenes.flatMap(s => [...s.objectiveIds]))];
       if (!sameIds(covered, plan.objectiveIds)) fail("lesson_objective_mismatch");
       for (const scene of candidate.scenes) {
@@ -81,10 +88,11 @@ export function validateArtifact(blueprint: UnitBlueprint, artifact: FactoryArti
       const v4 = blueprint.schemaVersion === UNIT_BLUEPRINT_V4_VERSION;
       if (v4) {
         if (candidate.contractVersion !== CANDIDATE_LESSON_V2_CONTRACT_V4) fail("v4_lesson_contract_required");
+        if (candidate.instruction?.standard !== blueprint.instructionStandard) fail("v4_instruction_standard_mismatch");
         for (const scene of candidate.scenes) for (const block of [...(scene.teaching?.blocks ?? []), ...(scene.teaching?.visual ? [scene.teaching.visual] : [])]) {
-          for (const problem of validateBlock(block, { subject: blueprint.subject, grade: blueprint.grade }).problems) fail(`v4_${problem}`);
+          for (const problem of (validation?.teachingBlockValidator ?? validateBlock)(block, { subject: blueprint.subject, grade: blueprint.grade }).problems) fail(`v4_${problem}`);
         }
-        for (const problem of evaluateV4Standard(candidate, { subject: blueprint.subject, grade: blueprint.grade }).problems) if (problem.severity !== "ADVISORY") fail(`v4_standard_${problem.code}`);
+        for (const problem of evaluateV4Standard(candidate, { subject: blueprint.subject, grade: blueprint.grade }, blueprint.teachingRegistryVersion, blueprint.instructionalRole).problems) if (problem.severity !== "ADVISORY") fail(`v4_standard_${problem.code}`);
       }
       // Other V4 families use their own guided/independent instructional pattern.
       if (!v4 || subjectFamily(blueprint.subject) === "MATHEMATICS") for (const objectiveId of plan.objectiveIds) {
@@ -111,7 +119,8 @@ export function validateArtifact(blueprint: UnitBlueprint, artifact: FactoryArti
       parseCandidateAssessmentV2(assessment);
       for (const issue of validateDefinition(p.definition).issues) fail(`assessment_${issue.code}`);
       if (p.definition.grade !== blueprint.grade || p.definition.subject !== blueprint.subject || !sameIds(p.definition.objectiveIds, plan.objectiveIds)) fail("assessment_scope_mismatch");
-      const purpose = { QUIZ: blueprint.assessmentPlan.some(t => t.resourceId === artifact.id && t.kind === "PREREQUISITE_DIAGNOSTIC") ? "DIAGNOSTIC" : "FORMATIVE", SUMMATIVE: "SUMMATIVE", RETENTION: "RETENTION", TRANSFER: "TRANSFER" }[plan.kind];
+      const purpose = { QUIZ: blueprint.assessmentPlan.some(t => t.resourceId === artifact.id && t.kind === "PREREQUISITE_DIAGNOSTIC") ? "DIAGNOSTIC" : "FORMATIVE", SUMMATIVE: "SUMMATIVE", RETENTION: "RETENTION", TRANSFER: "TRANSFER",
+        CLASSWORK: "FORMATIVE", HOMEWORK: "FORMATIVE", EXTENSION: "FORMATIVE" }[plan.kind];
       if (p.definition.purpose !== purpose) fail("assessment_purpose_mismatch");
       if (p.items.length !== p.specs.length || new Set(p.items.map(i => i.itemId)).size !== p.items.length) fail("assessment_item_set_invalid");
       if (p.form.items.length !== p.items.length) fail("assessment_form_closure_mismatch");

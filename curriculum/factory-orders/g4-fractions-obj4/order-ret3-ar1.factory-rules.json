@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "factory-order-rules/1.0.0",
+  "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1",
+  "orderSha256": "c6fcf02c9cbed106ee0663e46e33151c7d7a040fbcd908a2e065a91a2c2c4d7b",
+  "callCeiling": {
+    "calls": 39,
+    "authority": "owner-D3-2026-12-14",
+    "scope": "SECOND_AR1_CANARY_ONLY",
+    "usdCapUnchanged": 25,
+    "paidRunAuthorization": false
+  },
+  "completeness": {
+    "version": "t2-c5/1.0",
+    "author": "T2",
+    "carriedBy": "T1 78410f90 (D column condensed for authors; text unchanged since)",
+    "common": "Each task: full instructions, a solvable stem with every quantity, the actual diagram or counter set where required, response format and space, and feedback (or a protected feedback plan). Paper, offline, accessible text and screen versions are equivalent: identical quantities, selection indicators, units, choices and order; never colour-only distinctions. Options are complete, uniquely identified and distinguishable; single select has exactly one valid answer; every distractor has a protected rationale and error mapping. Do not place keyed answers in the same position across items. Every scored prompt matches its protected scoring contract. Worked teaching uses distinct instructional examples and never reveals an assessment solution. No fabricated lab, media or external prerequisite.",
+    "resources": {
+      "g4-frac-obj4-classwork": "CORE_45. Three produced cw-identify items, including a COUNTERS_SET probe, and two cw-find items that record the group structure and the result. All five keyed and independent.",
+      "g4-frac-obj4-quiz": "Part A, CORE_45. Two pictured selected-response items whose distractors cover the numerator/denominator reversal, and three produced items: a PICTURE_SET reversal probe, identification and finding, one of them without a picture. Five keyed.",
+      "g4-frac-obj4-quiz-followup": "One separate EXTENDED_REASONING item, scored with an analytic rubric, on the specified counter reversal (D3/D5). FOLLOW_UP_15. A bare number cannot earn full credit.",
+      "g4-frac-obj4-homework": "Three keyed independent household tasks spanning both methods. Assigned at close; collected next school day at the start of mathematics before new teaching. About 10-15 minutes as guidance only; paper/offline; missing or unfinished work carries no penalty or mastery change; no purchased materials or adult tutoring needed.",
+      "g4-frac-obj4-retention": "Three independent keyed DELAYED_RETRIEVAL tasks (D2/D3), one of them a produced PICTURE_SET DELAYED_RESOLUTION_PROBE. Given at least seven days after the qualifying validated Part A quiz attempt. Fresh items: no worked cues and no copied earlier items.",
+      "g4-frac-obj4-transfer": "One independent NEW market-sharing task (D2/D5) with every necessary fact and an analytic justification, FOLLOW_UP_15. It transfers equal groups, not merely changed nouns, and needs no objective 5 knowledge and no market background.",
+      "g4-frac-obj4-extension": "One optional unscored inverse problem: find a whole from a known fractional part, with a unique feasible whole and solution reasoning for review. ENRICHMENT_OPTIONAL; skipping it never blocks progress or affects mastery.",
+      "g4-frac-obj4-answer-key": "Protected exact crosswalk to every keyed quiz item: accepted responses, method, units, rationale, alternatives and invalid/blank handling. Equivalents are accepted; shortcuts are not accepted where grouping is required.",
+      "g4-frac-obj4-rubric": "Protected analytic criteria with observable levels including zero, partial and full credit, point totals, examples and moderation rules, bound to the quiz follow-up as ordered. Separate conceptual correctness from expression; never reward unsupported answers."
+    }
+  },
+  "lessonRequirements": {
+    "version": "t2-c5/1.1",
+    "author": "T2 minima; T1 encoding",
+    "source": "T2-TO-COS-T1-ATLAS-M1-COMPLETENESS-CRITERIA-20261214.md LESSON row; per-method minima T2 M1 REVISE 20261217",
+    "requiredTerms": [
+      "selected",
+      "total",
+      "numerator",
+      "denominator",
+      "equal groups"
+    ],
+    "minWorkedExamples": 2,
+    "minGuidedAttempts": 2,
+    "methods": [
+      {
+        "methodId": "D1",
+        "minWorkedExamples": 1,
+        "minGuidedAttempts": 1
+      },
+      {
+        "methodId": "D2",
+        "minWorkedExamples": 1,
+        "minGuidedAttempts": 1
+      }
+    ]
+  },
+  "teacherGuide": {
+    "sectionRequirements": {
+      "version": "t2-d2/1.0",
+      "author": "T2",
+      "sections": {
+        "teacher-support": "Preface: objectives, prior knowledge, materials and quantities, substitutions, preparation and printable resources. Appendix: administration, marking, differentiation, accessibility, intervention, offline steps and follow-up. Untimed: outside the 45 classroom minutes.",
+        "retrieval-and-misconception-check": "Counter check, the anticipated numerator/denominator reversal, and a response-triggered correction.",
+        "explicit-teaching": "D1 selected over total and D2 equal groups, EACH with a demonstration, a verified written worked example and a countable diagram. Name both quantities and model a D5 explanation.",
+        "guided-practice": "Both methods; reversal and unequal-grouping interventions; learner explanation, correction and recheck.",
+        "independent-classwork": "Five independent items via the exact classwork reference. Setup, response collection, neutral clarification and the overflow procedure. Administrative comprehension checks only, never solution coaching.",
+        "quiz-part-a": "Two selected and three produced items, independent conditions and capture. Closure, homework assignment and next-day reminder within the budget. No Part B or transfer in the core."
+      }
+    },
+    "phaseRoles": {
+      "retrieval-and-misconception-check": "RETRIEVAL",
+      "explicit-teaching": "EXPLICIT_MODEL",
+      "guided-practice": "GUIDED_PRACTICE",
+      "independent-classwork": "INDEPENDENT_WORK",
+      "quiz-part-a": "ASSESSMENT"
+    },
+    "methods": {
+      "version": "t2-c5/1.0",
+      "author": "T2",
+      "required": [
+        {
+          "methodId": "D1",
+          "check": "SELECTED_OVER_TOTAL",
+          "summary": "Count the selected objects over all the objects in the set."
+        },
+        {
+          "methodId": "D2",
+          "check": "EQUAL_GROUPS",
+          "summary": "Split a divisible collection into denominator-many equal groups and take numerator-many groups."
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 - Candidate: `cv2-cand-g7-math-number-sense-place-value` v0.3.0 · Grade 7 MATH · Number sense / place value
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed, qualified review not started
-- Candidate hash: `c68b1a37f1852458cd3765643a43c59d6cc1d80ea0ef6f0ab9d67b7860d2ca95` · learner projection hash: `b5dcf7a2ea2647658d9a0adb97ea084f86f93e09d433815a87e26b575d0ea6c9` (review this exact revision only)
+- Candidate hash: `c68b1a37f1852458cd3765643a43c59d6cc1d80ea0ef6f0ab9d67b7860d2ca95` · learner projection hash: `48c6745ef503f78717aa9878fd267d6a0d5241ec4ad9b7dbb11486b34164b041` (review this exact revision only)
 - Origin: AUTHORED_FIXTURE in the `candidate-lesson-v2/1.0.0` generator format (no live model call); strict parser, deterministic validator and deliverability checks passed with 0 errors
 - Not assembled into `curriculum-lesson-v2/1.0.0`: assembly needs a Grade 7 template cell and ontology release that do not exist (see Review gaps)
 - Strategy: CONCRETE_PICTORIAL_ABSTRACT — Learners meet place value through a chart and counters (concrete/pictorial) before reading, writing and comparing numbers symbolically. Grade 7 extends the whole-number chart learners know to the thousandths, which the MOE Grade 7 decimals, percents and fractions period depends on. A partner activity with identical counters on a paper chart (ten counters exchanged for one in the next place) and a home task work without devices.

@@ -544,3 +544,19 @@ button.ll5-fpart:focus-visible { outline: 3px solid var(--st-info, #8fb8ff); out
   .ll6-geo-text { display: block; }
   .ll6-geo-text > p { display: block; }
 }
+
+/* SET_GROUPS (teaching-blocks/1.4.0): the equal-groups manipulative. Counters are drawn shapes; counts are always also in text. */
+.ll5-set-groups { display: grid; gap: 14px; }
+.ll5-sg-figure { display: grid; gap: 14px; margin: 0; }
+.ll5-sg-caption { color: var(--ll-text-muted); font-size: 15px; }
+.ll5-sg-pile { display: grid; gap: 8px; padding: 12px; border-radius: 14px; border: 2px dashed var(--ll-border-strong); background: var(--ll-surface-muted); }
+.ll5-sg-dots { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
+.ll5-sg-dot { width: 20px; height: 20px; border-radius: 50%; background: var(--ll-accent); border: 2px solid var(--ll-text); box-sizing: border-box; }
+.ll5-sg-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ll5-sg-group { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 14px; border: 2px solid var(--ll-border-strong); background: var(--ll-surface); }
+.ll5-sg-group[data-taken] { border-color: var(--ll-accent); border-width: 3px; }
+.ll5-sg-group .ll4-row { flex-wrap: wrap; }
+.ll5-sg-answer { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px 12px; align-items: center; border: 0; padding: 0; margin: 0; }
+.ll5-sg-answer legend { grid-column: 1 / -1; margin-bottom: 4px; }
+.ll5-set-groups textarea.ll5-input { width: 100%; box-sizing: border-box; min-height: 5.5rem; }
+@media print { .ll5-sg-group, .ll5-sg-pile { break-inside: avoid; } .ll5-sg-dot { background: none; } }

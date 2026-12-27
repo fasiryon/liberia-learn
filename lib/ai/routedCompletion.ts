@@ -10,6 +10,7 @@ import { randomUUID } from "crypto";
 import { provenanceWritersEnabled } from "@/lib/curriculum/mutations/repository";
 import { getPrompt } from "@/lib/ai/promptRegistry";
 import { MODEL_REGISTRY, chatStopIssue, estimateModelCostUsd, findModel, isCallable, isServedModel, openChatRoute, outputLimitFields, type StopIssue } from "@/lib/ai/modelRegistry";
+import { completePinned, type PinnedProvider, type UnusableReply } from "./pinnedCompletion";
 
 let _groq: any = null;
 function getGroq() {
@@ -21,7 +22,7 @@ function getGroq() {
 }
 
 export type Tier = "fast" | "smart";
-export type Provider = "openai" | "groq" | "grok";
+export type Provider = PinnedProvider;
 
 export type AiUsageContext = {
   route: string;
@@ -53,6 +54,8 @@ export type AiUsageContext = {
 };
 
 export interface RouterOptions {
+  /** A pinned provider is asked once and fails closed. Without one, the shared route may try another model. */
+  provider?: Provider;
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   maxTokens?: number;
   forceSmartTier?: boolean;
@@ -266,6 +269,12 @@ function modelsToTry(today: string, requestedProvider: string | undefined, model
     return provider === "openai" || Boolean(process.env[PROVIDER_KEYS[provider]]);
   });
 }
+const PINNED_STOP: Record<UnusableReply, StopIssue> = { truncated: "truncated", refused: "refused", empty: "empty", incomplete: "unverified" };
+/** The named provider's one model, asked once. A failure is thrown: no other model answers in its place. */
+async function askPinned(opts: RouterOptions & { provider: Provider }): Promise<RouterResult> {
+  const { unusable, ...reply } = await completePinned(opts);
+  return { ...reply, ...(unusable ? { stopIssue: PINNED_STOP[unusable] } : {}) };
+}
 /** Too little time left for another model to give a useful answer. */
 const MIN_ATTEMPT_MS = 3_000;
 
@@ -333,6 +342,7 @@ export async function routedEmbedding(
 }
 
 export async function routedCompletion(opts: RouterOptions): Promise<RouterResult> {
+  if (opts.provider && opts.aiUsage) opts.aiUsage = { ...opts.aiUsage, provider: opts.provider };
   if (opts.aiUsage?.feature === "curriculum" && !opts.aiUsage.generationCorrelationId) {
     opts.aiUsage = { ...opts.aiUsage, generationCorrelationId: randomUUID() };
   }
@@ -384,10 +394,11 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   }
 
   const requestedProvider = opts.aiUsage?.provider?.trim().toLowerCase();
-  const candidates = modelsToTry(new Date().toISOString().slice(0, 10), requestedProvider, opts.modelOverride);
+  const pinned = opts.provider;
+  const candidates = pinned ? [] : modelsToTry(new Date().toISOString().slice(0, 10), requestedProvider, opts.modelOverride);
   // All attempts share one deadline, so trying another model never makes a student wait longer than one slow call did.
   const deadline = Date.now() + timeoutMs;
-  let response: RouterResult | null = null;
+  let response: RouterResult | null = pinned ? await askPinned({ ...opts, provider: pinned }) : null;
   const attempts: Attempt[] = [];
   for (const name of candidates) {
     const remaining = deadline - Date.now();
@@ -437,7 +448,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   };
   // The daily and monthly caps sum this figure, so attempts that may have been billed count in it, once, at their maximum.
   response.estimatedCostUSD += attempts.reduce((sum, attempt) => sum + (attempt.maxCostUSD ?? 0), 0);
-  const providerFallbackUsed = response.model !== (opts.modelOverride ?? candidates[0]);
+  const providerFallbackUsed = !pinned && response.model !== (opts.modelOverride ?? candidates[0]);
 
   if (response.stopIssue) {
     if (opts.responseFormat === "json") response = { ...response, content: "" };

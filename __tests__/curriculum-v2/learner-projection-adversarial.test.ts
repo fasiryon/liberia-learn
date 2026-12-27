@@ -3,7 +3,7 @@
 // malformed native data makes the lesson not student-ready instead of being stringified.
 import { beforeAll, describe, expect, it } from "vitest";
 import { projectStudentLabPayload, projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
-import { toLessonExperience } from "@/lib/curriculum/v2/compat";
+import { toLessonExperience, toReviewerLessonExperience } from "@/lib/curriculum/v2/compat";
 import { runG4Proof } from "@/lib/curriculum/v2/g4Proof";
 import { assertNoLearnerSecretKeys, LearnerProjectionError, rebuildLearnerExperience } from "@/lib/learner-experience/learnerSafeExperience";
 import type { CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
@@ -145,7 +145,8 @@ describe("P1-B third pass: restricted sections in every learner text field", () 
   });
 
   it("native rebuild rejects restricted text in prompts and feedback", () => {
-    const e = experience();
+    // A keyed copy (cached historical projection or reviewer preview) must still be refused by the strict rebuild.
+    const e = JSON.parse(JSON.stringify(toReviewerLessonExperience(nativeLesson()))) as any;
     const choice = e.scenes.find((scene: any) => scene.interaction.kind === "MULTIPLE_CHOICE");
     choice.interaction.items[0].feedback.correct = `Yes.\n## Answer Key\n${SECRET}`;
     expect(() => rebuildLearnerExperience(e)).toThrow(/restricted_text/);

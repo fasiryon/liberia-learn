@@ -10,8 +10,9 @@
  * Disposition is decided by governance, not by the client: anything from a
  * prototype lesson, an unapproved link or an unreleased lab is RAW_OBSERVATION.
  */
+import { mayProduceOfficialMastery } from "./teaching/answerBoundary";
 import type { GovernedEvidenceType } from "@/lib/learning-evidence/evidenceContract";
-import { isKeylessFormative, type FormativeItem, type LessonExperience } from "./types";
+import { isTextItemRef, isKeylessFormative, type FormativeItem, type LessonExperience } from "./types";
 import type { LearningExperienceLink } from "./links";
 import { labStateFor, type ExperienceProgress } from "./progress";
 import type { LabExperience } from "./labExperience";
@@ -51,12 +52,15 @@ export function observationDisposition(
   experience: LessonExperience,
   link: LearningExperienceLink | null,
   lab: Pick<LabExperience, "labId" | "release"> | null,
+  /** The scene that produced it. Required for a mastery response (owner D1 item 6); absent fails closed. */
+  scene?: Parameters<typeof mayProduceOfficialMastery>[0],
 ): ObservationDisposition {
   if (experience.authority.status !== "APPROVED_RELEASE") return "RAW_OBSERVATION";
   // Lab data is raw unless the link is approved AND the lab it names is released right now (a withdrawn lab or
   // a link approved before the lab's release never promotes delayed or offline submissions).
   if (kind === "LAB_OBSERVATION") return link?.status === "APPROVED" && lab?.labId === link.experience.labId && lab.release.status === "RELEASED" ? "PROVISIONAL" : "RAW_OBSERVATION";
-  if (kind === "MASTERY_RESPONSE") return "SUBMIT_TO_ASSESSMENT_AUTHORITY";
+  // Owner D1 item 6: only a protected activity with no locally accessible answer may submit toward official mastery.
+  if (kind === "MASTERY_RESPONSE") return scene && mayProduceOfficialMastery(scene) ? "SUBMIT_TO_ASSESSMENT_AUTHORITY" : "RAW_OBSERVATION";
   return "PROVISIONAL";
 }
 
@@ -72,7 +76,7 @@ export function buildEvidenceEnvelope(experience: LessonExperience, progress: Ex
     if (scene.evidence.kind === "NONE") continue;
     const responses = progress.responses[scene.id] ?? {};
     const link = sceneLink(scene, links);
-    const base = { sceneId: scene.id, kind: scene.evidence.kind, evidenceType: scene.evidence.evidenceType, objectiveIds: scene.evidence.objectiveIds, disposition: observationDisposition(scene.evidence.kind, experience, link, link ? labs[link.experience.labId] ?? null : null) };
+    const base = { sceneId: scene.id, kind: scene.evidence.kind, evidenceType: scene.evidence.evidenceType, objectiveIds: scene.evidence.objectiveIds, disposition: observationDisposition(scene.evidence.kind, experience, link, link ? labs[link.experience.labId] ?? null : null, scene) };
     const id = `${experience.id}@${experience.version}:${scene.id}`;
     if (scene.evidence.kind === "LAB_OBSERVATION") {
       // Each lab scene reports only its own lab's return (never another scene's).
@@ -93,7 +97,10 @@ export function buildEvidenceEnvelope(experience: LessonExperience, progress: Ex
       observations.push({ ...base, observationId: id, activity, payload: { items, serverScored: false } });
     } else if (scene.evidence.kind === "MASTERY_RESPONSE" && scene.interaction.kind === "ASSESSMENT_HANDOFF") {
       const { assessment } = scene.interaction;
-      observations.push({ ...base, observationId: id, activity: { activityId: assessment.assessmentId, activityVersion: assessment.assessmentVersion }, payload: { player: assessment.player, responses: assessment.items.map((item) => ({ itemId: item.itemId, itemVersion: item.itemVersion, selectedAnswerIndex: responses[item.itemId] ?? null })) } });
+      observations.push({ ...base, observationId: id, activity: { activityId: assessment.assessmentId, activityVersion: assessment.assessmentVersion }, payload: { player: assessment.player, responses: assessment.items.map((item) => isTextItemRef(item)
+        // Text is a response for moderation only; it is never an answer index and makes no correctness claim.
+        ? { itemId: item.itemId, itemVersion: item.itemVersion, responseKind: "TEXT" as const, text: typeof responses[item.itemId] === "string" && String(responses[item.itemId]).trim() ? String(responses[item.itemId]) : null }
+        : { itemId: item.itemId, itemVersion: item.itemVersion, selectedAnswerIndex: responses[item.itemId] ?? null }) } });
     } else if (scene.evidence.kind === "REFLECTION" || (scene.evidence.kind === "FORMATIVE_OBSERVATION" && scene.interaction.kind === "FREE_RESPONSE")) {
       observations.push({ ...base, observationId: id, activity, payload: { responses: { ...responses } } });
     }

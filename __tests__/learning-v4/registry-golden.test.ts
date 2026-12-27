@@ -64,7 +64,7 @@ describe("dispatcher", () => {
   it("fails closed on an undeclared or unknown registry version", () => {
     expect(validatePackageBlocks(undefined, [])).toEqual(["teaching_block_registry_unknown:missing"]);
     expect(validatePackageBlocks("teaching-blocks/9.9.9", [])).toEqual(["teaching_block_registry_unknown:teaching-blocks/9.9.9"]);
-    expect(() => registryForVersion("teaching-blocks/1.4.0")).toThrow("teaching_block_registry_unknown");
+    expect(() => registryForVersion("teaching-blocks/1.5.0")).toThrow("teaching_block_registry_unknown");
   });
   it("a 1.1.0 package cannot carry 1.2.0 STEM blocks", () => {
     const table = { type: "MEASUREMENT_TABLE", id: "t", title: "T", origin: "MEASURED_BY_LEARNER", originNote: "n", columns: [{ id: "a", label: "A", unit: "", precision: 0, minimum: 0, maximum: 9 }], trials: [{ a: null }], derived: [] };

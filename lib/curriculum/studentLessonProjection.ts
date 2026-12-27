@@ -1,5 +1,6 @@
 import { CURRICULUM_V2_PAYLOAD_KEY, isNativeCurriculumV2Payload, type CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
 import { toLessonExperience } from "@/lib/curriculum/v2/compat";
+import { stripFormativeKeys } from "@/lib/learner-experience/keylessFormative";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { assertNoLearnerSecretKeys, rebuildLearnerExperience } from "@/lib/learner-experience/learnerSafeExperience";
 import { stripRestrictedLearnerSections, stripRestrictedLearnerText } from "@/lib/learner-experience/learnerText";
@@ -389,7 +390,8 @@ function projectNativeLesson(source: LessonPayloadRecord): LessonPayloadRecord {
   try {
     // Rebuilt field by field with primitive type checks: malformed stored data (an object in keyPoints,
     // a key under a title) throws here and the lesson is not student-ready.
-    const lessonExperience = rebuildLearnerExperience(toLessonExperience(source[CURRICULUM_V2_PAYLOAD_KEY] as CurriculumLessonV2));
+    // Atlas F1: the payload is sent and cached before any response, so it is keyless (no correctIndex or feedback).
+    const lessonExperience = stripFormativeKeys(rebuildLearnerExperience(toLessonExperience(source[CURRICULUM_V2_PAYLOAD_KEY] as CurriculumLessonV2)));
     validateLessonExperience(lessonExperience);
     // Re-check the stored artifact: an instant-feedback key may only exist in a formative scene.
     if (lessonExperience.scenes.some((scene) => scene.interaction.kind === "MULTIPLE_CHOICE" && scene.type !== "CHECK_UNDERSTANDING" && scene.type !== "PRACTICE" && scene.type !== "GUIDED_EXAMPLE")) throw new Error("native_answer_key_outside_formative_scene");

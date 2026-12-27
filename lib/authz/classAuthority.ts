@@ -76,7 +76,16 @@ async function decideClassAccess(
     ? (await db.$queryRaw<Array<{ schoolId: string; teacherId: string | null }>>(Prisma.sql`
         SELECT "schoolId","teacherId" FROM "Class" WHERE "id"=${request.classId} AND "schoolId"=${user.schoolId} FOR SHARE`))[0]
     : await db.class.findUnique({ where: { id: request.classId }, select: { schoolId: true, teacherId: true } });
-  if (!cls) return deny("class_missing");
+  if (!cls) {
+    // Preserve FD-2's deny-only classification for the new official function.
+    // An unlocked fallback row, even in this school, can never grant authority.
+    // Existing functions retain main's established locked-read denial contract.
+    if (lockRows && request.fn === "class.grade.official") {
+      const other = await db.class.findUnique({ where: { id: request.classId }, select: { schoolId: true, teacherId: true } });
+      if (other) return deny("cross_school");
+    }
+    return deny("class_missing");
+  }
   if (!cls.schoolId || cls.schoolId !== user.schoolId) return deny("cross_school");
   const teacherOnly = (CLASS_TEACHER_ONLY_FUNCTIONS as readonly string[]).includes(request.fn);
   if (!teacherOnly && !(CLASS_FUNCTIONS as readonly string[]).includes(request.fn)) return deny("official_function_not_available");

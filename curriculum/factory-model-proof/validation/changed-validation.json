@@ -1,0 +1,61 @@
+{
+  "name": "factory-final-validation-2026-11-05T22-31-02-101Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "lib/content-factory/v2/modelExecutors.ts": "2506489f1902e1e1484500963d3e5841ee05eee7366339d82146bd72716145ff",
+    "lib/content-factory/v2/independentReview.ts": "79e764b8142b554f6cc638a5c809fa3812bbc80f19aac541c5d6118783e6a731",
+    "lib/curriculum/v2/pipeline.ts": "c614131c78be7e9612d3d11f2a4e6615ac17f2e40c054c6928529f48522c0423",
+    "lib/ai/pinnedCompletion.ts": "1187f017b9fcda26a1ae2f242ebf20f32bbfe7fe165f6966bac6f2aafa90226d",
+    "lib/ai/routedCompletion.ts": "d88894a2d2c72df2ecb329255ce7c0e1002f669448aff9c2401c99b354b01ea7",
+    "lib/curriculum/review/aiReview.ts": "2e9a97c98c8d1a09907f94d3fb85f578dcb9fbccb3877f835bd130800d43dd69",
+    "lib/curriculum/review/aiReviewPrompts.ts": "cb081f420b270adbc70a688a7cc7424d981a22bf4edb9351daa8f023ac7f3bdd",
+    "scripts/content-factory-v4/modelProofCli.ts": "2267cc7338166e96459a5ac79492f7f46f004e9e32357abb5aeeaf720b595525",
+    "scripts/content-factory-v4/run-model-proof.cjs": "434e60e8e6224c15e74138747e7e6474b03361cc031d3de71b0732004211c7a4",
+    "scripts/content-factory-v4/replay-model-proof.cjs": "117d600f819462eb93fd860dc5a1915dce44f1fe162bc617e5274f293c2d7bf2",
+    "__tests__/factory-model-executors.test.ts": "9cbfee325833634613e6d5feee40f265debf64395593d89bc7b49aa8d2d852e0",
+    "__tests__/factory-independent-review.test.ts": "631ef59ef1678652bfb8048f126ac0b1d988923d16176797ff21f9431818588b",
+    "__tests__/factory-proof-cli.test.ts": "bc0b8d1e1db7cd9f8d3531a1aecfb6537688f70b843ebd8750b6262b4bb275cf",
+    "__tests__/factory-pinned-provider.test.ts": "ad90f56b6ddb4665cd58491615bd38cda84b871f82ed9687a11b7b11b481953a",
+    "__tests__/factory-authority-guard.test.cjs": "2aabc4361dd7cbd1a42d57117c179799d2ef26039c776be474ea62cbcb3bcf97"
+  },
+  "checks": [
+    {
+      "name": "F6 expanded authority guard",
+      "exit": 0,
+      "pid": 4980,
+      "diagnostic": "✔ factory, governed generation and AI evaluation cannot grant human or release authority (737.9356ms)\n✔ guard rejects injected authority: const x = {approvalBasis: \"HUMAN_REVIEW\"}; (1.209ms)\n✔ guard rejects injected authority: const x = {actorType: \"USER\"}; (0.4036ms)\n✔ guard rejects injected authority: const x = {published: true}; (0.62ms)\n✔ guard rejects injected authority: const x = {approved: true}; (0.3477ms)\n✔ guard rejects injected authority: const x = {released: true}; (0.312ms)\n✔ guard rejects injected authority: const x = {official: true}; (0.2937ms)\n✔ guard rejects injected authority: const x = {eventType: ok ? \"APPROVED\" : \"SUBMITTED\"}; (0.3895ms)\n✔ guard rejects injected authority: import {generate} from \"@/lib/ai/curriculum-factory\"; (0.3681ms)\n✔ guard rejects injected authority: const x = require(\"@/lib/curriculum/regenerationQueue\"); (0.5442ms)\n✔ guard rejects injected authority: payload.approved = true; (0.5451ms)\n✔ guard rejects injected authority: payload[\"released\"] = true; (0.2538ms)\n✔ draft status and required future human review are not approval grants (0.4359ms)\nℹ tests 13\nℹ suites 0\nℹ pass 13\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 1377.2012\n",
+      "stdoutTail": "✔ factory, governed generation and AI evaluation cannot grant human or release authority (737.9356ms)\n✔ guard rejects injected authority: const x = {approvalBasis: \"HUMAN_REVIEW\"}; (1.209ms)\n✔ guard rejects injected authority: const x = {actorType: \"USER\"}; (0.4036ms)\n✔ guard rejects injected authority: const x = {published: true}; (0.62ms)\n✔ guard rejects injected authority: const x = {approved: true}; (0.3477ms)\n✔ guard rejects injected authority: const x = {released: true}; (0.312ms)\n✔ guard rejects injected authority: const x = {official: true}; (0.2937ms)\n✔ guard rejects injected authority: const x = {eventType: ok ? \"APPROVED\" : \"SUBMITTED\"}; (0.3895ms)\n✔ guard rejects injected authority: import {generate} from \"@/lib/ai/curriculum-factory\"; (0.3681ms)\n✔ guard rejects injected authority: const x = require(\"@/lib/curriculum/regenerationQueue\"); (0.5442ms)\n✔ guard rejects injected authority: payload.approved = true; (0.5451ms)\n✔ guard rejects injected authority: payload[\"released\"] = true; (0.2538ms)\n✔ draft status and required future human review are not approval grants (0.4359ms)\nℹ tests 13\nℹ suites 0\nℹ pass 13\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 1377.2012\n"
+    },
+    {
+      "name": "validate:changed --no-types stable source",
+      "exit": 0,
+      "pid": 3064,
+      "diagnostic": "5:31:24 PM [vite] (ssr) warning: invalid import \"../app/api/discussion/threads/[threadId]/${mod}/route\". A file extension must be included in the static part of the import. For example: import(`./foo/${bar}.js`).\n  Plugin: vite:dynamic-import-vars\n  File: C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/sprint7.discussion.test.ts\nWarning: A vi.hoisted() call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.hoisted() call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.mock(\"@/lib/curriculum/mutations/repository\") call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nWarning: A vi.mock(\"@/lib/audit\") call in \"C:/liberia-learn/.task-worktrees/t2-factory-model-proof/__tests__/curriculum-v2/governance-provenance.test.ts\" is not at the top level of the module. Although it appears nested, it will be hoisted and executed before any tests run. Move it to the top level to reflect its actual execution order. This will become an error in a future version.\nSee: https://vitest.dev/guide/mocking/modules#how-it-works\nBrowserslist: browsers data (caniuse-lite) is 9 months old. Please run:\n  npx update-browserslist-db@latest\n  Why you should do it regularly: https://github.com/browserslist/update-db#readme\n",
+      "stdoutTail": "validate:changed source: 07949e23...HEAD\nvalidate:changed files: 18\n  __tests__/factory-authority-guard.test.cjs\n  __tests__/factory-independent-review.test.ts\n  __tests__/factory-model-executors.test.ts\n  __tests__/factory-pinned-provider.test.ts\n  __tests__/factory-proof-cli.test.ts\n  app/api/admin/curriculum/generate-full-pack/route.ts\n  curriculum/factory-model-proof/request.fixture.json\n  docs/qa/FACTORY_MODEL_PROOF_HANDOFF.md\n  lib/ai/pinnedCompletion.ts\n  lib/ai/routedCompletion.ts\n  lib/content-factory/v2/independentReview.ts\n  lib/content-factory/v2/modelExecutors.ts\n  lib/curriculum/review/aiReview.ts\n  lib/curriculum/review/aiReviewPrompts.ts\n  lib/curriculum/v2/pipeline.ts\n  scripts/content-factory-v4/modelProofCli.ts\n  scripts/content-factory-v4/replay-model-proof.cjs\n  scripts/content-factory-v4/run-model-proof.cjs\nAPI route policy audit PASS: 93 changed routes declared; 501 legacy routes frozen at 84dd5417.\n\n RUN  v4.1.9 C:/liberia-learn/.task-worktrees/t2-factory-model-proof\n\n\n Test Files  4 passed (4)\n      Tests  33 passed (33)\n   Start at  17:31:12\n   Duration  7.19s (transform 6.69s, setup 0ms, import 10.93s, tests 1.01s, environment 1ms)\n\n\n RUN  v4.1.9 C:/liberia-learn/.task-worktrees/t2-factory-model-proof\n\n\n Test Files  124 passed (124)\n      Tests  1113 passed (1113)\n   Start at  17:31:43\n   Duration  176.69s (transform 5.94s, setup 0ms, import 92.28s, tests 177.02s, environment 58ms)\n\nvalidate:changed PASS\n"
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 2037,
+  "afterHashes": {
+    "lib/content-factory/v2/modelExecutors.ts": "2506489f1902e1e1484500963d3e5841ee05eee7366339d82146bd72716145ff",
+    "lib/content-factory/v2/independentReview.ts": "79e764b8142b554f6cc638a5c809fa3812bbc80f19aac541c5d6118783e6a731",
+    "lib/curriculum/v2/pipeline.ts": "c614131c78be7e9612d3d11f2a4e6615ac17f2e40c054c6928529f48522c0423",
+    "lib/ai/pinnedCompletion.ts": "1187f017b9fcda26a1ae2f242ebf20f32bbfe7fe165f6966bac6f2aafa90226d",
+    "lib/ai/routedCompletion.ts": "d88894a2d2c72df2ecb329255ce7c0e1002f669448aff9c2401c99b354b01ea7",
+    "lib/curriculum/review/aiReview.ts": "2e9a97c98c8d1a09907f94d3fb85f578dcb9fbccb3877f835bd130800d43dd69",
+    "lib/curriculum/review/aiReviewPrompts.ts": "cb081f420b270adbc70a688a7cc7424d981a22bf4edb9351daa8f023ac7f3bdd",
+    "scripts/content-factory-v4/modelProofCli.ts": "2267cc7338166e96459a5ac79492f7f46f004e9e32357abb5aeeaf720b595525",
+    "scripts/content-factory-v4/run-model-proof.cjs": "434e60e8e6224c15e74138747e7e6474b03361cc031d3de71b0732004211c7a4",
+    "scripts/content-factory-v4/replay-model-proof.cjs": "117d600f819462eb93fd860dc5a1915dce44f1fe162bc617e5274f293c2d7bf2",
+    "__tests__/factory-model-executors.test.ts": "9cbfee325833634613e6d5feee40f265debf64395593d89bc7b49aa8d2d852e0",
+    "__tests__/factory-independent-review.test.ts": "631ef59ef1678652bfb8048f126ac0b1d988923d16176797ff21f9431818588b",
+    "__tests__/factory-proof-cli.test.ts": "bc0b8d1e1db7cd9f8d3531a1aecfb6537688f70b843ebd8750b6262b4bb275cf",
+    "__tests__/factory-pinned-provider.test.ts": "ad90f56b6ddb4665cd58491615bd38cda84b871f82ed9687a11b7b11b481953a",
+    "__tests__/factory-authority-guard.test.cjs": "2aabc4361dd7cbd1a42d57117c179799d2ef26039c776be474ea62cbcb3bcf97"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T22-34-41-245Z-T2-OFFLINE-20261105"
+  }
+}

@@ -127,6 +127,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "warm-topic-sentence",
@@ -135,16 +136,6 @@
               "It tells the main idea of the paragraph",
               "It gives the last small detail",
               "It always asks the reader a question"
-            ],
-            "correctIndex": 0,
-            "feedback": {
-              "correct": "Yes. The topic sentence tells the reader what the whole paragraph is about, usually at the start.",
-              "incorrect": "Details support the main idea. The topic sentence states the main idea itself, usually first."
-            },
-            "optionFeedback": [
-              "Yes. The topic sentence tells the reader what the whole paragraph is about, usually at the start.",
-              "Details support the main idea. The topic sentence states the main idea itself, usually first.",
-              "A question can be a hook, but a topic sentence states the paragraph's main idea."
             ]
           },
           {
@@ -154,16 +145,6 @@
               "School gardens are the best thing a school can have.",
               "Cassava leaves are grown and eaten in many parts of Liberia.",
               "Everyone loves working in the garden."
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. This can be checked, so it is a fact.",
-              "incorrect": "'The best' is a judgement, so this is an opinion. People could disagree."
-            },
-            "optionFeedback": [
-              "'The best' is a judgement, so this is an opinion. People could disagree.",
-              "Yes. This can be checked, so it is a fact.",
-              "This is an opinion about how people feel, and it is not true of everyone."
             ]
           }
         ]
@@ -377,6 +358,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "thesis-strongest",
@@ -386,17 +368,6 @@
               "Some schools in Liberia have gardens.",
               "Every school in Liberia should have a school garden because gardens teach farming skills and provide fresh food.",
               "I will write about gardens in this essay."
-            ],
-            "correctIndex": 2,
-            "feedback": {
-              "correct": "Yes. It is a claim someone could disagree with, it is specific, and it names two reasons.",
-              "incorrect": "This is only a topic. It does not say what you think about gardens."
-            },
-            "optionFeedback": [
-              "This is only a topic. It does not say what you think about gardens.",
-              "This is a fact. Nobody would argue about it, so there is nothing to prove.",
-              "Yes. It is a claim someone could disagree with, it is specific, and it names two reasons.",
-              "This announces the topic but makes no claim."
             ]
           },
           {
@@ -406,16 +377,6 @@
               "Monrovia is the capital of Liberia.",
               "Students should have 30 minutes of reading time every school day because it builds vocabulary and confidence.",
               "Many students go to school."
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. Some people might say the time is needed for other subjects, so this claim can be argued.",
-              "incorrect": "This is a fact that can be checked. It cannot be argued."
-            },
-            "optionFeedback": [
-              "This is a fact that can be checked. It cannot be argued.",
-              "Yes. Some people might say the time is needed for other subjects, so this claim can be argued.",
-              "This is a general fact, not a claim to argue."
             ]
           }
         ]
@@ -574,6 +535,7 @@
       },
       "interaction": {
         "kind": "MULTIPLE_CHOICE",
+        "feedbackAuthority": "SERVER_REQUIRED",
         "items": [
           {
             "id": "check-best-evidence",
@@ -583,17 +545,6 @@
               "At Musu's school, the agriculture club's greens and pepper were used in school lunches for a week last term.",
               "Gardens are good, and everyone knows it.",
               "Many countries have gardens."
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. It is specific and it proves this exact reason: the garden added vegetables to school meals. In your own essay, use a real example like this from your school or community.",
-              "incorrect": "This may be true, but it is about beauty, not school meals. It does not prove this reason."
-            },
-            "optionFeedback": [
-              "This may be true, but it is about beauty, not school meals. It does not prove this reason.",
-              "Yes. It is specific and it proves this exact reason: the garden added vegetables to school meals. In your own essay, use a real example like this from your school or community.",
-              "This is an opinion repeated, not evidence. The reader cannot check it.",
-              "This is too vague and says nothing about school meals."
             ]
           },
           {
@@ -603,16 +554,6 @@
               "Nothing. It is a strong argument.",
               "It repeats the claim instead of giving a real reason.",
               "The sentence is too long."
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. A reason answers 'why?' with new information, such as 'because gardens give schools fresh food'.",
-              "incorrect": "Look again: the reason only repeats the claim. It never says what the garden does."
-            },
-            "optionFeedback": [
-              "Look again: the reason only repeats the claim. It never says what the garden does.",
-              "Yes. A reason answers 'why?' with new information, such as 'because gardens give schools fresh food'.",
-              "Length is not the problem. The reason says nothing new."
             ]
           },
           {
@@ -622,16 +563,6 @@
               "To show the writer has changed their mind.",
               "To answer a likely objection, which makes the argument stronger.",
               "To make the essay longer."
-            ],
-            "correctIndex": 1,
-            "feedback": {
-              "correct": "Yes. Answering the strongest objection shows you have thought it through.",
-              "incorrect": "The writer keeps their claim. They mention the other side in order to answer it."
-            },
-            "optionFeedback": [
-              "The writer keeps their claim. They mention the other side in order to answer it.",
-              "Yes. Answering the strongest objection shows you have thought it through.",
-              "Length is not the goal. Answering an objection makes the argument harder to reject."
             ]
           }
         ]

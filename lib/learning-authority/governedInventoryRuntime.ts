@@ -47,7 +47,9 @@ export function resolveInventoryActivity(inventory: GovernedCellInventory, itemI
 
 /** Orchestrator candidate ids (`<bindingId>:<context>`) for every governed activity. */
 export function inventoryCandidateIds(inventory: GovernedCellInventory): readonly string[] {
-  return Object.freeze(inventory.activities.map((activity) => `${activity.bindingId}:${activity.evidenceType.toLowerCase()}`).sort());
+  // END_OF_LESSON work is delivered inside its lesson, never recommended on its own (Q4 a1).
+  return Object.freeze(inventory.activities.filter((activity) => !activity.evidenceType.startsWith("END_OF_LESSON"))
+    .map((activity) => `${activity.bindingId}:${activity.evidenceType.toLowerCase()}`).sort());
 }
 
 export type ObjectiveResolution =
