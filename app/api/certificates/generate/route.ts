@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=own-record-or-school-admin; rationale=a learner may create only their own certificate, a school administrator only for a learner of their own school, and a platform administrator for any learner.
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
