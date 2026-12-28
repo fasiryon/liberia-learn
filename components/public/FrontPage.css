@@ -23,12 +23,6 @@
 .fp-words { display: grid; gap: 18px; align-content: center; justify-items: start; padding: clamp(24px,4vw,52px); }
 .fp-hero .fp-button { border-color: #1a1a18; }
 .fp-hero .fp-main { background: #1a1a18; color: #f5f0e8; }
-.fp-try { overflow: hidden; background: #cfe3d2; }
-.fp-try svg { display: block; width: 100%; height: 270px; overflow: visible; }
-.fp-controls { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; margin: 0 16px 16px; padding: 14px 18px; border-radius: 20px; background: #fffdf9; color-scheme: light; }
-.fp-controls label { font-size: 16px; font-weight: 600; }
-.fp-controls input { display: block; width: 100%; height: 44px; accent-color: #1a1a18; }
-.fp-controls p { grid-column: 1 / -1; font-size: 18px; }
 .fp-people { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
 .fp h2 + .fp-people { margin-top: 14px; }
 .fp-people a { display: grid; gap: 6px; align-content: start; height: 100%; padding: 12px 12px 20px; border-radius: 24px; background: var(--ll-surface); transition: transform .2s; }
@@ -58,7 +52,6 @@
 @media (max-width:560px) {
   .fp-header a[href="/moe/login"] { display: none; } .fp-ministry { display: flex; align-items: center; min-height: 44px; margin-top: 10px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
   .fp-words .fp-row, .fp-words .fp-button { width: 100%; }
-  .fp-try svg { height: 200px; } .fp-controls { margin: 0 10px 10px; padding: 12px 14px; }
   .fp-people { gap: 10px; } .fp-people a { padding: 8px 8px 14px; border-radius: 20px; } .fp-people svg { margin-bottom: 4px; } .fp-people p { display: none; } .fp h3 { font-size: 17px; }
 }
 @media (prefers-reduced-motion:reduce) { .fp-people a { transition: none; } .fp-people a:hover { transform: none; } }

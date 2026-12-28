@@ -21,13 +21,16 @@ describe("public front page", () => {
     expect(host.querySelectorAll("h1")).toHaveLength(1);
   });
 
-  it("works out the fence when the garden changes", async () => {
+  it("shows the map of Liberia with its message, and says that it is a goal", async () => {
     await show();
-    expect(host.querySelector(".fp-controls p")?.textContent).toBe("Boima needs 26 m of fence.");
-    const length = host.querySelector<HTMLInputElement>(".fp-controls input")!;
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(length, "6"); length.dispatchEvent(new Event("input", { bubbles: true })); });
-    expect(host.querySelector(".fp-controls p")?.textContent).toBe("Boima needs 22 m of fence.");
-    expect(host.querySelector(".fp-try svg")?.getAttribute("aria-label")).toContain("6 metres long and 5 metres wide");
+    const map = host.querySelector(".fp-hero .vm")!;
+    expect(host.querySelector("h1")?.textContent).toBe("Liberia learns by doing.");
+    expect(map.querySelectorAll("path[data-county]")).toHaveLength(15);
+    expect([...map.querySelectorAll(".vm-journey li")].map((stage) => stage.textContent)).toEqual(["Primary", "Junior High", "WAEC", "Graduation"]);
+    expect(map.querySelector(".vm-line")?.textContent).toBe("Every county. Every classroom. One standard.");
+    expect(map.textContent).toContain("our goal, not a map of the schools we work in today");
+    expect(map.textContent).toContain("geoBoundaries, CC BY 3.0 IGO");
+    expect(host.querySelector("input")).toBeNull();
   });
 
   it("loads the film only when it is asked for", async () => {
