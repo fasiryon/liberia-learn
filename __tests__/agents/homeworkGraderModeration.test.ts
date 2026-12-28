@@ -6,7 +6,7 @@ const { mockPrisma, mockModerateText, mockEnqueueEscalation } = vi.hoisted(() =>
     agentTask: { create: vi.fn(), update: vi.fn() },
     agentMetric: { create: vi.fn() },
     systemEvent: { create: vi.fn() },
-    homeworkSubmission: { findUnique: vi.fn(), update: vi.fn() },
+    homeworkSubmission: { findUnique: vi.fn(), updateMany: vi.fn() },
   },
   mockModerateText: vi.fn(async (): Promise<{ verdict: "SAFE" | "UNSAFE" | "UNCERTAIN"; reason?: string }> => ({
     verdict: "SAFE",
@@ -27,6 +27,7 @@ const AGENT = { id: "agent-1" };
 const TASK = { id: "task-1" };
 const SUBMISSION = {
   id: "sub-1",
+  submittedAt: new Date("2026-11-05T10:00:00.000Z"),
   answers: [{ answer: "The mitochondria is the powerhouse of the cell." }],
   Homework: { title: "Biology HW", instructions: "Answer the questions.", questions: [{ text: "What is the mitochondria?" }] },
   Student: { id: "student-1", user: { id: "user-1" } },
@@ -53,13 +54,13 @@ describe("HomeworkGrader.gradeSubmission (NR-9.6 moderation)", () => {
         questions: [{ questionIndex: 0, score: 1, maxScore: 1, feedback: "Correct." }],
       }),
     });
-    mockPrisma.homeworkSubmission.update.mockResolvedValue({ id: "sub-1" });
+    mockPrisma.homeworkSubmission.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await HomeworkGrader.gradeSubmission("sub-1");
 
     expect(result.overallScore).toBe(85);
-    expect(mockPrisma.homeworkSubmission.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ aiScore: 85 }) })
+    expect(mockPrisma.homeworkSubmission.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "sub-1", teacherScore: null, aiReviewed: false, submittedAt: SUBMISSION.submittedAt, answers: { equals: SUBMISSION.answers } }, data: expect.objectContaining({ aiScore: 85 }) })
     );
     expect(mockEnqueueEscalation).not.toHaveBeenCalled();
   });
@@ -93,7 +94,7 @@ describe("HomeworkGrader.gradeSubmission (NR-9.6 moderation)", () => {
 
     await expect(HomeworkGrader.gradeSubmission("sub-1")).rejects.toThrow("content_moderation_blocked_output");
 
-    expect(mockPrisma.homeworkSubmission.update).not.toHaveBeenCalled();
+    expect(mockPrisma.homeworkSubmission.updateMany).not.toHaveBeenCalled();
     expect(mockEnqueueEscalation).toHaveBeenCalledWith(
       expect.objectContaining({ priority: "HIGH", userId: "user-1" })
     );

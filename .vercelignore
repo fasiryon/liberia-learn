@@ -32,6 +32,12 @@ docs/audits
 docs/security
 scripts/e2e
 scripts/preview
+# Command-line tools that use test files. The website never loads them.
+scripts/content-factory-v4/benchmarkB0.ts
+scripts/content-factory-v4/modelProofCli.ts
+scripts/content-factory-v4/modelProofHarness.ts
+scripts/content-factory-v4/replay-model-proof.cjs
+scripts/content-factory-v4/run-model-proof.cjs
 # Only these existing filesystem-backed curriculum inputs are runtime inputs.
 artifacts/*
 !artifacts/curriculum-cleanup-v1

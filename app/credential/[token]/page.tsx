@@ -26,7 +26,7 @@ export default async function CredentialVerifyPage({
             <>
               <div className="mt-3 flex items-center gap-2">
                 <span className="text-2xl">✓</span>
-                <h1 className="text-2xl font-semibold text-emerald-400">This credential is authentic</h1>
+                <h1 className="text-2xl font-semibold text-emerald-400">This record was made by LiberiaLearn</h1>
               </div>
               <div className="mt-6 space-y-3 text-sm">
                 <p>
@@ -57,7 +57,7 @@ export default async function CredentialVerifyPage({
                   </span>
                 </p>
                 <p className="mt-4 text-xs text-[var(--ll-text-muted)]">
-                  Issued by LiberiaLearn on behalf of the Liberia Ministry of Education.
+                  Made by LiberiaLearn from this student&apos;s work on LiberiaLearn. It is not a school transcript.
                 </p>
               </div>
             </>
@@ -69,7 +69,7 @@ export default async function CredentialVerifyPage({
               </div>
               <p className="mt-4 text-sm text-[var(--ll-text-muted)]">
                 This link may have expired or the credential does not exist. Contact the issuing school to
-                obtain an updated transcript.
+                get a new one.
               </p>
             </>
           )}

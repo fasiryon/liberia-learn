@@ -17,12 +17,14 @@ export type HomeworkReviewRow = {
   studentId?: string;
   studentName?: string | null;
   submittedAt?: string;
+  /** The name of these exact answers. Sent back with the mark, so it is saved only for them. */
+  seenWork?: string;
   ai: ProvisionalAiScore | null;
   official: OfficialTeacherScore | null;
   /** The official revision (latest homework.grade.official audit id; null before any official mark). */
   revision?: string | null;
 };
-export type GradeRequest = { url: string; body: { submissionId: string; teacherScore: number; teacherNotes: string | null; expectedTeacherScore: number | null; expectedRevision: string | null } };
+export type GradeRequest = { url: string; body: { submissionId: string; teacherScore: number; teacherNotes: string | null; expectedTeacherScore: number | null; expectedRevision: string | null; seenWork: string | null } };
 
 /** aiFeedback is Json: a string, or an object carrying `feedback`. Anything else is not shown. */
 export function aiFeedbackText(value: unknown): string | null {
@@ -35,7 +37,7 @@ export function aiFeedbackText(value: unknown): string | null {
 export function approveAiSuggestionRequest(row: HomeworkReviewRow): GradeRequest {
   if (!row.ai || !Number.isFinite(row.ai.score)) throw new Error("No AI suggestion to approve");
   const teacherScore = Math.min(100, Math.max(0, Math.round(row.ai.score)));
-  return { url: GRADE_ROUTE, body: { submissionId: row.submissionId, teacherScore, teacherNotes: row.official?.notes ?? null, expectedTeacherScore: row.official?.score ?? null, expectedRevision: row.revision ?? null } };
+  return { url: GRADE_ROUTE, body: { submissionId: row.submissionId, teacherScore, teacherNotes: row.official?.notes ?? null, expectedTeacherScore: row.official?.score ?? null, expectedRevision: row.revision ?? null, seenWork: row.seenWork ?? null } };
 }
 
 /** The teacher's own score, 0..100, with optional notes. */
@@ -44,5 +46,5 @@ export function overrideRequest(row: HomeworkReviewRow, score: string, notes: st
   const teacherScore = /^\d{1,3}(\.\d+)?$/.test(trimmed) ? Number(trimmed) : NaN;
   if (!Number.isFinite(teacherScore) || teacherScore < 0 || teacherScore > 100) throw new Error("Score must be a number between 0 and 100.");
   const cleanNotes = notes.trim();
-  return { url: GRADE_ROUTE, body: { submissionId: row.submissionId, teacherScore, teacherNotes: cleanNotes ? cleanNotes.slice(0, 2000) : null, expectedTeacherScore: row.official?.score ?? null, expectedRevision: row.revision ?? null } };
+  return { url: GRADE_ROUTE, body: { submissionId: row.submissionId, teacherScore, teacherNotes: cleanNotes ? cleanNotes.slice(0, 2000) : null, expectedTeacherScore: row.official?.score ?? null, expectedRevision: row.revision ?? null, seenWork: row.seenWork ?? null } };
 }

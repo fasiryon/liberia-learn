@@ -1,0 +1,35 @@
+{
+  "name": "factory-recorded-fixture-2026-11-05T22-35-49-285Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "lib/content-factory/v2/modelExecutors.ts": "2506489f1902e1e1484500963d3e5841ee05eee7366339d82146bd72716145ff",
+    "scripts/content-factory-v4/modelProofCli.ts": "2267cc7338166e96459a5ac79492f7f46f004e9e32357abb5aeeaf720b595525"
+  },
+  "checks": [
+    {
+      "name": "Record mocked Grade 4 candidate and separate review fixture",
+      "exit": 0,
+      "pid": 22640,
+      "diagnostic": "{\"byteIdentical\":true,\"liveModelCalls\":0,\"mode\":\"FIXTURE\",\"factoryStatus\":\"REVISION_REQUIRED\"}\n",
+      "stdoutTail": "{\"byteIdentical\":true,\"liveModelCalls\":0,\"mode\":\"FIXTURE\",\"factoryStatus\":\"REVISION_REQUIRED\"}\n"
+    },
+    {
+      "name": "Keyless byte-identical replay",
+      "exit": 0,
+      "pid": 21532,
+      "diagnostic": "{\"byteIdentical\":true,\"liveModelCalls\":0,\"mode\":\"FIXTURE\",\"factoryStatus\":\"REVISION_REQUIRED\"}\n",
+      "stdoutTail": "{\"byteIdentical\":true,\"liveModelCalls\":0,\"mode\":\"FIXTURE\",\"factoryStatus\":\"REVISION_REQUIRED\"}\n"
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 1890,
+  "afterHashes": {
+    "lib/content-factory/v2/modelExecutors.ts": "2506489f1902e1e1484500963d3e5841ee05eee7366339d82146bd72716145ff",
+    "scripts/content-factory-v4/modelProofCli.ts": "2267cc7338166e96459a5ac79492f7f46f004e9e32357abb5aeeaf720b595525"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T22-36-13-654Z-T2-OFFLINE-20261105"
+  }
+}

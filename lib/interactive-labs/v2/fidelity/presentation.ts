@@ -2,6 +2,7 @@
 // state, so animation always reflects simulation state instead of playing canned motion.
 import type { CameraConstraints, CameraPreset, FidelityState, FlowDefinition, HighFidelitySpec } from "./types";
 import type { ItemSpin, RenderItem, RenderList } from "./renderList";
+import { extensions } from "./extensions";
 import { clamp, distance, lerp, lerpVec3, multiply, rotate, transformPoint, translate, type Mat4, type Vec3 } from "./math";
 
 export type CameraPose = { target: Vec3; distance: number; yaw: number; pitch: number };
@@ -43,7 +44,8 @@ export function spinMatrix(spin: ItemSpin, timeSeconds: number, reducedMotion: b
 
 /** Same bounded motion for geometry, labels and picking on every renderer. */
 export function animatedMatrix(item: RenderItem, timeSeconds: number, reducedMotion: boolean): Mat4 {
-  const base = item.spin ? spinMatrix(item.spin, timeSeconds, reducedMotion) : item.matrix;
+  const still = item.spin ? spinMatrix(item.spin, timeSeconds, reducedMotion) : item.matrix;
+  const base = item.pulse && !reducedMotion ? extensions.pulseMatrix!(item.pulse, still, timeSeconds) : still;
   const motion = item.translation;
   if (!motion || reducedMotion || motion.frequency === 0) return base;
   const time = Number.isFinite(timeSeconds) ? Math.max(0, timeSeconds) : 0;
@@ -57,14 +59,14 @@ export function animatedMatrix(item: RenderItem, timeSeconds: number, reducedMot
 }
 
 export function hasTranslationMotion(list: RenderList): boolean {
-  return list.items.some(item => item.translation && item.translation.frequency > 0 && item.translation.amplitude.some(a => a > 0));
+  return list.items.some(item => !!item.pulse || item.translation && item.translation.frequency > 0 && item.translation.amplitude.some(a => a > 0));
 }
 
 export function presentRenderList(list: RenderList, time: number, reducedMotion: boolean): RenderList {
   return { ...list, items: list.items.map(item => {
-    if (!item.translation && !item.spin) return item;
+    if (!item.translation && !item.spin && !item.pulse) return item;
     const matrix = animatedMatrix(item, time, reducedMotion);
-    return { ...item, matrix, center: transformPoint(matrix, [0, 0, 0]) };
+    return { ...item, matrix, restMatrix: item.matrix, center: transformPoint(matrix, [0, 0, 0]) };
   }) };
 }
 
@@ -96,7 +98,7 @@ export function flowPoints(flow: FlowDefinition): Vec3[] {
   const cached = flowPointCache.get(flow);
   if (cached) return cached;
   const points = flow.nodes.map((node) => node.position);
-  const path = flow.closedLoop && points.length > 1 ? [...points, points[0]] : points;
+  const path = flow.path ?? (flow.closedLoop && points.length > 1 ? [...points, points[0]] : points);
   flowPointCache.set(flow, path);
   return path;
 }

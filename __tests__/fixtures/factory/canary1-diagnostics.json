@@ -1,0 +1,100 @@
+{
+ "source": "canary-1 proof.json (sha256 24d03bc3bc5706e1e3e27fdcd4992e47fa3eefa3ead3b57aba82184f8524b1d9); diagnostic subset, no model content",
+ "status": "FAILED",
+ "artifacts": 0,
+ "responsesRetained": 2,
+ "events": [
+  {
+   "role": "CURRICULUM_ARCHITECT",
+   "attempt": 1,
+   "status": "STARTED",
+   "error": null
+  },
+  {
+   "role": "CURRICULUM_ARCHITECT",
+   "attempt": 1,
+   "status": "RETRY_REQUIRED",
+   "error": "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"role\",\n      \"objectiveIds\",\n      \"dependsOn\",\n      \"audience\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"role\\\", \\\"objectiveIds\\\", \\\"dependsOn\\\", \\\"audience\\\"\"\n  }\n]"
+  },
+  {
+   "role": "CURRICULUM_ARCHITECT",
+   "attempt": 2,
+   "status": "STARTED",
+   "error": null
+  },
+  {
+   "role": "CURRICULUM_ARCHITECT",
+   "attempt": 2,
+   "status": "FAILED",
+   "error": "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"scaffold\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key: \\\"scaffold\\\"\"\n  }\n]"
+  }
+ ],
+ "resources": [
+  {
+   "id": "g4-frac-obj4-lesson",
+   "kind": "LESSON",
+   "role": "LESSON_AUTHOR",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-classwork",
+   "kind": "CLASSWORK",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-quiz",
+   "kind": "QUIZ",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-quiz-followup",
+   "kind": "QUIZ",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-homework",
+   "kind": "HOMEWORK",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-retention",
+   "kind": "RETENTION",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-transfer",
+   "kind": "TRANSFER",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-extension",
+   "kind": "EXTENSION",
+   "role": "ASSESSMENT_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-teacher-guide",
+   "kind": "TEACHER_GUIDE",
+   "role": "PROJECT_PRACTICAL_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-answer-key",
+   "kind": "ANSWER_KEY",
+   "role": "PROJECT_PRACTICAL_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  },
+  {
+   "id": "g4-frac-obj4-rubric",
+   "kind": "RUBRIC",
+   "role": "PROJECT_PRACTICAL_DESIGNER",
+   "audience": "REVIEWER_ONLY"
+  }
+ ]
+}

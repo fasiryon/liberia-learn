@@ -1,0 +1,6 @@
+{
+  "schema": "factory-cos-argv-comparison/1",
+  "generationMatches": true,
+  "replayMatches": true,
+  "liveModelCalls": 0
+}

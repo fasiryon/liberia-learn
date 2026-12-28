@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { lessonDeepV300 } from "@/lib/ai/prompts/archive/lesson.deep/3.0.0";
+import { lessonDeepV301 } from "@/lib/ai/prompts/archive/lesson.deep/3.0.1";
 
 export type PromptMetadata = {
   key: string;
@@ -470,7 +471,9 @@ registerPromptDefinition({
   ].join("\n"),
 });
 
-registerPromptDefinition(lessonDeepV300);
+registerPromptDefinition(lessonDeepV300); // frozen; retrievable by exact version
+// 3.0.1 = 3.0.0 with its mis-decoded text repaired (exact inverse only); registered last, so it is the current version.
+registerPromptDefinition(lessonDeepV301);
 
 registerPromptDefinition({
   key: "student.tutor.system",

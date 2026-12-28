@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "factory-model-fixture/1.0.0",
+  "order": "GO-G04-P1-MATH-U1",
+  "expectedCandidateSha256": "ea094fe08ccb4405d2df8967992ec0a515070198bf12a05f85d47b9255a0698c",
+  "origin": "EXISTING_RECIPE_MOCK_RESPONSE_NO_LIVE_CALL"
+}

@@ -4,6 +4,7 @@ import { requireTenant } from "@/lib/tenant";
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { HOMEWORK_MARKED, recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 
 export async function POST(req: Request) {
   try {
@@ -47,24 +48,8 @@ export async function POST(req: Request) {
     }
   }
 
-  await prisma.homeworkSubmission.upsert({
-    where: {
-      homeworkId_studentId: {
-        homeworkId,
-        studentId: student.id,
-      },
-    },
-    create: {
-      homeworkId,
-      studentId: student.id,
-      answers,
-      submittedAt: new Date(),
-    },
-    update: {
-      answers,
-      submittedAt: new Date(),
-    },
-  });
+  const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, answers });
+  if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
   return NextResponse.redirect(destination);
   } catch (error: unknown) {

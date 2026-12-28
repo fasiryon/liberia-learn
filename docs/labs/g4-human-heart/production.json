@@ -1,0 +1,89 @@
+{
+  "recordVersion": "lab-production-record/1.0.0",
+  "labId": "g4-human-heart",
+  "labVersion": "1.0.0",
+  "tier": "DERIVATIVE",
+  "tierReason": "Same heart and engine features as g9-human-heart, in Grade 4 words.",
+  "status": "DRAFT",
+  "authority": {
+    "governedObjective": false,
+    "objectiveIds": [
+      "g4-science-u1-human-body-heart"
+    ],
+    "note": "Proposed objective only. No academic approval, official evidence or release."
+  },
+  "design": {
+    "pedagogyBrief": "docs/labs/g9-human-heart/DESIGN.md",
+    "storyboard": "docs/labs/g9-human-heart/DESIGN.md",
+    "simulationSpec": "docs/labs/g9-human-heart/DESIGN.md",
+    "assetSpec": "docs/labs/g9-human-heart/DESIGN.md"
+  },
+  "assets": [
+    {
+      "id": "heart-high",
+      "componentIds": [
+        "*"
+      ],
+      "kind": "gltf",
+      "license": "CC-BY-4.0",
+      "provenance": "Human Reference Atlas male heart v1.3 and blood vasculature v1.3 (HuBMAP), by Kristen Browne and Heidi Schlehlein. Simplified, grouped and coloured by scripts/labs/bake-human-heart.mjs.",
+      "bytes": 532904,
+      "profiles": [
+        "HIGH"
+      ],
+      "maxTexturePx": 0
+    },
+    {
+      "id": "heart-standard",
+      "componentIds": [
+        "*"
+      ],
+      "kind": "gltf",
+      "license": "CC-BY-4.0",
+      "provenance": "Human Reference Atlas male heart v1.3 and blood vasculature v1.3 (HuBMAP), by Kristen Browne and Heidi Schlehlein. Simplified, grouped and coloured by scripts/labs/bake-human-heart.mjs.",
+      "bytes": 328096,
+      "profiles": [
+        "STANDARD"
+      ],
+      "maxTexturePx": 0
+    },
+    {
+      "id": "heart-low",
+      "componentIds": [
+        "*"
+      ],
+      "kind": "gltf",
+      "license": "CC-BY-4.0",
+      "provenance": "Human Reference Atlas male heart v1.3 and blood vasculature v1.3 (HuBMAP), by Kristen Browne and Heidi Schlehlein. Simplified, grouped and coloured by scripts/labs/bake-human-heart.mjs.",
+      "bytes": 121030,
+      "profiles": [
+        "LOW",
+        "HIGH",
+        "STANDARD"
+      ],
+      "maxTexturePx": 0
+    }
+  ],
+  "rounds": [],
+  "disagreements": [],
+  "runtimeExtensions": [
+    {
+      "id": "scanned-specimens",
+      "capability": "Scanned shapes, living surface finishes, a pulse, slices, scene views and a warm backdrop",
+      "proposal": "docs/architecture/runtime-extensions/scanned-specimens.md",
+      "status": "IMPLEMENTED",
+      "reviewers": [],
+      "tests": "__tests__/interactive-labs/human-heart.test.ts"
+    }
+  ],
+  "tradeoffs": [
+    {
+      "what": "Each beat pumps a fixed 70 mL",
+      "why": "It keeps the sum a Grade 9 pupil can do. The lab states that real hearts pump more per beat in hard exercise."
+    },
+    {
+      "what": "The 2D view fades the walls instead of cutting them",
+      "why": "It draws flat outlines. A pupil on that view reads which wall is thicker in the part's description, not in the picture. Every check still works."
+    }
+  ]
+}

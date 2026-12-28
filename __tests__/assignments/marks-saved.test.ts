@@ -21,6 +21,7 @@ vi.mock("@/lib/guardian/sms-service", () => ({ sendGuardianSMS: sent.sms }));
 vi.mock("@/lib/autonomous/signals/productSignalService", () => ({ logProductSignal: vi.fn(async () => undefined) }));
 vi.mock("@/lib/sms", () => ({ sendSMS: vi.fn(async () => ({ ok: true })) }));
 
+import { assignmentWork } from "@/lib/gam/seenWork";
 import { PATCH as gradeByAssignment } from "@/app/api/teacher/assignments/[id]/grade/route";
 import { POST as gradeSubmission } from "@/app/api/teacher/assignments/submissions/[submissionId]/grade/route";
 import { POST as approve } from "@/app/api/teacher/assignments/submissions/[submissionId]/approve/route";
@@ -29,11 +30,14 @@ import { POST as smsReply } from "@/app/api/webhooks/sms-reply/route";
 
 const Class = { schoolId: "school", teacherId: "teacher", name: "7A", subject: "MATH", School: { name: "School" } };
 const row = (extra: object = {}) => ({
-  id: "sub", assignmentId: "work", aiGrade: 85, aiFeedback: "Good", aiRationale: "Clear steps.",
+  id: "sub", assignmentId: "work", ...READ, aiGrade: 85, aiFeedback: "Good", aiRationale: "Clear steps.",
   Assignment: { id: "work", title: "Fractions", points: 20, classId: "class", contentId: null, Class },
   Student: { id: "pupil", user: { id: "pupil-user", name: "Pupil", email: null }, guardians: [{ guardianId: "guardian" }] }, ...extra,
 });
-const post = (body: unknown) => new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) });
+const READ = { turnedInAt: new Date("2027-01-12T09:00:00.000Z"), content: "What the teacher read" }, SEEN = assignmentWork(READ);
+/** Work sent from a device carries the device's time, so new text can have the time of the old one. */
+const REPLACED: [string, object][] = [["later", { turnedInAt: new Date("2027-01-12T10:00:00.000Z"), content: "New text" }], ["with the same hand-in time", { ...READ, content: "New text" }]];
+const post = (body: object) => new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify({ seenWork: SEEN, ...body }) });
 const saved = () => [...db.update.mock.calls, ...db.updateMany.mock.calls].map(([call]) => call.data.score);
 
 beforeEach(() => {
@@ -87,12 +91,47 @@ describe("a mark changed since the page was opened", () => {
     db.find.mockResolvedValue(row({ score: null }));
     db.update.mockRejectedValue(Object.assign(new Error("gone"), { code: "P2025" }));
     expect((await send(null)).status).toBe(409);
-    expect(db.update.mock.calls[0][0].where).toEqual({ id: "sub", score: null });
+    expect(db.update.mock.calls[0][0].where).toEqual({ id: "sub", score: null, ...READ });
     expect(sent.graded).not.toHaveBeenCalled();
   });
   it("is saved when nothing changed", async () => {
     db.find.mockResolvedValue(row({ score: 15 }));
     expect((await send(15)).status).toBe(200);
+  });
+});
+
+describe("work replaced after the page was opened", () => {
+  const at = { params: { submissionId: "sub" } };
+  const saves: [string, () => Promise<Response>][] = [
+    ["the marking page", () => gradeSubmission(post({ grade: 12, feedback: "Good work", expectedScore: null }), at)],
+    ["the assignments page", () => gradeByAssignment(post({ grade: 12, feedback: "Good work" }), { params: { id: "sub" } })],
+    ["the suggestion", () => approve(post({ expectedMark: 17 }), at)],
+  ];
+  it.each(saves.flatMap(([name, save]) => REPLACED.map(([when, work]) => [name, when, save, work] as const)))("is not marked: %s, replaced %s", async (_name, _when, save, work) => {
+    db.find.mockResolvedValue(row({ score: null, ...work }));
+    const response = await save();
+    expect([response.status, (await response.json()).code]).toEqual([409, "WORK_CHANGED"]);
+    expect(saved()).toEqual([]);
+  });
+  it.each(saves)("is not marked when it is replaced while saving: %s", async (_name, save) => {
+    db.find.mockResolvedValueOnce(row({ score: null })).mockResolvedValue(row({ score: null, ...REPLACED[1][1] }));
+    db.update.mockRejectedValue(Object.assign(new Error("gone"), { code: "P2025" }));
+    db.updateMany.mockResolvedValue({ count: 0 });
+    expect((await save()).status).toBe(409);
+    expect([...db.update.mock.calls, ...db.updateMany.mock.calls][0][0].where).toMatchObject(READ);
+    expect([sent.graded, sent.push, sent.sms, sent.inbox].flatMap((spy) => spy.mock.calls)).toEqual([]);
+  });
+  it("in bulk, stays waiting", async () => {
+    db.many.mockResolvedValue([row(), row({ id: "replaced", ...REPLACED[1][1] }), row({ id: "unsaid" })]);
+    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, replaced: 17, unsaid: 17 }, seenWork: { sub: SEEN, replaced: SEEN } }));
+    expect(await response.json()).toMatchObject({ approvedIds: ["sub"], waiting: 2 });
+    expect(db.updateMany.mock.calls.map(([call]) => call.where)).toEqual([{ id: "sub", teacherApproved: false, aiGrade: 85, ...READ }]);
+  });
+  it.each(saves.slice(0, 2))("a page that does not say what it showed is asked to reload: %s", async (name) => {
+    const old = post({ grade: 12, feedback: "Good work", seenWork: undefined });
+    const response = name === "the marking page" ? await gradeSubmission(old, at) : await gradeByAssignment(old, { params: { id: "sub" } });
+    expect([response.status, (await response.json()).error]).toEqual([400, "Reload the page, read the work and mark it again."]);
+    expect(saved()).toEqual([]);
   });
 });
 
@@ -122,7 +161,7 @@ describe("approving the software's suggestion", () => {
 
   it("in bulk, saves each shown mark, and leaves placeholders and changed ones waiting", async () => {
     db.many.mockResolvedValue([row(), row({ id: "blocked", aiGrade: 50 }), row({ id: "changed", aiGrade: 40 }), row({ id: "late", aiGrade: 90 })]);
-    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, blocked: 10, changed: 9 } }));
+    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, blocked: 10, changed: 9 }, seenWork: { sub: SEEN, blocked: SEEN, changed: SEEN } }));
     expect(await response.json()).toEqual({ ok: true, approved: 1, approvedIds: ["sub"], waiting: 3, changed: 0 });
     const writes = [...db.update.mock.calls, ...db.updateMany.mock.calls].map(([call]) => call);
     expect(JSON.stringify(writes)).not.toMatch(/blocked|changed|late/);
@@ -148,7 +187,7 @@ describe("work marked by hand while a suggestion is being approved", () => {
     const other = { id: "pupil-2", user: { id: "pupil-user-2", name: "Second", email: null }, guardians: [{ guardianId: "guardian-2" }] };
     db.many.mockResolvedValue([row(), row({ id: "typed", Student: other })]);
     marked("typed");
-    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, typed: 17 } }));
+    const response = await approveAll(post({ assignmentId: "work", marks: { sub: 17, typed: 17 }, seenWork: { sub: SEEN, typed: SEEN } }));
     expect(await response.json()).toEqual({ ok: true, approved: 1, approvedIds: ["sub"], waiting: 0, changed: 1 });
     expect(db.update).not.toHaveBeenCalled();
     expect(sent.push).toHaveBeenCalledTimes(1);

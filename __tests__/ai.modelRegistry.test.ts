@@ -69,8 +69,9 @@ describe("model registry", () => {
     expect(found).toEqual(KNOWN);
   });
 });
-// A comment in the first, and a record of which model wrote an old lesson in the second.
-const KNOWN = ["lib/ai/modelRegistry.ts", "lib/curriculum/generateLessonV2.ts", "lib/curriculum/v2/g7NativeLegacy.ts"];
+// The pinned provider call names its exact models on purpose: it may never use a substitute.
+// The other two hold a comment, and a record of which model wrote an old lesson.
+const KNOWN = ["lib/ai/modelRegistry.ts", "lib/ai/pinnedCompletion.ts", "lib/curriculum/generateLessonV2.ts", "lib/curriculum/v2/g7NativeLegacy.ts"];
 
 describe("routedCompletion replies that stopped early", () => {
   it.each([["length", "{\"a\":", null, "truncated"], ["stop", "", null, "empty"], ["stop", null, "cannot help", "refused"]] as const)(

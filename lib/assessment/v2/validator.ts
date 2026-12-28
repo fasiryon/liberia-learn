@@ -34,7 +34,7 @@ const iso = (value: string) => Number.isFinite(Date.parse(value)) && new Date(va
 export const PROTECTED_FIELD_NAMES = Object.freeze([
   "answer", "answerKey", "correct", "correctIndex", "correctOptionId", "correctOptionIds", "correctOrder",
   "acceptedAnswers", "key", "scoringGuide", "rubric", "explanation", "moderationNotes", "misconceptionSignals",
-  "pairs", "tolerance", "absoluteTolerance", "isCorrect", "correctAnswer",
+  "optionFeedback", "modelAnswer", "pairs", "tolerance", "absoluteTolerance", "isCorrect", "correctAnswer",
 ]);
 
 function findProtectedFieldNames(value: unknown, path: string, issues: ValidationIssue[]): void {
@@ -136,6 +136,14 @@ export function validateItem(item: AssessmentItemV2, spec: ProtectedScoringSpec)
   if (item.provenance.authors.length === 0) issues.push({ code: "provenance_authors_required", path: "provenance.authors" });
   if (spec.itemId !== item.itemId || spec.itemVersion !== item.version) issues.push({ code: "spec_item_mismatch", path: "spec" });
   if (!(spec.maxPoints > 0)) issues.push({ code: "max_points_invalid", path: "spec.maxPoints" });
+  if (spec.optionFeedback !== undefined) validateOptionFeedback(item, spec, issues);
+  if (spec.modelAnswer !== undefined && (spec.key.kind !== "RUBRIC" || !nonEmpty(spec.modelAnswer))) issues.push({ code: "model_answer_invalid", path: "spec.modelAnswer" });
+  if (spec.marking !== undefined) {
+    const m = spec.marking as { secondMarker?: unknown; autoPublish?: unknown; tolerancePoints?: unknown };
+    if (m.secondMarker !== "REQUIRED_QUALIFIED_HUMAN" || m.autoPublish !== false || (m.tolerancePoints !== undefined && !(typeof m.tolerancePoints === "number" && m.tolerancePoints >= 0))) issues.push({ code: "marking_invalid", path: "spec.marking" });
+    const humanScored = spec.key.kind === "RUBRIC" || (spec.key.kind === "SHORT_CONSTRUCTED" && spec.key.autoScore === "HUMAN_ONLY");
+    if (!humanScored) issues.push({ code: "marking_on_auto_scored_item", path: "spec.marking" });
+  }
   const typeSpec = itemTypeSpec(item.itemType);
   if (!typeSpec.acceptedKeyKinds.includes(spec.key.kind)) issues.push({ code: "key_kind_not_allowed_for_type", path: "spec.key.kind" });
   else validateKeyAgainstStimulus(item, spec, issues);
@@ -145,6 +153,21 @@ export function validateItem(item: AssessmentItemV2, spec: ProtectedScoringSpec)
   if (item.scoringSpecHash !== hashScoringSpec(spec)) issues.push({ code: "scoring_spec_hash_mismatch", path: "scoringSpecHash" });
   if (item.itemHash !== hashItem(item)) issues.push({ code: "item_hash_mismatch", path: "itemHash" });
   return result(issues);
+}
+
+/** Feedback is for WRONG options of a selected-response item only, one entry per option, with text. */
+function validateOptionFeedback(item: AssessmentItemV2, spec: ProtectedScoringSpec, issues: ValidationIssue[]): void {
+  const key = spec.key;
+  if (key.kind !== "SINGLE_SELECT" && key.kind !== "MULTI_SELECT") { issues.push({ code: "option_feedback_not_allowed_for_type", path: "spec.optionFeedback" }); return; }
+  const correct = key.kind === "SINGLE_SELECT" ? [key.correctOptionId] : key.correctOptionIds;
+  const optionIds = new Set(item.stimulus.options.map((option) => option.optionId));
+  const entries = spec.optionFeedback ?? [];
+  if (!unique(entries.map((entry) => entry.optionId))) issues.push({ code: "option_feedback_duplicate", path: "spec.optionFeedback" });
+  for (const entry of entries) {
+    if (!optionIds.has(entry.optionId)) issues.push({ code: "option_feedback_option_unknown", path: `spec.optionFeedback.${entry.optionId}` });
+    if (correct.includes(entry.optionId)) issues.push({ code: "option_feedback_on_correct_option", path: `spec.optionFeedback.${entry.optionId}` });
+    if (!nonEmpty(entry.text)) issues.push({ code: "option_feedback_text_required", path: `spec.optionFeedback.${entry.optionId}` });
+  }
 }
 
 export function validateForm(

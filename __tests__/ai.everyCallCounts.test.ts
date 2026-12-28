@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** A small stand-in for the two tables, with the two unique rules that the real database enforces. */
 const db = vi.hoisted(() => ({ calls: [] as any[], costs: [] as any[] }));
-const { ask, budget, event } = vi.hoisted(() => ({ ask: vi.fn(), budget: vi.fn(), event: vi.fn() }));
+const { ask, askPinned, budget, event } = vi.hoisted(() => ({ ask: vi.fn(), askPinned: vi.fn(), budget: vi.fn(), event: vi.fn() }));
 vi.mock("@/lib/db", () => {
   const taken = () => Object.assign(new Error("unique"), { code: "P2002", meta: { target: ["dedupeKey"] } });
   return { prisma: {
@@ -21,6 +21,7 @@ vi.mock("@/lib/db", () => {
 });
 vi.mock("@/lib/events/logLearningEvent", () => ({ logLearningEvent: event }));
 vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: budget }));
+vi.mock("@/lib/ai/pinnedCompletion", async (original) => ({ ...await original<object>(), completePinned: askPinned }));
 vi.mock("@/lib/ai/openaiClient", () => ({ getOpenAIClientOrThrow: () => ({ chat: { completions: { create: ask } } }) }));
 
 import { logAIInteraction } from "@/lib/ai/interactionLog";
@@ -70,6 +71,21 @@ describe("every paid AI call counts towards the caps", () => {
     await saved(1);
     await logAIInteraction({ route: "test.job", feature: "curriculum", estimatedCostUSD: reply.estimatedCostUSD, generationCorrelationId: "job-1", callKey: reply.callKey, durable: true });
     expect(db.calls).toHaveLength(1); expect(counted()).toBeCloseTo(reply.estimatedCostUSD, 10);
+  });
+
+  it("a failed call to one fixed provider leaves one cost, and the retry leaves its own", async () => {
+    const failure = new Error("provider_usage_missing");
+    askPinned.mockRejectedValueOnce(failure).mockResolvedValueOnce({ content: "{}", tier: "smart", model: "claude-sonnet-5-5", inputTokens: 20, outputTokens: 10, estimatedCostUSD: 0.00014 });
+    const pinned = { ...request({ generationCorrelationId: "job-1", dedupeKey: "step-1" }), provider: "anthropic" as const };
+    await expect(routedCompletion(pinned)).rejects.toBe(failure);
+    await saved(1);
+    const possible = counted();
+    expect(possible).toBeGreaterThan(0);
+    expect(db.calls[0].metadata.attempts).toEqual([expect.objectContaining({ code: "usage_missing", maxCostUSD: possible })]);
+    await routedCompletion(pinned);
+    await saved(2);
+    expect(counted()).toBeCloseTo(possible + 0.00014, 10);
+    expect(new Set(db.calls.map((row) => row.dedupeKey)).size).toBe(2);
   });
 
   it("a call stopped by the cap does not hide a later paid call of the same job", async () => {

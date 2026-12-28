@@ -200,4 +200,19 @@ describe("runAgent — cross-cutting wiring", () => {
     );
     expect(firstUserMsg.content).toBe("english question");
   });
+
+  it.each([
+    ["unsafe", { verdict: "UNSAFE", reason: "x" }],
+    ["unsure", { verdict: "UNCERTAIN", reason: "borderline" }],
+    ["not run", { verdict: "UNCERTAIN", reason: "moderation_error", notChecked: true }],
+  ])("shows staff the checked English answer when the check of the translation is %s", async (_label, verdict) => {
+    detectLanguage.mockResolvedValue("fr");
+    translateToEnglish.mockResolvedValue("english question");
+    translateFromEnglish.mockResolvedValue("uncleared translation");
+    routedCompletion.mockResolvedValue(final("english answer"));
+    moderateText.mockImplementation(async (text: string) => text === "uncleared translation" ? verdict : { verdict: "SAFE" });
+    const r = await runAgent("cc-agent", "question française", ctx);
+    expect(r).toMatchObject({ status: "SUCCESS", response: "english answer" });
+    expect(JSON.stringify(persistInvocation.mock.calls)).not.toContain("uncleared translation");
+  });
 });

@@ -1,6 +1,9 @@
 import { createHash } from "crypto";
+import type { AssessmentItemV2, ItemType, ProtectedScoringSpec } from "@/lib/assessment/v2/types";
+import { hashItem, hashScoringSpec } from "@/lib/assessment/v2/hash";
 
-export type EvidenceContext = "DIAGNOSTIC" | "PRACTICE" | "TEACHER_OBSERVATION";
+/** END_OF_LESSON_* (Q4 a1): constructed-response work, deliverable but admitted as evidence only through the assessment authority. */
+export type EvidenceContext = "DIAGNOSTIC" | "PRACTICE" | "TEACHER_OBSERVATION" | "END_OF_LESSON_TRANSFER" | "END_OF_LESSON_EXTENSION";
 export type EvidenceDecision = "ACCEPTED" | "PROVISIONAL" | "REJECTED";
 export type DiagnosticKind = "INITIAL" | "CONTINUOUS";
 export type ToolKey = string;
@@ -80,7 +83,34 @@ export type CurriculumOntologyRelease = Readonly<{
   contentBindings: readonly CurriculumContentBinding[];
   evidencePolicies: readonly EvidencePolicy[];
   toolPolicies: readonly ToolPolicy[];
+  /** Q4 a1 (Atlas 12-03): optional END_OF_LESSON constructed-response items. Omitted or empty = identity unchanged. */
+  constructedItems?: readonly GovernedConstructedItem[];
 }>;
+
+/**
+ * An END_OF_LESSON constructed-response item. Reuses the Assessment V2 item type and hashes: itemHash / scoringSpecHash pin
+ * the exact V2 item and its PROTECTED scoring spec, which stays server-side (never in this object, so never in a learner DTO).
+ */
+export type GovernedConstructedItem = Readonly<{
+  id: string;
+  version: string;
+  itemType: Extract<ItemType, "WORKED_SOLUTION" | "SHORT_CONSTRUCTED">;
+  context: "END_OF_LESSON_TRANSFER" | "END_OF_LESSON_EXTENSION";
+  prompt: string;
+  maxChars: number;
+  optional: boolean;
+  itemHash: string;
+  scoringSpecHash: string;
+}>;
+export const CONSTRUCTED_ITEM_MAX_CHARS = 4000;
+
+/**
+ * Atlas Q4 bfd6 REVISE (12-04): the AUTHORITATIVE server-side source of a constructed item's protected Assessment V2 item and
+ * scoring spec (e.g. the GAM/assessment store). A caller-supplied object or a hash-shaped string is never authority: the
+ * validator recomputes both hashes from these stored bytes. No resolver = constructed items are refused (fail closed).
+ */
+export type ProtectedItemResolver = (itemId: string, version: string) => { item: AssessmentItemV2; spec: ProtectedScoringSpec } | null;
+export type ReleaseValidationOptions = { resolveProtectedItem?: ProtectedItemResolver };
 
 export type GovernedItem = Readonly<{
   id: string;
@@ -239,11 +269,13 @@ export function deterministicReleaseIdentity(release: CurriculumOntologyRelease)
     subject: release.subject,
     toolPolicies: release.toolPolicies,
     version: release.version,
+    // Q4 a1: only when populated, so every existing release keeps its exact identity.
+    ...(release.constructedItems && release.constructedItems.length > 0 ? { constructedItems: release.constructedItems } : {}),
   };
   return createHash("sha256").update(JSON.stringify(pinned)).digest("hex");
 }
 
-export function validateOntologyRelease(release: CurriculumOntologyRelease): void {
+export function validateOntologyRelease(release: CurriculumOntologyRelease, options: ReleaseValidationOptions = {}): void {
   if (release.status !== "PUBLISHED" || release.reviewStatus !== "APPROVED") {
     throw new Error("ontology_release_not_executable");
   }
@@ -253,7 +285,37 @@ export function validateOntologyRelease(release: CurriculumOntologyRelease): voi
   const ids = new Set(release.concepts.map((concept) => concept.id));
   const evidencePolicyIds = new Set(release.evidencePolicies.map((policy) => policy.id));
   const toolPolicyIds = new Set(release.toolPolicies.map((policy) => policy.id));
-  const itemsById = new Map(release.items.map((item) => [item.id, item]));
+  const constructed = release.constructedItems ?? [];
+  const seenItemIds = new Set<string>();
+  for (const id of [...release.items.map((item) => item.id), ...constructed.map((item) => item.id)]) {
+    if (seenItemIds.has(id)) throw new Error("ontology_item_id_duplicate");
+    seenItemIds.add(id);
+  }
+  for (const item of constructed) {
+    const hex = /^[0-9a-f]{64}$/;
+    if (!item.id.trim() || !item.version.trim() || !item.prompt.trim() || !["WORKED_SOLUTION", "SHORT_CONSTRUCTED"].includes(item.itemType) ||
+      !["END_OF_LESSON_TRANSFER", "END_OF_LESSON_EXTENSION"].includes(item.context) ||
+      !Number.isInteger(item.maxChars) || item.maxChars < 1 || item.maxChars > CONSTRUCTED_ITEM_MAX_CHARS ||
+      !hex.test(item.itemHash) || !hex.test(item.scoringSpecHash) ||
+      item.optional !== (item.context === "END_OF_LESSON_EXTENSION")) throw new Error("ontology_constructed_item_invalid");
+  }
+  // Q4 binding: every constructed item must resolve to the exact authoritative protected item + spec.
+  if (constructed.length > 0) {
+    const resolve = options.resolveProtectedItem;
+    if (!resolve) throw new Error("ontology_constructed_item_unresolvable");
+    for (const ref of constructed) {
+      const found = resolve(ref.id, ref.version);
+      if (!found) throw new Error("ontology_constructed_item_unknown_spec");
+      const { item, spec } = found;
+      if (item.itemId !== ref.id || item.version !== ref.version || item.itemType !== ref.itemType ||
+        spec.itemId !== ref.id || spec.itemVersion !== ref.version ||
+        hashItem(item) !== ref.itemHash || item.itemHash !== ref.itemHash ||
+        hashScoringSpec(spec) !== ref.scoringSpecHash || item.scoringSpecHash !== ref.scoringSpecHash ||
+        item.stimulus.prompt !== ref.prompt) throw new Error("ontology_constructed_item_binding_mismatch");
+    }
+  }
+  const itemsById = new Map<string, Readonly<{ version: string; context: EvidenceContext }>>([
+    ...release.items.map((item) => [item.id, item] as const), ...constructed.map((item) => [item.id, item] as const)]);
   const conceptsById = new Map(release.concepts.map((concept) => [concept.id, concept]));
   const bindingIds = new Set<string>();
   for (const binding of release.bindings) {

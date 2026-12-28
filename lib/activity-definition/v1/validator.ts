@@ -9,6 +9,7 @@ const ids = z.array(pin).refine(values => new Set(values).size === values.length
 const step = z.strictObject({ stepId: pin, text: z.string().min(1), resourceIds: ids });
 export const rubricSchema = z.strictObject({ rubricId: pin, rubricVersion: pin, learnerVisibleCriteria: z.array(z.string()), scoringGuideResourceId: pin.nullable() });
 const resource = z.strictObject({ resourceId: pin, resourceVersion: pin, kind: z.enum(["DOCUMENT", "IMAGE", "AUDIO", "VIDEO", "WORKSHEET", "MANIPULATIVE", "TEACHER_NOTE", "ANSWER_KEY", "SCORING_GUIDE"]), audience: z.enum(["LEARNER", "TEACHER", "SYSTEM"]), title: z.string().min(1), locale: pin, assetId: pin.nullable() });
+/** Exported (as activityDefinitionSchema) for the factory C2 authoring contract; parsing is unchanged. */
 const schema = z.strictObject({
   schemaVersion: z.literal("activity-definition.v1"), activityId: pin, version: pin, kind: z.enum(ACTIVITY_KINDS), contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   content: z.strictObject({
@@ -40,3 +41,5 @@ export function parseActivityDefinition(input: unknown): ActivityDefinitionV1 | 
   // object fields as optional. Runtime strict schemas still require every field.
   return parsed.data as ActivityDefinitionV1;
 }
+
+export const activityDefinitionSchema = schema;

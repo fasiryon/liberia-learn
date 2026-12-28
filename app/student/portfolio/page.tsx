@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
-import { BookOpen, BarChart2, Award, Star, FlaskConical, Flame, Copy, Check, FileDown } from "lucide-react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type PortfolioData = {
   firstName: string;
@@ -21,12 +23,7 @@ type PortfolioData = {
   capstoneProjects: { id: string; title: string; status: string; submittedAt: string | null }[];
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  SUBMITTED: "bg-amber-500/20 text-amber-300",
-  APPROVED: "bg-emerald-500/20 text-emerald-300",
-  REJECTED: "bg-red-500/20 text-red-300",
-  DRAFT: "bg-[var(--ll-surface-muted)] text-[var(--ll-text-muted)]",
-};
+const STATUS: Record<string, string> = { DRAFT: "Draft", SUBMITTED: "Waiting for a teacher", APPROVED: "Approved", REJECTED: "Needs changes" };
 
 export default function StudentPortfolioPage() {
   const [data, setData] = useState<PortfolioData | null>(null);
@@ -84,206 +81,31 @@ export default function StudentPortfolioPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <main className="ll-dashboard-shell px-4 py-5">
-        <div className="mx-auto max-w-5xl space-y-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-xl bg-[var(--ll-surface)]" />
-          ))}
-        </div>
-      </main>
-    );
-  }
+  if (!data) return <main className="home"><p className={`home-panel${loading ? "" : " home-late"}`} role={loading ? "status" : "alert"}>{loading ? "Loading your portfolio…" : "Could not load portfolio."}</p></main>;
 
-  if (!data) {
-    return (
-      <main className="ll-dashboard-shell px-4 py-5">
-        <div className="mx-auto max-w-5xl">
-          <p className="text-sm text-[var(--ll-text-muted)]">Could not load portfolio.</p>
-        </div>
-      </main>
-    );
-  }
-
-  const quizPct = data.quizAverage != null ? `${Math.round(data.quizAverage * 100)}%` : "—";
-
+  const facts: Array<[string, string | number]> = [["Lessons", data.lessonsCompleted], ["Quiz average", data.quizAverage != null ? `${Math.round(data.quizAverage * 100)}%` : "None yet"],
+    ["Certificates", data.certificatesEarned], ["Badges", data.badgesEarned], ["Lab sessions", data.labSessions], ["Days in a row", data.dayStreak]];
   return (
-    <main className="ll-dashboard-shell px-4 py-5">
-      <div className="ll-page-enter mx-auto max-w-5xl space-y-6">
-        <Link href="/student/today" className="text-xs text-[var(--ll-yellow)]">
-          &larr; Today
-        </Link>
-
-        {/* Header */}
-        <div className="ll-section p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-[var(--ll-text)]">{data.fullName ?? data.firstName}</h1>
-              <p className="text-sm text-[var(--ll-text-muted)]">
-                {data.gradeLevel ? `Grade ${data.gradeLevel}` : ""}{data.gradeLevel && data.schoolName ? " · " : ""}{data.schoolName ?? ""}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              {!shareUrl ? (
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  disabled={sharing}
-                  className="rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-                >
-                  {sharing ? "Generating..." : "Share Portfolio"}
-                </button>
-              ) : (
-                <div className="flex items-center gap-2 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-2 text-xs">
-                  <span className="max-w-[200px] truncate text-[var(--ll-text-muted)]">{shareUrl}</span>
-                  <button type="button" onClick={handleCopy} className="shrink-0 text-[var(--ll-yellow)]">
-                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </div>
-              )}
-              {/* Download Transcript */}
-              {!transcriptUrl ? (
-                <button
-                  type="button"
-                  onClick={handleGenerateTranscript}
-                  disabled={generating}
-                  className="flex items-center gap-2 rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)] disabled:opacity-50"
-                >
-                  <FileDown className="h-4 w-4" />
-                  {generating ? "Generating transcript…" : "Download Transcript"}
-                </button>
-              ) : (
-                <a
-                  href={transcriptUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-2 rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-yellow)] hover:opacity-80"
-                >
-                  <FileDown className="h-4 w-4" />
-                  Open Transcript (QR-verifiable)
-                </a>
-              )}
-              <p className="text-[10px] text-[var(--ll-text-faint)]">
-                This QR-verifiable PDF is accepted by Liberian schools as an official learning record.
-              </p>
-            </div>
+    <main className="home" aria-labelledby="portfolio-heading">
+      <header className="home-top"><div><h1 id="portfolio-heading">{data.fullName ?? data.firstName}</h1><p>{[data.gradeLevel && `Grade ${data.gradeLevel}`, data.schoolName].filter(Boolean).join(", ")}</p></div>
+        <InteractiveButton href="/student/capstone">My project</InteractiveButton></header>
+      <div className="pages-stack">
+        <section className="home-panel" aria-label="My learning so far"><dl className="pages-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></section>
+        <section className="home-panel" aria-labelledby="portfolio-share"><h2 id="portfolio-share">Share my work</h2>
+          {shareUrl && <p className="pages-note">{shareUrl}</p>}
+          <div className="pages-links">
+            {shareUrl ? <InteractiveButton onClick={handleCopy}>{copied ? "Copied" : "Copy the link"}</InteractiveButton>
+              : <InteractiveButton primary onClick={handleShare} disabled={sharing}>{sharing ? "Making the link…" : "Share Portfolio"}</InteractiveButton>}
+            {transcriptUrl ? <a className="pdv2-action" href={transcriptUrl} target="_blank" rel="noreferrer">Open my learning record</a>
+              : <InteractiveButton onClick={handleGenerateTranscript} disabled={generating}>{generating ? "Making your learning record…" : "Download my learning record"}</InteractiveButton>}
           </div>
-        </div>
-
-        {/* Stats grid */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            { label: "Lessons", value: data.lessonsCompleted, Icon: BookOpen },
-            { label: "Quiz Avg", value: quizPct, Icon: BarChart2 },
-            { label: "Certificates", value: data.certificatesEarned, Icon: Award },
-            { label: "Badges", value: data.badgesEarned, Icon: Star },
-            { label: "Lab Sessions", value: data.labSessions, Icon: FlaskConical },
-            { label: "Day Streak", value: data.dayStreak, Icon: Flame },
-          ].map(({ label, value, Icon }) => (
-            <div key={label} className="ll-section flex items-center gap-3 p-4">
-              <Icon className="h-5 w-5 shrink-0 text-[var(--ll-yellow)]" strokeWidth={1.5} />
-              <div>
-                <p className="text-xl font-bold text-[var(--ll-text)]">{value}</p>
-                <p className="text-xs text-[var(--ll-text-muted)]">{label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Badges */}
-        {data.badges.length > 0 && (
-          <div className="ll-section p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Badges Earned</h2>
-            <div className="flex flex-wrap gap-2">
-              {data.badges.map((b) => (
-                <span
-                  key={b.key}
-                  title={b.title}
-                  className="rounded-full border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-3 py-1 text-xs text-[var(--ll-text)]"
-                >
-                  ⭐ {b.title}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Subjects */}
-        {data.subjectsStudied.length > 0 && (
-          <div className="ll-section p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Subjects Studied</h2>
-            <div className="flex flex-wrap gap-2">
-              {data.subjectsStudied.map((s) => (
-                <span
-                  key={s}
-                  className="rounded-full bg-[var(--ll-yellow)]/10 px-3 py-1 text-xs font-medium text-[var(--ll-yellow)]"
-                >
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Certificates */}
-        {data.certificates.length > 0 && (
-          <div className="ll-section p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Certificates</h2>
-            <div className="flex flex-col gap-2">
-              {data.certificates.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-4 py-2"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-[var(--ll-text)]">{c.type.replace(/_/g, " ")}</p>
-                    <p className="text-xs text-[var(--ll-text-faint)]">{new Date(c.awardedAt).toLocaleDateString()}</p>
-                  </div>
-                  {c.canvaUrl && (
-                    <a
-                      href={c.canvaUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-[var(--ll-yellow)] hover:underline"
-                    >
-                      Download
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Capstone projects */}
-        {data.capstoneProjects.length > 0 && (
-          <div className="ll-section p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Capstone Projects</h2>
-            <div className="flex flex-col gap-2">
-              {data.capstoneProjects.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-4 py-2"
-                >
-                  <p className="text-sm text-[var(--ll-text)]">{p.title}</p>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_COLORS[p.status] ?? STATUS_COLORS.DRAFT}`}
-                  >
-                    {p.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <Link
-          href="/student/capstone"
-          className="inline-block rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-        >
-          Manage Capstone Project →
-        </Link>
+          <small>The learning record shows your work on LiberiaLearn. It is not a school transcript. Its QR code can be checked for one year.</small></section>
+        {data.badges.length > 0 && <section className="home-panel" aria-labelledby="portfolio-badges"><h2 id="portfolio-badges">Badges</h2><ul className="pages-links">{data.badges.map((b) => <li key={b.key} className="pages-note pages-tag">{b.title}</li>)}</ul></section>}
+        {data.subjectsStudied.length > 0 && <section className="home-panel" aria-labelledby="portfolio-subjects"><h2 id="portfolio-subjects">Subjects</h2><ul className="pages-links">{data.subjectsStudied.map((s) => <li key={s} className="pages-note pages-tag">{subjectLabel(s)}</li>)}</ul></section>}
+        {data.certificates.length > 0 && <section className="home-panel" aria-labelledby="portfolio-certificates"><h2 id="portfolio-certificates">Certificates</h2><ul className="home-list">{data.certificates.map((c) => <li key={c.id} className="pages-note pages-top">
+          <div><b>{subjectLabel(c.type)}</b><small>{new Date(c.awardedAt).toLocaleDateString("en-LR", { year: "numeric", month: "long", day: "numeric" })}</small></div>
+          {c.canvaUrl && <a className="pdv2-action" href={c.canvaUrl} target="_blank" rel="noreferrer">Download</a>}</li>)}</ul></section>}
+        {data.capstoneProjects.length > 0 && <section className="home-panel" aria-labelledby="portfolio-projects"><h2 id="portfolio-projects">Projects</h2><ul className="home-list">{data.capstoneProjects.map((p) => <li key={p.id} className="pages-note pages-top"><b>{p.title}</b><span>{STATUS[p.status] ?? p.status}</span></li>)}</ul></section>}
       </div>
     </main>
   );

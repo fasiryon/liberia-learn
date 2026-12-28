@@ -1,16 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRequireRole, mockPrisma } = vi.hoisted(() => ({
+const { mockRequireRole, mockPrisma, record } = vi.hoisted(() => ({
   mockRequireRole: vi.fn(),
+  record: vi.fn(),
   mockPrisma: {
     student: { findFirst: vi.fn() },
     homework: { findFirst: vi.fn(), findUnique: vi.fn() },
-    homeworkSubmission: { upsert: vi.fn() },
   },
 }));
 
 vi.mock("@/lib/auth", () => ({ requireRole: mockRequireRole }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/homework/recordSubmission", async (real) => ({ ...(await real<typeof import("@/lib/homework/recordSubmission")>()), recordHomeworkSubmission: record }));
 vi.mock("@/lib/push/sendPush", () => ({ sendPushToUser: vi.fn() }));
 vi.mock("@/lib/alert-prefs", () => ({ getTeacherAlertPref: vi.fn().mockResolvedValue({ alertNewSubmission: false }) }));
 
@@ -37,6 +38,6 @@ describe("POST /api/student/homework/[id]/submit — enrollment scope (hostile)"
         Class: { schoolId: "school-1", enrollments: { some: { studentId: "stu-1" } } },
       },
     });
-    expect(mockPrisma.homeworkSubmission.upsert).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 });

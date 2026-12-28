@@ -1,6 +1,8 @@
 // lib/ai/rubric-generator.ts
 import { prisma } from "@/lib/db";
 import { HomeworkGrader } from "@/lib/ai/homework-grader";
+import { homeworkStillHolds, workChangedError } from "@/lib/gam/seenWork";
+import { UNMARKED_HOMEWORK } from "@/lib/homework/recordSubmission";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 
 
@@ -175,9 +177,9 @@ export async function gradeSubmissionWithRubric(
   const totalMax = questionResults.reduce((s, q) => s + q.maxScore, 0);
   const overallScore = totalMax > 0 ? Math.round((totalScore / totalMax) * 100) : 0;
 
-  // Save results
-  await prisma.homeworkSubmission.update({
-    where: { id: submissionId },
+  // Saved only while the row still holds the answers that were scored above, and nobody has marked or reviewed them.
+  const saved = await prisma.homeworkSubmission.updateMany({
+    where: { id: submissionId, ...UNMARKED_HOMEWORK, ...homeworkStillHolds(submission) },
     data: {
       aiScore: overallScore,
       aiFeedback: {
@@ -187,6 +189,8 @@ export async function gradeSubmissionWithRubric(
       },
     },
   });
+
+  if (saved.count !== 1) throw workChangedError();
 
   return { overallScore, questions: questionResults, usedRubric: true };
 }

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "factory-reviewed-orders/1.0.0",
+  "orders": [
+    {
+      "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T",
+      "orderPath": "curriculum/factory-orders/g4-fractions-obj4/order.json",
+      "orderSha256": "0dee17e9b9540ea8409fdcee6a8bc90acf5a7aa1fd110ee49631b8db9c0edc76",
+      "releaseId": "lr-moe-g4-math-fractions-2026.1",
+      "releaseIdentity": "de256495ec6f72fe8160179331c7f891d0574a2087a21163fbe28b93f9d88540",
+      "objectiveIds": ["moe-math-g4-s1-p3-number-theory-and-fraction-obj4"],
+      "templateCell": { "id": "cell-g4-math-v1", "version": "1.1.0", "bindingIdentity": "ebad05bec239ad83ae51d05e1fe9dda234fdbcb45fee1effc8facf165830822f", "reviewState": "UNREVIEWED" },
+      "objectiveConcepts": { "moe-math-g4-s1-p3-number-theory-and-fraction-obj4": ["g4-fractions-equal-parts"] },
+      "review": {
+        "academic": { "status": "PENDING_ACADEMIC_REVIEW", "note": "Owner 2026-11-19 (B5): ChatGPT reviews the obj4 order, lesson, items, keys, misconception treatment and transfer task. Not self-certified by T1." },
+        "technical": "PENDING_ATLAS"
+      },
+      "materials": []
+    },
+    {
+      "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3",
+      "orderPath": "curriculum/factory-orders/g4-fractions-obj4/order-ret3.json",
+      "orderSha256": "f215c09277800071dd7e27709e439402dd82e1b38fecb65bd14683557d01bff0",
+      "releaseId": "lr-moe-g4-math-fractions-2026.1",
+      "releaseIdentity": "de256495ec6f72fe8160179331c7f891d0574a2087a21163fbe28b93f9d88540",
+      "objectiveIds": ["moe-math-g4-s1-p3-number-theory-and-fraction-obj4"],
+      "templateCell": { "id": "cell-g4-math-v1", "version": "1.1.0", "bindingIdentity": "ebad05bec239ad83ae51d05e1fe9dda234fdbcb45fee1effc8facf165830822f", "reviewState": "UNREVIEWED" },
+      "objectiveConcepts": { "moe-math-g4-s1-p3-number-theory-and-fraction-obj4": ["g4-fractions-equal-parts"] },
+      "review": {
+        "academic": { "status": "PENDING_ACADEMIC_REVIEW", "note": "REVISE (ChatGPT 2026-12-07): the owner ChatGPT academic review returned REVISE with 6 corrections (artifacts/review-packages/g4-fractions-obj4-order-ret3-review/REVIEW-RESULT-CHATGPT-20261207.md); superseded by GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1; not adoptable. Prior note: Owner 2026-11-20 decision 2: new order version, retention-7d items 1 -> 3 (the only content change; orderId suffix -RET3). The academic requirement is approved; this exact order version is not adopted until it is reviewed (academic + Atlas)." },
+        "technical": "PENDING_ATLAS"
+      },
+      "materials": []
+    },
+    {
+      "orderId": "GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1",
+      "orderPath": "curriculum/factory-orders/g4-fractions-obj4/order-ret3-ar1.json",
+      "orderSha256": "c6fcf02c9cbed106ee0663e46e33151c7d7a040fbcd908a2e065a91a2c2c4d7b",
+      "releaseId": "lr-moe-g4-math-fractions-2026.1",
+      "releaseIdentity": "de256495ec6f72fe8160179331c7f891d0574a2087a21163fbe28b93f9d88540",
+      "objectiveIds": ["moe-math-g4-s1-p3-number-theory-and-fraction-obj4"],
+      "templateCell": { "id": "cell-g4-math-v1", "version": "1.1.0", "bindingIdentity": "ebad05bec239ad83ae51d05e1fe9dda234fdbcb45fee1effc8facf165830822f", "reviewState": "UNREVIEWED" },
+      "objectiveConcepts": { "moe-math-g4-s1-p3-number-theory-and-fraction-obj4": ["g4-fractions-equal-parts"] },
+      "review": {
+        "academic": { "status": "ACCEPTED", "reviewer": "OWNER (ChatGPT AI academic review + owner verdict, 2026-12-13; LIBERIALEARN_INTERNAL_ACCEPTED, specification for generation only)", "reviewedOrderSha256": "c6fcf02c9cbed106ee0663e46e33151c7d7a040fbcd908a2e065a91a2c2c4d7b", "review": { "path": "artifacts/authoring-drafts/reviews/GO-G04-MATH-FRACTIONS-OBJ4-T-RET3-AR1-v11-ACADEMIC-ACCEPT-20261213.md", "sha256": "45267f948e0a386e7f5645320ba7e59d3359b21d5111b2765d23d6e1f8a27ba0" } },
+        "technical": { "status": "ATLAS_PASS", "reviewedSourceCommit": "d00646efe9989a133d510c3788f3c6c6f9fb259f", "verdict": { "path": "artifacts/v4-coordination/ATLAS-A6-D00646EF-ATLAS-PASS-20261214.md", "sha256": "3409a39ce8d7e62a60fda497d5c49df82a8f2b3fe6843181e58f27e703b31658" } }
+      },
+      "materials": []
+    }
+  ]
+}

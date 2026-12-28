@@ -36,6 +36,7 @@ export const assessmentItemCandidateSchema = z.strictObject({
   schemaVersion, itemId: id, version, itemHash: hash, itemType: z.enum(ITEM_TYPES),
   stimulus: z.strictObject({ prompt: text, context: text.nullable(), resourceIds: ids, options: z.array(option), orderingElements: z.array(option), matchingLeft: z.array(option), matchingRight: z.array(option), expectedUnit: text.nullable(), learnerVisibleCriteria: z.array(text) }),
   objectiveIds: ids.min(1), misconceptionIds: ids, difficulty: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]), cognitiveDemand: z.enum(COGNITIVE_DEMANDS), context: z.enum(["REHEARSED", "NEAR", "NEW"]),
+  contextTags: z.array(z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(60)).min(1).max(10).refine(a => new Set(a).size === a.length, "duplicate_tag").optional(),
   hints: z.array(z.strictObject({ hintId: id, text })),
   feedbackPolicy: z.strictObject({ hints: z.enum(["NONE", "ON_REQUEST"]), explanation: z.enum(["NEVER", "AFTER_RESPONSE", "AFTER_ATTEMPT_CLOSED", "AFTER_RELEASE_WINDOW"]), correctAnswer: z.enum(["NEVER", "AFTER_RESPONSE", "AFTER_ATTEMPT_CLOSED", "AFTER_RELEASE_WINDOW"]) }),
   scoringSpecHash: hash, provenance,
@@ -43,6 +44,9 @@ export const assessmentItemCandidateSchema = z.strictObject({
 export const protectedScoringCandidateSchema = z.strictObject({
   schemaVersion, itemId: id, itemVersion: version, scoringVersion: version, maxPoints: z.number().finite().positive(), key: scoringKey, explanation: text.nullable(),
   misconceptionSignals: z.array(z.strictObject({ responsePattern: id, misconceptionId: id })), moderationNotes: z.array(text),
+  optionFeedback: z.array(z.strictObject({ optionId: id, text })).max(20).optional(),
+  modelAnswer: text.optional(),
+  marking: z.strictObject({ secondMarker: z.literal("REQUIRED_QUALIFIED_HUMAN"), autoPublish: z.literal(false), tolerancePoints: z.number().finite().nonnegative().optional() }).optional(),
 });
 export const assessmentFormCandidateSchema = z.strictObject({
   schemaVersion, formId: id, version, formHash: hash, definition: z.strictObject({ definitionId: id, version, contentHash: hash }),

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "fs";
+import { MOE_STRUCTURED_DEFAULT_PATH } from "@/lib/curriculum/moeStructuredFile";
+import { normalizedFile as moeNormalizedFile, referenceInputs, textHash } from "@/lib/content-factory/v4/generation";
 import { tmpdir } from "os";
 import path from "path";
 import { V4_LESSONS, loadV4Candidate } from "@/lib/curriculum/v4/candidates";
@@ -16,7 +18,13 @@ const lesson = V4_LESSONS[0];
 
 describe("V4 factory reference generation", () => {
   it("verifies frozen input bytes and every proposed MOE reference without asserting approval", () => {
-    expect(() => verifyReferenceInputs()).not.toThrow();
+    // The real MOE structure file is not exported to the sandbox (owner provenance rule). Where it is absent and the
+    // test-only MOE_STRUCTURED_PATH fixture is active, its byte pin is replaced by the fixture's own; every other pin and
+    // every MOE reference (against the active source) is still verified. Where the real file exists, its real pin is checked.
+    const real = path.resolve(MOE_STRUCTURED_DEFAULT_PATH), override = process.env.MOE_STRUCTURED_PATH;
+    const pins = !existsSync(real) && override ? { ...referenceInputs, sources: referenceInputs.sources.map((pin) =>
+      pin.path === MOE_STRUCTURED_DEFAULT_PATH ? { ...pin, path: override, sha256: textHash(moeNormalizedFile(path.resolve(override))) } : pin) } : referenceInputs;
+    expect(() => verifyReferenceInputs(process.cwd(), pins)).not.toThrow();
   });
 
   it.each(V4_LESSONS)("deterministically packages $key through the existing V2 manager", async current => {

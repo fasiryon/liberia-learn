@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /** One list for the two kinds of work a teacher marks. */
-const m = vi.hoisted(() => ({ actor: {} as any, assignments: vi.fn(), homework: vi.fn(), audits: vi.fn(async (_args: any): Promise<any[]> => []) }));
+const m = vi.hoisted(() => ({ actor: {} as any, assignments: vi.fn(), homework: vi.fn(), lessons: vi.fn(async (): Promise<any[]> => []), runs: vi.fn(async (): Promise<any[]> => []), audits: vi.fn(async (_args: any): Promise<any[]> => []) }));
 vi.mock("@/lib/auth", () => ({ requireRole: async (...roles: string[]) => { if (!roles.includes(m.actor.role)) throw Object.assign(new Error("Forbidden"), { status: 403 }); return m.actor; } }));
-vi.mock("@/lib/db", () => ({ prisma: { assignmentSubmission: { findMany: m.assignments }, homeworkSubmission: { findMany: m.homework }, auditLog: { findMany: m.audits } } }));
+vi.mock("@/lib/db", () => ({ prisma: { assignmentSubmission: { findMany: m.assignments }, homeworkSubmission: { findMany: m.homework }, auditLog: { findMany: m.audits }, scheduledWork: { findMany: m.lessons }, labSession: { findMany: m.runs } } }));
+vi.mock("@/lib/serverFlags", async (original) => ({ ...(await original<object>()), isVirtualLabsEnabled: () => true }));
 import { GET } from "@/app/api/teacher/marking/route";
 
 const cls = { id: "c-1", name: "Grade 7", subject: "MATH" };
-const pupil = { id: "p-1", user: { name: "Pupil One" } };
+const pupil = { id: "p-1", userId: "user-1", user: { name: "Pupil One" } };
 const handed = (extra: object = {}) => ({
   id: "a-1", turnedInAt: new Date("2027-01-12T09:00:00Z"), content: "10 m", score: null, feedback: null, gradedAt: null, gradedBy: null, aiGrade: null, aiFeedback: null, aiRationale: null,
   teacherApproved: false, autoReleasedAt: null, Student: pupil, Assignment: { id: "w-1", title: "Measure", description: "Find the perimeter.", points: 20, dueAt: new Date("2027-01-11T23:59:59Z"), Class: cls }, ...extra,
@@ -44,6 +45,15 @@ describe("the work to mark", () => {
     m.actor = { id: "x", role, schoolId: "s-1" };
     expect((await ask()).status).toBe(status);
     expect(m.assignments).not.toHaveBeenCalled();
+  });
+
+  it("puts the lab of the homework's own lesson beside the answers, and gives it no part in the mark", async () => {
+    m.homework.mockResolvedValue([homework({ Homework: { ...homework().Homework, scheduledWorkId: "lesson-1" } }), homework({ id: "h-2" })]);
+    m.lessons.mockResolvedValue([{ id: "lesson-1", classId: "c-1", suggestedLabs: [{ labId: "g4-solid-figures" }] }]);
+    m.runs.mockResolvedValue([{ id: "run-1", labId: "g4-solid-figures", studentId: "user-1", scheduledWorkId: "lesson-1", schoolId: "s-1", observations: null }]);
+    const { body } = await ask();
+    expect(body.work.map((row: any) => [row.id, row.labRuns?.map((run: any) => run.state), row.mark, row.points])).toEqual([["h-1", ["not_started"], null, 100], ["h-2", undefined, null, 100]]);
+    expect(JSON.stringify(body)).not.toContain("user-1");
   });
 
   it("asks for a school", async () => { m.actor.schoolId = null; expect((await ask()).status).toBe(400); });

@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { logAuditRequired } from "@/lib/audit";
 import { authorizeClassAccessWithClient, isClassAccessAllowed } from "@/lib/authz/classAuthority";
 import { assertLegacyRecordWriteAllowed } from "@/lib/academic-records/demo/legacyGuard";
+import { RELOAD_TO_MARK, SeenWork, homeworkStillHolds, homeworkWork, workChangedError } from "@/lib/gam/seenWork";
 import { loadOfficialHead } from "@/lib/gam/officialRevision";
 
 export async function POST(req: Request) {
@@ -46,6 +47,11 @@ export async function POST(req: Request) {
         { error: "expectedTeacherScore is required: null when unmarked, otherwise the current mark" },
         { status: 400 }
       );
+    }
+    // The name of the answers the caller showed. The mark is saved only for those answers.
+    const seen = SeenWork.safeParse(body?.seenWork);
+    if (!seen.success) {
+      return NextResponse.json({ error: RELOAD_TO_MARK }, { status: 400 });
     }
     if (teacherScore < 0 || teacherScore > 100) {
       return NextResponse.json(
@@ -90,12 +96,17 @@ export async function POST(req: Request) {
         throw Object.assign(new Error("This mark changed since you loaded it. Reload to see the current mark."), { status: 409, code: "MARK_CHANGED" });
       }
 
-      // Compare-and-set on the mark as a second fence. A duplicate or racing request finds 0 rows.
+      if (homeworkWork(submission) !== seen.data) throw workChangedError();
+
+      // Compare-and-set on the mark and on the answers the caller read. A duplicate, a racing request or new answers
+      // find 0 rows.
       const claim = await tx.homeworkSubmission.updateMany({
-        where: { id: submissionId, teacherScore: expectedTeacherScore },
+        where: { id: submissionId, teacherScore: expectedTeacherScore, ...homeworkStillHolds(submission) },
         data: { teacherScore, teacherNotes },
       });
       if (claim.count !== 1) {
+        const current = await tx.homeworkSubmission.findUnique({ where: { id: submissionId }, select: { submittedAt: true, answers: true } });
+        if (current && homeworkWork(current) !== seen.data) throw workChangedError();
         throw Object.assign(new Error("This mark changed since you loaded it. Reload to see the current mark."), { status: 409, code: "MARK_CHANGED" });
       }
 
@@ -154,7 +165,7 @@ export async function POST(req: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message ?? "Failed to save grade",
-        ...(["MARK_CHANGED", "FORBIDDEN", "RECORDS_V2_GOVERNED", "RECORDS_REFUSAL_AUDIT_UNAVAILABLE"].includes(err?.code) ? { code: err.code } : {}) },
+        ...(["MARK_CHANGED", "WORK_CHANGED", "FORBIDDEN", "RECORDS_V2_GOVERNED", "RECORDS_REFUSAL_AUDIT_UNAVAILABLE"].includes(err?.code) ? { code: err.code } : {}) },
       { status: err?.status ?? 500 }
     );
   }

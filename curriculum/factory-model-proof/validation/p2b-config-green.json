@@ -1,0 +1,34 @@
+{
+  "name": "factory-p2b-config-green-2026-11-05T23-24-06-558Z",
+  "cwd": "C:/liberia-learn/.task-worktrees/t2-factory-model-proof",
+  "inputHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58",
+    "lib/curriculum/review/aiReview.ts": "aba68054fb7a584cc0bf8bf110db59df7e6895e82c5df0d15d398fbb3bbc3add",
+    "app/api/admin/review-operations/ai/run/route.ts": "ffef02cf930a11086af937bddd445fc07a3e69795df6faf467b06f93f374eb58"
+  },
+  "checks": [
+    {
+      "name": "Persisted provider configuration GREEN",
+      "exit": 0,
+      "pid": 28348,
+      "total": 9,
+      "pass": 9,
+      "fail": 0,
+      "skip": 0,
+      "failures": [],
+      "fileErrors": []
+    }
+  ],
+  "slot": "ACQUIRED",
+  "memoryMb": 2055,
+  "afterHashes": {
+    "__tests__/p2b/ai-provider-configuration.test.ts": "b54102ba7cf02920dfa9afa1e8b3c0ea0b425c2cd448872c09c1aff950756c58",
+    "lib/curriculum/review/aiReview.ts": "aba68054fb7a584cc0bf8bf110db59df7e6895e82c5df0d15d398fbb3bbc3add",
+    "app/api/admin/review-operations/ai/run/route.ts": "ffef02cf930a11086af937bddd445fc07a3e69795df6faf467b06f93f374eb58"
+  },
+  "sourceFilesUnchanged": true,
+  "release": {
+    "status": "RELEASED",
+    "archivedAt": "C:\\liberia-learn\\artifacts\\v4-coordination\\test-slot-lock\\released\\2026-11-05T23-24-13-228Z-T2-OFFLINE-20261105"
+  }
+}
