@@ -21,7 +21,7 @@ import { listStudentHomework } from "@/lib/homework/classWork";
 const SCHOOL = "demo-world-school-a", pupil = { id: "u", schoolId: SCHOOL };
 const seat = (id: string, gradeLevel: number | null) => ({ classId: id, Class: { id, name: id, subject: "MATH", gradeLevel, schoolId: SCHOOL, Teacher: null, School: { name: "A" } } });
 /** A database with one homework, of the Grade 9 class. It answers only a question that lets that class through. */
-const grade9Homework = async ({ where }: any) => { const limit = where.Class?.OR?.map((c: any) => c.gradeLevel); return limit && !limit.includes(9) ? null : { id: "h", classId: "nine", questions: [], submissions: [], Class: { name: "Nine", School: { name: "A" }, enrollments: [{ id: "e" }] } }; };
+const grade9Homework = async ({ where }: any) => { const limit = where.Class?.gradeLevel; return limit !== undefined && limit !== 9 ? null : { id: "h", classId: "nine", questions: [], submissions: [], Class: { name: "Nine", School: { name: "A" }, enrollments: [{ id: "e" }] } }; };
 beforeEach(() => {
   vi.clearAllMocks(); signedIn.mockResolvedValue({ id: "u", schoolId: SCHOOL, role: "STUDENT" }); db.one.mockImplementation(grade9Homework); db.write.mockResolvedValue({ count: 0 }); db.homework.mockResolvedValue([]);
   db.student = { id: "s", userId: "u", currentGrade: 4, deletedAt: null, user: { schoolId: SCHOOL, name: "P" }, academicEnrollments: [], enrollments: [seat("four", 4), seat("nine", 9), seat("club", null)] };
@@ -32,15 +32,15 @@ describe("the showcase grade rule", () => {
     expect([demoGradeLimit(SCHOOL, 4), demoGradeLimit("demo-world-school-b", 9), demoGradeLimit(SCHOOL, null), demoGradeLimit("school-cha", 4), demoGradeLimit(null, 4)]).toEqual([4, 9, -1, null, null]);
     expect([demoGradeAllows(SCHOOL, 4, 4), demoGradeAllows(SCHOOL, 4, 9), demoGradeAllows(SCHOOL, 4, null), demoGradeAllows(SCHOOL, null, null), demoGradeAllows("other", 4, 9)]).toEqual([true, false, false, false, true]);
   });
-  it("leaves out a class of another grade, so its timetable, schedule and work are not shown", async () => {
-    expect((await loadStudentEnrollmentScope(pupil))?.classes.map((c) => c.classId)).toEqual(["four", "club"]);
+  it("leaves out a class of another grade or of none, so its timetable, schedule and work are not shown", async () => {
+    expect((await loadStudentEnrollmentScope(pupil))?.classes.map((c) => c.classId)).toEqual(["four"]);
     expect((await loadStudentEnrollmentScope({ ...pupil, schoolId: SCHOOL }, "nine"))?.classes).toEqual([]);
   });
   it("lists homework from classes of the pupil's grade only", async () => {
     await listStudentHomework({ id: "s", schoolId: SCHOOL, currentGrade: 4 });
-    expect(db.homework.mock.calls[0][0].where.Class.OR).toEqual([{ gradeLevel: null }, { gradeLevel: 4 }]);
+    expect(db.homework.mock.calls[0][0].where.Class.gradeLevel).toBe(4);
     await listStudentHomework({ id: "s", schoolId: "school-1", currentGrade: 4 });
-    expect(db.homework.mock.calls[1][0].where.Class).not.toHaveProperty("OR");
+    expect(db.homework.mock.calls[1][0].where.Class).not.toHaveProperty("gradeLevel");
   });
   it.each([
     ["finishing it, online or when an offline copy is sent", () => completeScheduledLesson({ user: pupil as any, scheduledWorkId: "w", exitTicketAnswers: [] })],
@@ -72,6 +72,6 @@ describe("the showcase grade rule", () => {
     await expect(recordHomeworkSubmission({ homeworkId: "h", studentId: "s", pupil: { schoolId: SCHOOL, currentGrade: 4 }, answers: ["a"] })).rejects.toMatchObject({ status: 404 });
     expect(db.write).not.toHaveBeenCalled();
     await recordStudentSubmission({ user: pupil, assignmentId: "a", studentId: "s", currentGrade: 4, content: "x" });
-    expect(db.write.mock.calls.at(-1)![0].where.Assignment.Class.OR).toEqual([{ gradeLevel: null }, { gradeLevel: 4 }]);
+    expect(db.write.mock.calls.at(-1)![0].where.Assignment.Class.gradeLevel).toBe(4);
   });
 });

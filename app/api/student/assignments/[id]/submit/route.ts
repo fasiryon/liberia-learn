@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { notifyAssignmentSubmitted } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
-import { demoGradeAllowsClass } from "@/lib/demo/gradeRule";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { PENDING_SUBMISSION, recordStudentSubmission } from "@/lib/assignments/recordSubmission";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 import { recordSloEvent } from "@/lib/slo/tracker";
@@ -52,7 +52,7 @@ export async function POST(
         },
       },
     });
-    if (!assignment || !demoGradeAllowsClass(assignment.Class.schoolId, student.currentGrade, assignment.Class.gradeLevel)) {
+    if (!assignment || !demoGradeAllows(assignment.Class.schoolId, student.currentGrade, assignment.Class.gradeLevel)) {
       return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
     }
 

@@ -30,7 +30,7 @@ export async function loadStudentEnrollmentScope(user: StudentReaderUser, classI
     e.schoolId === user.schoolId && e.status === "ACTIVE" && e.academicYear.isActive &&
     e.academicYear.startDate <= now && e.academicYear.endDate >= now)) return { ...scope, classes: [] };
   return { ...scope, classes: student.enrollments.filter((e) => e.Class.schoolId === user.schoolId && (!classId || e.Class.id === classId) &&
-    (e.Class.gradeLevel == null || demoGradeAllows(user.schoolId, student.currentGrade, e.Class.gradeLevel)))
+    demoGradeAllows(user.schoolId, student.currentGrade, e.Class.gradeLevel))
     .map(({ Class: c }) => ({ classId: c.id, className: c.name, subject: String(c.subject),
       grade: c.gradeLevel, teacher: c.Teacher?.schoolId === user.schoolId ? c.Teacher.name : null, school: c.School.name })) };
 }
