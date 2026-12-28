@@ -110,3 +110,22 @@ export function lessonMoments(markdown: string, title: string, takeaway?: string
   }
   return moments;
 }
+
+/** The four stages every lesson goes through, in this order. */
+export type LessonStage = "DISCOVER" | "LEARN" | "PRACTICE" | "SHOW";
+export const STAGE_LABEL: Record<LessonStage, string> = { DISCOVER: "Discover", LEARN: "Learn", PRACTICE: "Practice", SHOW: "Show what you know" };
+
+/**
+ * The stage of each moment, never changing the authored order: what opens the lesson is Discover, and only the
+ * exercises after the last piece of teaching are Practice. Parts written for a teacher or family are kept apart.
+ */
+export function stagedMoments(moments: readonly LessonMoment[]): { steps: (LessonMoment & { stage: LessonStage })[]; notes: LessonMoment[] } {
+  const own = moments.filter((moment) => moment.audience === "LEARNER"), notes = own.length ? moments.filter((moment) => moment.audience !== "LEARNER") : [];
+  const list = own.length ? own : [...moments];
+  let opening = 0;
+  while (list.length > 1 && opening < list.length - 1 && list[opening].role === "INTRODUCTION") opening += 1;
+  let teaching = list.length - 1;
+  while (teaching >= opening && list[teaching].role !== "LEARN" && list[teaching].role !== "EXAMPLE") teaching -= 1;
+  const practice = list.findIndex((moment, index) => index > teaching && index >= opening && moment.role === "PRACTICE");
+  return { notes, steps: list.map((moment, index) => ({ ...moment, stage: index < opening ? "DISCOVER" : practice >= 0 && index >= practice ? "PRACTICE" : "LEARN" })) };
+}

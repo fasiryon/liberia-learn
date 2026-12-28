@@ -110,7 +110,7 @@ export function LearningStage({ outline, outlineLabel = "Lesson outline", outlin
 }
 
 /** Fixed Previous / position / Next footer. The last button is always the forward action. */
-export function StageFooter({ index, total, onPrevious, previousDisabled, next, hint, hintId, states, footerRef, unit = "Scene" }: {
+export function StageFooter({ index, total, onPrevious, previousDisabled, next, hint, hintId, states, footerRef, unit = "Scene", label, backLabel = "Previous" }: {
   index: number;
   total: number;
   onPrevious: () => void;
@@ -122,13 +122,16 @@ export function StageFooter({ index, total, onPrevious, previousDisabled, next, 
   states?: readonly ("done" | "current" | "todo")[];
   footerRef?: Ref<HTMLElement>;
   unit?: string;
+  /** Replaces "Scene 2 of 5", e.g. "Learn · 2 of 5". */
+  label?: ReactNode;
+  backLabel?: string;
 }) {
   return <footer ref={footerRef} className="ll3-footer">
     {hint && <p id={hintId} className="ll3-footer-hint">{hint}</p>}
     <div className="ll3-footer-inner">
-      <button type="button" className="ll3-btn" onClick={onPrevious} disabled={previousDisabled}><ChevronLeft size={18} aria-hidden="true" /> Previous</button>
+      <button type="button" className="ll3-btn" onClick={onPrevious} disabled={previousDisabled}><ChevronLeft size={18} aria-hidden="true" /> {backLabel}</button>
       <div className="ll3-footer-count">
-        <p>{unit} {index + 1} of {total}</p>
+        <p aria-live="polite">{label ?? `${unit} ${index + 1} of ${total}`}</p>
         {states && <div className="ll3-dots" aria-hidden="true">{states.map((state, position) => <span key={position} data-state={state} />)}</div>}
       </div>
       {next}
