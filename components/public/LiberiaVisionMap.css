@@ -26,7 +26,7 @@
 .vm-note + .vm-source { margin-top: 2px; }
 .vm-source { display: inline-flex; align-items: center; min-height: 44px; color: #93a997; font-size: 11.5px; text-decoration: underline; text-decoration-color: #93a99759; text-underline-offset: 3px; }
 /* On a phone the longest word gets the widest place, and the line still ends in the middle of both ends. */
-@media (max-width:1000px) { .fp .vm-journey { font-size: 14px; grid-template-columns: 1fr 1fr 1fr .85fr 1.3fr; } .vm-journey::before { left: 9.7%; right: 12.6%; } }
+@media (max-width:1100px) { .fp .vm-journey { font-size: 14px; grid-template-columns: 1fr 1fr 1fr .85fr 1.3fr; } .vm-journey::before { left: 9.7%; right: 12.6%; } }
 @media (max-width:350px) { .fp .vm-journey { font-size: 12px; } }
 
 /* Each movement starts from an earlier state and ends on the plain styles above: the finished picture. */
@@ -52,4 +52,4 @@
 @keyframes vm-draw { from { transform: scaleX(0); } }
 @keyframes vm-reach { from { opacity: .45; } }
 @keyframes vm-glow { from { opacity: 0; transform: scale(.5); } 45% { opacity: .95; transform: scale(1.45); } }
-@media (forced-colors:active) { .vm-counties { stroke: Canvas; } .vm-counties path { fill: CanvasText; } .vm-journey li::before, .vm-journey::before { background: CanvasText; } }
+@media (forced-colors:active) { .vm-counties { stroke: Canvas; } .vm-counties path { fill: CanvasText; } .vm .vm-journey li::before, .vm-journey::before { forced-color-adjust: none; background: CanvasText; } .vm .vm-journey li::after { display: none; } }

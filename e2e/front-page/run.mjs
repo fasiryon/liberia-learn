@@ -13,7 +13,7 @@ const browser = await chromium.launch();
 // The first load builds the site's styles, which can take half a minute on a busy computer. The checks below keep the normal limit.
 { const first = await browser.newPage(); await first.goto(base, { timeout: 120_000 }); await first.close(); }
 try {
-  for (const mode of ["light", "dark"]) await Promise.all([[1440, 900], [1280, 800], [768, 1024], [390, 844], [320, 640]].map(async ([width, height]) => {
+  for (const mode of ["light", "dark"]) await Promise.all([[1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [320, 640]].map(async ([width, height]) => {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
     const page = await context.newPage(), errors = [], asked = [], at = `${mode} ${width}`;
     page.on("pageerror", (error) => errors.push(error.message));
@@ -28,7 +28,7 @@ try {
     const seen = await look();
     assert.deepEqual(seen.tight, [], `${at}: a stage name touches the edge`);
     const near = await page.evaluate(() => { const r = [...document.querySelectorAll(".vm-journey span")].map((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); }); return r.slice(1).map((v, i) => v.left - r[i].right); });
-    assert.ok(near.length === 4 && Math.min(...near) >= 3, `${at}: stage names touch: ${near}`);
+    assert.ok(near.length === 4 && Math.min(...near) >= 6, `${at}: stage names touch: ${near}`);
     assert.deepEqual([seen.wide, seen.small, seen.overlap, seen.ministry], [false, [], false, 1], at);
     assert.deepEqual(asked.filter((url) => /youtube|ytimg/.test(url)), [], `${at}: the film must not load by itself`);
     await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
@@ -45,6 +45,9 @@ try {
     assert.deepEqual(errors, [], at);
     await context.close();
   }));
+  // High contrast: all five dots of the journey stay visible.
+  { const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors: "active", reducedMotion: "reduce" }), page = await context.newPage(); await page.goto(base); await page.waitForSelector(".vm-map");
+    const dots = await page.evaluate(() => [...document.querySelectorAll(".vm-journey li")].map((el) => getComputedStyle(el, "::before").backgroundColor === getComputedStyle(document.body).backgroundColor)); assert.deepEqual(dots, [false, false, false, false, false], "high contrast hides a dot"); await context.close(); }
   // The map's story, with motion, on a computer and on a phone slowed down six times.
   for (const [name, width, height, slow] of [["computer", 1440, 900, 1], ["phone", 390, 844, 6]]) {
     const context = await browser.newContext({ viewport: { width, height }, ...(out ? { recordVideo: { dir: `${out}/video-${name}`, size: { width, height } } } : {}) });
@@ -83,5 +86,5 @@ try {
     console.log(`story on a ${name}: ${last.toFixed(1)} s, page movement ${moved}, frames ${JSON.stringify(speed)}`);
     await context.close();
   }
-  console.log("Front page passed: light and dark, 5 widths, contrast, tap sizes, film shape, the map's story.");
+  console.log("Front page passed: light and dark, 6 widths, contrast, tap sizes, film shape, the map's story.");
 } finally { await browser.close(); await server.close(); }
