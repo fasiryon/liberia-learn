@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { submissionForPupil } from "@/lib/homework/reviewedScore";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
-import { completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
+import { LESSON_ANSWERS_MISSING, completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
 import { isLockedForStudent, labelStudentScore } from "@/lib/labs/labReview";
 import { logAudit } from "@/lib/audit";
@@ -893,6 +893,12 @@ export async function POST(req: NextRequest) {
         skipped++;
         results.push({ opId: opKey, entity, status: "skipped" });
       } catch (error: any) {
+        if (error?.code === LESSON_ANSWERS_MISSING) {
+          // Not a failure to retry: the pupil has to open the lesson and answer. A conflict is kept and explained, never resent.
+          skipped++;
+          results.push({ opId: opKey, entity, status: "conflict", resolutionHint: LESSON_ANSWERS_MISSING });
+          continue;
+        }
         // Do not turn a server-side failure into a false acknowledgement. The
         // client keeps this operation for bounded retry, while a duplicate
         // event is still resolved by the replay lookup on the next request.

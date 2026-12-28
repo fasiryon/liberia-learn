@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const canonicalCompletion = vi.hoisted(() => vi.fn().mockResolvedValue({ completedAt: new Date("2026-09-01T00:00:00Z"), exitTicketScore: 50, replayed: false }));
-vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
+vi.mock("@/lib/student/completeScheduledLesson", async (original) => ({ ...(await original<object>()), completeScheduledLesson: canonicalCompletion }));
 
 vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn().mockResolvedValue({ id: "student-1", role: "STUDENT", schoolId: "school-1" }),
@@ -28,6 +28,8 @@ vi.mock("@/lib/events/logLearningEvent", () => ({ logLearningEvent: vi.fn() }));
 
 import { POST as sync } from "@/app/api/student/sync/route";
 import { prisma } from "@/lib/db";
+import { studentConflictMessage } from "@/lib/offline/conflictCopy";
+import { SYNC_REASON_CODES } from "@/lib/offline/syncDiagnosticsContract";
 
 const HASH_V2 = "a".repeat(64);
 const HASH_V1 = "b".repeat(64);
@@ -113,6 +115,18 @@ describe("lesson completion release binding", () => {
   it("refuses canonical work that has no learner binding", async () => {
     const result = await syncOnce(completion({ learnerId: null }));
     expect(result).toMatchObject({ status: "rejected", resolutionHint: "learner_identity_unbound" });
+  });
+
+  it("keeps an empty hand-in as a conflict the pupil can read, and a server fault as something to send again", async () => {
+    (prisma.studentProgress.findUnique as any).mockResolvedValue(null);
+    (prisma.scheduledWork.findFirst as any).mockResolvedValue({ id: "sw-1", contentId: "content-1" });
+    canonicalCompletion.mockRejectedValueOnce(Object.assign(new Error("Answer the questions"), { status: 422, code: "lesson_answers_missing" }));
+    const refused = await syncOnce(completion());
+    expect(refused).toMatchObject({ status: "conflict", resolutionHint: "lesson_answers_missing" });
+    expect(studentConflictMessage(refused.resolutionHint)).toContain("answer them and hand it in again");
+    expect(SYNC_REASON_CODES.has(refused.resolutionHint)).toBe(true);
+    canonicalCompletion.mockRejectedValueOnce(new Error("database is away"));
+    expect(await syncOnce(completion({ operationId: "completion-op-0002", idempotencyKey: "completion-op-0002" }))).toMatchObject({ status: "rejected", resolutionHint: "retryable_server_failure" });
   });
 
   it("accepts a completion bound to the current published release", async () => {

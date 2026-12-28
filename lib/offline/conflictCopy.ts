@@ -8,6 +8,8 @@ const COPY: Record<string, string> = {
   attendance_requires_teacher_review: "Your teacher records attendance. Your device kept this note, and it will not be sent again.",
   // AT-LAB-STUDENT-SCORE: a submitted or teacher-reviewed lab cannot be changed from the student side.
   completed_lab_session_requires_review: "This lab is already submitted. Your teacher reviews it now.",
+  // A lesson with questions was handed in with none answered.
+  lesson_answers_missing: "This lesson has questions, and none were answered. Open the lesson, answer them and hand it in again.",
   // Homework: the guarded write refused to replace graded or newer work.
   assignment_graded_server_wins: "Your teacher has already graded or approved this homework, so your offline copy did not replace it.",
   assignment_newer_server_version: "The version we have looks newer than this one, so this copy did not replace it. If this one is right, copy your text below and hand it in again.",

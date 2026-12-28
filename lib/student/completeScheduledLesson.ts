@@ -49,6 +49,9 @@ type CompleteLessonInput = {
  */
 type CompleteLessonDeps = { planResolver?: PlanResolver };
 
+/** Final: sending the same empty hand-in again can never succeed. */
+export const LESSON_ANSWERS_MISSING = "lesson_answers_missing";
+
 export async function completeScheduledLesson(input: CompleteLessonInput, deps: CompleteLessonDeps = {}) {
   const sw = await prisma.scheduledWork.findUnique({
     where: { id: input.scheduledWorkId },
@@ -140,7 +143,7 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
   let firstCompletion = false;
   if (!progress?.completedAt) {
     if (handedInNothing(exitTicketQuestions, normalizedAnswers)) {
-      throw Object.assign(new Error("Answer the questions before you hand in this lesson."), { status: 422 });
+      throw Object.assign(new Error("Answer the questions before you hand in this lesson."), { status: 422, code: LESSON_ANSWERS_MISSING });
     }
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });
