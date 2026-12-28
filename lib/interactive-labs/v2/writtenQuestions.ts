@@ -29,6 +29,15 @@ export function openableLab(labId: unknown): InteractiveLabDefinition<LabState> 
 export const linkedLabEntry = (lab: InteractiveLabDefinition<LabState>): LinkedLab =>
   ({ labId: lab.id, labVersion: lab.version, title: lab.title ?? lab.id, runtime: "INTERACTIVE_V2" });
 
+/** Labs on this lesson that have a newer version than the teacher linked. They give no questions and do not open until the link is renewed. */
+export function outdatedLinkedLabs(suggestedLabs: unknown): { labId: string; title: string }[] {
+  if (!Array.isArray(suggestedLabs)) return [];
+  return suggestedLabs.flatMap((entry: Partial<LinkedLab> | null) => {
+    const lab = entry?.runtime === "INTERACTIVE_V2" ? openableLab(entry.labId) : null;
+    return lab && lab.version !== entry?.labVersion ? [{ labId: lab.id, title: lab.title ?? lab.id }] : [];
+  });
+}
+
 /** Questions from the 3D labs a teacher linked to this lesson. A lab whose version has changed since then gives none. */
 export function linkedLabQuestions(suggestedLabs: unknown, grade: number | null | undefined): LabQuestion[] {
   if (!Array.isArray(suggestedLabs) || typeof grade !== "number") return [];
