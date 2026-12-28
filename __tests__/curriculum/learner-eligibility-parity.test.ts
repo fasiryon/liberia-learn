@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runG4Proof } from "@/lib/curriculum/v2/g4Proof";
 
 type Row = Record<string, any>;
-const db = vi.hoisted(() => ({ row: null as Row | null }));
+const db = vi.hoisted(() => ({ row: null as Row | null, schoolId: "school-a", grade: 7 as number | null }));
 const requireRole = vi.hoisted(() => vi.fn());
 
 /** Minimal evaluator for the Prisma where shapes these routes use. */
@@ -38,8 +38,8 @@ vi.mock("@/lib/db", () => {
     },
   });
   const client: any = {
-    student: { findUnique: async () => ({ id: "student-record", currentGrade: 7, deletedAt: null, user: { schoolId: "school-a" }, enrollments: [
-      { classId: "class-a", Class: { subject: "MATH", schoolId: "school-a" } },
+    student: { findUnique: async () => ({ id: "student-record", currentGrade: db.grade, deletedAt: null, user: { schoolId: db.schoolId }, enrollments: [
+      { classId: "class-a", Class: { subject: "MATH", schoolId: db.schoolId } },
       { classId: "class-b", Class: { subject: "MATH", schoolId: "school-b" } },
     ] }) },
     curriculumContent: {
@@ -122,10 +122,10 @@ const DENIED: Array<[string, Row]> = [
 
 async function surfaces(target: Row) {
   db.row = target;
-  requireRole.mockResolvedValue(student);
+  requireRole.mockResolvedValue({ ...student, schoolId: db.schoolId });
   const list = await (await listCurriculum(new Request("http://localhost/api/curriculum"))).json();
   const detail = await getCurriculum(new Request(`http://localhost/api/curriculum/${target.contentId}`), { params: { contentId: target.contentId } });
-  const tutor = await resolveTutorContext(student, { contentId: target.contentId }).then(() => 200, (error) => error.status ?? 500);
+  const tutor = await resolveTutorContext({ ...student, schoolId: db.schoolId }, { contentId: target.contentId }).then(() => 200, (error) => error.status ?? 500);
   const discovery = await (await learnDiscovery()).json();
   const lessons = await (await studentLessons(new NextRequest("http://localhost/api/student/lessons"))).json();
   expect(discovery.lessons.items.some((item: { contentId: string }) => item.contentId === target.contentId)).toBe(detail.status === 200);
@@ -134,7 +134,7 @@ async function surfaces(target: Row) {
   return { listed: list.items.some((item: { contentId: string }) => item.contentId === target.contentId), detail: detail.status, tutor };
 }
 
-beforeEach(() => { db.row = null; requireRole.mockReset(); });
+beforeEach(() => { db.row = null; db.schoolId = "school-a"; db.grade = 7; requireRole.mockReset(); });
 
 describe("P1-C learner eligibility: list, detail and Tutor agree", () => {
   it.each(ALLOWED)("allowed on every surface: %s", async (_name, target) => {
@@ -156,6 +156,28 @@ describe("P1-C learner eligibility: list, detail and Tutor agree", () => {
     const missing = await (await getCurriculum(new Request("http://localhost/api/curriculum/lesson-1"), { params: { contentId: "lesson-1" } })).json();
     expect(denied).toEqual(missing);
     expect(JSON.stringify(denied)).not.toContain("TEACHER_ONLY_SECRET");
+  });
+
+  describe("the two-school showcase shows a pupil their own grade only", () => {
+    const given = (schoolId: string) => [{ classId: "class-a", class: { schoolId } }];
+    it.each(["demo-world-school-a", "demo-world-school-b"])("own grade opens at %s", async (schoolId) => {
+      db.schoolId = schoolId;
+      expect(await surfaces(row())).toEqual({ listed: true, detail: 200, tutor: 200 });
+    });
+    it.each<[string, number | null, Row]>([
+      ["a platform lesson of another grade", 7, row({ grade: 9 })],
+      ["another grade's lesson given to the pupil's own class", 7, row({ grade: 4, scheduledWork: given("demo-world-school-a") })],
+      ["a school-wide lesson of another grade", 7, row({ grade: 9, schoolId: "demo-world-school-a", teacherCreated: true, visibility: "school_wide" })],
+      ["any lesson, for a pupil with no grade", null, row({ grade: 4 })],
+    ])("closed on every surface: %s", async (_name, grade, target) => {
+      db.schoolId = "demo-world-school-a"; db.grade = grade;
+      expect(await surfaces(target)).toEqual({ listed: false, detail: 404, tutor: 404 });
+    });
+    it.each(["school-a", "school-cha"])("another school may still give a lesson of another grade: %s", async (schoolId) => {
+      db.schoolId = schoolId; db.row = row({ grade: 9 }); requireRole.mockResolvedValue({ ...student, schoolId });
+      const detail = await getCurriculum(new Request("http://localhost/api/curriculum/lesson-1"), { params: { contentId: "lesson-1" } });
+      expect(detail.status).toBe(200);
+    });
   });
 
   it("teachers keep the authoring detail view of restricted rows", async () => {

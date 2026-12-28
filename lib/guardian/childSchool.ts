@@ -21,7 +21,7 @@ const ownWords = (feedback: string | null, drafted: string | null) => { const wo
 export async function childSchoolwork(child: Child, now = new Date()): Promise<Schoolwork | null> {
   if (!child.schoolId) return null;
   const [homework, assignments] = await Promise.all([
-    listStudentHomework({ id: child.id, schoolId: child.schoolId }),
+    listStudentHomework({ id: child.id, schoolId: child.schoolId, currentGrade: child.grade }),
     prisma.assignment.findMany({
       where: { Class: { schoolId: child.schoolId, enrollments: { some: { studentId: child.id } } } },
       select: {

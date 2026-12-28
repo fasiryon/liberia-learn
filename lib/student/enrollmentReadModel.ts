@@ -1,3 +1,4 @@
+import { demoGradeAllows, demoGradeLimit } from "@/lib/demo/gradeRule";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 
@@ -28,7 +29,8 @@ export async function loadStudentEnrollmentScope(user: StudentReaderUser, classI
   if (student.academicEnrollments.length && !student.academicEnrollments.some((e) =>
     e.schoolId === user.schoolId && e.status === "ACTIVE" && e.academicYear.isActive &&
     e.academicYear.startDate <= now && e.academicYear.endDate >= now)) return { ...scope, classes: [] };
-  return { ...scope, classes: student.enrollments.filter((e) => e.Class.schoolId === user.schoolId && (!classId || e.Class.id === classId))
+  return { ...scope, classes: student.enrollments.filter((e) => e.Class.schoolId === user.schoolId && (!classId || e.Class.id === classId) &&
+    (e.Class.gradeLevel == null || demoGradeAllows(user.schoolId, student.currentGrade, e.Class.gradeLevel)))
     .map(({ Class: c }) => ({ classId: c.id, className: c.name, subject: String(c.subject),
       grade: c.gradeLevel, teacher: c.Teacher?.schoolId === user.schoolId ? c.Teacher.name : null, school: c.School.name })) };
 }
@@ -43,7 +45,8 @@ export async function loadStudentClasses(user: StudentReaderUser, classId?: stri
  * authorized class ids. Any enrollment, school or academic-status change yields a new value,
  * so a cache keyed by it can never be addressed after the scope it was built for ends.
  */
-export function enrollmentScopeFingerprint(userId: string, scope: { schoolId: string; studentId: string; classes: Array<{ classId: string }> }) {
+export function enrollmentScopeFingerprint(userId: string, scope: { schoolId: string; studentId: string; currentGrade?: number | null; classes: Array<{ classId: string }> }) {
+  const onlyGrade = demoGradeLimit(scope.schoolId, scope.currentGrade);
   const classIds = [...new Set(scope.classes.map((c) => c.classId))].sort();
-  return createHash("sha256").update(JSON.stringify([userId, scope.schoolId, scope.studentId, classIds])).digest("hex").slice(0, 24);
+  return createHash("sha256").update(JSON.stringify([userId, scope.schoolId, scope.studentId, classIds, ...(onlyGrade === null ? [] : [onlyGrade])])).digest("hex").slice(0, 24);
 }

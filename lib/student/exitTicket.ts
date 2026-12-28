@@ -11,7 +11,8 @@ export function usableExitQuestions(value: unknown): ExitQuestion[] {
   return value.flatMap((item, index): ExitQuestion[] => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
     const source = item as Record<string, unknown>;
-    const question = typeof source.question === "string" ? source.question.trim() : "";
+    // Some lessons keep the words under "prompt".
+    const question = [source.question, source.prompt].map((words) => typeof words === "string" ? words.trim() : "").find(Boolean) ?? "";
     const choices = Array.isArray(source.choices) ? source.choices : [];
     const type = source.type === "mcq" || (source.type !== "short_answer" && choices.length > 0) ? "mcq" : "short_answer";
     if (!question || (type === "mcq" && (choices.length < 2 || choices.some((choice) => typeof choice !== "string" || !choice.trim())))) return [];

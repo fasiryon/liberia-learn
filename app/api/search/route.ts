@@ -19,7 +19,7 @@ async function openToLearner(scope: LearnerVisibilityScope, ids: string[]): Prom
   const rows = await prisma.curriculumContent.findMany({
     where: { AND: [{ id: { in: ids } }, learnerVisibilityWhere(scope)] },
     select: {
-      id: true, contentId: true, schoolId: true, teacherCreated: true, visibility: true, versionId: true, payload: true,
+      id: true, contentId: true, grade: true, schoolId: true, teacherCreated: true, visibility: true, versionId: true, payload: true,
       curriculumVersion: { select: { status: true } },
       provenance: { select: { lifecycleState: true } },
     },

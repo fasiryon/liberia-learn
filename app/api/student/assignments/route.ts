@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeCalculation";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 import { listStudentHomework } from "@/lib/homework/classWork";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { isAssignmentVisibleToStudent, listAssignmentTargeting } from "@/lib/assignments/targeting";
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
       where: { userId: user.id },
       select: {
         id: true,
+        currentGrade: true,
         enrollments: { select: { classId: true } },
       },
     });
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
     }
 
     const assignments = await prisma.assignment.findMany({
-      where: { classId: { in: classIds }, Class: { schoolId: user.schoolId ?? "__no_school__" } },
+      where: { classId: { in: classIds }, Class: { schoolId: user.schoolId ?? "__no_school__", ...demoGradeClasses(user.schoolId, student.currentGrade) } },
       include: {
         Class: { select: { id: true, name: true, subject: true } },
         submissions: {
@@ -52,7 +54,7 @@ export async function GET(req: NextRequest) {
       orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
     });
 
-    const homework = await listStudentHomework({ id: student.id, schoolId: user.schoolId });
+    const homework = await listStudentHomework({ id: student.id, schoolId: user.schoolId, currentGrade: student.currentGrade });
     const targeting = await listAssignmentTargeting(assignments.map((assignment) => assignment.id), { failClosed: true });
     const visibleAssignments = assignments.filter((assignment) =>
       isAssignmentVisibleToStudent(assignment.id, student.id, targeting)

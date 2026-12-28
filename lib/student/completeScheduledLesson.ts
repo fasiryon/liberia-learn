@@ -2,6 +2,7 @@ import { recordMetricEvent } from "@/lib/metrics/events";
 import { resolveMasteryStrandForLesson } from "@/lib/mastery/resolveStrand";
 
 import { logAudit } from "@/lib/audit";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
 import { checkAndAwardCertificate } from "@/lib/certificates/autoAwardCertificate";
 import { resolveActionsOnLessonComplete } from "@/lib/intelligence/actionEngine";
@@ -96,12 +97,14 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
     where: { userId: input.user.id },
     select: {
       id: true,
+      currentGrade: true,
       user: { select: { name: true } },
     },
   });
   if (!student) {
     throw Object.assign(new Error("Student not found"), { status: 404 });
   }
+  if (!demoGradeAllows(input.user.schoolId, student.currentGrade, content.grade)) throw Object.assign(new Error("Not found"), { status: 404 });
 
   const enrollment = await prisma.enrollment.findUnique({
     where: { studentId_classId: { studentId: student.id, classId: sw.classId } },

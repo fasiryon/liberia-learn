@@ -21,4 +21,9 @@ describe("the final questions of a lesson", () => {
   it("knows an empty hand-in, but a lesson without questions may be finished", () => {
     expect([handedInNothing(five, []), handedInNothing(five, [{ questionIndex: 0, answer: "  " }]), handedInNothing(five, [{ questionIndex: 1, answer: "0" }]), handedInNothing([], [])]).toEqual([true, true, false, false]);
   });
+  it("shows and scores a question whose words are kept under prompt", () => {
+    const stored = [{ prompt: "1 + 0?", correctAnswer: "1" }];
+    expect(usableExitQuestions(stored)).toEqual([{ index: 0, question: "1 + 0?", type: "short_answer" }]);
+    expect(scoreExitTicket(stored, [{ questionIndex: 0, answer: "1" }])).toBe(100);
+  });
 });

@@ -24,7 +24,7 @@ export default async function StudentHomeworkList() {
     return <div className="p-6 text-red-500">Student not found.</div>;
   }
 
-  const homework = await listStudentHomework({ id: student.id, schoolId: (session.user as any).schoolId });
+  const homework = await listStudentHomework({ id: student.id, schoolId: (session.user as any).schoolId, currentGrade: student.currentGrade });
 
   return <HomeworkList homework={homework} />;
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { demoGradeLimit } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
 
@@ -11,11 +12,12 @@ export async function GET() {
 
     const student = await prisma.student.findUnique({
       where: { userId: user.id },
-      select: { enrollments: { select: { classId: true } } },
+      select: { currentGrade: true, enrollments: { select: { classId: true } } },
     });
     const classIds = student?.enrollments.map((e) => e.classId) ?? [];
     const schoolId = user.schoolId ?? null;
     const now = new Date();
+    const onlyGrade = demoGradeLimit(schoolId, student?.currentGrade), ofGrade = onlyGrade === null ? {} : { grade: onlyGrade };
 
     // Path 1: class_only assigned lessons
     const assignments = classIds.length > 0
@@ -23,7 +25,7 @@ export async function GET() {
           where: {
             classId: { in: classIds },
             OR: [{ scheduledFor: null }, { scheduledFor: { lte: now } }],
-            content: { editReviewStatus: "APPROVED" },
+            content: { editReviewStatus: "APPROVED", ...ofGrade },
           },
           include: {
             content: {
@@ -44,6 +46,7 @@ export async function GET() {
             visibility: "school_wide",
             schoolId,
             editReviewStatus: "APPROVED",
+            ...ofGrade,
           },
           select: {
             id: true, contentId: true, title: true, grade: true, subject: true,

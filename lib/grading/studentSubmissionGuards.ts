@@ -31,6 +31,7 @@ export async function availableLessonForLearner(user: { id: string; schoolId?: s
   if (!row || !learnerRowAllowed(row)) return null;
   const scope = await loadLearnerScope(prisma, user);
   if (!scope.schoolId || scope.classIds.length === 0) return null;
+  if (scope.onlyGrade != null && row.grade !== scope.onlyGrade) return null;
   // A platform row or the learner's own school's row; never another school's.
   if (row.schoolId && row.schoolId !== scope.schoolId) return null;
   const classIds = [...scope.classIds], schoolId = scope.schoolId;

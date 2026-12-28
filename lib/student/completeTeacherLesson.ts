@@ -1,3 +1,4 @@
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
 import { completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 
@@ -29,6 +30,7 @@ export async function completeTeacherLesson(user: SessionUserLike, contentId: st
     where: { contentId },
     select: {
       contentId: true,
+      grade: true,
       teacherCreated: true,
       editReviewStatus: true,
       visibility: true,
@@ -45,11 +47,12 @@ export async function completeTeacherLesson(user: SessionUserLike, contentId: st
 
   const student = await prisma.student.findUnique({
     where: { userId: user.id },
-    select: { id: true, enrollments: { select: { classId: true } } },
+    select: { id: true, currentGrade: true, enrollments: { select: { classId: true } } },
   });
   if (!student) {
     throw Object.assign(new Error("Student not found"), { status: 404 });
   }
+  if (!demoGradeAllows(user.schoolId, student.currentGrade, content.grade)) throw Object.assign(new Error("Not found"), { status: 404 });
   const classIds = student.enrollments.map((e) => e.classId);
   if (classIds.length === 0) {
     throw Object.assign(new Error("No class enrollment"), { status: 403 });
