@@ -337,10 +337,75 @@ following are never removal candidates:
 - head and base branches of open PRs;
 - branches checked out in any worktree.
 
-Another agent may own them. A human runs any
-cleanup with non-forcing commands such as `git worktree remove` without `--force` and
-`git branch -d`, never `-D`. Squash-merged branches are not detected as merged and show up as
+Another agent may own them. Nothing is removed by the report itself. Squash-merged branches are not detected as merged and show up as
 `stale-no-pr`.
+
+**Cleanup** carries out a list the owner approved. `hygiene` writes `cleanup-list.json`: every item with
+its exact commit, and empty approval fields. Remove what should stay, then record the owner's name and
+date only after the owner has approved that exact list.
+
+```
+git bundle create ../backup.bundle --all --reflog
+node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle            # says what it would do
+node tools/mergeops/cli.mjs cleanup --approval list.json --backup ../backup.bundle --execute  # does it
+```
+
+- It stops before the first item if the approval is incomplete, or the backup is damaged or partial.
+- It checks each item again just before acting and refuses, with a reason: a commit that is not in main,
+  not in the backup, or changed since approval; `main`, in any letter case; a branch that
+  is checked out, being rebased or only points to another; a remote with a second address; the branch of an open PR;
+  a worktree with unsaved, untracked, hidden or private files, a lock, an unfinished merge or rebase,
+  commits or refs only it holds, a Git repository inside it, or a link. A `node_modules` that is only a link is
+  taken off first, so the shared folder stays.
+- Each branch is kept under `refs/archive/<date>/` first. Restore: `git branch <name> refs/archive/<date>/<name>`.
+- It uses no forcing command. Every intent and result is added to the hash-chained `cleanup.jsonl`.
+- Commits held only by a reflog (for example, before an amend) must be in the backup, or the item is refused.
+  The `--reflog` option above puts them there.
+
+**Review** starts the specialists in `.claude/agents` on one change and lists their findings.
+
+```
+node tools/mergeops/cli.mjs review --base origin/main --head HEAD         # which specialists, and the most it could cost
+node tools/mergeops/cli.mjs review --base origin/main --head HEAD --run   # asks them
+```
+
+- It advises only. It cannot approve, merge or write to GitHub, and no merge decision reads its result.
+- Each specialist gets a temporary copy of the committed files and may only read them. It gets none of our
+  keys, settings, hooks or plugins. Its instructions come from the base branch, not from the change.
+- It uses the operator's own Claude sign-in. `policy.json` caps the spend and time of each specialist.
+- An error, a cap or an unreadable answer is `not-reviewed`, never "no findings". The same change is asked once.
+- Findings stay in local files. They may describe an unfixed weakness, so do not paste them into a public PR.
+
+**Merge** (owner's approval of 23 December 2026) merges a pull request without asking again, when every gate
+passes and the change is not on the owner's list. It is off until `merge.enabled` is true on main.
+
+```
+node tools/mergeops/cli.mjs verify --worktree <folder with main + the change> --head <sha>   # the full checks
+node tools/mergeops/cli.mjs merge --pr <number> --head <sha>                                 # says what it would do
+node tools/mergeops/cli.mjs merge --pr <number> --head <sha> --execute                       # merges
+```
+
+Gates: the required GitHub checks passed on that commit; `verify` passed on that commit combined with the
+current main; every author has a PASS for that commit from somebody else; no open review comments, and the
+GitHub rules are the ones pinned in `policy.json`; the merged settings do not deploy main.
+
+- A review file in `artifacts/v4-coordination` counts when it has the lines `AUTHOR: <names>` and
+  `VERDICT: PASS <commit>`. One `VERDICT: REVISE <commit>` stops the merge. All agents share one machine and one
+  GitHub account, so this is a record of who reviewed, not proof of identity.
+- The checks run the change's own code as this user. They start only after an independent PASS for that exact commit, so
+  the review must also ask what the tests do. Code that keeps running after the checks is not caught here.
+- In a review file, write the word "verdict" only in `VERDICT: PASS <full commit>` or `VERDICT: REVISE <full commit>`.
+  Any other wording in a file that names the commit stops the merge. A message from another agent that names the commit
+  counts as a no until that same file holds the exact PASS line, so do not name it in passing.
+- Only two things merge without the owner for now: new test files, and new documents in `docs/reviews`, `docs/qa` and
+  `docs/research`. Everything else goes to the owner, including any change to an existing file. The owner decides
+  whether that list grows.
+- The tool must be identical to the one on main. It looks at everything twice, merges one change at a time, then
+  compares the result with what was tested. If anything is unclear, it refuses all later merges until a person has
+  looked and recorded why: `merge --resolved "<what was found>"`.
+- The tests of a change run as the operator's user, without our keys in their environment. They could still reach
+  files and sign-ins on this machine. If they touch the record or a halt, all merges stop.
+- It never pushes, deletes a branch or deploys. Records are in `.git/mergeops/merge.jsonl`.
 
 **Failure handling** is fail-closed per PR. An API error while snapshotting a PR stops that PR's
 evaluation and is noted with a redacted reason. No decision is recorded for that PR, nothing is
