@@ -699,8 +699,9 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       lastReadSection: position.id,
     };
     persistLessonProgressState(window.sessionStorage, lessonProgressKey, payload);
-    void saveLessonProgress(lessonId, payload).catch(() => {});
-  }, [position.id, lesson, lessonId, lessonProgressKey]);
+    // Answers go only to the learner's own part of the device, never to the tab storage that the next learner could read.
+    void saveLessonProgress(lessonId, { ...payload, ...(Object.keys(answers).length ? { draft: { version: lesson.contentVersion ?? null, answers } } : {}) }).catch(() => {});
+  }, [answers, position.id, lesson, lessonId, lessonProgressKey]);
 
   const goToAssessmentFromSlides = async () => {
     try {
@@ -770,14 +771,20 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       const parsed = durable ?? (saved ? parseLessonProgressState(saved) : null);
       if (parsed) {
         position.restore(parsed.lastReadSection);
+        const draft = durable?.draft;
+        if (draft && draft.version === (lesson.contentVersion ?? null)) setAnswers((typed) => ({ ...draft.answers, ...typed }));
       } else if (saved) {
       clearLessonProgressState(window.sessionStorage, lessonProgressKey);
       }
     }).catch(() => {}).finally(() => { restoredRef.current = true; });
   }, [lesson, lessonId, lessonProgressKey, position]);
 
-  // Each new step is saved at once, but never before the saved place has been read back.
-  useEffect(() => { if (restoredRef.current) persistLessonProgress(); }, [persistLessonProgress]);
+  // Each new step or answer is saved within a moment, but never before the saved place has been read back.
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    const wait = window.setTimeout(persistLessonProgress, 300);
+    return () => window.clearTimeout(wait);
+  }, [persistLessonProgress]);
 
   useEffect(() => {
     if (!lesson || typeof window === "undefined") return;
@@ -932,8 +939,11 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }
 
   const subjectLabel = lesson.subject.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+  // During the final questions the pupil works alone: the tutor comes back once the answers are in.
+  const answering = (position.id === "hand-in" || questionIds.includes(position.id)) && questions.length > 0;
   const finished = lesson.status === "completed";
   const done = finished || handedIn !== null;
+  const tutorOpen = aiTutorEnabled && !(answering && !done);
   const minutes = Math.ceil(body.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 200);
   const flagControl = <>
           <button type="button" aria-expanded={flagPanelOpen} disabled={flagDone} onClick={() => setFlagPanelOpen((open) => !open)} className="ll3-btn w-full">
@@ -963,7 +973,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const support = <>
     <section aria-labelledby="assigned-help"><h2 id="assigned-help">Get help</h2>
       <div className="mt-2 grid gap-2">
-        {aiTutorEnabled ? <PencilButton onClick={() => setHelpPanelOpen(true)} label="Ask the tutor" active={helpPanelOpen} /> : null}
+        {tutorOpen ? <PencilButton onClick={() => setHelpPanelOpen(true)} label="Ask the tutor" active={helpPanelOpen} /> : null}
         {availableLabs.map((lab) => (
           <button key={lab.labId} type="button" onClick={() => openLessonLab(lab.labId)} className="ll3-btn w-full">{lab.label}</button>
         ))}
@@ -1177,7 +1187,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       progress={{ value: (Math.min(position.index + 1, steps.length - 1) / (steps.length - 1)) * 100, label: "Position in this lesson" }} />
     <LessonSteps steps={steps} position={position} support={support} tools={tools} finished={finished} stageLabels={questions.length ? undefined : { SHOW: "Finish" }} />
       <StudentLessonHelpPanel
-        open={aiTutorEnabled && helpPanelOpen}
+        open={tutorOpen && helpPanelOpen}
         onClose={() => setHelpPanelOpen(false)}
         lessonTitle={lesson.title}
         subject={lesson.subject}

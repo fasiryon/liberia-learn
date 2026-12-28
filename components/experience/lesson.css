@@ -608,3 +608,9 @@ button.ll5-fpart:focus-visible { outline: 3px solid var(--st-info, #8fb8ff); out
 .ll6-check button[data-answered] { color: var(--ll-text); }
 .ll6-end { min-width: 48px; }
 @media (max-width: 639px) { .ll6-go { display: none; } .ll6-question legend, .ll6-choices label { font-size: 17px; } }
+/* On a phone, contents and help share one row, so the lesson starts higher. */
+@media (max-width: 639px) {
+  .ll5-stage-bar { flex-wrap: nowrap; }
+  .ll5-stage-bar > .ll4-drawer { flex: 1 1 0; }
+  .ll5-stage-bar > .ll5-support-drawer { flex: 0 1 auto; }
+}
