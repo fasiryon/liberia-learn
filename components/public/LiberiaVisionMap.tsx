@@ -4,10 +4,12 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import map from "./liberiaVisionMap.data.json";
 import "./LiberiaVisionMap.css";
 
-const JOURNEY = ["Primary", "Junior High", "WAEC", "Graduation"];
+const JOURNEY = ["Primary", "Junior High", "Senior High", "WAEC", "Graduation"];
 const [left, top, width, height] = map.viewBox, [x, y] = map.start;
 /** Seconds after the start. The light needs 0.3 s to cross a border, and the whole story rests at 5.0 s: longer motion would need a pause button (WCAG 2.2.2). */
 const after = (seconds: number) => ({ "--at": `${seconds.toFixed(2)}s` }) as CSSProperties;
+
+const lit = (step: number, i: number) => 0.9 + step * 0.32 + (i % 3) * 0.06;
 
 /**
  * Where the country is going, not where the platform is used: the light crosses only real county borders and carries no numbers.
@@ -35,17 +37,19 @@ export function LiberiaVisionMap() {
         <stop offset="0" stopColor="#dcebaa" /><stop offset=".28" stopColor="#93c982" /><stop offset="1" stopColor="#4f9a58" />
       </radialGradient></defs>
       <g className="vm-counties" fill={`url(#${light})`}>
-        {map.counties.map((county, i) => <path key={county.id} data-county={county.id} d={county.path} style={after(1 + county.step * 0.3 + (i % 3) * 0.06)} />)}
+        {map.counties.map((county, i) => <path key={county.id} id={`${light}${county.id}`} data-county={county.id} d={county.path} style={after(lit(county.step, i))} />)}
       </g>
+      {/* The energy that travels: each county glows for a moment and hands the light on. At rest nothing of it is left. */}
+      <g className="vm-energy">{map.counties.map((county, i) => <use key={county.id} href={`#${light}${county.id}`} style={after(lit(county.step, i))} />)}</g>
       <g className="vm-point"><circle className="vm-halo" cx={x} cy={y} r="24" /><circle className="vm-dot" cx={x} cy={y} r="8.5" /></g>
     </svg>
     <ol className="vm-journey" aria-label="A student's journey">
-      {JOURNEY.map((stage, i) => <li key={stage} style={after(3.1 + i * 0.26)}><span>{stage}</span></li>)}
+      {JOURNEY.map((stage, i) => <li key={stage} style={after(3.05 + i * 0.2)}><span>{stage}</span></li>)}
     </ol>
     <figcaption>
       <p className="vm-line"><span>Every county.</span> <span>Every classroom.</span> <span>One standard.</span></p>
-      <p className="vm-note">This is our goal, not a map of the schools we work in today.</p>
-      <a className="vm-note" href="https://creativecommons.org/licenses/by/3.0/igo/">County borders, simplified: UNMIL / OCHA ROWCA via geoBoundaries, CC BY 3.0 IGO</a>
+      <p className="vm-note">Our vision for Liberia.</p>
+      <a className="vm-source" href="https://creativecommons.org/licenses/by/3.0/igo/">Borders, simplified: UNMIL / OCHA ROWCA via geoBoundaries, CC BY 3.0 IGO</a>
     </figcaption>
   </figure>;
 }

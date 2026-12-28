@@ -27,6 +27,8 @@ try {
       small: [...document.querySelectorAll("header a, header button, main a, main button, main input")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.width < 44 || r.height < 44); }).map((el) => el.textContent) }));
     const seen = await look();
     assert.deepEqual(seen.tight, [], `${at}: a stage name touches the edge`);
+    const near = await page.evaluate(() => { const r = [...document.querySelectorAll(".vm-journey span")].map((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); }); return r.slice(1).map((v, i) => v.left - r[i].right); });
+    assert.ok(near.length === 4 && Math.min(...near) >= 3, `${at}: stage names touch: ${near}`);
     assert.deepEqual([seen.wide, seen.small, seen.overlap, seen.ministry], [false, [], false, 1], at);
     assert.deepEqual(asked.filter((url) => /youtube|ytimg/.test(url)), [], `${at}: the film must not load by itself`);
     await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
@@ -59,7 +61,7 @@ try {
       await page.locator(".vm").scrollIntoViewIfNeeded();
     }
     const ends = await story(), last = Math.max(...ends);
-    assert.ok(ends.length >= 22 && last >= 4 && last <= 5.001, `${name}: the story lasts ${last} s`);
+    assert.ok(ends.length >= 38 && last >= 4 && last <= 5.001, `${name}: the story lasts ${last} s`);
     const frames = page.evaluate(() => new Promise((done) => { const t = []; const tick = (now) => { t.push(now); if (now - t[0] < 4000) requestAnimationFrame(tick); else { const gaps = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b); done({ perSecond: Math.round(1000 * gaps.length / (t.at(-1) - t[0])), slowest: Math.round(gaps.at(-1)), typical: Math.round(gaps[Math.floor(gaps.length * .95)]) }); } }; requestAnimationFrame(tick); }));
     if (out) for (const [i, wait] of [900, 900, 900, 1200].entries()) { await page.waitForTimeout(wait); await page.locator(".vm").screenshot({ path: `${out}/story-${name}-${i + 1}.png` }); }
     const speed = await frames; await page.waitForTimeout(3000);

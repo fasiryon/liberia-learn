@@ -26,9 +26,9 @@ describe("public front page", () => {
     const map = host.querySelector(".fp-hero .vm")!;
     expect(host.querySelector("h1")?.textContent).toBe("Liberia learns by doing.");
     expect(map.querySelectorAll("path[data-county]")).toHaveLength(15);
-    expect([...map.querySelectorAll(".vm-journey li")].map((stage) => stage.textContent)).toEqual(["Primary", "Junior High", "WAEC", "Graduation"]);
+    expect([...map.querySelectorAll(".vm-journey li")].map((stage) => stage.textContent)).toEqual(["Primary", "Junior High", "Senior High", "WAEC", "Graduation"]);
     expect(map.querySelector(".vm-line")?.textContent).toBe("Every county. Every classroom. One standard.");
-    expect(map.textContent).toContain("our goal, not a map of the schools we work in today");
+    expect(map.textContent).toContain("Our vision for Liberia.");
     expect(map.textContent).toContain("geoBoundaries, CC BY 3.0 IGO");
     expect(host.querySelector("input")).toBeNull();
   });
