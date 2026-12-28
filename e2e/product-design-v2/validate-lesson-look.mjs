@@ -31,9 +31,9 @@ await context.route("**/api/**", (route) => {
 });
 const errors = [], problems = [];
 const PAGES = {
-  library: ["/student/lesson/old-text?grade=7", "[data-reading-layout=playlist]"],
-  slides: ["/student/lesson/old-text?grade=7&view=slides", "[data-reading-layout=playlist]"],
-  class: [`/student/lessons/${legacy.LEGACY_WORK_ID}?grade=7`, "[data-reading-layout=playlist]"],
+  library: ["/student/lesson/old-text?grade=7", "[data-lesson-step]"],
+  slides: ["/student/lesson/old-text?grade=7&section=place-and-value", "[data-lesson-step]"],
+  class: [`/student/lessons/${legacy.LEGACY_WORK_ID}?grade=7`, "[data-lesson-step]"],
   new: ["/student/lesson/new-format?grade=6", "[data-lesson-player-v2]"],
 };
 const COLOURS = { gold: "", blue: "#123a7a", yellow: "#fff3b0", black: "#0c0c0c" };
@@ -44,7 +44,7 @@ try {
     for (const mode of ["light", "dark"]) for (const [colour, value] of Object.entries(COLOURS)) {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(`${base}${path}&mode=${mode}${value ? `&colour=${encodeURIComponent(value)}` : ""}`); await page.locator(ready).waitFor();
-      if (name === "slides") await page.getByRole("button", { name: /^slides$/i }).click();
+      if (name === "slides") await page.getByRole("button", { name: "Slides", exact: true }).click();
       await page.evaluate(axeSource);
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: width > 700 ? 800 : 844 }); await page.waitForTimeout(80);
@@ -63,15 +63,19 @@ try {
   await page.goto(`${base}${PAGES.library[0]}&mode=light`); await page.locator(PAGES.library[1]).waitFor();
   const frame = page.locator(".pdv2-lesson"); assert.equal(await frame.getAttribute("data-mode"), "light");
   await page.getByRole("button", { name: "Switch to dark" }).click(); assert.equal(await frame.getAttribute("data-mode"), "dark");
-  const lit = () => page.locator(".ll4-parts > i[data-on]").count();
-  assert.equal(await lit(), 1); await page.getByRole("button", { name: /^Next/ }).first().click(); assert.equal(await lit(), 2, "the bar follows the part being read");
-  // On a phone the class lesson has one row of steps, and sending the answers is offered once, under the questions.
+  // One bar at the bottom moves through the whole lesson; the progress line follows it.
+  const bar = page.locator(".ll3-footer"), here = () => page.locator("[data-lesson-step]").getAttribute("data-lesson-step");
+  assert.equal(await here(), "overview"); await bar.locator("button").last().click(); assert.notEqual(await here(), "overview");
+  assert.equal(await page.getByRole("button", { name: /^(Next|Go to)/ }).count(), 1, "one way forward");
+  // On a phone: every step to the hand-in, one hand-in button, and it cannot be used empty.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}${PAGES.class[0]}&mode=light`); await page.locator(PAGES.class[1]).waitFor();
-  const steps = page.getByRole("navigation", { name: "Lesson steps" }), submit = page.getByRole("button", { name: "Submit Assessment" });
-  assert.match(await steps.innerText(), /Step \d of 4/); assert.ok((await steps.boundingBox()).height < 80, "one row");
-  assert.equal(await submit.count(), 1); assert.equal(await page.locator("[data-section-id=exit-ticket]").getByRole("button", { name: "Submit Assessment" }).count(), 1);
-  await submit.scrollIntoViewIfNeeded(); assert.equal(await submit.isEnabled(), true); await submit.click({ trial: true }); await page.screenshot({ path: `${out}/class-submit-390.png` });
+  for (let i = 0; i < 40 && await here() !== "hand-in"; i++) await bar.locator("button").last().click();
+  const submit = page.getByRole("button", { name: "Hand in my answers" });
+  assert.equal(await submit.count(), 1); assert.equal(await submit.isEnabled(), false);
+  await page.getByRole("button", { name: /^Question 1/ }).click(); await page.locator(".ll6-choices label").first().click();
+  for (let i = 0; i < 5 && await here() !== "hand-in"; i++) await bar.locator("button").last().click();
+  assert.equal(await submit.isEnabled(), true); await submit.click({ trial: true }); await page.screenshot({ path: `${out}/class-submit-390.png` });
   await page.goto(`${base}/student/labs/mount-coffee-hydropower?showcase=all&grade=7&mode=light`); await page.locator(".pdv2-focused").waitFor();
   assert.equal(await page.locator(".pdv2-focused").getAttribute("data-mode"), null, "labs keep their dark screen");
   assert.deepEqual(errors, []); assert.deepEqual(problems, []);

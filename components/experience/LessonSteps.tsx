@@ -35,7 +35,10 @@ const memory = {
   write: (key: string, value: string) => { try { window.sessionStorage.setItem(key, value); } catch { /* storage unavailable */ } },
 };
 
-export type LessonPosition = { id: string; index: number; go: (id: string) => void; restore: (id: string) => void };
+/** `seen` are the steps opened in this tab. It only marks the outline: it is never evidence or completion. */
+export type LessonPosition = { id: string; index: number; seen: ReadonlySet<string>; go: (id: string) => void; restore: (id: string) => void;
+  /** Shows a step without touching the address: for full-screen slides, which keep their own history. */
+  show: (id: string) => void };
 
 /** `ids` are the lesson's steps in order; the first is where a new lesson opens. */
 export function useLessonPosition(ids: readonly string[], storageKey: string | null, oldNames: Readonly<Record<string, string | undefined>> = {}): LessonPosition {
@@ -61,6 +64,7 @@ export function useLessonPosition(ids: readonly string[], storageKey: string | n
     window.history.pushState(window.history.state, "", url);
     if (memoryKey) memory.write(memoryKey, next);
   }, [id, memoryKey]);
+  const show = useCallback((next: string) => { named.current = true; setWanted(next); if (memoryKey) memory.write(memoryKey, next); }, [memoryKey]);
   /** A place kept on the device from before: used only when neither the address nor this tab names one. */
   const restore = useCallback((next: string) => { if (!named.current) { named.current = true; setWanted(next); } }, []);
   // The new step's heading takes focus and the page starts at its top, as if a page had been turned.
@@ -70,7 +74,19 @@ export function useLessonPosition(ids: readonly string[], storageKey: string | n
     document.getElementById(`${id}-h`)?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }, [id]);
-  return { id, index, go, restore };
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const seenKey = storageKey ? `ll-read-seen:${storageKey}` : null;
+  useEffect(() => { if (seenKey) setSeen(new Set((memory.read(seenKey) ?? "").split(" ").filter(Boolean))); }, [seenKey]);
+  useEffect(() => {
+    if (!id || !seenKey) return;
+    setSeen((before) => {
+      if (before.has(id)) return before;
+      const next = new Set([...before, id]);
+      memory.write(seenKey, [...next].join(" "));
+      return next;
+    });
+  }, [id, seenKey]);
+  return { id, index, seen, go, restore, show };
 }
 
 const STAGES: readonly LessonStage[] = ["DISCOVER", "LEARN", "PRACTICE", "SHOW"];
@@ -85,7 +101,7 @@ export function LessonSteps({ steps, position, support, supportLabel = "Lesson h
   /** The server has recorded this lesson as finished. */
   finished?: boolean;
 }) {
-  const { index, go } = position, step = steps[index];
+  const { index, go, seen } = position, step = steps[index];
   const counted = useMemo(() => steps.filter((item) => !item.extra), [steps]);
   const label = (stage: LessonStage) => stageLabels?.[stage] ?? STAGE_LABEL[stage];
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -110,7 +126,8 @@ export function LessonSteps({ steps, position, support, supportLabel = "Lesson h
   const stages = STAGES.filter((stage) => counted.some((item) => item.stage === stage));
   const outline = <ol className="ll6-stages">{stages.map((stage) => {
     const items = counted.filter((item) => item.stage === stage), current = !step.extra && stage === step.stage;
-    const done = finished || (at >= 0 && counted.indexOf(items[items.length - 1]) < at);
+    // Passing a stage by is not doing it, and questions are done only when they are handed in.
+    const done = finished || (stage !== "SHOW" && stage !== step.stage && items.every((item) => seen.has(item.id)));
     return <li key={stage} data-tour={TOUR[stage]} data-done={done ? "" : undefined}>
       <button type="button" className="ll6-stage" aria-current={current ? "true" : undefined} onClick={() => go(items[0].id)}>
         <span className="ll3-outline-num" aria-hidden="true">{done ? <Check size={14} /> : stages.indexOf(stage) + 1}</span><span>{label(stage)}</span>
@@ -135,7 +152,7 @@ export function LessonSteps({ steps, position, support, supportLabel = "Lesson h
     </LearningStage>
     <StageFooter footerRef={bar} index={Math.max(0, here)} total={inStage.length} backLabel="Back"
       label={step.extra ? "Optional" : <>{label(step.stage)}{inStage.length > 1 && <> · {here + 1} of {inStage.length}</>}</>}
-      states={step.extra || inStage.length < 2 ? undefined : inStage.map((_, i) => (i < here ? "done" : i === here ? "current" : "todo"))}
+      states={step.extra || inStage.length < 2 ? undefined : inStage.map((item, i) => (i === here ? "current" : seen.has(item.id) ? "done" : "todo"))}
       onPrevious={() => back && go(back.id)} previousDisabled={!back} hint={step.hint} hintId="lesson-step-hint"
       next={step.next ?? (next
         ? <button type="button" className="ll3-btn" data-primary="" onClick={() => go(next.id)}>{next.stage === step.stage ? "Next" : <><span className="ll6-go">Go to&nbsp;</span>{label(next.stage)}</>} <ChevronRight size={18} aria-hidden="true" /></button>

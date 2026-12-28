@@ -140,6 +140,7 @@ type TutorMessage = {
 
 type SimulationValue = number | string | boolean | string[];
 type LessonMode = "read" | "slides" | "listen" | "video";
+const LOOK_LABEL = { read: "Read", slides: "Slides", listen: "Listen" } as const;
 
 export type LessonProgressState = {
   scrollPosition: number;
@@ -543,7 +544,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const [openLabId, setOpenLabId] = useState<LabId | null>(null);
   const [toolkitOpen, setToolkitOpen] = useState(false);
   const [mode, setMode] = useState<LessonMode>("read");
-  const [audioRequesting, setAudioRequesting] = useState(false);
   const [tutorQuestion, setTutorQuestion] = useState("");
   const [tutorMessages, setTutorMessages] = useState<TutorMessage[]>([]);
   const [tutorLoading, setTutorLoading] = useState(false);
@@ -741,26 +741,24 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     }).catch(() => {});
   }, [lesson?.contentId, lessonId]);
 
-  const requestAudio = useCallback(async () => {
-    if (!lesson || audioRequesting) return;
-    if (lesson.audio?.status === "GENERATED") return;
-    setAudioRequesting(true);
-    try {
-      const response = await fetch(`/api/student/lessons/${lesson.id}/audio`, { method: "POST" });
-      const data = await response.json().catch(() => null);
-      if (response.ok && data?.audio) {
-        setLesson((current) => current ? { ...current, audio: { ...data.audio, status: data.status ?? data.audio.status } } : current);
-      }
-    } finally {
-      setAudioRequesting(false);
-    }
-  }, [audioRequesting, lesson]);
-
+  // Opening Listen asks for the recording once. While one is being made it looks again, slowly and for two minutes
+  // at most: every request costs the pupil data and the school a place in the queue.
+  const audioFor = mode === "listen" && lesson && lesson.audio?.status !== "GENERATED" ? lesson.id : null;
   useEffect(() => {
-    if (mode === "listen") {
-      void requestAudio();
-    }
-  }, [mode, requestAudio]);
+    if (!audioFor) return;
+    let stopped = false, asked = 0, timer: number | undefined;
+    const ask = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      asked += 1;
+      const data = await fetch(`/api/student/lessons/${audioFor}/audio`, { method: "POST" }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      if (stopped || !data?.audio) return;
+      const status = data.status ?? data.audio.status;
+      setLesson((current) => (current ? { ...current, audio: { ...data.audio, status } } : current));
+      if ((status === "PENDING" || status === "PROCESSING") && asked < 7) timer = window.setTimeout(() => void ask(), 20_000);
+    };
+    void ask();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [audioFor]);
 
   useEffect(() => {
     if (!lesson || typeof window === "undefined" || hasRestoredProgressRef.current) return;
@@ -987,7 +985,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const tools = <>
     <div className="ll3-modes" role="group" aria-label="How to use this lesson">
       {(isHtml || !moments.length ? ["read", "listen"] as const : ["read", "slides", "listen"] as const).map((entry) => (
-        <button key={entry} type="button" onClick={() => changeMode(entry)} aria-pressed={look === entry} className="capitalize">{entry}</button>
+        <button key={entry} type="button" onClick={() => changeMode(entry)} aria-pressed={look === entry}>{LOOK_LABEL[entry]}</button>
       ))}
     </div>
     {look === "listen" && <div className="ll6-listen">
@@ -1018,7 +1016,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     const viewOf = <MomentView moment={moment} headingId={`${moment.id}-h`} look={look === "slides" ? "slides" : "read"} subject={lesson.subject} pictures={pictures.length ? pictures : undefined} />;
     return { id: moment.id, stage: moment.stage, title: moment.title, ownHeading: true, ...(look === "slides" ? { group: "slides" } : {}),
       content: look === "slides"
-        ? <SlideScreen rootRef={slideFullscreenRef} moments={moments} currentId={moment.id} onMove={position.go}
+        ? <SlideScreen rootRef={slideFullscreenRef} moments={moments} position={position}
             topActions={<LessonFullscreenButton targetRef={slideFullscreenRef} />}
             lastAction={<button type="button" onClick={goToAssessmentFromSlides} className="ll3-btn" data-primary="">{practiceIds.length ? "Go to practice" : questions.length ? "Go to assessment" : "Finish"}</button>}>{viewOf}</SlideScreen>
         : viewOf };

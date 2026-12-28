@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+// The older lessons on their two pages: one order and one place for Read, Slides and Listen, and no claim of
+// being finished, answered or recorded that is not true.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const store = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), remove: vi.fn(), queue: vi.fn() }));
+vi.mock("next/navigation", () => { const router = { push: vi.fn() }; return { useRouter: () => router, useParams: () => ({ contentId: "c1" }) }; });
+vi.mock("@/lib/trackEvent", () => ({ trackEvent: vi.fn(), EVENTS: {} }));
+vi.mock("@/lib/learner-experience/lessonRuntimeClient", () => ({ loadLessonDelivery: async () => ({ kind: "NO_DELIVERY", status: 404 }), loadCachedNativeLesson: vi.fn() }));
+vi.mock("@/lib/lesson-offline-cache", () => ({ cacheLessonContent: vi.fn(), loadCachedLesson: async () => null, removeCachedLesson: async () => {}, refreshLessonAvailability: async () => true }));
+vi.mock("@/lib/offline/lessonSession", () => ({ cacheLessonSession: async () => {}, loadCachedLessonSession: async () => null }));
+vi.mock("@/lib/offline/lessonProgress", () => ({ loadLessonProgress: store.load, saveLessonProgress: store.save, removeLessonProgress: store.remove }));
+vi.mock("@/lib/offline-queue", () => ({ enqueueOfflineRequest: store.queue }));
+vi.mock("@/components/student/UnitSequenceSidebar", () => ({ UnitSequenceSidebar: () => null }));
+vi.mock("@/components/student/LessonQuizPanel", () => ({ LessonQuizPanel: () => <p>quiz</p> }));
+vi.mock("@/components/adaptive/StuckHelper", () => ({ StuckHelper: () => null }));
+vi.mock("@/components/SaveForOfflineButton", () => ({ SaveForOfflineButton: () => null }));
+
+import LessonDeliveryClient from "@/app/student/lessons/[id]/LessonDeliveryClient";
+import LessonViewerClient from "@/app/student/lesson/[contentId]/LessonViewerClient";
+
+const BODY = "## Introduction\n\nWhy numbers matter to a market seller.\n\n## Reading large numbers\n\nGroup the digits in threes. Say each group.\n\n| Millions | Thousands |\n|---|---|\n| 4 | 205 |\n\n## Try it yourself\n\nWrite 4,060,200 in words.";
+const work = (over: object = {}) => ({ id: "w1", contentId: "c1", contentVersion: "1", contentHash: null, title: "Large numbers", subject: "MATHEMATICS", grade: 4, teacherName: "Ms. Test", classFormat: "standard", schoolName: "School",
+  bodyStandard: BODY, bodyBlock: null, body: BODY, deliveryProfile: { exitTicket: { questions: [
+    { index: 0, question: "What is the value of the 5?", type: "mcq", choices: ["5,000", "500,000"] },
+    { index: 2, question: "Write it in words.", type: "short_answer" }] } },
+  objectives: ["Read large numbers."], pseudoLabs: [], simulationDefinitions: [], status: "not_started", completedAt: null, audio: { status: "NOT_GENERATED" }, activeVideo: null, takeawaySummary: null, problemSets: [], ...over });
+
+let root: Root | null = null, host: HTMLDivElement;
+const sent: { url: string; body: any }[] = [];
+let answerWith: Record<string, () => { status: number; body: unknown }> = {};
+beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => {
+  sessionStorage.clear(); localStorage.clear(); sent.length = 0; answerWith = {}; vi.clearAllMocks(); store.load.mockResolvedValue(null); store.save.mockResolvedValue(undefined); store.remove.mockResolvedValue(undefined);
+  window.history.replaceState(null, "", "/student/lessons/w1");
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    sent.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+    const found = Object.entries(answerWith).find(([part]) => String(url).includes(part))?.[1]() ?? { status: 200, body: {} };
+    return new Response(JSON.stringify(found.body), { status: found.status, headers: { "Content-Type": "application/json" } });
+  }));
+  host = document.createElement("div"); document.body.appendChild(host);
+});
+afterEach(() => { act(() => root?.unmount()); root = null; host.remove(); vi.unstubAllGlobals(); });
+
+const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 30)); });
+const open = async (node: React.ReactNode) => { await act(async () => { root = createRoot(host); root.render(node); }); await settle(); };
+const assigned = async (over: object = {}) => { answerWith["/api/student/work/"] = () => ({ status: 200, body: work(over) }); await open(<LessonDeliveryClient lessonId="w1" />); };
+const library = async (payload: object, metadata: object = {}) => { answerWith["/api/curriculum/"] = () => ({ status: 200, body: { metadata: { version: "1", subject: "MATHEMATICS", grade: 4, ...metadata }, payload: { title: "Large numbers", studentReady: true, ...payload }, audio: null } }); await open(<LessonViewerClient />); };
+const step = () => host.querySelector("[data-lesson-step]")?.getAttribute("data-lesson-step");
+const button = (name: string | RegExp) => [...host.querySelectorAll("button")].find((item) => (typeof name === "string" ? item.textContent?.trim() === name : name.test(item.textContent ?? "")) && !item.closest("[hidden]"));
+const press = async (name: string | RegExp) => { const found = button(name); expect(found, String(name)).toBeTruthy(); await act(async () => found!.click()); await settle(); };
+const next = async () => { await act(async () => (host.querySelector(".ll3-footer button:last-of-type") as HTMLButtonElement).click()); };
+const stages = () => [...host.querySelectorAll<HTMLElement>(".ll6-stages > li")].map((item) => item.dataset.done !== undefined);
+const walk = async (last: string) => { const seen = [step()]; for (let i = 0; i < 20 && step() !== last; i++) { await next(); seen.push(step()); } return seen; };
+
+describe("an assigned lesson", () => {
+  it("has one order from start to hand-in, and one Next", async () => {
+    await assigned();
+    expect(await walk("hand-in")).toEqual(["overview", "introduction", "reading-large-numbers", "try-it-yourself", "question-1", "question-3", "hand-in"]);
+    expect(new URL(window.location.href).searchParams.get("section")).toBe("hand-in");
+  });
+  it("keeps the place when the pupil changes between Read, Slides and Listen", async () => {
+    await assigned(); await next(); await next();
+    for (const look of ["Slides", "Listen", "Read"]) { await press(look); expect(step()).toBe("reading-large-numbers"); expect(host.textContent).toContain("205"); expect(host.textContent).not.toMatch(/Part \d/); }
+  });
+  it("asks for a recording once when Listen is opened, not without end", async () => {
+    answerWith["/audio"] = () => ({ status: 200, body: { status: "FAILED", audio: { status: "FAILED" } } });
+    await assigned(); await press("Listen"); await settle(); await settle();
+    expect(sent.filter((call) => call.url.endsWith("/audio"))).toHaveLength(1);
+  });
+  it("does not tick a stage that was only passed by, nor the questions before they are handed in", async () => {
+    window.history.replaceState(null, "", "/student/lessons/w1?section=question-1");
+    await assigned();
+    expect(stages()).toEqual([false, false, false, false]);
+    await press(/Discover/); await next(); await next();
+    expect(stages()).toEqual([true, false, false, false]);
+  });
+  it("cannot be handed in empty, and sends each answer under its stored number", async () => {
+    await assigned(); await walk("hand-in");
+    expect((button("Hand in my answers") as HTMLButtonElement).disabled).toBe(true);
+    await press(/^Question 1Not answered/);
+    await act(async () => (host.querySelectorAll(".ll6-choices input")[1] as HTMLInputElement).click());
+    await walk("hand-in"); expect(host.textContent).toContain("You answered 1 of 2");
+    await press("Hand in my answers");
+    expect(sent.find((call) => call.url.endsWith("/complete"))?.body).toEqual({ exitTicketAnswers: [{ questionIndex: 0, answer: "1" }, { questionIndex: 2, answer: null }] });
+    expect(host.textContent).toContain("Your answers are with your teacher."); expect(stages()).toEqual([true, true, true, true]);
+  });
+  it("does not say finished when the server refuses", async () => {
+    answerWith["/complete"] = () => ({ status: 422, body: { error: "Answer the questions first." } });
+    await assigned(); await walk("question-1");
+    await act(async () => (host.querySelector(".ll6-choices input") as HTMLInputElement).click());
+    await walk("hand-in"); await press("Hand in my answers");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Answer the questions first."); expect(host.textContent).not.toContain("Lesson finished"); expect(store.remove).not.toHaveBeenCalled();
+  });
+  it("brings back unsent answers for the same version of the lesson only", async () => {
+    store.load.mockResolvedValue({ lastReadSection: "exit-ticket", scrollPosition: 0, savedAt: "", draft: { version: "1", answers: { 0: "1" } } });
+    await assigned(); expect(step()).toBe("question-1");
+    expect((host.querySelectorAll(".ll6-choices input")[1] as HTMLInputElement).checked).toBe(true);
+    act(() => root?.unmount()); sessionStorage.clear(); window.history.replaceState(null, "", "/student/lessons/w1");
+    await assigned({ contentVersion: "2" }); await walk("hand-in"); expect(host.textContent).toContain("You answered 0 of 2");
+  });
+  it("never writes answers to storage that the next pupil on the device can read", async () => {
+    await assigned(); await walk("question-3");
+    await act(async () => { const area = host.querySelector(".ll6-question textarea") as HTMLTextAreaElement; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "my private words"); area.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
+    expect(store.save.mock.calls.at(-1)?.[1].draft).toEqual({ version: "1", answers: { 2: "my private words" } });
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("my private words");
+  });
+  it("closes the tutor while the final questions are open", async () => {
+    await assigned(); expect(button(/Ask the tutor/)).toBeTruthy(); await walk("question-1"); expect(button(/Ask the tutor/)).toBeUndefined();
+  });
+  it("finishes a lesson without questions, and says that it is not a mark", async () => {
+    await assigned({ deliveryProfile: null }); await walk("hand-in"); expect(host.textContent).toContain("It is not a mark."); expect(host.textContent).not.toContain("Show what you know");
+  });
+});
+
+describe("a library or teacher-made lesson", () => {
+  it("uses the same steps, and says when finishing is not recorded", async () => {
+    await library({ body: BODY, objectives: ["Read large numbers."], activities: ["Count the caps."] });
+    expect(await walk("finish")).toEqual(["overview", "introduction", "reading-large-numbers", "try-it-yourself", "activities", "finish"]);
+    await press("Mark as finished");
+    expect(host.textContent).toContain("Library lessons do not send a completion record"); expect(sent.some((call) => call.url.includes("/complete"))).toBe(false); expect(stages().at(-1)).toBe(false);
+  });
+  it("records a teacher-made lesson, and says so only when the server did", async () => {
+    let status = 500; answerWith["/api/student/teacher-lessons/c1/complete"] = () => ({ status, body: {} });
+    await library({ body: BODY }, { teacherCreated: true }); await walk("finish"); await press("Mark as finished");
+    expect(host.textContent).toContain("could not be recorded"); status = 200; await press("Try again");
+    expect(host.textContent).toContain("Recorded. Your teacher can see"); expect(stages().at(-1)).toBe(true);
+  });
+  it("shows an authored deck when there is no text, and both lesson lengths when there are two", async () => {
+    await library({ slideDeckSpecs: [{ slides: [{ slideNumber: 1, title: "First idea", bullets: ["One", "Two"] }, { slideNumber: 2, title: "Second idea", bullets: ["Three"] }] }] });
+    await next(); expect(host.querySelector("h1[id$='-h']")?.textContent).toContain("First idea"); expect(host.textContent).toContain("Two");
+    act(() => root?.unmount()); sessionStorage.clear(); window.history.replaceState(null, "", "/student/lesson/c1");
+    await library({ body_standard: BODY, body_block: "## Long investigation\n\nWork in pairs for the whole block.\n\n## Report\n\nTell the class." });
+    await press("90 min block"); await next(); expect(step()).toBe("long-investigation");
+  });
+});

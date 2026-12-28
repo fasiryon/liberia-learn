@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { SECTION_ROLE_LABEL, numbersInBlocks, type LessonBlock } from "@/lib/learner-experience/lessonText";
 import { isEquation, type LessonMoment } from "@/lib/learner-experience/lessonMoments";
 import { expandedForm, formatNumber, wordForm } from "@/lib/learner-experience/demo/placeValue";
@@ -8,6 +8,7 @@ import { addFullscreenChangeListener, getFullscreenElement } from "@/lib/lesson/
 import { PlaceValueChart } from "./demo/PlaceValueTools";
 import { InlineText, LessonBlockView, LessonImage, LessonTable } from "./LessonText";
 import { LearnerTask, TeachingPoints, WorkedExample } from "./TeachingScene";
+import { STEP_PARAM, type LessonPosition } from "./LessonSteps";
 import { FullscreenPresentation } from "./FullscreenPresentation";
 
 /** Blocks in their own order. An equation stands on its own line; nothing is cut into numbered cards. */
@@ -62,8 +63,8 @@ function NumberLens({ numbers }: { numbers: readonly number[] }) {
 }
 
 /** The lesson's slides on the whole screen. Outside full screen it only holds the current slide. */
-export function SlideScreen({ rootRef, moments, currentId, onMove, topActions, lastAction, children }: {
-  rootRef: RefObject<HTMLDivElement | null>; moments: readonly LessonMoment[]; currentId: string; onMove: (id: string) => void;
+export function SlideScreen({ rootRef, moments, position, topActions, lastAction, children }: {
+  rootRef: RefObject<HTMLDivElement | null>; moments: readonly LessonMoment[]; position: LessonPosition;
   topActions?: ReactNode; lastAction?: ReactNode; children: ReactNode;
 }) {
   const [full, setFull] = useState(false);
@@ -78,9 +79,12 @@ export function SlideScreen({ rootRef, moments, currentId, onMove, topActions, l
     sync();
     return addFullscreenChangeListener(document, sync);
   }, [rootRef]);
-  const at = Math.max(0, moments.findIndex((moment) => moment.id === currentId));
+  const at = Math.max(0, moments.findIndex((moment) => moment.id === position.id));
+  const { show } = position;
+  const showSource = useCallback((index: number) => { if (moments[index]) show(moments[index].id); }, [moments, show]);
+  const address = useCallback((index: number) => ({ [STEP_PARAM]: moments[index]?.id ?? "" }), [moments]);
   return <div ref={rootRef} className="ll-slide-fullscreen ll6-slide" data-legacy-slides data-slide-index={at} data-presentation={full ? "fullscreen" : undefined}>
-    {full ? <FullscreenPresentation slides={moments} sourceIndex={at} onSourceChange={(index) => moments[index] && moments[index].id !== currentId && onMove(moments[index].id)} topActions={topActions} lastAction={lastAction} />
+    {full ? <FullscreenPresentation slides={moments} sourceIndex={at} sourceAddress={address} onSourceChange={showSource} topActions={topActions} lastAction={lastAction} />
       : <>{topActions && <div className="ll6-slide-top">{topActions}</div>}{children}</>}
   </div>;
 }
