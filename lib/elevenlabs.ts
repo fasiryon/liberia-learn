@@ -19,9 +19,14 @@ export const ELEVENLABS_PRICES = {
 } as const;
 export const ELEVENLABS_MODEL: keyof typeof ELEVENLABS_PRICES = "eleven_turbo_v2";
 
+export class ElevenLabsError extends Error {
+  /** The request may have been carried out and charged, although no audio came back. */
+  constructor(message: string, readonly mayBeBilled = false) { super(message); }
+}
+
 export async function generateSpeech(text: string): Promise<Buffer> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
-  if (!apiKey) throw new Error("ELEVENLABS_API_KEY is not set");
+  if (!apiKey) throw new ElevenLabsError("ELEVENLABS_API_KEY is not set");
 
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}`,
@@ -41,14 +46,15 @@ export async function generateSpeech(text: string): Promise<Buffer> {
         },
       }),
     }
-  );
+  ).catch((error) => { throw new ElevenLabsError(`ElevenLabs gave no answer: ${error?.message ?? "connection failed"}`, true); });
 
   if (!res.ok) {
     const err = await res.text().catch(() => res.statusText);
-    throw new Error(`ElevenLabs error ${res.status}: ${err}`);
+    throw new ElevenLabsError(`ElevenLabs error ${res.status}: ${err}`, res.status >= 500);
   }
 
-  return Buffer.from(await res.arrayBuffer());
+  const audio = await res.arrayBuffer().catch((error) => { throw new ElevenLabsError(`ElevenLabs audio was cut off: ${error?.message ?? "connection failed"}`, true); });
+  return Buffer.from(audio);
 }
 
 /** Character-based cost estimate at the vendor list price. */

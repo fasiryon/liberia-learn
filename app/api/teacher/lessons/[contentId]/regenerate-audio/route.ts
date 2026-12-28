@@ -56,7 +56,7 @@ export async function POST(
 
     // Nothing is written until the new audio exists, so a failed attempt leaves the current audio playing.
     const { storageUrl, audioParts } = await generateElevenLabsLessonAudio({
-      lessonId: lesson.contentId, contentVersion: String(lesson.version), grade: lesson.grade, subject: lesson.subject, text: narrationText,
+      lessonId: lesson.contentId, contentVersion: String(lesson.version), grade: lesson.grade, subject: lesson.subject, text: narrationText, schoolId: user.schoolId, userId: user.id,
     });
 
     const generated = { status: "GENERATED", storageUrl, generatedAt: new Date(), audioParts, estimatedCostUsd: estimateElevenLabsCostUsd(narrationText) };
