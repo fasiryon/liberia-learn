@@ -11,10 +11,10 @@ const WRITTEN_QUESTIONS: Readonly<Record<string, readonly WrittenQuestion[]>> = 
     { id: "low-river", version: 1, grades: [4], prompt: "In which months was it hardest to keep the lights on? Why?" },
     { id: "same-height-less-power", version: 1, grades: [4], prompt: "In the dry months the water behind the dam looks just as high. Why does the station make less electricity?" },
     { id: "fair-choice", version: 1, grades: [4], prompt: "Who did you switch off first? Was that fair? Say why." },
-    { id: "river-and-machines", version: 2, grades: [9], prompt: "In July and August, why can the station not use all the water in the river? Use numbers from the lab." },
+    { id: "river-and-machines", version: 3, grades: [9], prompt: "In July and August the river brings 557 m³ of water a second, and one machine can use 107.5 m³ a second. Why can the station not use all the water? Say how many machines were ready in your year, and use units." },
     { id: "who-keeps-power", version: 2, grades: [9], prompt: "Which places did you keep on in January and February, and why?" },
     { id: "repair-choice", version: 1, grades: [9], prompt: "When did you repair machine 3, or why did you not? What did that choice change in your year?" },
-    { id: "better-mix", version: 1, grades: [9], prompt: "Which mix of power would you recommend for the model city, and why? Name one limit and one trade-off." },
+    { id: "better-mix", version: 2, grades: [9], prompt: "Which mix of power would you recommend for the model city, and why? Use one number from the rainy months and one from the dry months. Name one limit and one trade-off. For this exercise, imagine that solar panels give more power on clear dry-season days, cost money to install, use no fuel, and need stored energy or another source at night." },
   ],
 });
 

@@ -75,6 +75,16 @@ export function newsAt(played: readonly Plan[], turn: number): { bad: boolean; t
   return null;
 }
 
+/** Invented for this lab, and it says so. The simulation never measures solar power. */
+export const SOLAR_CARD = "For this model city, imagine that solar panels give more power on clear dry-season days. They cost money to install and use no fuel. At night the city needs stored energy or another source. These are assumptions for this exercise.";
+
+/** The flood months in numbers, kept in the report so that a written answer needs no memory of an earlier screen. */
+export function floodNumbers(played: readonly Plan[]): string | null {
+  const plan = played[1]; if (!plan) return null;
+  const { period, units, usedFlow } = powerFor(1, plan, stationAt(played, 1).machine3), left = round1(period.flow - usedFlow);
+  return `In ${period.months} the river brought ${period.flow} m³ of water a second. ${units} machines were ready. One machine can use ${DESIGN_FLOW_PER_UNIT} m³ a second, so together they used ${round1(usedFlow)}. ${left} m³ a second went past them.`;
+}
+
 /** The year in a few plain sentences. No score. */
 export function yearFacts(played: readonly Plan[], stops: number): string[] {
   const rows = yearReport(played), darkMonths = rows.filter((row) => !row.served.hospital).length * 2, repaired = rows.findIndex((row) => row.repaired), fuel = (from: number, to: number) => rows.slice(from, to).reduce((sum, row) => sum + row.fuel, 0);

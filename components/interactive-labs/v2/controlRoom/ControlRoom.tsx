@@ -10,7 +10,7 @@ import type { LabState } from "@/lib/interactive-labs/v2/types";
 import { STUDENT_MODE_COOKIE } from "@/lib/student/schoolTheme";
 import { SCENE_HEIGHT } from "../sceneLayout";
 import { setMoment, useMoment } from "./moment";
-import { COST, guide, MONTHS, newsAt, onScreen, saidAndSeen, stopStory, whatHappened, worked, yearFacts } from "./year";
+import { COST, guide, MONTHS, newsAt, onScreen, saidAndSeen, stopStory, whatHappened, worked, yearFacts, SOLAR_CARD, floodNumbers } from "./year";
 import "./ControlRoom.css";
 
 const Calculator = dynamic(() => loadChunkWithRetry(() => import("@/components/toolkit/tools/BasicCalculator")), { ssr: false });
@@ -163,14 +163,14 @@ function Working({ open, value, onChange }: { open: boolean; value: number; onCh
 function LastTurn({ row }: { row: YearRow }) {
   return <div className="cr-note"><h3>Before you plan</h3>
     <p>In {row.months} the river gave {row.riverMW} MW. You burned {tanks(row.fuel)} and served {row.neededMW} MW.</p>
-    <p><b>Another source: solar panels.</b> They work best in the dry season, when the sky is clear. They make nothing at night, and they cost much to buy but need no fuel.</p></div>;
+    <p><b>Another source: solar panels.</b> {SOLAR_CARD}</p></div>;
 }
 
 const word = (value: boolean | number) => value === true ? "on" : value === false || value === 0 ? "off" : value === 4 ? "all 4" : `${value} of 4`;
 const SAID = ["", "enough", "too little", "not sure"];
 /** The year as three separate things: what was served, what was asked in months that stopped, and what the pupil said. */
 function Report({ fidelity }: { fidelity: FidelityState }) {
-  const { played, stopped, stops } = fidelity.turns!, rows = yearReport(played), failed = stopReport(played, stopped), heading = useRef<HTMLHeadingElement>(null);
+  const { played, stopped, stops } = fidelity.turns!, rows = yearReport(played), failed = stopReport(played, stopped), flood = floodNumbers(played), heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const lights: [string, (row: YearRow) => boolean | number][] = [["Hospital", (row) => row.served.hospital], ["Homes", (row) => row.served.homes], ["Markets", (row) => row.served.markets], ["Factory", (row) => row.served.factory]];
   return <div id="lab-controls" className="cr-page">
@@ -187,6 +187,7 @@ function Report({ fidelity }: { fidelity: FidelityState }) {
       <thead><tr><th scope="col">Planned for</th><th scope="col">Asked for</th><th scope="col">Available</th><th scope="col">Delivered</th><th scope="col">You said</th></tr></thead>
       <tbody>{failed.map((row, i) => <tr key={i}><th scope="row">{MONTHS[row.turn]}</th><td>{row.neededMW}</td><td>{row.availableMW}</td><td>{row.deliveredMW}</td><td>{SAID[row.prediction]}</td></tr>)}</tbody></table>
       {failed.length < stops && <p className="cr-quiet">Only the latest {failed.length} are listed.</p>}</div>}
+    <div className="cr-note"><h3>For your writing</h3>{flood && <p>{flood}</p>}<p><b>Another source: solar panels.</b> {SOLAR_CARD}</p></div>
     <div className="cr-note"><h3>Explain your choices</h3><p>Your teacher can ask you to write about this year, then reads and marks what you write. The lab does not give a mark.</p></div>
   </div>;
 }

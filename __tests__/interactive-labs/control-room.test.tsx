@@ -17,6 +17,7 @@ vi.mock("@/components/interactive-labs/v2/controlRoom/ValleyScene", () => ({ Val
 vi.mock("@/components/interactive-labs/v2/WebGLScene", () => ({ WebGLScene: ({ state }: { state: LabState }) => <div data-testid="simple">{JSON.stringify(state.fidelity!.variables)}</div> }));
 import { LabPlayer } from "@/components/interactive-labs/v2/LabPlayer";
 import { controlRoomParts } from "@/components/interactive-labs/v2/controlRoom/ControlRoom";
+import { floodNumbers, SOLAR_CARD } from "@/components/interactive-labs/v2/controlRoom/year";
 
 let host: HTMLDivElement, root: Root | null = null;
 const render = (node: React.ReactNode) => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); act(() => root!.render(node)); };
@@ -82,6 +83,11 @@ describe("the Control Room", () => {
     expect(lights.rows).toHaveLength(5); expect(power.rows).toHaveLength(7);
     expect(stops.rows[1].textContent).toBe("May, Jun80620too little");
     expect(document.body.textContent).toContain("The lab does not give a mark."); expect(document.body.textContent).not.toMatch(/\bscore\b|\bpoints\b/i);
+    // What a written answer needs stays in the report: the flood months in numbers, and the made-up solar card.
+    expect(panel()).toContain("brought 557 m³ of water a second. 4 machines were ready. One machine can use 107.5 m³ a second, so together they used 430. 127 m³ a second went past them.");
+    expect(panel()).toContain(SOLAR_CARD); expect(SOLAR_CARD).toContain("These are assumptions for this exercise.");
+    const plan = state.fidelity!.turns!.played[1];
+    expect(floodNumbers([plan, { ...plan, repair: 1 }])).toContain("3 machines were ready"); expect(floodNumbers([plan, { ...plan, repair: 1 }])).toContain("they used 322.5. 234.5 m³"); expect(floodNumbers([plan])).toBeNull();
     const again = initializeLab(lab); let kept = again; for (const action of actions) { const result = acceptLabAction(lab, kept, action); if ("reason" in result) throw new Error(result.reason); kept = result.state; }
     expect(kept).toEqual(state); // the server, given the same actions, reaches the same year
     expect(restoreSession({ labId: lab.id, labVersion: lab.version, state: JSON.parse(JSON.stringify(state)), completedChecks: state.completedChecks }, lab)).not.toBeNull();
