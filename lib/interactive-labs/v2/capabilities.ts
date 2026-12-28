@@ -36,7 +36,9 @@ export function upgradeTarget(input: { reducedMotion: boolean }): CapabilityProf
 }
 
 export const PROBE_MIN_SAMPLES = 30;
-export const PROBE_MAX_MEAN_FRAME_MS = 12;
+/** The samples are gaps between screen refreshes, so 60 Hz gives 16.7 ms however fast the device is. This accepts a steady
+ * 60 Hz screen and stays below the frame budget of HIGH (19.2 ms), which steps back down, once and for good, when it is missed. */
+export const PROBE_MAX_MEAN_FRAME_MS = 18;
 
 export function probeAllowsUpgrade(frameTimesMs: readonly number[]): boolean {
   if (frameTimesMs.length < PROBE_MIN_SAMPLES) return false;

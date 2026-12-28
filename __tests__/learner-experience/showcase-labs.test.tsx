@@ -23,7 +23,7 @@ import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/Interacti
 import { SHOWCASE_LAB_IDS } from "@/lib/student/showcaseLabs";
 import { classifyLabExperience, findLabExperience, listLabExperiences } from "@/lib/learner-experience/labExperience";
 
-const TITLES = { "g4-solid-figures": "Solid figures", "fixture-lever": "Lever", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee hydropower" } as const;
+const TITLES = { "g4-solid-figures": "Solid figures", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee hydropower" } as const;
 const demoUser = { id: "seeded-user", role: "STUDENT", schoolId: "school-cha" };
 const demoAccount = { ...demoUser, email: process.env.E2E_DEMO_STUDENT_EMAIL ?? "student1@cha.edu.lr", loginId: "CHA-2026-0001" };
 const demoStudent = { id: "seeded-student", userId: demoUser.id, currentGrade: 6, user: demoAccount };
@@ -54,7 +54,7 @@ beforeAll(() => {
 beforeEach(() => { vi.clearAllMocks(); asDemo(); });
 
 describe("A. authorized demo student", () => {
-  it("sees exactly the four showcase labs once, with registered titles and Open actions", async () => {
+  it("sees exactly the three showcase labs once, with registered titles and Open actions", async () => {
     const host = await hub();
     const cards = [...host.querySelector(SHOWCASE)!.querySelectorAll("article")];
     expect(cards.map((card) => card.querySelector("h3")?.textContent)).toEqual(Object.values(TITLES));
@@ -69,7 +69,7 @@ describe("A. authorized demo student", () => {
 
   it.each(["for-you", "assigned", "continue", "library", "completed"])("the %s tab never repeats a showcase lab", async (tab) => {
     const host = await hub(tab);
-    expect(host.querySelectorAll(`${SHOWCASE} article`)).toHaveLength(4);
+    expect(host.querySelectorAll(`${SHOWCASE} article`)).toHaveLength(3);
     expect(labHrefs(host.querySelector(LIBRARY))).toEqual([]);
   });
 

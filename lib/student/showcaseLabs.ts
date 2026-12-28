@@ -4,8 +4,9 @@ import { buildLabsTab, type LabsTabModel } from "@/lib/learner-experience/labsTa
 import { fromInteractiveLab, type LabExperience } from "@/lib/learner-experience/labExperience";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 
+/** Finished labs only. The Lever fixture is a test shape with nothing to change, so pupils never see it. */
 export const SHOWCASE_LAB_IDS = Object.freeze([
-  "g4-solid-figures", "fixture-lever", "fixture-simple-circuit", "mount-coffee-hydropower",
+  "g4-solid-figures", "fixture-simple-circuit", "mount-coffee-hydropower",
 ] as const);
 
 type ShowcaseUser = { id: string; role: string; schoolId?: string | null };
