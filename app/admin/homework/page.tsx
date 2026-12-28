@@ -67,17 +67,17 @@ const r = await fetch(`/api/homework?classId=${encodeURIComponent(_classId)}`, {
 
   return (
     <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
-      <div className="max-w-3xl mx-auto p-8">
+      <div className="max-w-3xl mx-auto px-4 py-8 sm:px-8">
         <h1 className="text-3xl font-bold">Homework</h1>
-        <p className="text-[var(--ll-text-muted)] mt-1">Quick admin viewer (tenant-safe).</p>
+        <p className="text-[var(--ll-text-muted)] mt-1">See the homework that teachers gave each class.</p>
 
         <div className="mt-6 rounded-xl border border-[var(--ll-border)] bg-white/5 p-5 space-y-3">
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-sm text-[var(--ll-text)]/80">Class</span>
             <select
               value={classId}
               onChange={(e) => setClassId(e.target.value)}
-              className="rounded-xl bg-[var(--ll-surface)] border border-[var(--ll-border)] px-3 py-2 outline-none focus:border-emerald-500"
+              className="w-full min-w-0 rounded-xl bg-[var(--ll-surface)] border border-[var(--ll-border)] px-3 py-2"
             >
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -116,18 +116,14 @@ const r = await fetch(`/api/homework?classId=${encodeURIComponent(_classId)}`, {
               {rows.map((h) => (
                 <div key={h.id} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-3 text-sm">
                   <div className="text-[var(--ll-text)]/90 font-semibold">{h.title}</div>
-                  {h.description && <div className="text-[var(--ll-text)]/70 mt-1">desc: {h.description}</div>}
+                  {h.description && <div className="text-[var(--ll-text)]/70 mt-1">{h.description}</div>}
                   <div className="text-[var(--ll-text-muted)] text-xs mt-1">
-                    id: {h.id} - due: {h.dueAt ? new Date(h.dueAt).toLocaleString() : "--"}
+                    {h.dueAt ? `Due ${new Date(h.dueAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}` : "No due date"}
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
-
-        <div className="mt-6 text-xs text-[var(--ll-text-muted)]">
-          Tip: this page uses GET /api/homework?classId=... which verifies the class belongs to your tenant schoolId.
         </div>
       </div>
     </main>

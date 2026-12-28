@@ -110,6 +110,9 @@ export default function SchoolSettingsPage() {
               </div>
               <button
                 type="button"
+                role="switch"
+                aria-checked={Boolean(settings[key])}
+                aria-label={label}
                 onClick={() => setSettings({ ...settings, [key]: !settings[key] })}
                 className={`relative h-7 w-12 rounded-full transition-colors shrink-0 ${
                   settings[key]
@@ -118,8 +121,8 @@ export default function SchoolSettingsPage() {
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                    settings[key] ? "translate-x-5" : "translate-x-0.5"
+                  className={`absolute left-0 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                    settings[key] ? "translate-x-[22px]" : "translate-x-0.5"
                   }`}
                 />
               </button>

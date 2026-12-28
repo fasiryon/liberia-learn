@@ -114,7 +114,7 @@ export default function PrincipalSchoolPage() {
 
         {message ? <p className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] p-3 text-sm">{message}</p> : null}
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {[
             ["Students", dashboard.metrics.totalStudents],
             ["Teachers", dashboard.metrics.totalTeachers],
@@ -129,7 +129,7 @@ export default function PrincipalSchoolPage() {
           ))}
         </section>
 
-        <section className="grid gap-5 xl:grid-cols-2">
+        <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5">
             <h2 className="text-lg font-semibold">Grade breakdown</h2>
             <div className="mt-3 overflow-x-auto">
@@ -199,7 +199,7 @@ export default function PrincipalSchoolPage() {
         <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5">
           <h2 className="text-lg font-semibold">School profile and logo</h2>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <input type="file" accept="image/*" onChange={(e) => uploadLogo(e.target.files?.[0])} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-3 text-sm" />
+            <input type="file" accept="image/*" onChange={(e) => uploadLogo(e.target.files?.[0])} className="w-full min-w-0 sm:w-auto rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-3 text-sm" />
             <Link href="/admin/students/import" className="rounded-xl border border-emerald-400/40 px-4 py-3 text-center text-sm font-bold text-[var(--ll-yellow)]">Bulk import students</Link>
           </div>
         </section>

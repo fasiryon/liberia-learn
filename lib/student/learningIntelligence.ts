@@ -467,9 +467,9 @@ export async function buildStudentLearningIntelligence(
       weaknesses.push({
         type: "repeated_low_performance",
         subject,
-        label: `${subjectLabel(subject)} quiz performance`,
+        label: `${subjectLabel(subject)} quizzes`,
         severity: lowAttempts.length >= 3 ? "high" : "medium",
-        reason: `${lowAttempts.length} recent quiz attempts are below 65%.`,
+        reason: `You got less than 65% in ${lowAttempts.length} recent quizzes.`,
         evidenceCount: lowAttempts.length,
         href,
       });
@@ -499,7 +499,7 @@ export async function buildStudentLearningIntelligence(
         subject: subject.subject,
         label: concept.label,
         severity: concept.masteryPercent < 50 ? "high" : "medium",
-        reason: `Concept mastery is ${concept.masteryPercent}% across ${concept.evidenceCount} signal(s).`,
+        reason: `${concept.masteryPercent}% so far, from ${concept.evidenceCount} ${concept.evidenceCount === 1 ? "answer or check" : "answers or checks"}.`,
         evidenceCount: concept.evidenceCount,
         href: null,
       });
@@ -517,7 +517,7 @@ export async function buildStudentLearningIntelligence(
       subject: "GENERAL",
       label: missedConcepts[0] ?? "Misconception follow-up",
       severity: (tag.confidence ?? 0) >= 0.6 ? "high" : "medium",
-      reason: "Active misconception tag from a lesson quiz needs review.",
+      reason: "Your quiz answers show that this is worth another look.",
       evidenceCount: 1,
       href: contentId ? `/student/lesson/${contentId}` : null,
     });
@@ -531,7 +531,7 @@ export async function buildStudentLearningIntelligence(
         subject: latestAttempt.subject ?? "GENERAL",
         label: `${subjectLabel(latestAttempt.subject ?? "GENERAL")} review`,
         severity: "medium",
-        reason: "The last quiz signal is older than two weeks and below 75%.",
+        reason: "Your last quiz was more than two weeks ago, and the result was below 75%.",
         evidenceCount: 1,
         href: actionHrefForAttempt(latestAttempt.metadata),
       });
