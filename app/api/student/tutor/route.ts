@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       route: "/api/student/tutor", userId: user.id,
     });
 
-    await logAudit({
+    const recorded = await logAudit({
       userId: user.id,
       action: "ai.tutor.requested",
       resourceType: "ai_tutor",
@@ -91,6 +91,8 @@ export async function POST(req: NextRequest) {
         hadFallback: result.hadFallback,
       },
     });
+    // Work with help that nobody recorded would later read as work done alone, so no record means no answer.
+    if (!recorded) return NextResponse.json({ error: "The AI helper is not available right now. Please try again later." }, { status: 503 });
 
     recordMetricEvent(
       result.hadFallback ? "ai_tutor_fallback" : "ai_tutor_request",

@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await logAudit({
+    const recorded = await logAudit({
       userId: user.id,
       action: "ai.rag.query.requested",
       resourceType: "rag_query",
@@ -198,6 +198,8 @@ export async function POST(req: NextRequest) {
         fallbackReason: result.fallbackReason,
       },
     });
+    // Work with help that nobody recorded would later read as work done alone, so no record means no answer.
+    if (user.role === "STUDENT" && !recorded) return NextResponse.json({ error: "The AI helper is not available right now. Please try again later." }, { status: 503 });
     return NextResponse.json(result, { headers: getRateLimitHeaders(rateLimit) });
   } catch (error: any) {
     return NextResponse.json(

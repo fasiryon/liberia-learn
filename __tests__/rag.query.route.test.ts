@@ -69,7 +69,7 @@ describe("POST /api/rag/query", () => {
       tokensUsed: 12,
       estimatedCost: 0.001,
     });
-    mockLogAudit.mockResolvedValue(undefined);
+    mockLogAudit.mockResolvedValue(true);
     mockStudentFindUnique.mockResolvedValue({
       currentGrade: 7,
       enrollments: [{ Class: { subject: "MATH" } }],
@@ -280,6 +280,16 @@ describe("POST /api/rag/query", () => {
     expect(mockUserFindUnique).not.toHaveBeenCalled();
     expect(mockAnswerGroundedQuestion).not.toHaveBeenCalled();
     expect(mockLogAudit).not.toHaveBeenCalled();
+  });
+
+  it.each([["STUDENT", 503], ["TEACHER", 200]])("when the help could not be recorded, a %s gets %i", async (role, status) => {
+    mockLogAudit.mockResolvedValue(false);
+    mockRequireUser.mockResolvedValue({ id: "user-1", role, schoolId: "school-1" });
+    mockStudentFindUnique.mockResolvedValue({ currentGrade: 7, enrollments: [{ Class: { subject: "MATH", schoolId: "school-1" } }] });
+    const response = await POST(new Request("http://localhost/api/rag/query", { method: "POST", body: JSON.stringify({ question: "Explain fractions" }) }) as any);
+    expect(mockAnswerGroundedQuestion).toHaveBeenCalled();
+    expect(response.status).toBe(status);
+    expect((await response.text()).includes("Grounded answer")).toBe(role === "TEACHER");
   });
 
   it("logs zero spend when the grounded answer result was served from cache", async () => {

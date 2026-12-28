@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
 import { getCanonicalSubjectCode } from "@/lib/curriculum/subjectTaxonomy";
-import { sceneAllowsTutor } from "@/lib/learner-experience/assistancePolicy";
-import { LessonDeliveryError, resolveLessonDelivery, type LessonExperienceDelivery } from "@/lib/lessons/lessonExperienceDelivery";
+import { stepAllowsTutor } from "@/lib/learner-experience/assistancePolicy";
+import { LessonDeliveryError, resolveLessonForHelp, type LessonExperienceDelivery } from "@/lib/lessons/lessonExperienceDelivery";
 import type { RetrievedChunk } from "@/lib/ai/rag/retrievalService";
 import type { TutorAction, TutorGroundingStrength, TutorIdentity } from "./contextContract";
 
@@ -99,9 +99,9 @@ export async function resolveTutorContext(
       if (identity.sceneId || identity.objectiveIds?.length || identity.experienceId || identity.releaseId) denied();
       return finish({ ...empty, fallbackReason: "lesson_context_required" });
     }
-    let delivery: LessonExperienceDelivery;
+    let delivery: LessonExperienceDelivery, purposes: ReadonlyMap<string, string>;
     try {
-      delivery = await resolveLessonDelivery(tx, user, ref, identity.lessonVersion);
+      ({ delivery, purposes } = await resolveLessonForHelp(tx, user, ref, identity.lessonVersion));
     } catch (error) {
       if (!(error instanceof LessonDeliveryError)) throw error;
       return error.code === "INCOMPATIBLE_VERSION" ? stale() : denied();
@@ -120,7 +120,8 @@ export async function resolveTutorContext(
     const scene = identity.sceneId ? delivery.scenes.find((candidate) => candidate.id === identity.sceneId) : undefined;
     if (identity.sceneId && !scene) denied();
     // The exact step is required. Leaving it out must not open the whole lesson during a question. Never trust a UI flag.
-    if (!scene || !sceneAllowsTutor(scene)) {
+    const teaches = (step: LessonExperienceDelivery["scenes"][number]) => stepAllowsTutor(step, purposes.get(step.id));
+    if (!scene || !teaches(scene)) {
       throw Object.assign(new Error("Tutor help is unavailable for this independent task. Complete it yourself, then return to a learning scene for help."), { status: 403 });
     }
     if (identity.objectiveIds?.some((id) => !scene.objectiveIds.includes(id))) denied();
@@ -128,7 +129,7 @@ export async function resolveTutorContext(
     const row = await tx.curriculumContent.findUnique({ where: { contentId: delivery.lessonId }, select: { id: true, schoolId: true, unitId: true } });
     if (!row) denied();
     // Only the text of learning steps: never a question, a teaching block, feedback or a key.
-    const readable = (step: LessonExperienceDelivery["scenes"][number]) => sceneAllowsTutor(step) && !hasRestrictedTutorText(step.content.body);
+    const readable = (step: LessonExperienceDelivery["scenes"][number]) => teaches(step) && !hasRestrictedTutorText(step.content.body);
     const sources: RetrievedChunk[] = [];
     if (readable(scene)) sources.push(chunk(row, delivery, `${delivery.title}: ${scene.title}`, scene.content.body, "Current scene", `scene:${scene.id}`));
     const body = delivery.scenes.filter((step) => readable(step) && (!objectiveIds.length || step.objectiveIds.some((id) => objectiveIds.includes(id))))

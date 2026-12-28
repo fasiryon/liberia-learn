@@ -88,7 +88,7 @@ beforeEach(async () => {
   });
   mockAiInteractionLogAggregate.mockResolvedValue({ _sum: { estimatedCostUSD: 0 } });
   mockAiInteractionLogCreate.mockResolvedValue({ id: "log-1" });
-  mockLogAudit.mockResolvedValue(undefined);
+  mockLogAudit.mockResolvedValue(true);
   mockRecordMetricEvent.mockResolvedValue(undefined);
   mockModerateText.mockResolvedValue({ verdict: "SAFE" });
   mockRoutedCompletion.mockResolvedValue({
@@ -126,6 +126,14 @@ describe("POST /api/student/tutor", () => {
       hadFallback: false,
     });
     expect(typeof body.confidenceScore).toBe("number");
+  });
+
+  // An answer without a record would later read as work done alone.
+  it("gives no answer when the help could not be recorded", async () => {
+    mockLogAudit.mockResolvedValue(false);
+    const response = await POST(makeReq());
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("part of a whole");
   });
 
   it("does not leak student identifiers into the prompt or audit payload", async () => {

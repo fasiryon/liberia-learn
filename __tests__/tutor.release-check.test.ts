@@ -83,6 +83,28 @@ describe("the helper reads only a lesson that this pupil can open", () => {
     await expect(resolveTutorContext(learner as never, step("fold"))).rejects.toMatchObject({ status: 403 });
   });
 
+  // The author's purpose never reaches the pupil's copy, so the server must read it from the released lesson itself.
+  it.each([
+    ["INDEPENDENT_PRACTICE", "VISUALIZE"], ["APPLY", "VISUALIZE"], ["ASSESS_MASTERY", "DEMONSTRATE"], ["CHECK_UNDERSTANDING", "VISUALIZE"],
+    ["INDEPENDENT_PRACTICE", null], ["APPLY", null], ["CHECK_UNDERSTANDING", null], ["PREDICT", null], ["A_PURPOSE_NOBODY_KNOWS", null], [undefined, null],
+  ])("a step made for %s, with the phase %s, is closed and lends no words", async (purpose, phase) => {
+    const fold = row.payload.curriculumV2.scenes.find((scene: any) => scene.id === "fold");
+    fold.content.body = "WORDS_OF_THE_FOLD_STEP"; fold.type = "EXPLANATION"; fold.interaction = { kind: "NONE" }; fold.purpose = purpose;
+    if (phase) fold.teaching = { phase, blocks: [] }; else delete fold.teaching;
+    pin();
+    // The pupil can open the step. Only the helper stays closed, also when the neighbour step asks.
+    expect((await resolveLessonDelivery(tx, learner, row.contentId)).scenes.map((scene) => scene.id)).toContain("fold");
+    await expect(resolveTutorContext(learner as never, step("fold"))).rejects.toMatchObject({ status: 403 });
+    expect(JSON.stringify(await resolveTutorContext(learner as never, step()))).not.toContain("WORDS_OF_THE_FOLD_STEP");
+    fold.purpose = "EXPLAIN_CONCEPT"; pin();
+    await expect(resolveTutorContext(learner as never, step("fold"))).resolves.toBeTruthy();
+  });
+
+  it("the purpose stays on the server", async () => {
+    expect(JSON.stringify(await resolveLessonDelivery(tx, learner, row.contentId))).not.toMatch(/"purposes?"/);
+    expect(JSON.stringify(await resolveTutorContext(learner as never, step()))).not.toMatch(/"purposes?"/);
+  });
+
   it.each(["check", "practice", "reflect", "mastery"])("stays closed on the question step %s", async (sceneId) => {
     await expect(resolveTutorContext(learner as never, step(sceneId))).rejects.toMatchObject({ status: 403 });
   });

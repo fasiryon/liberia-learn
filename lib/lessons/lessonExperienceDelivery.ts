@@ -99,6 +99,17 @@ export async function resolveLessonDelivery(
   return (await resolveDelivery(tx, user, lessonRef, requestedVersion, routeKind)).delivery;
 }
 
+/**
+ * For the AI helper, on the server only: the lesson the pupil can open, and why each step was written. The pupil's copy has
+ * no purposes, so a step whose purpose says "work alone" cannot be recognised there. Never send `purposes` to a browser.
+ */
+export async function resolveLessonForHelp(
+  tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string,
+): Promise<{ delivery: LessonExperienceDelivery; purposes: ReadonlyMap<string, string> }> {
+  const { delivery, artifact } = await resolveDelivery(tx, user, lessonRef, requestedVersion);
+  return { delivery, purposes: new Map((artifact?.scenes ?? []).map((scene) => [scene.id, scene.purpose])) };
+}
+
 /** The authorized delivery plus, for a native lesson, its server-side V2 artifact (keys stay here, never in `delivery`). */
 async function resolveDelivery(
   tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string, routeKind?: LessonRouteTarget["kind"],

@@ -11,7 +11,10 @@ vi.mock("@/lib/agents/moderation", () => ({ moderateText: mocks.moderation }));
 vi.mock("@/lib/agents/escalation", () => ({ enqueueEscalation: vi.fn() }));
 vi.mock("@/lib/ai/rag/hybridRetrieval", () => ({ hybridRetrieve: mocks.hybrid }));
 // What opens a lesson is tested with the real check in tutor.release-check.test.ts.
-vi.mock("@/lib/lessons/lessonExperienceDelivery", async (original) => ({ ...await original<object>(), resolveLessonDelivery: mocks.deliver }));
+vi.mock("@/lib/lessons/lessonExperienceDelivery", async (original) => ({ ...await original<object>(), resolveLessonForHelp: async (...args: unknown[]) => {
+  const delivery = await mocks.deliver(...args);
+  return { delivery, purposes: new Map(delivery.scenes.map((scene: { id: string }) => [scene.id, "EXPLAIN_CONCEPT"])) };
+} }));
 import { resolveTutorContext, rankTutorSources, tutorStrength, tutorIdentityFromContext } from "@/lib/ai/tutor/tutorContext";
 import { answerGroundedQuestion } from "@/lib/ai/rag/groundedAnswerService";
 import { getStudentTutorResponse } from "@/lib/ai/tutor/studentTutor";

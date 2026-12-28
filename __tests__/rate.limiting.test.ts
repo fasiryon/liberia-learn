@@ -49,7 +49,7 @@ describe("AI rate limiting", () => {
     mockGetAiBudgetMonthlyCap.mockReturnValue(100);
     mockAiInteractionLogAggregate.mockResolvedValue({ _sum: { estimatedCostUSD: 0 } });
     mockAiInteractionLogCreate.mockResolvedValue({ id: "log-1" });
-    mockLogAudit.mockResolvedValue(undefined);
+    mockLogAudit.mockResolvedValue(true);
     mockRecordMetricEvent.mockResolvedValue(undefined);
     mockRoutedCompletion.mockResolvedValue({
       content: JSON.stringify({
