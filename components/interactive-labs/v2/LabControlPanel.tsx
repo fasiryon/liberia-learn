@@ -5,9 +5,9 @@ import { deriveSimulation, explainState, isComponentRevealed, protectionStatus }
 import { formatVariable, stepVariable } from "@/lib/interactive-labs/v2/fidelity/variables";
 import { ProtectionReset } from "./ProtectionReset";
 import { guidedPrompt } from "@/lib/interactive-labs/v2/fidelity/guidance";
-import { LearningTools } from "./LearningTools";
+import type { LearningTools } from "./LearningTools";
 
-type Props = { definition: InteractiveLabDefinition<LabState>; state: LabState; activeCheck: LearningCheck | undefined; dispatch: (action: LabAction) => void; onStartRail?: (railId: string) => void };
+type Props = { definition: InteractiveLabDefinition<LabState>; state: LabState; activeCheck: LearningCheck | undefined; dispatch: (action: LabAction) => void; onStartRail?: (railId: string) => void; /** The work tools of a lab that has them. They travel with that lab, not with every lab. */ tools?: typeof LearningTools };
 
 const chip = (active: boolean) => `min-h-11 rounded-full px-3 py-1.5 text-xs font-semibold transition ${active ? "bg-cyan-300 text-slate-950" : "bg-white/10 text-slate-200 hover:bg-white/15"}`;
 const MODES: Exclude<LabMode, "COMPLETE">[] = ["GUIDED", "EXPLORE", "CHALLENGE", "ASSESSMENT"];
@@ -24,7 +24,7 @@ export function labTaskPrompt(definition: InteractiveLabDefinition<LabState>, st
   return (guided && spec && fidelity ? guidedPrompt(spec, fidelity) : undefined) ?? (state.mode === "CHALLENGE" && spec ? spec.authoring.challenge : activeCheck?.prompt ?? "You completed every check!");
 }
 
-export function LabControlPanel({ definition, state, activeCheck, dispatch, onStartRail }: Props) {
+export function LabControlPanel({ definition, state, activeCheck, dispatch, onStartRail, tools: Tools }: Props) {
   const spec = definition.fidelity, fidelity = state.fidelity;
   const [heldFace, setHeldFace] = useState<string | null>(null);
   const independent = !!spec?.independentAssessment && (state.mode === "ASSESSMENT" || state.mode === "COMPLETE");
@@ -69,7 +69,7 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
         </section>
       )}
 
-      {spec?.learningTools && <LearningTools spec={spec} state={state} dispatch={dispatch} />}
+      {spec?.learningTools && Tools && <Tools spec={spec} state={state} dispatch={dispatch} />}
       <section aria-label="Your task">
         <p className="text-sm text-slate-400">{state.mode === "GUIDED" ? `Guided step ${guidedIndex + 1}` : state.mode === "CHALLENGE" ? "Challenge objective" : "Your next task"}</p>
         <h2 className="mt-1 text-lg font-bold text-white">{taskPrompt}</h2>

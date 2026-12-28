@@ -5,36 +5,11 @@ import Link from "next/link";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { PublicFooter } from "@/components/PublicFooter";
 import { ModeSwitch } from "@/components/frame/ModeSwitch";
+import { LiberiaVisionMap } from "./LiberiaVisionMap";
 import type { StudentMode } from "@/lib/student/schoolTheme";
 import "./FrontPage.css";
 
 const FILM = "https://www.youtube-nocookie.com/embed/OA4pzAnqpuc?autoplay=1&rel=0";
-
-/** A garden the visitor can resize: the page teaches one idea the way a lab does. */
-function Garden() {
-  const [length, setLength] = useState(8);
-  const [width, setWidth] = useState(5);
-  const cell = 30, w = length * cell, h = width * cell, x = (440 - w) / 2, y = (290 - h) / 2 + 18;
-  return <div className="fp-try">
-    <svg viewBox="0 0 440 300" role="img" aria-label={`A garden ${length} metres long and ${width} metres wide with a fence around it`}>
-      <path d="M-420 60q210 50 420 10q100-40 210-12t230-20q210-30 420 20v700H-420z" fill="#b4d3b4" />
-      <circle cx="398" cy="40" r="22" fill="#E8B84B" />
-      <rect x={x} y={y} width={w} height={h} fill="#9a6a45" />
-      {Array.from({ length: length * width }, (_, i) => {
-        const cx = x + (i % length) * cell + 15, cy = y + Math.floor(i / length) * cell;
-        return <g key={i}><path d={`M${cx} ${cy + 25}v-12`} stroke="#3f6b3c" strokeWidth="3" /><path d={`M${cx} ${cy + 15}q-11-2-10-9 9 0 10 9q1-10 10-9 1 7-10 9`} fill="#5e9a55" /></g>;
-      })}
-      <rect x={x} y={y} width={w} height={h} fill="none" stroke="#f5f0e8" strokeWidth="9" />
-      <rect x={x} y={y} width={w} height={h} fill="none" stroke="#1a1a18" strokeWidth="4" strokeDasharray="5 5" />
-      <g fontSize="17" fontWeight="700" textAnchor="middle" fill="#1a1a18"><text x="220" y={y - 13}>{length} m</text><text x={x - 28} y={y + h / 2 + 6}>{width} m</text></g>
-    </svg>
-    <div className="fp-controls">
-      <label>Length: {length} m<input type="range" min={3} max={10} value={length} onChange={(event) => setLength(Number(event.target.value))} /></label>
-      <label>Width: {width} m<input type="range" min={2} max={6} value={width} onChange={(event) => setWidth(Number(event.target.value))} /></label>
-      <p aria-live="polite">Boima needs <b>{2 * (length + width)} m</b> of fence.</p>
-    </div>
-  </div>;
-}
 
 function Person({ back, skin, top, children }: { back: string; skin: string; top: string; children: ReactNode }) {
   return <svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -69,7 +44,7 @@ export function FrontPage({ initialMode = "light" }: { initialMode?: StudentMode
           <p>Students move, test and try ideas in hands-on labs. Teachers lead every class, and families see how it is going.</p>
           <div className="fp-row"><Link href="/login" className="fp-button fp-main">Sign in</Link><Link href="/enroll" className="fp-button">Bring it to my school</Link></div>
         </div>
-        <Garden />
+        <LiberiaVisionMap />
       </div>
 
       <section aria-labelledby="fp-who"><h2 id="fp-who">Who are you?</h2>

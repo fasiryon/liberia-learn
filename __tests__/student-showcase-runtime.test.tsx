@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
+import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/RegistryLabPlayer";
 import { acceptLabAction, initializeLab } from "@/lib/interactive-labs/v2/kernel";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 import { SHOWCASE_LAB_IDS } from "@/lib/student/showcaseLabs";
@@ -22,7 +22,7 @@ describe("existing observation-only showcase player", () => {
     vi.stubGlobal("fetch", fetch);
     const host = document.createElement("div");
     root = createRoot(host);
-    await act(async () => { root!.render(<InteractiveLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
+    await act(async () => { root!.render(<RegistryLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
     expect(host.textContent).not.toContain("This lab is not available.");
     const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring");
     expect(start).toBeDefined();
@@ -46,7 +46,7 @@ describe("existing observation-only showcase player", () => {
   });
   it("shows the grade of the course that the lab belongs to, and quality names a pupil can read", async () => {
     const host = document.createElement("div"); root = createRoot(host);
-    await act(async () => { root!.render(<InteractiveLabPlayer labId="mount-coffee-hydropower" internalPreview override="FALLBACK_2D" />); });
+    await act(async () => { root!.render(<RegistryLabPlayer labId="mount-coffee-hydropower" internalPreview override="FALLBACK_2D" />); });
     await act(async () => { [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring")!.click(); });
     expect(host.textContent).toContain("Grade 9"); expect(host.textContent).not.toContain("Grade 8");
     expect([...host.querySelectorAll("#profile option")].map((option) => [option.getAttribute("value"), option.textContent])).toEqual([["HIGH", "Best picture"], ["STANDARD", "Good picture"], ["LOW", "Simple picture"], ["FALLBACK_2D", "Flat picture"]]);

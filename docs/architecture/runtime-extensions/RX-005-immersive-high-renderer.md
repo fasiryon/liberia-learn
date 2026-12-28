@@ -500,3 +500,13 @@ Mount Coffee keyboard walkthroughs pass all 12 profile/viewport combinations (51
 **Remaining limitations:** real-phone frame rate, target-device cold/warm load time, tab/JS/GPU memory, battery, thermals and physical touch latency remain UNVERIFIED / NOT MEASURED. The Intel GPU captures measure no performance. The known dev-server aborted-chunk walkthrough has two uncaught loading errors but completes 52/52 steps; that accepted P2 remains open. Small phone scene targets, art/immersion, benchmark and other Mount Coffee product polish remain separate. Mount Coffee remains DRAFT, approval PENDING, UNRELEASED, curriculum inactive and student inaccessible; overall design verdict DO_NOT_SHIP.
 
 **Decision: RX-005 = IMPLEMENTED.** Tests 1–7 and binding amendments A1–A20 are closed through the direct evidence and accepted dispositions recorded above. A20 keeps the glTF loader REJECTED/deferred. No partial promotion or device-performance inference.
+
+### A19 amendment (28 December 2026): each lab loads alone
+
+This is the per-lab definition loading that A19 scheduled. It changes what the 300 KB limit measures; the limit itself is unchanged.
+
+- **Before:** the player imported the registry, so the check summed the player and every lab together: 287,021 bytes on the release of 28 December.
+- **Now:** `InteractiveLabPlayer` loads one lab through `labLoaders.ts`. The check adds the shared player and that lab's own file, for every lab in turn, and fails if any one is over 307,200 bytes. The largest is 203,396 bytes (the three Grade 7 labs, with their work tools); Mount Coffee is 168,174; the others are 139,988 to 147,949.
+- **Second check:** the shared player alone (128,075 bytes) may be at most 131,000 bytes and may hold no lab. A test puts one lab into it and shows that the check notices.
+- `registry.ts` still holds every lab, for the server, the review harness (`RegistryLabPlayer`) and tests. Access, versions and approval are decided there as before.
+- **Offline:** the service worker keeps the lab's own file when the lab is opened. `e2e/labs-offline/run.mjs` opens two labs, stops the server and opens both again. A lab whose file cannot be loaded says so and offers another try.

@@ -25,7 +25,7 @@ vi.mock("@/lib/interactive-labs/v2/registry", async (importOriginal) => {
   return { ...actual, getInteractiveLabDefinition: (id: string) => { const definition = actual.getInteractiveLabDefinition(id); return definition && { ...definition, reviewState: "APPROVED", approvalState: "APPROVED" }; } };
 });
 
-const { InteractiveLabPlayer } = await import("@/components/interactive-labs/v2/InteractiveLabPlayer");
+const { RegistryLabPlayer } = await import("@/components/interactive-labs/v2/review/RegistryLabPlayer");
 
 let host: HTMLDivElement, root: Root;
 beforeAll(() => {
@@ -38,7 +38,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); localStorage.clear()
 async function openLab(deviceMemory: number) {
   Object.defineProperty(navigator, "deviceMemory", { value: deviceMemory, configurable: true });
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-  act(() => root.render(<InteractiveLabPlayer labId="fixture-simple-circuit" />));
+  act(() => root.render(<RegistryLabPlayer labId="fixture-simple-circuit" />));
   act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring")!.click());
   for (let tick = 0; tick < 10; tick += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
   return host.querySelector("[data-lab-active-profile]")?.getAttribute("data-lab-active-profile");

@@ -5,6 +5,8 @@ import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { checkRendererChunks, measureRendererChunks, type RendererChunks } from "@/scripts/labs/renderer-chunks";
 import { RENDERER_CHUNK_CEILINGS, rendererPackage } from "@/lib/interactive-labs/v2/production/budgets";
+import { LAB_LOADERS } from "@/lib/interactive-labs/v2/labLoaders";
+import { getInteractiveLabDefinition, interactiveLabDefinitions } from "@/lib/interactive-labs/v2/registry";
 import { isThreeChunk } from "@/lib/interactive-labs/v2/review/rendererChunks";
 
 const root = process.cwd();
@@ -109,19 +111,53 @@ describe("RX-005 A8: import graph", () => {
   }, 120_000);
 });
 
+/**
+ * What one pupil downloads for one lab without 3D: the shared player plus that lab's own file and everything both import.
+ * Until 28 December 2026 this summed every lab at once, because the player carried them all.
+ */
+async function labDownloads(root: string, sharedPrefix = "") {
+  const dir = path.join(root, "components/interactive-labs/v2"), ids = Object.keys(LAB_LOADERS);
+  const result = await build({
+    stdin: { contents: `${sharedPrefix}export { InteractiveLabPlayer } from "./InteractiveLabPlayer";`, resolveDir: dir, sourcefile: "pupil-entry.tsx", loader: "tsx" },
+    bundle: true, splitting: true, format: "esm", outdir: path.join(root, ".a19-out"), write: false, minify: true, metafile: true, platform: "browser", jsx: "automatic", tsconfig: path.join(root, "tsconfig.json"),
+    external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", "three"], logLevel: "silent",
+  });
+  const outputs = result.metafile.outputs, entry = Object.keys(outputs).find((key) => outputs[key].entryPoint?.endsWith("pupil-entry.tsx"))!;
+  const closure = (from: string, seen = new Set<string>()): Set<string> => {
+    if (!seen.has(from)) { seen.add(from); for (const one of outputs[from].imports) if (one.kind === "import-statement" && outputs[one.path]) closure(one.path, seen); }
+    return seen;
+  };
+  const bytes = (files: Iterable<string>) => [...files].reduce((sum, key) => sum + outputs[key].bytes, 0);
+  const sources = (files: Iterable<string>) => [...new Set([...files].flatMap((key) => Object.keys(outputs[key].inputs)))];
+  const shared = closure(entry), loaders = readFileSync(path.join(root, "lib/interactive-labs/v2/labLoaders.ts"), "utf8");
+  const labs = ids.map((id) => {
+    const ownFile = new RegExp(`"${id}": \\(\\) => import\\("\\./(definitions/[\\w/]+)"\\)`).exec(loaders)?.[1];
+    const own = Object.keys(outputs).find((key) => ownFile && new RegExp(`/${ownFile}(/index)?\\.ts$`).test(outputs[key].entryPoint ?? ""));
+    const tools = getInteractiveLabDefinition(id)?.fidelity?.learningTools ? closure(Object.keys(outputs).find((key) => outputs[key].entryPoint?.endsWith("/LearningTools.tsx"))!) : [];
+    return { id, own, bytes: own ? bytes(new Set([...shared, ...closure(own), ...tools])) : Infinity };
+  });
+  return { shared: bytes(shared), sharedSources: sources(shared), labs, lazy: Object.keys(outputs).filter((key) => !shared.has(key)) };
+}
+const LIMIT = 300 * 1024;
+/** The shared player was 128,075 bytes on 28 December 2026. This is about 2% more, so text cannot creep back in unnoticed. */
+const SHARED_LIMIT = 131_000;
+
 describe("RX-005 A19: one lab's 2D first-load set", () => {
-  it("stays within the 300 KB FALLBACK_2D package limit (player, registry, definitions and SVG renderer; WebGL renderers lazy)", async () => {
-    const result = await build({ entryPoints: [path.join(root, "components/interactive-labs/v2/InteractiveLabPlayer.tsx")], bundle: true, splitting: true, format: "esm", outdir: path.join(root, ".a19-out"), write: false, minify: true, metafile: true, platform: "browser", jsx: "automatic", tsconfig: path.join(root, "tsconfig.json"), external: ["react", "react-dom", "next", "next/*", "three"], define: { "process.env.NODE_ENV": "\"production\"" }, logLevel: "error" });
-    const outputs = result.metafile.outputs;
-    const entry = Object.keys(outputs).find((key) => key.includes("InteractiveLabPlayer") && key.endsWith(".js"))!;
-    const firstLoad = new Set<string>();
-    const walk = (key: string) => { if (firstLoad.has(key)) return; firstLoad.add(key); for (const imported of outputs[key].imports) if (imported.kind === "import-statement" && outputs[imported.path]) walk(imported.path); };
-    walk(entry);
-    const bytes = [...firstLoad].reduce((sum, key) => sum + outputs[key].bytes, 0);
-    const lazy = Object.keys(outputs).filter((key) => !firstLoad.has(key) && key.endsWith(".js"));
-    expect(bytes).toBeLessThanOrEqual(300 * 1024);
-    // Both WebGL renderers stay out of the first-load set.
+  it("stays within the 300 KB FALLBACK_2D package limit for every lab in turn (shared player + that lab; WebGL renderers lazy)", async () => {
+    const { labs, lazy } = await labDownloads(root);
+    expect(labs.map((lab) => lab.id).sort()).toEqual(Object.keys(interactiveLabDefinitions).sort());
+    expect(labs.filter((lab) => !lab.own || lab.bytes > LIMIT)).toEqual([]);
     expect(lazy.some((key) => key.includes("ThreeScene"))).toBe(true);
     expect(lazy.some((key) => key.includes("WebGLScene"))).toBe(true);
+  }, 120_000);
+  it("carries no lab in the shared player, and keeps that player near its present size", async () => {
+    const { shared, sharedSources } = await labDownloads(root);
+    expect(sharedSources.filter((file) => /v2\/(definitions\/|registry)/.test(file))).toEqual([]);
+    expect(shared).toBeLessThanOrEqual(SHARED_LIMIT);
+  }, 120_000);
+  it("notices one lab that is put into the shared player", async () => {
+    const { shared, sharedSources } = await labDownloads(root, 'export { hydropowerDefinition } from "@/lib/interactive-labs/v2/definitions/hydropower"; ');
+    expect(sharedSources.some((file) => file.endsWith("definitions/hydropower.ts"))).toBe(true);
+    expect(shared).toBeGreaterThan(SHARED_LIMIT);
   }, 120_000);
 });
