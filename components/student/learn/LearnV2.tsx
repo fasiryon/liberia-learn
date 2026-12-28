@@ -99,7 +99,8 @@ export function LearnV2() {
   const checksView = sectionView(read, model?.checks.availability);
   const resourcesView = sectionView(read, model?.resources.availability);
   const completion = new Map((model?.subjectCompletion ?? []).map((row) => [row.subject, row]));
-  const places = learnPlaces(identity.grade, WAEC_MIN_GRADE);
+  const closed = identity.closed ?? [];
+  const places = learnPlaces(identity.grade, WAEC_MIN_GRADE).filter((place) => !closed.includes(place.href));
   const destinations = (model?.resources.destinations ?? []).filter((row) => learnTarget(row.href));
 
   return <main className="pdv2-today pdv2-learn" aria-labelledby="learn-heading">
@@ -157,7 +158,7 @@ export function LearnV2() {
             <div><p className="pdv2-meta">{subjectName(check.subject)}{stale}</p><p className="pdv2-row-title">{check.title}</p>{check.reason && <p>{check.reason}</p>}</div>
             <RowAction item={check} label="Open check" name={check.title} />
           </li>)}</ul>}
-          <div className="pdv2-support-actions"><InteractiveButton href="/student/exams">All checks →</InteractiveButton></div>
+          {!closed.includes("/student/exams") && <div className="pdv2-support-actions"><InteractiveButton href="/student/exams">All checks →</InteractiveButton></div>}
         </section>
       </div>
 

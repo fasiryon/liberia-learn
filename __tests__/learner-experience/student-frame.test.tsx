@@ -51,6 +51,15 @@ describe("during an exam", () => {
   });
 });
 
+it("no link leads to a page whose feature is switched off", async () => {
+  pathname = "/student/lessons";
+  const hrefs = (shell: HTMLElement) => [...shell.querySelectorAll("#student-content a")].map((x) => x.getAttribute("href"));
+  expect(hrefs(await render())).toEqual(expect.arrayContaining(["/student/exams", "/student/adaptive"]));
+  act(() => root.unmount()); host.remove();
+  const shown = hrefs(await render({ identity: { ...identity, closed: ["/student/exams", "/student/adaptive"] } }));
+  expect(shown).toContain("/student/textbooks"); expect(shown).not.toContain("/student/exams"); expect(shown).not.toContain("/student/adaptive");
+});
+
 describe("light and dark", () => {
   it("starts light", async () => expect((await render()).dataset.mode).toBe("light"));
   it("switches with one labelled button and keeps the choice", async () => {

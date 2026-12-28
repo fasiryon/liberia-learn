@@ -5,7 +5,6 @@
   padding-inline: var(--student-dashboard-gutter);
 }
 .pdv2-dashboard-page { padding-block: 24px 32px; }
-.pdv2-labs-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 20px; }
 .student-tutor-page-header { display: grid; gap: 12px; margin-bottom: 24px; }
 .student-tutor-page-header h1 { font-size: clamp(26px,2.6vw,36px); line-height: 1.2; font-weight: 700; }
 .student-tutor-page-header p { max-width: 70ch; color: var(--ll-text-muted); }

@@ -3,6 +3,7 @@
  * they share one position. Every word is the lesson's own, in its own order: this decides only where one moment ends
  * and the next begins. It never cuts a label from its text, a lead-in from its list or an equation from its explanation.
  */
+import type { SceneType } from "./types";
 import { parseLessonBlocks, plainText, sectionAudience, sectionRole, splitLessonSections, type LessonBlock, type SectionAudience, type SectionRole } from "./lessonText";
 
 export type LessonMoment = Readonly<{
@@ -128,6 +129,20 @@ export function stagedMoments(moments: readonly LessonMoment[]): { steps: (Lesso
   while (teaching >= opening && list[teaching].role !== "LEARN" && list[teaching].role !== "EXAMPLE") teaching -= 1;
   const practice = list.findIndex((moment, index) => index > teaching && index >= opening && moment.role === "PRACTICE");
   return { notes, steps: list.map((moment, index) => ({ ...moment, stage: index < opening ? "DISCOVER" : practice >= 0 && index >= practice ? "PRACTICE" : "LEARN" })) };
+}
+
+/**
+ * The same four stages for a lesson made of scenes (Content Factory). The authored order never changes: what opens the
+ * lesson is Discover, the exercises after the last piece of teaching are Practice, and the closing questions are Show.
+ */
+export function sceneStages(types: readonly SceneType[]): LessonStage[] {
+  const opens = new Set<SceneType>(["INTRO", "OBJECTIVE", "REVIEW", "CHECK_UNDERSTANDING"]), teaches = new Set<SceneType>(["EXPLANATION", "MEDIA", "INTERACTIVE_DIAGRAM", "GUIDED_EXAMPLE"]);
+  let opening = 0, show = types.length;
+  while (opening < types.length && opens.has(types[opening])) opening += 1;
+  while (show > opening && types[show - 1] === "MASTERY_CHECK") show -= 1;
+  let teaching = show - 1;
+  while (teaching >= opening && !teaches.has(types[teaching])) teaching -= 1;
+  return types.map((_, index) => (index >= show ? "SHOW" : index < opening ? "DISCOVER" : index <= teaching ? "LEARN" : "PRACTICE"));
 }
 
 /** Pictures are stored by paragraph number of the lesson text. A marker carries each one to the moment that holds that paragraph. */

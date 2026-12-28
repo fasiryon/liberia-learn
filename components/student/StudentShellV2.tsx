@@ -15,7 +15,9 @@ import "./StudentDashboard.css";
 import "./StudentTheme.css";
 import "./StudentLesson.css";
 
-export type StudentIdentity = { name: string; grade: number | null; userId: string; schoolId: string | null };
+export type StudentIdentity = { name: string; grade: number | null; userId: string; schoolId: string | null;
+  /** Pages whose feature is switched off here: no link leads to them. */
+  closed?: readonly string[] };
 const Identity = createContext<StudentIdentity>({ name: "Learner", grade: null, userId: "", schoolId: null });
 export const useStudentIdentity = () => useContext(Identity);
 export function StudentOptionalPrompts({ children }: { children: ReactNode }) {
@@ -80,7 +82,7 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
         <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}>{children}</FrameMode.Provider>
         {!focused && !inExam && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
-          <div>{LINKS[active].filter(([, href]) => href !== path && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
+          <div>{LINKS[active].filter(([, href]) => href !== path && !identity.closed?.includes(href) && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
             {active === "LEARN" && identity.grade != null && identity.grade >= WAEC_MIN_GRADE && <InteractiveButton href="/student/waec">WAEC Prep →</InteractiveButton>}
           </div>
         </nav>}
