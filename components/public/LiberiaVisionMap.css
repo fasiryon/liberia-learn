@@ -27,12 +27,12 @@ a.vm-note { display: inline-flex; align-items: center; min-height: 44px; font-si
 
 /* Each movement starts from an earlier state and ends on the plain styles above: the finished picture. */
 @media (prefers-reduced-motion:no-preference) {
-  .vm-map { animation: vm-appear .7s ease-out both; }
-  .vm-counties path { animation: vm-light .6s ease-out var(--at) both; }
-  .vm-point { transform-box: fill-box; transform-origin: center; animation: vm-point .5s cubic-bezier(.2,.9,.3,1.2) .6s both; }
-  .vm-journey::before { animation: vm-draw .8s linear 3.1s both; }
-  .vm-journey li { animation: vm-reach .35s ease-out var(--at) both; }
-  .vm-journey li:last-child::after { animation: vm-glow 1.9s ease-in-out 3.9s both; }
+  .vm-map { animation: vm-appear .7s ease-out backwards; }
+  .vm-counties path { animation: vm-light .6s ease-out var(--at) backwards; }
+  .vm-point { transform-box: fill-box; transform-origin: center; animation: vm-point .5s cubic-bezier(.2,.9,.3,1.2) .6s backwards; }
+  .vm-journey::before { animation: vm-draw .8s linear 3.1s backwards; }
+  .vm-journey li { animation: vm-reach .35s ease-out var(--at) backwards; }
+  .vm-journey li:last-child::after { animation: vm-glow 1.1s ease-in-out 3.9s backwards; }
   /* Not seen yet: hold the first moment. */
   .vm[data-waiting] :is(.vm-map,.vm-point,.vm-counties path,.vm-journey li), .vm[data-waiting] .vm-journey::before, .vm[data-waiting] .vm-journey li:last-child::after { animation-name: none; }
   .vm[data-waiting] :is(.vm-map,.vm-point) { opacity: 0; }

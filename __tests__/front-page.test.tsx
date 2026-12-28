@@ -33,6 +33,22 @@ describe("public front page", () => {
     expect(host.querySelector("input")).toBeNull();
   });
 
+  it("shows the map when a slow phone reports \"not seen\" and \"seen\" together", async () => {
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    const stop = vi.fn();
+    vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof report) { report = callback; } observe() {} disconnect = stop; });
+    try {
+      await act(async () => root.render(<HomePage />));
+      const map = document.querySelector(".vm")!;
+      await act(async () => report([{ isIntersecting: false }]));
+      expect(map.hasAttribute("data-waiting")).toBe(true);
+      expect(stop).not.toHaveBeenCalled();
+      await act(async () => report([{ isIntersecting: false }, { isIntersecting: true }]));
+      expect(map.hasAttribute("data-waiting")).toBe(false);
+      expect(stop).toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("loads the film only when it is asked for", async () => {
     await show();
     expect(host.querySelector("iframe")).toBeNull();

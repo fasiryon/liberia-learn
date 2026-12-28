@@ -6,7 +6,7 @@ import "./LiberiaVisionMap.css";
 
 const JOURNEY = ["Primary", "Junior High", "WAEC", "Graduation"];
 const [left, top, width, height] = map.viewBox, [x, y] = map.start;
-/** Seconds after the start. The light needs 0.3 s to cross a border, and the whole story rests at 5.8 s. */
+/** Seconds after the start. The light needs 0.3 s to cross a border, and the whole story rests at 5.0 s: longer motion would need a pause button (WCAG 2.2.2). */
 const after = (seconds: number) => ({ "--at": `${seconds.toFixed(2)}s` }) as CSSProperties;
 
 /**
@@ -19,9 +19,11 @@ export function LiberiaVisionMap() {
   // On a phone the map can start below the screen. Then the story waits until it is seen.
   useEffect(() => {
     if (!box.current || typeof IntersectionObserver === "undefined") return;
-    const watch = new IntersectionObserver(([entry]) => {
-      setWaiting(!entry.isIntersecting);
-      if (entry.isIntersecting) watch.disconnect();
+    const watch = new IntersectionObserver((entries) => {
+      // A slow phone can deliver several moments at once. Seen in any of them is seen.
+      const seen = entries.some((entry) => entry.isIntersecting);
+      setWaiting(!seen);
+      if (seen) watch.disconnect();
     }, { threshold: 0.3 });
     watch.observe(box.current);
     return () => watch.disconnect();
