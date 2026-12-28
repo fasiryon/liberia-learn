@@ -286,7 +286,9 @@ CREATE CONSTRAINT TRIGGER "RetentionScheduleItem_evidence_guard" AFTER INSERT OR
 -- Founder gate-3 R2 finding 3 (decision 2026-11-16, "stay as history"): review records stay attributed to their original
 -- class and school. A Class cannot move to another school, and ScheduledWork cannot move to another class, while review
 -- records reference them (which would silently misattribute them). Guard triggers only: no column or data changes.
-CREATE FUNCTION "retention_class_reparent_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+-- These two guards run on ordinary saves of existing tables, also by roles that may not read the review records.
+-- They look with the owner's rights, so such a save is neither refused nor let past a linked record.
+CREATE FUNCTION "retention_class_reparent_guard"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW."schoolId" IS DISTINCT FROM OLD."schoolId" AND EXISTS (SELECT 1 FROM "RetentionScheduleItem" r WHERE r."classId" = OLD."id") THEN
     RAISE EXCEPTION 'retention_class_reparent_refused' USING ERRCODE = 'check_violation';
@@ -297,7 +299,7 @@ $$;
 
 CREATE TRIGGER "Class_retention_reparent_guard" BEFORE UPDATE OF "schoolId" ON "Class" FOR EACH ROW EXECUTE FUNCTION "retention_class_reparent_guard"();
 
-CREATE FUNCTION "retention_work_reparent_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION "retention_work_reparent_guard"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW."classId" IS DISTINCT FROM OLD."classId" AND EXISTS (SELECT 1 FROM "RetentionScheduleItem" r WHERE r."scheduledWorkId" = OLD."id") THEN
     RAISE EXCEPTION 'retention_work_reparent_refused' USING ERRCODE = 'check_violation';
