@@ -16,6 +16,12 @@ async function decideLearningActionOnce(input: {
   teacherOverride?: TeacherOverride;
   offline?: boolean;
   release?: CurriculumOntologyRelease;
+  /**
+   * D-RET targeted review (founder 2026-11-14): restrict the decision to these candidate ids (the due item's objective).
+   * Empty admits nothing. A restricted decision is the learner's own review under its own idempotency key, so the
+   * teacher-override shortcut below does not apply to it; the override keeps governing the unrestricted next action.
+   */
+  availableCandidateIds?: readonly string[];
 }) {
   if (!input.idempotencyKey || input.idempotencyKey.length > 128) throw new Error("decision_idempotency_key_invalid");
   const release = input.release ?? compatibilityRelease();
@@ -35,7 +41,7 @@ async function decideLearningActionOnce(input: {
     }, asOf })
   ));
   const states = await read();
-  if (!input.teacherOverride) {
+  if (!input.teacherOverride && input.availableCandidateIds === undefined) {
     const latestOverride = await prisma.learningEvent.findFirst({
       where: { eventType: "learning.policy_resolution.v1", source: "governed-learning-orchestrator",
         schoolId: input.schoolId, studentId: input.studentId, userId: input.studentUserId,
@@ -76,7 +82,7 @@ async function decideLearningActionOnce(input: {
   }
   const result = await resolveLearningDecision({ states, idempotencyKey: input.idempotencyKey,
     model: input.model, shadowModel: input.shadowModel, teacherOverride: input.teacherOverride,
-    offline: input.offline, release, currentRevision: async () => learnerStateRevision(await read(), release) });
+    offline: input.offline, availableCandidateIds: input.availableCandidateIds, release, currentRevision: async () => learnerStateRevision(await read(), release) });
   const expectedEventCount = states.reduce((sum, state) => sum + state.replay.eventCount, 0);
   return prisma.$transaction(async (tx) => {
     const existing = await tx.learningEvent.findMany({

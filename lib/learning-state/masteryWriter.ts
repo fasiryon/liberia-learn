@@ -26,6 +26,8 @@ import {
   resolveGovernedMisconceptionSignal,
 } from "@/lib/learning-state/misconceptionPolicy";
 import { toCanonicalMasteryEvidence, type GovernedEvidence } from "@/lib/learning-evidence/evidenceContract";
+import { claimRetentionItem } from "@/lib/retention/completionClaim";
+import { isDretEnabled } from "@/lib/retention/scheduleItems";
 
 type AppendGovernedMasteryInput = Readonly<{
   release?: CurriculumOntologyRelease;
@@ -39,6 +41,8 @@ type AppendGovernedMasteryInput = Readonly<{
   occurredAt: string;
   admission: EvidenceAdmissionResult;
   governedEvidence?: GovernedEvidence;
+  /** Minted by the online gateway from its server clock; never copied from a client observation. */
+  serverTimeProof?: Readonly<{ source: "/api/student/learning-authority/next-action"; observedAt: string; decisionId: string }>;
 }>;
 
 export type CanonicalMasteryWriteResult = Readonly<{
@@ -259,7 +263,90 @@ async function loadConceptEvents(scope: LearnerStateScope, asOf: string): Promis
   );
 }
 
+/** The canonical LearningEvent row for one governed evidence event (shared by the DRET-off and DRET-on paths). */
+function canonicalLearningEventData(evidence: GovernedMasteryEvidence, input: AppendGovernedMasteryInput) {
+  if (input.serverTimeProof && (input.serverTimeProof.observedAt !== evidence.occurredAt ||
+    input.serverTimeProof.decisionId !== evidence.independenceKey || input.governedEvidence?.provenance.source !== "ONLINE" ||
+    input.governedEvidence.offline.isOffline !== false)) throw new Error("canonical_server_time_proof_invalid");
+  return {
+    id: evidence.evidenceId,
+    schoolId: evidence.scope.schoolId,
+    userId: evidence.scope.studentUserId,
+    studentId: evidence.scope.studentId,
+    actorType: "system",
+    actorId: "governed-learning-authority",
+    actorRole: "SYSTEM",
+    targetType: "student_concept_state",
+    targetId: `${evidence.scope.studentId}:${evidence.scope.conceptId}`,
+    eventType: CANONICAL_MASTERY_EVENT_TYPE,
+    source: CANONICAL_MASTERY_EVENT_SOURCE,
+    status: "accepted",
+    occurredAt: new Date(evidence.occurredAt),
+    dedupeKey: evidence.independenceKey,
+    subject: (input.release ?? compatibilityRelease()).subject,
+    grade: (input.release ?? compatibilityRelease()).grade,
+    curriculumVersion: (input.release ?? compatibilityRelease()).version,
+    assessmentVersion: evidence.itemVersion,
+    calculationVersion: MASTERY_REDUCER_VERSION,
+    metadata: { canonicalEvent: evidence, ...(input.serverTimeProof ? { serverTimeProof: input.serverTimeProof } : {}) },
+  };
+}
+
+const EXISTING_ATTEMPT_SELECT = {
+  id: true, eventType: true, source: true, schoolId: true, studentId: true,
+  userId: true, actorId: true, actorRole: true, calculationVersion: true, occurredAt: true, metadata: true,
+} as const;
+const isUniqueViolation = (error: unknown) => typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+
+/**
+ * D-RET (CoS decision 2, 2026-11-13): with DRET_ENABLED on, the evidence and the retention-item claim commit in ONE
+ * transaction, and retentionProbe = the existing 7-day eligibility AND an ON_TIME claim of a DUE item for the evidence's
+ * objective (lib/retention/completionClaim.ts). D-RET only narrows the probe. The objective comes only from the
+ * server-validated governed envelope; without it the claim fails closed (no probe). With DRET off nothing here runs.
+ */
+async function appendWithRetentionClaim(input: AppendGovernedMasteryInput): Promise<CanonicalMasteryWriteResult> {
+  const membership = await prisma.student.findFirst({
+    where: { id: input.studentId, userId: input.studentUserId, user: { schoolId: input.schoolId } },
+    select: { id: true },
+  });
+  if (!membership) throw new Error("canonical_mastery_student_membership_invalid");
+  const base = createGovernedMasteryEvidence(input);
+  const prior = await loadConceptEvents(base.scope, input.occurredAt);
+  const priorSuccess = [...prior].reverse().find((event): event is GovernedMasteryEvidence =>
+    event.type === "GOVERNED_EVIDENCE" && event.evidenceId !== base.evidenceId && event.result === "CORRECT"
+  );
+  const eligibleProbe = priorSuccess !== undefined &&
+    Date.parse(base.occurredAt) - Date.parse(priorSuccess.occurredAt) >= RETENTION_PROBE_MIN_INTERVAL_DAYS * 86_400_000;
+  const objectiveId = input.governedEvidence?.objective?.objectiveId ?? null;
+
+  let written: { duplicate: boolean; event: GovernedMasteryEvidence };
+  try {
+    written = await prisma.$transaction(async (tx) => {
+      const existing = await tx.learningEvent.findUnique({ where: { id: base.evidenceId }, select: EXISTING_ATTEMPT_SELECT });
+      if (existing) return { duplicate: true, event: assertExistingAttempt(existing, base) };
+      const claim = await claimRetentionItem(tx as never, {
+        schoolId: base.scope.schoolId, studentId: base.scope.studentId, objectiveId,
+        evidenceId: base.evidenceId, occurredAt: new Date(base.occurredAt),
+      });
+      const event: GovernedMasteryEvidence = Object.freeze({ ...base, retentionProbe: eligibleProbe && claim.claimed && claim.earnsProbe });
+      validateCanonicalLearningStateEvent(event);
+      await tx.learningEvent.create({ data: canonicalLearningEventData(event, input) });
+      return { duplicate: false, event };
+    });
+  } catch (error: unknown) {
+    // A concurrent insert of the same evidence won: this transaction (and its claim) rolled back.
+    if (!isUniqueViolation(error)) throw error;
+    const existing = await prisma.learningEvent.findUnique({ where: { id: base.evidenceId }, select: EXISTING_ATTEMPT_SELECT });
+    if (!existing) throw new Error("canonical_mastery_duplicate_missing");
+    written = { duplicate: true, event: assertExistingAttempt(existing, base) };
+  }
+  const events = await loadConceptEvents(base.scope, input.occurredAt);
+  const state = replayStudentConceptState(events, { asOf: input.occurredAt, expectedScope: base.scope });
+  return Object.freeze({ duplicate: written.duplicate, update: Object.freeze({ event: written.event, state }) });
+}
+
 export async function appendCanonicalMasteryUpdate(input: AppendGovernedMasteryInput): Promise<CanonicalMasteryWriteResult> {
+  if (isDretEnabled()) return appendWithRetentionClaim(input);
   const membership = await prisma.student.findFirst({
     where: { id: input.studentId, userId: input.studentUserId, user: { schoolId: input.schoolId } },
     select: { id: true },
@@ -277,30 +364,7 @@ export async function appendCanonicalMasteryUpdate(input: AppendGovernedMasteryI
   let duplicate = false;
   let persistedEvidence = evidence;
   try {
-    await prisma.learningEvent.create({
-      data: {
-        id: evidence.evidenceId,
-        schoolId: evidence.scope.schoolId,
-        userId: evidence.scope.studentUserId,
-        studentId: evidence.scope.studentId,
-        actorType: "system",
-        actorId: "governed-learning-authority",
-        actorRole: "SYSTEM",
-        targetType: "student_concept_state",
-        targetId: `${evidence.scope.studentId}:${evidence.scope.conceptId}`,
-        eventType: CANONICAL_MASTERY_EVENT_TYPE,
-        source: CANONICAL_MASTERY_EVENT_SOURCE,
-        status: "accepted",
-        occurredAt: new Date(evidence.occurredAt),
-        dedupeKey: evidence.independenceKey,
-        subject: (input.release ?? compatibilityRelease()).subject,
-        grade: (input.release ?? compatibilityRelease()).grade,
-        curriculumVersion: (input.release ?? compatibilityRelease()).version,
-        assessmentVersion: evidence.itemVersion,
-        calculationVersion: MASTERY_REDUCER_VERSION,
-        metadata: { canonicalEvent: evidence },
-      },
-    });
+    await prisma.learningEvent.create({ data: canonicalLearningEventData(evidence, input) });
   } catch (error: unknown) {
     if (!(typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) throw error;
     const existing = await prisma.learningEvent.findUnique({

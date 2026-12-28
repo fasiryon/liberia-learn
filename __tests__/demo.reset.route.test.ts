@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireUser = vi.hoisted(() => vi.fn());
 const mockStudentFindMany = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
 const mockDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
+const mockRetentionDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 const mockSeedNationalDemo = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({
@@ -12,6 +13,8 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    // The reset batch declares the D-RET delete basis (founder REVISE 2026-11-15); harness stub only.
+    $executeRaw: vi.fn(() => ({ mocked: true })),
     student: {
       findMany: mockStudentFindMany,
     },
@@ -23,7 +26,8 @@ vi.mock("@/lib/db", () => ({
     guardianMessage: { deleteMany: mockDeleteMany },
     sMSDeliveryLog: { deleteMany: mockDeleteMany },
     notificationLog: { deleteMany: mockDeleteMany },
-    auditLog: { deleteMany: mockDeleteMany },
+    auditLog: { deleteMany: mockDeleteMany, createMany: vi.fn(() => ({ mocked: true })) }, // reset now audits D-RET deletion (harness stub)
+    retentionScheduleItem: { deleteMany: mockRetentionDeleteMany },
     scheduledWork: { deleteMany: mockDeleteMany },
     $transaction: mockTransaction,
   },
@@ -35,6 +39,8 @@ vi.mock("@/scripts/seed-demo", () => ({
 }));
 
 describe("POST /api/demo/reset", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -84,7 +90,8 @@ describe("POST /api/demo/reset", () => {
     expect(await response.json()).toEqual({ error: "DEMO_SCHOOL_IDS not configured" });
   }, 15_000);
 
-  it("deletes demo activity data and reseeds authorized demo schools", async () => {
+  it.each([undefined, "false", "true"])("resets authorized schools with DRET_ENABLED=%s", async (flag) => {
+    vi.stubEnv("DRET_ENABLED", flag);
     const { POST } = await import("@/app/api/demo/reset/route");
     const response = await POST(
       new Request("http://localhost/api/demo/reset", {
@@ -103,6 +110,16 @@ describe("POST /api/demo/reset", () => {
         },
       })
     );
+    const { prisma } = await import("@/lib/db");
+    if (flag === "true") {
+      expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.auditLog.createMany).toHaveBeenCalledTimes(1);
+    } else {
+      expect(mockRetentionDeleteMany).not.toHaveBeenCalled();
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.auditLog.createMany).not.toHaveBeenCalled();
+    }
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(mockSeedNationalDemo).toHaveBeenCalledWith(
       expect.objectContaining({
