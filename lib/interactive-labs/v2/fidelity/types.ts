@@ -124,7 +124,7 @@ export type VariableDefinition = {
   description?: string;
 };
 
-export type SimulationInput = Readonly<{ variables: Readonly<Record<string, number>>; placements: Readonly<Record<string, Readonly<Record<string, string>>>> }>;
+export type SimulationInput = Readonly<{ variables: Readonly<Record<string, number>>; placements: Readonly<Record<string, Readonly<Record<string, string>>>>; /** RX-009: the plans of the turns already played. */ turns?: readonly Readonly<Record<string, number>>[] }>;
 export type ExplanationLine = { id: string; text: string; minGrade?: number };
 export type SimulationOutput = {
   quantities: Record<string, number>;
@@ -216,7 +216,7 @@ export type HighFidelitySpec = {
   poseTransitions: PoseTransitionDefinition[];
   variables: VariableDefinition[];
   /** Exact cross-variable invariants, checked before mutation and on restored checkpoints. */
-  validateVariables?: (variables: Readonly<Record<string, number>>) => { ok: true } | { ok: false; reason: string };
+  validateVariables?: (variables: Readonly<Record<string, number>>, played?: readonly Readonly<Record<string, number>>[]) => { ok: true } | { ok: false; reason: string };
   /** Shared instructional controls; state and checks still belong to the existing kernel. */
   learningTools?: { kind: "county-map" | "water-particles" | "fraction-strips"; paperInstructions: string[]; attribution: string };
   independentAssessment?: boolean;
@@ -253,6 +253,8 @@ export type HighFidelitySpec = {
   hudAlert?: (quantities: Record<string, number>) => { text: string; tone: "danger" | "ok" | "info" } | null;
   /** Latched protection (a plant trip, a fuse): see ProtectionDefinition. */
   protection?: ProtectionDefinition;
+  /** RX-009: a lab played in turns (months of a year, rounds of a trial): see TurnsDefinition. */
+  turns?: TurnsDefinition;
 };
 
 /**
@@ -271,7 +273,24 @@ export type ProtectionDefinition = {
   resetBlocker: (quantities: Record<string, number>) => string | null;
 };
 
+/**
+ * RX-009: a lab played in turns. The learner variables are the plan for the present turn. `finish-turn` keeps that plan
+ * and starts the next turn. Everything earlier turns led to is worked out again from the kept plans by the simulation, so
+ * a saved year cannot hold a result its plans did not give. A plan that asks too much is not kept: it counts as a stop.
+ */
+export type TurnsDefinition = {
+  count: number;
+  /** Simulation quantity that is 1 while the present plan asks for more than there is. */
+  overloadQuantityId: string;
+  /** Why this turn cannot be finished yet (a code), or null. */
+  blocker?: (variables: Readonly<Record<string, number>>) => string | null;
+  /** Learner variables set back when a turn begins. The others keep the learner's choice. */
+  nextTurn: Readonly<Record<string, number>>;
+};
+
 export type FidelityState = {
+  /** Present only for a lab played in turns. `stops` counts plans that asked for too much. */
+  turns?: { played: Record<string, number>[]; stops: number };
   variables: Record<string, number>;
   explode: Record<string, number>;
   activeCutawayId: string | null;
@@ -303,6 +322,7 @@ export type FidelityAction =
   | { type: "inspect-component"; componentId: string }
   | { type: "guided-step"; index: number }
   | { type: "toggle-flow"; flowId: string }
-  | { type: "reset-protection" };
+  | { type: "reset-protection" }
+  | { type: "finish-turn" };
 
-export const FIDELITY_ACTION_TYPES = Object.freeze(["set-variable", "set-variables", "set-explode", "set-cutaway", "toggle-layer", "isolate", "toggle-labels", "camera-preset", "clear-assembly", "place-component", "trace-node", "clear-trace", "inspect-component", "guided-step", "toggle-flow", "reset-protection"] as const);
+export const FIDELITY_ACTION_TYPES = /* @__PURE__ */ Object.freeze(["set-variable", "set-variables", "set-explode", "set-cutaway", "toggle-layer", "isolate", "toggle-labels", "camera-preset", "clear-assembly", "place-component", "trace-node", "clear-trace", "inspect-component", "guided-step", "toggle-flow", "reset-protection", "finish-turn"] as const);
