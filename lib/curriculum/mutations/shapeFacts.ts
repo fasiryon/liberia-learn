@@ -7,7 +7,7 @@
 export type ShapeFault = Readonly<{ code: string; why: string; text: string }>;
 
 const LENGTH = String.raw`(\d+(?:\.\d+)?)\s*(?:-\s*)?(mm|cm|km|m|millimet(?:er|re)s?|centimet(?:er|re)s?|kilomet(?:er|re)s?|met(?:er|re)s?|feet|ft|inch(?:es)?|units?)?(?![\w²³^√]|\s*(?:square|squared|degrees?|°))`;
-const IS = String.raw`(?:\s+(?:length|lengths|measure|measures|measuring))?\s*(?:of|is|are|=|:|measures?|measuring)?\s*(?:about\s+)?`;
+const IS = String.raw`(?:\s+of\s+(?:the|this|that)\s+(?:[a-z]+\s+)?[a-z]+(?=\s+(?:is|are|measures?)\b))?(?:\s+(?:length|lengths|measure|measures|measuring))?\s*(?:of|is|are|=|:|measures?|measuring)?\s*(?:about\s+)?`;
 const UNIT: readonly [RegExp, string][] = [[/^(mm|millimet)/, "mm"], [/^(cm|centimet)/, "cm"], [/^(km|kilomet)/, "km"], [/^m/, "m"], [/^f/, "ft"], [/^i/, "in"]];
 const SHAPES: readonly [string, RegExp][] = [["triangle", /triang(?:le|ular)/i], ["trapezoid", /trapez(?:oid|ium)/i], ["rhombus", /rhombus/i],
   ["other", /rectang|\bsquares?\b(?!\s*(?:m|cm|km|mm|f|units?)\w*)|parallelogram|hexagon|pentagon|circle|prism|pyramid|cone\b|cylinder/i]];
@@ -35,6 +35,19 @@ const oneUnit = (all: readonly Length[]) => new Set(all.map((one) => one.unit).f
 const close = (a: number, b: number, rounded: boolean) => Math.abs(a - b) <= (rounded ? 0.55 : Math.max(0.06, b * 0.01));
 const show = (value: number) => String(Math.round(value * 100) / 100);
 
+/** The quantities a question leaves open. "Its area is 32" or "with an area of 32" gives the area; "find the area" asks for it. */
+function askedFor(text: string): { area: boolean; perimeter: boolean } {
+  const open = (word: string) => text.split(/(?<=[.!?;])\s+/).some((sentence) => {
+    const from = sentence.search(ASKS); if (from < 0) return false;
+    return [...sentence.slice(from).matchAll(new RegExp(String.raw`\b${word}\b(?!${IS}\d)`, "gi"))].some((at) => {
+      // "Find the height using the area" names the area without asking for it.
+      const before = sentence.slice(from, from + at.index!);
+      return !/\b(?:using|from|given|if|when|because|whose|with|has|have)\b/i.test(before);
+    });
+  });
+  return { area: open("area"), perimeter: open("perimeter") };
+}
+
 function triangle(text: string): Omit<ShapeFault, "text">[] {
   const short = /\b(\d+)\s*[-–,]\s*(\d+)\s*[-–,]\s*(\d+)\s+(?:right[- ])?triangle/i.exec(text) ?? /triangle\s+(\d+)\s*[-–,]\s*(\d+)\s*[-–,]\s*(?:and\s+)?(\d+)\b/i.exec(text);
   const sides = short ? short.slice(1, 4).map((value) => length(value)) : listAfter(text, "sides?", 3);
@@ -56,17 +69,20 @@ function closes(p: number, q: number, l: number, r: number, h: number): boolean 
   const x = Math.sqrt(l * l - h * h), y = Math.sqrt(r * r - h * h), gap = Math.abs(p - q);
   return [x + y, Math.abs(x - y)].some((reach) => Math.abs(reach - gap) <= Math.max(0.06, gap * 0.01));
 }
-function trapezoid(text: string): Omit<ShapeFault, "text">[] {
+function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
   const named = listAfter(text, "(?:parallel sides|bases)(?: (?:that|which))?", 2);
   const pair = named.length === 2 ? named : [...after(text, "(?:top|shorter|smaller|upper|first|one)(?: (?:parallel )?(?:side|base))?"), ...after(text, "(?:bottom|longer|larger|lower|second|other)(?: (?:parallel )?(?:side|base))?")];
   const parallel = pair.length === 2 ? pair : [];
-  const asks = ASKS.test(text), measured = new RegExp(LENGTH.replace(")?(?!", ")(?!"), "i").test(text), faults: Omit<ShapeFault, "text">[] = [];
-  if (asks && measured && !PICTURE.test(text)) {
-    if (/\barea\b/i.test(text)) {
+  const every = [...text.matchAll(new RegExp(LENGTH.replace(")?(?!", ")(?!"), "gi"))].length, faults: Omit<ShapeFault, "text">[] = [];
+  if (every && !PICTURE.test(whole)) {
+    const asked = askedFor(text), four = every - height.length >= 4, angle = /\d\s*(?:°|degrees?)/i.test(text);
+    if (asked.area) {
       if (parallel.length < 2) faults.push({ code: "trapezoid_parallel_sides_missing", why: "The area needs the two parallel sides, and the text does not say which they are." });
-      if (!height.length) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
-    } else if (/\bperimeter\b/i.test(text) && sides.length < 4 && !/isosceles|right[- ]angled|\bright trapez/i.test(text) && !(parallel.length === 2 && listAfter(text, "(?:non-parallel sides|slanted sides|slant sides|other (?:two )?sides|legs)", 2).length === 2))
+      // Two parallel sides and both slanted sides fix the height, so it need not be given.
+      if (!height.length && !angle && !(parallel.length === 2 && four)) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
+    }
+    if (asked.perimeter && !four && !angle && sides.length < 4 && !/isosceles|right[- ]angled|\bright trapez|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant)/i.test(text))
       faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides." });
   }
   if (sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
@@ -85,22 +101,49 @@ function rhombus(text: string): Omit<ShapeFault, "text">[] {
   return fits ? [] : [{ code: "rhombus_cannot_exist", why: `No rhombus has side ${s} and diagonal${e === undefined ? "" : "s"} ${diagonals.map((one) => one.value).join(" and ")}.` }];
 }
 
-/** One stretch of text for each shape: a new one starts where a sentence names another shape. */
-function stretches(text: string): { shape: string; text: string }[] {
-  const out: { shape: string; text: string }[] = [];
-  for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z0-9*(])/)) {
-    const named = SHAPES.map(([shape, word]) => ({ shape, at: sentence.search(word) })).filter((one) => one.at >= 0).sort((a, b) => a.at - b.at)[0]?.shape;
-    const last = out.at(-1);
-    if (last && (!named || named === last.shape)) last.text += ` ${sentence}`; else if (named) out.push({ shape: named, text: sentence });
+type Stretch = { shape: string; text: string; name?: string };
+const ORDER = ["first", "second", "third", "fourth"];
+const measuresOf = (text: string) => listAfter(text, "(?:sides?|bases|diagonals|parallel sides)", 2).length > 0;
+/**
+ * Which of the shapes of one kind this sentence is about: a number in `known`, or -1 for a new one.
+ * "A second triangle", "another triangle", "triangle DEF" and a sentence that starts with "A triangle" open a new one.
+ * "The triangle", "its height" and "triangle ABC" again go on with the one that is meant.
+ */
+function which(sentence: string, word: RegExp, known: Stretch[]): { at: number; name?: string } {
+  const noun = `(?:${word.source})`, name = new RegExp(`(?:${word.source.replace(/[a-z]/, (first) => `[${first}${first.toUpperCase()}]`)})\\s+([A-Z]{1,4})\\b`).exec(sentence)?.[1];
+  if (name) {
+    const same = known.findIndex((one) => one.name === name); if (same >= 0) return { at: same, name };
+    const last = known.length - 1; return { at: last >= 0 && !known[last].name && !(measuresOf(known[last].text) && measuresOf(sentence)) ? last : -1, name };
+  }
+  const counted = new RegExp(`\\b(${ORDER.join("|")}|other)\\s+(?:[\\w-]+\\s+){0,2}?${noun}`, "i").exec(sentence)?.[1].toLowerCase();
+  if (counted) { const place = counted === "other" ? 1 : ORDER.indexOf(counted); return { at: place < known.length ? place : -1 }; }
+  if (new RegExp(`\\banother\\s+(?:[\\w-]+\\s+){0,2}?${noun}`, "i").test(sentence)) return { at: -1 };
+  const opens = new RegExp(`^(?:\\W*)(?:an?|one)\\s+(?:[\\w-]+\\s+){0,2}?${noun}`, "i").test(sentence) || (new RegExp(`\\ban?\\s+(?:[\\w-]+\\s+){0,2}?${noun}\\b[^.]*\\b(?:with|whose|having|that has)\\b`, "i").test(sentence) && measuresOf(sentence));
+  return { at: opens ? -1 : known.length - 1 };
+}
+/** One stretch of text for each shape, in groups: a new group starts where a sentence names another kind of shape. */
+function stretches(text: string): Stretch[][] {
+  const out: Stretch[][] = [];
+  const kinds = SHAPES.map(([, word]) => word.source).slice(0, 3).join("|");
+  for (const sentence of text.split(new RegExp(`(?<=[.!?])\\s+(?=[A-Z0-9*(])|,?\\s+(?:and|while|but)\\s+(?=(?:another|(?:a|the)\\s+(?:second|third|other))\\s+(?:[\\w-]+\\s+){0,2}?(?:${kinds}))`))) {
+    const kind = SHAPES.map(([shape, word]) => ({ shape, word, at: sentence.search(word) })).filter((one) => one.at >= 0).sort((a, b) => a.at - b.at)[0];
+    const group = out.at(-1), about = kind?.shape ?? group?.[0].shape; if (!about) continue;
+    if (!group || group[0].shape !== about) { out.push([{ shape: about, text: sentence, name: kind && which(sentence, kind.word, []).name }]); continue; }
+    if (ASKS.test(sentence) && /\b(?:of|for) (?:each|both|all|every)\b/i.test(sentence)) { for (const one of group) one.text += ` ${sentence}`; continue; }
+    const { at, name } = kind ? which(sentence, kind.word, group) : { at: group.length - 1, name: undefined };
+    if (at < 0) group.push({ shape: about, text: sentence, name }); else { group[at].text += ` ${sentence}`; group[at].name ??= name; }
   }
   return out;
 }
-const CHECKS: Readonly<Record<string, (text: string) => Omit<ShapeFault, "text">[]>> = { triangle, trapezoid, rhombus };
+const CHECKS: Readonly<Record<string, (text: string, whole: string) => Omit<ShapeFault, "text">[]>> = { triangle, trapezoid, rhombus };
 
 export function shapeFaultsInText(text: string): ShapeFault[] {
   return text.split(/\n+|(?<=[.!?:;]\s+)(?=\(?\d{1,2}[.)]\s+[A-Z])/).flatMap((part) => stretches(part.replace(/[*_`$\\]/g, "").replace(/\s+/g, " ").trim()))
-    .filter((part) => !NOT_A_CLAIM.test(part.text))
-    .flatMap((part) => (CHECKS[part.shape]?.(part.text) ?? []).map((fault) => ({ ...fault, text: part.text.slice(0, 200) })));
+    .flatMap((group) => {
+      // "Which one is impossible?" speaks about every shape before it.
+      const whole = group.map((one) => one.text).join(" ");
+      return NOT_A_CLAIM.test(whole) ? [] : group.flatMap((one) => (CHECKS[one.shape]?.(one.text, whole) ?? []).map((fault) => ({ ...fault, text: one.text.slice(0, 200) })));
+    });
 }
 
 /** Every text in a lesson, however it is nested. Each fault once. */
