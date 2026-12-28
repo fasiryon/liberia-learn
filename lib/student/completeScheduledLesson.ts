@@ -12,6 +12,7 @@ import { updateStreak } from "@/lib/gamification/streakService";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 import { productionPlanResolver, type PlanResolver } from "@/lib/retention/planResolver";
 import { buildRetentionItems, isDretEnabled } from "@/lib/retention/scheduleItems";
+import { handedInNothing, scoreExitTicket } from "@/lib/student/exitTicket";
 
 type SessionUserLike = {
   id: string;
@@ -41,27 +42,6 @@ type CompleteLessonInput = {
   scheduledWorkId: string;
   exitTicketAnswers?: ExitTicketAnswer[];
 };
-
-function scoreExitTicket(questions: any[], answers: ExitTicketAnswer[]) {
-  if (!Array.isArray(questions) || questions.length === 0) return null;
-
-  let scoreableCount = 0;
-  let correctCount = 0;
-
-  for (const answer of answers) {
-    const question = questions[answer.questionIndex];
-    if (!question) continue;
-    const correctAnswer = question.correctAnswer ?? question.answer ?? question.correctOption ?? null;
-    if (correctAnswer == null) continue;
-    scoreableCount += 1;
-    if (String(correctAnswer) === String(answer.answer)) {
-      correctCount += 1;
-    }
-  }
-
-  if (scoreableCount === 0) return null;
-  return Math.round((correctCount / scoreableCount) * 100);
-}
 
 /**
  * `deps.planResolver` exists for tests only (the fixture resolver lives under __tests__ and runtime code never imports
@@ -159,6 +139,9 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
   let progress = await loadProgress();
   let firstCompletion = false;
   if (!progress?.completedAt) {
+    if (handedInNothing(exitTicketQuestions, normalizedAnswers)) {
+      throw Object.assign(new Error("Answer the questions before you hand in this lesson."), { status: 422 });
+    }
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });
     // D-RET (flag DRET_ENABLED, default off): when the lesson has a hash-pinned retention plan, the completion claim and

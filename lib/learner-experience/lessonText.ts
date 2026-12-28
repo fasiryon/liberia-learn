@@ -12,7 +12,7 @@ export type Inline = string;
 export type LessonBlock =
   | { kind: "heading"; level: 2 | 3; text: Inline }
   | { kind: "paragraph"; text: Inline }
-  | { kind: "list"; ordered: boolean; items: Inline[] }
+  | { kind: "list"; ordered: boolean; items: Inline[]; start?: number }
   | { kind: "table"; header: Inline[]; rows: Inline[][] }
   | { kind: "image"; src: string; alt: string }
   | { kind: "quote"; text: Inline };
@@ -31,6 +31,8 @@ export const SECTION_ROLE_LABEL: Record<SectionRole, string> = {
 };
 
 const TABLE_DIVIDER = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+
+const LABEL_LINE = /^(?:\*\*[^*]{2,60}:?\*\*:?|(?:Step|Example|Worked Example|Question|Answer|Solution|Problem|Exercise)\s*\d*\s*:)(?:\s|$)/i;
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
@@ -78,7 +80,7 @@ export function parseLessonBlocks(markdown: string): LessonBlock[] {
       continue;
     }
     const bullet = /^[-*+]\s+(.*)$/.exec(trimmed);
-    const numbered = /^\d+[.)]\s+(.*)$/.exec(trimmed);
+    const numbered = /^(\d+)[.)]\s+(.*)$/.exec(trimmed);
     if (bullet || numbered) {
       flush();
       const ordered = Boolean(numbered);
@@ -92,9 +94,13 @@ export function parseLessonBlocks(markdown: string): LessonBlock[] {
         break;
       }
       index--;
-      blocks.push({ kind: "list", ordered, items });
+      const start = numbered ? Number(numbered[1]) : 1;
+      blocks.push({ kind: "list", ordered, items, ...(start > 1 ? { start } : {}) });
       continue;
     }
+    if (/^([-*_])(?:\s*\1){2,}$/.test(trimmed)) { flush(); continue; }
+    // A line that opens with its own label ("**Answer:**", "Step 2:") starts a new paragraph even without an empty line before it.
+    if (paragraph.length && LABEL_LINE.test(trimmed)) flush();
     if (trimmed.startsWith("> ")) { flush(); blocks.push({ kind: "quote", text: trimmed.slice(2) }); continue; }
     paragraph.push(trimmed);
   }
