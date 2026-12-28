@@ -3,7 +3,7 @@ import type { InteractiveLabDefinition, LabState } from "./types";
 export type LabLoader = () => Promise<InteractiveLabDefinition<LabState>>;
 
 /**
- * Each lab in a file of its own, so a pupil downloads only the lab that is opened. The server uses registry.ts, which
+ * Each lab, or small group of labs, in a file of its own, so a pupil downloads only the group that is opened. The server uses registry.ts, which
  * holds them all; a test keeps the two lists the same. Never import a definition here without `import()`.
  */
 export const LAB_LOADERS: Readonly<Record<string, LabLoader>> = Object.freeze({
