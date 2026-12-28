@@ -42,6 +42,15 @@ describe("the seven tabs", () => {
   });
 });
 
+describe("during an exam", () => {
+  const links = (shell: HTMLElement) => [...shell.querySelectorAll("#student-content a")].map((x) => x.getAttribute("href"));
+  it("the page offers no way out, while the exam list still does", async () => {
+    pathname = "/student/exams/exam-1"; expect(links(await render())).toEqual([]);
+    act(() => root.unmount()); host.remove();
+    pathname = "/student/exams"; expect(links(await render())).toContain("/student/lessons");
+  });
+});
+
 describe("light and dark", () => {
   it("starts light", async () => expect((await render()).dataset.mode).toBe("light"));
   it("switches with one labelled button and keeps the choice", async () => {

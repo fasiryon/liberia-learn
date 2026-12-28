@@ -20,6 +20,11 @@ const assignments = { assignments: [work("a", "MATH", 8), work("b", "ENGLISH", n
 const questions = ["Colour three quarters of a circle.\nThen write the fraction.", "Which is larger, 2/3 or 3/4? Say how you know."];
 const homeworkWork = { "hw-write": { submission: null }, "hw-marked": { submission: { answers: ["3/4", "3/4 is larger."], aiReviewed: true, teacherScore: 80, teacherNotes: "Good start. Check part two." } } };
 const handedIn = [];
+const exam = { attemptId: "at1", title: "Grade 7 Math: end of term", timeLimit: 40, questions: [{ id: "q1", prompt: "Which fraction is equal to 1/2?", options: ["2/4", "2/3", "1/4", "3/4"], moeCode: "x", points: 1 }, { id: "q2", prompt: "A box holds 6 rows of 8 nails. How many nails is that?", options: ["14", "42", "48", "56"], moeCode: "x", points: 1 }] };
+const passport = { studentId: "s", generatedAt: "2026-10-09T10:00:00Z", totalStrands: 9, masteredStrands: 4, overallMasteryPct: 44, avgCurrentScore: 61.2, latestActivityAt: "2026-10-08T10:00:00Z", interventionSummary: { total: 2, open: 1, inProgress: 0, closed: 1 },
+  subjects: [{ subject: "MATH", strandCount: 5, masteredStrandCount: 3, avgCurrentScore: 66, avgGrowthDelta: 0.4, dominantMasteryState: "MASTERED", openInterventionChainCount: 1, lastAssessedAt: "2026-10-08T10:00:00Z" }, { subject: "ENGLISH", strandCount: 4, masteredStrandCount: 1, avgCurrentScore: 52, avgGrowthDelta: null, dominantMasteryState: "DEVELOPING", openInterventionChainCount: 0, lastAssessedAt: null }],
+  badges: [{ id: "b", label: "Fractions", category: "x", earned: true, earnedAt: "2026-10-01T10:00:00Z", evidence: [], criteria: "Five fraction tasks correct on your own" }], examReadiness: { readinessScore: null, strongSubjects: [], weakSubjects: [], recommendedPractice: [], nextBestAction: null },
+  pathwayHooks: [{ id: "h", pathwayKey: "x", label: "Building and making", readinessLevel: "emerging", supportingBadges: [], supportingSubjects: [], gaps: [], recommendedNextActions: ["Finish the measuring unit."], readinessTags: [], skillSignals: ["Measuring"] }] };
 let marks = "ready", loaded = true;
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -29,6 +34,8 @@ await context.route("**/api/**", (route) => {
   if (path === "/api/student/assignments") return marks === "ready" ? route.fulfill({ json: assignments }) : route.fulfill({ status: 503, json: {} });
   const hw = homeworkWork[path.split("/")[3]];
   if (hw && path.startsWith("/api/homework/")) return route.fulfill({ json: { homework: { id: path.split("/")[3], title: "Fractions of a whole", instructions: "Show your steps.", questions }, pupilId: "fixture", ...hw } });
+  if (path === "/api/student/exams/e1/start") return route.fulfill({ json: { ...exam, startedAt: new Date().toISOString() } });
+  if (path === "/api/student/passport") return route.fulfill({ json: passport });
   if (path === "/api/homework/submit") { handedIn.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }
   if (path === "/api/adaptive/mastery") return route.fulfill({ json: { records: [{ skillKey: "MATH:G7:u1", score: 0.6, consecutiveCorrect: 2, masteredAt: null }] } });
   return route.fulfill({ json: {} });
@@ -37,7 +44,7 @@ const errors = [];
 const open = async () => { const tab = await context.newPage(); tab.setDefaultTimeout(60000); tab.on("pageerror", (error) => errors.push(error.message)); return tab; };
 const page = await open();
 const row = (subject, tab = page) => tab.locator(`.pages-row[data-subject=${subject}]`);
-const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], "homework-write": ["/student/homework/hw-write?h=1", "textarea >> nth=0"], "homework-marked": ["/student/homework/hw-marked?h=1", "#mark-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
+const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], "homework-write": ["/student/homework/hw-write?h=1", "textarea >> nth=0"], exam: ["/student/exams/e1?e=1", ".exam-options"], passport: ["/student/passport?p=1", "#passport-subjects"], "homework-marked": ["/student/homework/hw-marked?h=1", "#mark-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
 const COLOURS = { gold: "", blue: "#123a7a", yellow: "#fff3b0", black: "#0c0c0c" };
 const problems = [];
 // PAGES_ONLY=labs,help looks at just those pages while working on them; a full run leaves it out.
@@ -75,7 +82,7 @@ await page.getByText("Handed in", { exact: true }).waitFor(); assert.equal(await
 assert.equal(await page.getByRole("link", { name: "Back to Homework" }).getAttribute("href"), "/student/homework");
 await page.goto(`${base}/student/homework/hw-marked?h=1`); await page.getByText("80%").waitFor(); assert.equal(await page.locator("textarea:enabled").count(), 0);
 // No page repeats at the bottom the links it has at the top, and no page links to itself.
-for (const path of ["/student/schedule?s=1", "/student/homework?homework=1", "/student/homework/hw-write?h=1", "/student/assignments/a1?work=todo", "/student/help?help=1", "/student/classes?c=1"]) {
+for (const path of ["/student/schedule?s=1", "/student/homework?homework=1", "/student/homework/hw-write?h=1", "/student/assignments/a1?work=todo", "/student/help?help=1", "/student/classes?c=1", "/student/passport?p=1", "/student/exams/e1?e=1"]) {
   await page.goto(`${base}${path}`); await page.locator("main h1").waitFor();
   const links = await page.evaluate(() => [...document.querySelectorAll("#student-content a")].map((a) => a.getAttribute("href")).filter((href) => href?.startsWith("/student/") && !href.includes("?")));
   const here = path.split("?")[0], twice = links.filter((href, at) => links.indexOf(href) !== at && !/^\/student\/(classes|homework|lessons?)\/./.test(href));

@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { SubjectPicture } from "@/components/student/SubjectPicture";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type SubjectEntry = {
   subject: string;
@@ -54,30 +58,12 @@ type Passport = {
   }>;
 };
 
-function StatBadge({ label, value }: { label: string; value: string | number | null }) {
-  return (
-    <div className="flex flex-col items-center rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-5 py-4 text-center">
-      <span className="text-2xl font-bold text-[var(--ll-yellow)]">{value ?? "--"}</span>
-      <span className="mt-1 text-xs text-[var(--ll-text-muted)]">{label}</span>
-    </div>
-  );
-}
-
-function MasteryBar({ pct }: { pct: number | null }) {
-  const width = pct ?? 0;
-  return (
-    <div className="h-2 w-full rounded-full bg-[var(--ll-surface-muted)]">
-      <div
-        className="h-2 rounded-full bg-[var(--ll-yellow)] transition-all"
-        style={{ width: `${Math.min(100, Math.max(0, width))}%` }}
-      />
-    </div>
-  );
-}
+const LEVEL: Record<string, string> = { ready: "Ready to explore", developing: "Getting there", emerging: "Just starting" };
+const STATE = (state: string) => { const words = state.replace(/_/g, " ").toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
 function formatDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  if (!iso) return "Not yet";
+  return new Date(iso).toLocaleDateString("en-LR", { year: "numeric", month: "short", day: "numeric" });
 }
 
 export default function StudentPassportPage() {
@@ -93,218 +79,49 @@ export default function StudentPassportPage() {
         return res.json();
       })
       .then(setPassport)
-      .catch((e) => setError(e.message === "auth" ? "Please log in to view your passport." : "Could not load your learning passport."))
+      .catch((e) => setError(e.message === "auth" ? "Sign in again to see your passport." : "Your passport could not be loaded. This does not mean it is empty. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--ll-bg)]">
-        <div className="w-full max-w-3xl space-y-4 px-4 py-8">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-16 animate-pulse rounded-xl bg-[var(--ll-surface)]" />
-          ))}
-        </div>
-      </main>
-    );
-  }
+  const top = <header className="home-top"><div><h1 id="passport-heading">My Learning Passport</h1>{passport && <p>Last activity: {formatDate(passport.latestActivityAt)}</p>}</div><InteractiveButton href="/student/progress">Back to Progress</InteractiveButton></header>;
+  if (loading) return <main className="home" aria-labelledby="passport-heading">{top}<p role="status">Loading your passport…</p></main>;
+  if (error || !passport) return <main className="home" aria-labelledby="passport-heading">{top}<div className="home-panel" role="alert"><p>{error ?? "No passport was found."}</p></div></main>;
 
-  if (error || !passport) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--ll-bg)] px-4">
-        <div className="text-center space-y-3">
-          <p className="text-sm text-red-400">{error ?? "No passport data found."}</p>
-          <Link href="/dashboard" className="text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-            Back to Dashboard
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
+  const earned = (passport.badges ?? []).filter((badge) => badge.earned), support = passport.interventionSummary, ready = passport.examReadiness;
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8">
-      <div className="mx-auto max-w-3xl space-y-6">
-        {/* Header */}
-        <div className="space-y-1">
-          <Link href="/dashboard" className="inline-block text-sm text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-            &larr; Back to Dashboard
-          </Link>
-          <h1 className="text-2xl font-bold text-[var(--ll-text)]">My Learning Passport</h1>
-          <p className="text-xs text-[var(--ll-text-faint)]">
-            Generated {formatDate(passport.generatedAt)} · Last activity{" "}
-            {formatDate(passport.latestActivityAt)}
-          </p>
-        </div>
+    <main className="home" aria-labelledby="passport-heading">
+      {top}
+      <section aria-labelledby="passport-subjects">
+        <h2 id="passport-subjects">My subjects</h2>
+        <p><small>This is worked out from your answers. It is not a mark from your teacher.</small></p>
+        {passport.subjects.length === 0 ? <div className="home-panel mt-3"><p>Nothing here yet. Your subjects appear when you answer questions in lessons and quizzes.</p></div>
+          : <ul className="pages-list mt-3">{passport.subjects.map((s) => <li key={s.subject} className="pages-row">
+            <SubjectPicture subject={s.subject} />
+            <div><b>{subjectLabel(s.subject)}</b>
+              <small>{s.masteredStrandCount} of {s.strandCount} topics mastered{s.dominantMasteryState ? ` · Most topics: ${STATE(s.dominantMasteryState)}` : ""}</small>
+              <progress value={s.masteredStrandCount} max={Math.max(1, s.strandCount)} aria-label={`${subjectLabel(s.subject)}: topics mastered`} /></div>
+            <small className="pages-marked">{[s.avgCurrentScore != null && `Average ${s.avgCurrentScore.toFixed(1)}`, s.avgGrowthDelta != null && `Change ${s.avgGrowthDelta >= 0 ? "+" : ""}${s.avgGrowthDelta.toFixed(2)}`, s.openInterventionChainCount > 0 && `Extra help: ${s.openInterventionChainCount}`, s.lastAssessedAt && `Last checked ${formatDate(s.lastAssessedAt)}`].filter(Boolean).join(" · ")}</small>
+          </li>)}</ul>}
+      </section>
 
-        {/* Summary stats */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatBadge label="Strands tracked" value={passport.totalStrands} />
-          <StatBadge label="Strands mastered" value={passport.masteredStrands} />
-          <StatBadge
-            label="Overall mastery"
-            value={passport.overallMasteryPct != null ? `${passport.overallMasteryPct}%` : null}
-          />
-          <StatBadge
-            label="Avg score"
-            value={passport.avgCurrentScore != null ? passport.avgCurrentScore.toFixed(1) : null}
-          />
-        </div>
-
-        {/* Interventions */}
-        {passport.interventionSummary.total > 0 && (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5 space-y-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text)]">
-              Support History
-            </h2>
-            <div className="flex flex-wrap gap-4 text-sm text-[var(--ll-text)]">
-              <span>{passport.interventionSummary.total} total</span>
-              <span className="text-[var(--ll-yellow)]">{passport.interventionSummary.open} open</span>
-              <span className="text-sky-400">{passport.interventionSummary.inProgress} in progress</span>
-              <span className="text-[var(--ll-yellow)]">{passport.interventionSummary.closed} resolved</span>
-            </div>
-          </div>
-        )}
-
-        {passport.examReadiness || passport.badges?.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-[0.9fr_1.1fr]">
-            {passport.examReadiness ? (
-              <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text)]">
-                  Exam Readiness
-                </h2>
-                <p className="mt-3 text-3xl font-bold text-[var(--ll-yellow)]">
-                  {passport.examReadiness.readinessScore != null
-                    ? `${Math.round(passport.examReadiness.readinessScore)}%`
-                    : "--"}
-                </p>
-                <p className="mt-2 text-xs text-[var(--ll-text-muted)]">
-                  {passport.examReadiness.nextBestAction?.reason ?? "Readiness builds from mastery, lessons, quizzes, and exams."}
-                </p>
-                {passport.examReadiness.nextBestAction ? (
-                  <Link
-                    href={passport.examReadiness.nextBestAction.href}
-                    className="mt-4 inline-flex min-h-10 items-center rounded-full bg-[var(--ll-yellow)] px-4 text-sm font-semibold text-[var(--ll-bg)]"
-                  >
-                    {passport.examReadiness.nextBestAction.label}
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text)]">
-                Skill Badges
-              </h2>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {(passport.badges ?? []).filter((badge) => badge.earned).length === 0 ? (
-                  <p className="text-sm text-[var(--ll-text-muted)]">
-                    Badges appear here when your work meets the published criteria.
-                  </p>
-                ) : (
-                  passport.badges
-                    .filter((badge) => badge.earned)
-                    .map((badge) => (
-                      <span
-                        key={badge.id}
-                        title={badge.criteria}
-                        className="rounded-full border border-[var(--ll-yellow)]/30 bg-[var(--ll-yellow)]/10 px-3 py-1 text-xs font-semibold text-[var(--ll-yellow)]"
-                      >
-                        {badge.label}
-                        {badge.earnedAt ? ` - ${formatDate(badge.earnedAt)}` : ""}
-                      </span>
-                    ))
-                )}
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {passport.pathwayHooks?.length > 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text)]">
-              Future Pathway Signals
-            </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {passport.pathwayHooks.map((hook) => (
-                <div key={hook.id} className="rounded-lg border border-[var(--ll-border)] bg-white/5 p-3">
-                  <p className="text-sm font-semibold text-[var(--ll-text)]">{hook.label}</p>
-                  <p className="mt-1 text-xs text-[var(--ll-text-muted)]">
-                    {hook.readinessLevel.replace(/_/g, " ")} - {hook.skillSignals.join(", ")}
-                  </p>
-                  {hook.recommendedNextActions.length > 0 ? (
-                    <p className="mt-2 text-xs text-[var(--ll-text-faint)]">
-                      {hook.recommendedNextActions[0]}
-                    </p>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {/* Subject breakdown */}
-        {passport.subjects.length > 0 ? (
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text-muted)]">
-              By Subject
-            </h2>
-            {passport.subjects.map((s) => {
-              const pct =
-                s.strandCount > 0
-                  ? Math.round((s.masteredStrandCount / s.strandCount) * 100)
-                  : 0;
-              return (
-                <div
-                  key={s.subject}
-                  className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div>
-                      <span className="font-semibold text-[var(--ll-text)]">{s.subject}</span>
-                      {s.dominantMasteryState && (
-                        <span className="ml-2 rounded-full bg-[var(--ll-yellow)]/20 border border-emerald-400/30 px-2 py-0.5 text-xs text-[var(--ll-yellow)]">
-                          {s.dominantMasteryState}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-[var(--ll-text-muted)]">
-                      {s.masteredStrandCount}/{s.strandCount} strands mastered
-                    </span>
-                  </div>
-                  <MasteryBar pct={pct} />
-                  <div className="flex flex-wrap gap-4 text-xs text-[var(--ll-text-muted)]">
-                    {s.avgCurrentScore != null && (
-                      <span>Avg score: {s.avgCurrentScore.toFixed(1)}</span>
-                    )}
-                    {s.avgGrowthDelta != null && (
-                      <span>
-                        Growth:{" "}
-                        <span className={s.avgGrowthDelta >= 0 ? "text-[var(--ll-yellow)]" : "text-red-400"}>
-                          {s.avgGrowthDelta >= 0 ? "+" : ""}{s.avgGrowthDelta.toFixed(2)}
-                        </span>
-                      </span>
-                    )}
-                    {s.openInterventionChainCount > 0 && (
-                      <span className="text-[var(--ll-yellow)]">{s.openInterventionChainCount} open interventions</span>
-                    )}
-                    {s.lastAssessedAt && (
-                      <span>Last assessed: {formatDate(s.lastAssessedAt)}</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-            No subject data yet. Complete some lessons to build your passport.
-          </div>
-        )}
-
-        <p className="text-center text-[11px] text-[var(--ll-text-faint)] pb-4">
-          Your learning passport is a private longitudinal record of your progress.
-        </p>
+      <div className="pages-wide">
+        <section className="home-panel" aria-labelledby="passport-all"><h2 id="passport-all">All subjects together</h2>
+          <dl className="pages-facts">
+            <div><dt>Topics mastered</dt><dd>{passport.masteredStrands} of {passport.totalStrands}</dd></div>
+            <div><dt>Share mastered</dt><dd>{passport.overallMasteryPct != null ? `${passport.overallMasteryPct}%` : "Not known yet"}</dd></div>
+            <div><dt>Average score</dt><dd>{passport.avgCurrentScore != null ? passport.avgCurrentScore.toFixed(1) : "Not known yet"}</dd></div>
+            {support.total > 0 && <div><dt>Extra help</dt><dd>{[support.open > 0 && `${support.open} open`, support.inProgress > 0 && `${support.inProgress} going on`, support.closed > 0 && `${support.closed} finished`].filter(Boolean).join(", ") || support.total}</dd></div>}
+          </dl></section>
+        <section className="home-panel" aria-labelledby="passport-badges"><h2 id="passport-badges">Skill badges</h2>
+          {earned.length === 0 ? <p>Badges appear here when your work meets what each badge asks for.</p>
+            : <ul className="pages-stack">{earned.map((badge) => <li key={badge.id}><b>{badge.label}</b><small>{badge.criteria}{badge.earnedAt ? ` · ${formatDate(badge.earnedAt)}` : ""}</small></li>)}</ul>}</section>
+        {ready && <section className="home-panel" aria-labelledby="passport-exams"><h2 id="passport-exams">Ready for exams</h2>
+          <p className="home-count"><b>{ready.readinessScore != null ? `${Math.round(ready.readinessScore)}%` : "Not known yet"}</b></p>
+          <p>{ready.nextBestAction?.reason ?? "This grows from your lessons, quizzes and exams."}</p>
+          {ready.nextBestAction && <InteractiveButton href={ready.nextBestAction.href}>{ready.nextBestAction.label}</InteractiveButton>}</section>}
+        {passport.pathwayHooks?.length > 0 && <section className="home-panel" aria-labelledby="passport-paths"><h2 id="passport-paths">Paths to explore</h2>
+          <ul className="pages-stack">{passport.pathwayHooks.map((hook) => <li key={hook.id}><b>{hook.label}</b><small>{[LEVEL[hook.readinessLevel] ?? STATE(hook.readinessLevel), hook.skillSignals.join(", ")].filter(Boolean).join(" · ")}</small>
+            {hook.recommendedNextActions[0] && <p>{hook.recommendedNextActions[0]}</p>}</li>)}</ul></section>}
       </div>
     </main>
   );

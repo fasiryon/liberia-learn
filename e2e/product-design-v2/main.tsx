@@ -11,6 +11,8 @@ import { ScheduleView } from "../../components/student/classes/Schedule";
 import { classDetailFixture, myClassesFixture, scheduleFixture } from "./classFixtures";
 import { HomeworkList } from "../../components/student/HomeworkList";
 import StudentHomeworkTake from "../../app/student/homework/[id]/page";
+import StudentExamSessionClient from "../../app/student/exams/[examId]/StudentExamSessionClient";
+import StudentPassportPage from "../../app/student/passport/page";
 import { homeworkFixture } from "./homeworkFixture";
 import { StudentHelp } from "../../components/student/StudentHelp";
 import { LabsHubView } from "../../components/learner-experience/LabsHub";
@@ -77,6 +79,7 @@ const renderFixture = () => fixtureRoot.render(v4Key ? <V4LessonFixture lessonKe
     : showcase && path === "/student/labs" ? <LabsHubView tab={labsTabFixture(grade)} requested={params.get("tab")} showcase={showcase.labs} aiLabsEnabled />
     : showcase && labPage ? <InteractiveLabScreen labId={decodeURIComponent(labPage)} access={showcase.ids.includes(decodeURIComponent(labPage)) ? "SHOWCASE" : "DENIED"} />
     : path === "/student/homework" && params.has("homework") ? <HomeworkList homework={homeworkFixture(params.get("homework") === "none")} />
+    : path === "/student/exams/e1" ? <StudentExamSessionClient examId="e1" /> : path === "/student/passport" ? <StudentPassportPage />
     : path.startsWith("/student/homework/") ? <StudentHomeworkTake params={{ id: path.split("/")[3] }} />
     : path === "/student/assignments" && params.has("list") ? <StudentAssignmentsPage />
     : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><header className="home-top"><h1 id="assignment-heading">Fractions practice</h1><a className="pdv2-action" href="/student/assignments">Back to Assignments</a></header><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}

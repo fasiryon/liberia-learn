@@ -58,6 +58,8 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
   const focused = isFocusedStudentRoute(path);
   const lesson = isLessonRoute(path);
   const themed = lesson || !focused;
+  // Leaving an exam is recorded against the learner, so the page itself offers no way out of it.
+  const inExam = /^\/student\/exams\/[^/]+$/.test(path);
   const age = identity.grade != null && identity.grade >= 1 && identity.grade <= 3 ? "young" : "middle";
   return <Identity.Provider value={identity}>
     <div className={`pdv2 ${focused ? "pdv2-focused" : "pdv2-shell"}${lesson ? " pdv2-lesson" : ""}`} data-age-band={age} data-mode={themed ? mode : undefined} style={themed ? themeStyle(colour) as CSSProperties : undefined}>
@@ -76,13 +78,13 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
         <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}>{children}</FrameMode.Provider>
-        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
+        {!focused && !inExam && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
           <div>{LINKS[active].filter(([, href]) => href !== path && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
             {active === "LEARN" && identity.grade != null && identity.grade >= WAEC_MIN_GRADE && <InteractiveButton href="/student/waec">WAEC Prep →</InteractiveButton>}
           </div>
         </nav>}
-        {!focused && <details className="pdv2-secondary"><summary>Account and preferences</summary><div>
+        {!focused && !inExam && <details className="pdv2-secondary"><summary>Account and preferences</summary><div>
           <LanguageSelector compact />
           <InteractiveButton href="/student/change-pin">Change PIN →</InteractiveButton>
           <InteractiveButton href="/student/placement">Placement →</InteractiveButton>
