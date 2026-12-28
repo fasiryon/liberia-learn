@@ -7,6 +7,7 @@ import { recallPerformanceDowngrade, recallProfile, readDeviceHints, rememberPer
 import { downgradeProfile } from "@/lib/interactive-labs/v2/fidelity/profiles";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
 import type { CapabilityProfile, InteractiveLabDefinition, LabAction, LabState } from "@/lib/interactive-labs/v2/types";
+import { labCourseUnits } from "@/lib/learner-experience/labCourseUnits";
 import { Fallback2D } from "./Fallback2D";
 import { LabControlPanel } from "./LabControlPanel";
 import { SceneControlBar } from "./SceneControlBar";
@@ -271,11 +272,11 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   return (
     <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-        <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {labCourseUnits(definition.id)[0]?.grade ?? definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
         <div className="flex items-center gap-2 text-sm">
           <span>{progress}% complete</span>
           <label className="sr-only" htmlFor="profile">Visual quality</label>
-          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option>HIGH</option><option>STANDARD</option><option>LOW</option><option>FALLBACK_2D</option></select>
+          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option value="HIGH">Best picture</option><option value="STANDARD">Good picture</option><option value="LOW">Simple picture</option><option value="FALLBACK_2D">Flat picture</option></select>
         </div>
       </div>
       {notice && <p role="status" className="border-b border-white/10 bg-amber-300/10 px-5 py-2 text-xs text-amber-100">{notice}</p>}

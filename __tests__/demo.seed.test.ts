@@ -237,7 +237,7 @@ function staleDemo() {
 }
 
 describe("CHA persisted demo identity repair", () => {
-  it("repairs the Grade 7 student1 in place, converges on rerun, and authorizes exactly four showcase labs", async () => {
+  it("repairs the Grade 7 student1 in place, converges on rerun, and authorizes exactly three showcase labs", async () => {
     const state = staleDemo();
     const ordinaryBefore = { ...state.ordinary };
     expect(await loadShowcaseStudentAuthority(state.user)).toBeNull();
@@ -253,8 +253,8 @@ describe("CHA persisted demo identity repair", () => {
     expect(mockPrismaInstance.placementTest.create).not.toHaveBeenCalled();
     expect(await loadShowcaseStudentAuthority(state.user)).toMatchObject({ id: state.student.id });
     const labs = await loadAuthorizedShowcaseLabs(state.user);
-    expect(labs.map((lab) => lab.labId)).toEqual(["g4-solid-figures", "fixture-lever", "fixture-simple-circuit", "mount-coffee-hydropower"]);
-    expect(labs).toHaveLength(4);
+    expect(labs.map((lab) => lab.labId)).toEqual(["g4-solid-figures", "fixture-simple-circuit", "mount-coffee-hydropower"]);
+    expect(labs).toHaveLength(3);
     expect(labs.every((lab) => lab.runtime.kind === "INTERACTIVE_V2" && lab.release.status === "DRAFT_UNRELEASED")).toBe(true);
   });
   it("repairs only the configured email in identity-only mode, without reseeding curriculum or other accounts", async () => {
@@ -269,7 +269,7 @@ describe("CHA persisted demo identity repair", () => {
       expect(mockPrismaInstance.exam.upsert).not.toHaveBeenCalled();
       expect(mockPrismaInstance.school.upsert).not.toHaveBeenCalled();
       expect(mockPrismaInstance.placementTest.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { studentId: state.student.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }));
-      expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(4);
+      expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(3);
     } finally { vi.unstubAllEnvs(); }
   });
   it("identity-only mode refuses a missing demo account instead of creating a replacement", async () => {
@@ -284,7 +284,7 @@ describe("CHA persisted demo identity repair", () => {
     Object.assign(state.user, stale);
     await seedChaDemo({ studentIdentityOnly: true });
     expect(state.user).toMatchObject({ role: "STUDENT", loginId: "CHA-2026-0001", schoolId: "school-cha" });
-    expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(4);
+    expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(3);
   });
   it("refuses an absent or foreign canonical class without writing identity", async () => {
     staleDemo();
@@ -371,7 +371,7 @@ describe("hosted User-only repair", () => {
       expect(state.user).toMatchObject({ email: "configured-demo@example.test", role: "STUDENT", schoolId: "school-cha" });
       expect(JSON.stringify(state.history)).toBe(before);
       expect(mockPrismaInstance.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { email: "configured-demo@example.test" } }));
-      expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(4);
+      expect(await loadAuthorizedShowcaseLabs(state.user)).toHaveLength(3);
     } finally { vi.unstubAllEnvs(); }
   });
   it("fails closed when the login ID belongs to another user", async () => {
