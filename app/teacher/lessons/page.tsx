@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type MyLesson = {
   id: string;
@@ -38,6 +41,14 @@ type SchoolLesson = {
 
 type Tab = "mine" | "shared" | "school";
 
+/** Why the assign route refused, in words a teacher can act on. */
+const ASSIGN_REFUSALS: Record<string, string> = {
+  already_assigned: "This class already has this lesson.",
+  class_not_in_school: "You do not teach that class.",
+  lesson_not_approved: "This lesson must be approved before you can assign it.",
+};
+const ASSIGN_FAILED = "The lesson was not assigned. Please try again.";
+
 export default function TeacherLessonsPage() {
   const [tab, setTab] = useState<Tab>("mine");
   const [myLessons, setMyLessons] = useState<MyLesson[]>([]);
@@ -46,240 +57,119 @@ export default function TeacherLessonsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [assignModalContentId, setAssignModalContentId] = useState<string | null>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const [again, setAgain] = useState(0);
+  const [classes, setClasses] = useState<{ id: string; name: string; subject: string }[] | null>(null);
+
+  // Each opening or closing gets a new number, so a late answer cannot act on a window it does not belong to.
+  const assignWindow = useRef(0);
+
+  const openAssign = (contentId: string | null) => { assignWindow.current++; setAssigning(false); setAssignError(null); setAssignModalContentId(contentId); if (contentId && !classes) void loadClasses(); };
+
+  /** The teacher's own classes, so nobody has to know the ID of a class. */
+  async function loadClasses() {
+    const list = await fetch("/api/teacher/gradebook", { cache: "no-store" }).then(async (r) => (r.ok ? (await r.json()).classes : null)).catch(() => null);
+    if (Array.isArray(list)) setClasses(list); else setAssignError("Your classes could not be loaded. Close this window and try again.");
+  }
+
+  async function assignLesson(contentId: string, classId: string, day: string) {
+    const mine = assignWindow.current;
+    const stillOpen = () => assignWindow.current === mine;
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      const response = await fetch(`/api/teacher/lessons/${contentId}/assign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // Midnight UTC of the picked day. Liberia is on UTC, so the day is right whatever zone the device is set to.
+        body: JSON.stringify({ classId, scheduledFor: day ? `${day}T00:00:00.000Z` : undefined }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!stillOpen()) return;
+      if (response.ok) return openAssign(null);
+      setAssignError(ASSIGN_REFUSALS[data?.error] ?? ASSIGN_FAILED);
+    } catch {
+      if (stillOpen()) setAssignError(ASSIGN_FAILED);
+    } finally {
+      if (stillOpen()) setAssigning(false);
+    }
+  }
 
   useEffect(() => {
+    let current = true;
     setLoading(true);
-    if (tab === "mine") {
-      fetch("/api/teacher/lessons/mine")
-        .then((r) => r.json())
-        .then((data) => setMyLessons(data.lessons ?? []))
-        .catch(() => setError("Failed to load lessons"))
-        .finally(() => setLoading(false));
-    } else if (tab === "school") {
-      fetch("/api/teacher/lessons/school-wide")
-        .then((r) => r.json())
-        .then((data) => setSchoolLessons(data.lessons ?? []))
-        .catch(() => setError("Failed to load school lessons"))
-        .finally(() => setLoading(false));
-    } else {
-      fetch("/api/teacher/lessons/shared")
-        .then((r) => r.json())
-        .then((data) => setSharedLessons(data.lessons ?? []))
-        .catch(() => setError("Failed to load shared lessons"))
-        .finally(() => setLoading(false));
-    }
-  }, [tab]);
+    setError(null);
+    fetch(`/api/teacher/lessons/${tab === "school" ? "school-wide" : tab}`)
+      .then(async (r) => { if (!r.ok) throw new Error("lessons"); return r.json(); })
+      .then((data) => {
+        if (!current) return;
+        const lessons = data.lessons ?? [];
+        if (tab === "mine") setMyLessons(lessons); else if (tab === "school") setSchoolLessons(lessons); else setSharedLessons(lessons);
+      })
+      .catch(() => { if (current) setError("The lessons could not be loaded."); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [tab, again]);
 
-  const statusBadge = (status: string, review?: string | null) => {
-    if (review === "PENDING") return <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300">Pending review</span>;
-    if (review === "REJECTED") return <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs text-red-300">Rejected</span>;
-    if (status === "approved" || review === "APPROVED") return <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-300">Approved</span>;
-    return <span className="rounded-full bg-[var(--ll-border)] px-2 py-0.5 text-xs text-[var(--ll-text-muted)]">{status}</span>;
-  };
+  const about = (lesson: { grade: number; subject: string }, ...more: (string | false)[]) => [`Grade ${lesson.grade}`, subjectLabel(lesson.subject), ...more].filter(Boolean).join(" · ");
+  const state = (status: string, review?: string | null) =>
+    review === "PENDING" ? "Waiting for review" : review === "REJECTED" ? "Sent back" : status === "approved" || review === "APPROVED" ? "Approved" : status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replace(/_/g, " ");
+  const rows = tab === "mine" ? myLessons.length : tab === "shared" ? sharedLessons.length : schoolLessons.length;
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <Link href="/teacher/dashboard" className="text-sm text-[var(--ll-yellow)]">
-              Back to dashboard
-            </Link>
-            <h1 className="mt-2 text-2xl font-bold">My Lessons</h1>
-          </div>
-          <Link
-            href="/teacher/lessons/create"
-            className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)]"
-          >
-            Create lesson
-          </Link>
-        </div>
+    <div className="home" aria-busy={loading}>
+      <header className="home-top"><h1>My Lessons</h1><InteractiveButton primary href="/teacher/lessons/create">Create lesson</InteractiveButton></header>
 
-        <div className="flex gap-1 rounded-xl border border-[var(--ll-border)] p-1 w-fit">
-          {(["mine", "shared", "school"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-1.5 text-sm transition-colors ${
-                tab === t
-                  ? "bg-[var(--ll-border)] font-medium"
-                  : "text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"
-              }`}
-            >
-              {t === "mine" ? "My lessons" : t === "shared" ? "Shared with me" : "School lessons"}
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <p className="text-sm text-[var(--ll-text-muted)]">Loading...</p>
-        ) : tab === "mine" ? (
-          myLessons.length === 0 ? (
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center">
-              <p className="text-sm text-[var(--ll-text-muted)]">No lessons yet.</p>
-              <Link href="/teacher/lessons/create" className="mt-3 inline-block text-sm text-[var(--ll-yellow)]">
-                Create your first lesson
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {myLessons.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3"
-                >
-                  <div>
-                    <p className="font-medium">{l.title ?? "Untitled"}</p>
-                    <p className="text-xs text-[var(--ll-text-muted)]">
-                      G{l.grade} · {l.subject}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {statusBadge(l.status, l.editReviewStatus)}
-                    <Link
-                      href={`/teacher/lessons/${l.id}/edit`}
-                      className="rounded-lg border border-[var(--ll-border)] px-3 py-1 text-xs hover:bg-[var(--ll-border)]"
-                    >
-                      Edit
-                    </Link>
-                    <Link
-                      href={`/teacher/lessons/${l.id}/share`}
-                      className="rounded-lg border border-[var(--ll-border)] px-3 py-1 text-xs hover:bg-[var(--ll-border)]"
-                    >
-                      Share
-                    </Link>
-                    {l.editReviewStatus === "APPROVED" && (
-                      <button
-                        type="button"
-                        onClick={() => setAssignModalContentId(l.contentId)}
-                        className="rounded-lg border border-[var(--ll-yellow-soft)] px-3 py-1 text-xs text-[var(--ll-yellow)] hover:bg-[var(--ll-yellow-soft)]/20"
-                      >
-                        Assign
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : tab === "shared" ? (
-          sharedLessons.length === 0 ? (
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center">
-              <p className="text-sm text-[var(--ll-text-muted)]">No lessons shared with you yet.</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {sharedLessons.map((l) => (
-                <div
-                  key={l.shareId}
-                  className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3"
-                >
-                  <div>
-                    <p className="font-medium">{l.title ?? "Untitled"}</p>
-                    <p className="text-xs text-[var(--ll-text-muted)]">
-                      G{l.grade} · {l.subject} · shared by {l.sharedByName ?? "a colleague"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {statusBadge(l.status)}
-                    <span className="text-xs text-[var(--ll-text-muted)]">Read-only</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : schoolLessons.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center">
-            <p className="text-sm text-[var(--ll-text-muted)]">No school-wide lessons available yet.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {schoolLessons.map((l) => (
-              <div
-                key={l.id}
-                className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3"
-              >
-                <div>
-                  <p className="font-medium">{l.title ?? "Untitled"}</p>
-                  <p className="text-xs text-[var(--ll-text-muted)]">
-                    G{l.grade} · {l.subject}
-                    {l.editedBy?.name ? ` · by ${l.editedBy.name}` : ""}
-                    {l.lessonVersion > 1 ? ` · v${l.lessonVersion}` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-[var(--ll-text-muted)]">Read-only</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Assign modal */}
-        {assignModalContentId && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="w-full max-w-sm rounded-2xl border border-[var(--ll-border)] bg-[var(--ll-bg)] p-6 shadow-xl">
-              <h2 className="mb-4 text-lg font-bold">Assign lesson to class</h2>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  const classId = fd.get("classId") as string;
-                  const scheduledFor = fd.get("scheduledFor") as string | null;
-                  fetch(`/api/teacher/lessons/${assignModalContentId}/assign`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ classId, scheduledFor: scheduledFor || undefined }),
-                  })
-                    .then(() => setAssignModalContentId(null))
-                    .catch(() => alert("Failed to assign lesson"));
-                }}
-                className="space-y-4"
-              >
-                <div>
-                  <label className="mb-1 block text-sm font-medium">Class ID</label>
-                  <input
-                    name="classId"
-                    required
-                    placeholder="Enter class ID"
-                    className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium">Scheduled for (optional)</label>
-                  <input
-                    name="scheduledFor"
-                    type="date"
-                    className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="submit"
-                    className="flex-1 rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)]"
-                  >
-                    Assign
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAssignModalContentId(null)}
-                    className="flex-1 rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+      <div className="staff-tools" role="group" aria-label="Which lessons">
+        {([["mine", "My lessons"], ["shared", "Shared with me"], ["school", "School lessons"]] as const).map(([id, label]) => <InteractiveButton key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</InteractiveButton>)}
       </div>
-    </main>
+
+      {error ? <div className="home-unsent" data-problem role="alert"><p>{error}</p><InteractiveButton onClick={() => setAgain((n) => n + 1)}>Try again</InteractiveButton></div>
+        : loading ? <section className="home-panel" role="status"><p>Loading lessons…</p></section>
+        : <section className="home-panel" aria-label="Lessons">
+          {rows === 0 ? <p>{tab === "mine" ? "No lessons yet. Create your first lesson." : tab === "shared" ? "No lessons shared with you yet." : "No school-wide lessons available yet."}</p>
+            : <ul className="staff-list">
+              {tab === "mine" && myLessons.map((l) => <li key={l.id} className="home-row staff-row">
+                <span><b>{l.title ?? "Untitled"}</b><small>{about(l)}</small></span>
+                <span className="staff-tag">{state(l.status, l.editReviewStatus)}</span>
+                <div className="staff-buttons">
+                  <InteractiveButton href={`/teacher/lessons/${l.id}/edit`} aria-label={`Edit ${l.title ?? "the lesson"}`}>Edit</InteractiveButton>
+                  <InteractiveButton href={`/teacher/lessons/${l.id}/share`} aria-label={`Share ${l.title ?? "the lesson"}`}>Share</InteractiveButton>
+                  {l.editReviewStatus === "APPROVED" && <InteractiveButton onClick={() => openAssign(l.contentId)}>Assign</InteractiveButton>}
+                </div>
+              </li>)}
+              {tab === "shared" && sharedLessons.map((l) => <li key={l.shareId} className="home-row staff-row"><span><b>{l.title ?? "Untitled"}</b><small>{about(l, `Shared by ${l.sharedByName ?? "a colleague"}`)}</small></span><span className="staff-tag">{state(l.status)}</span><small>Read-only</small></li>)}
+              {tab === "school" && schoolLessons.map((l) => <li key={l.id} className="home-row staff-row"><span><b>{l.title ?? "Untitled"}</b><small>{about(l, l.editedBy?.name ? `By ${l.editedBy.name}` : false, l.lessonVersion > 1 && `Version ${l.lessonVersion}`)}</small></span><small>Read-only</small></li>)}
+            </ul>}
+        </section>}
+
+      {assignModalContentId && (
+        <div className="staff-window" role="dialog" aria-modal="true" aria-labelledby="assign-heading" onKeyDown={(e) => { if (e.key === "Escape") openAssign(null); }}>
+          <section className="home-panel">
+            <h2 id="assign-heading">Assign lesson to class</h2>
+            <form
+              className="staff-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                void assignLesson(assignModalContentId, String(fd.get("classId") ?? ""), String(fd.get("scheduledFor") ?? ""));
+              }}
+            >
+              <label className="staff-field">Class
+                <select name="classId" required autoFocus defaultValue="">
+                  <option value="">{classes === null ? "Loading your classes…" : "Select a class…"}</option>
+                  {classes?.map((item) => <option key={item.id} value={item.id}>{item.name} · {subjectLabel(item.subject)}</option>)}
+                </select>
+              </label>
+              {classes?.length === 0 && <p>No class is set for you yet. Ask your administrator.</p>}
+              <label className="staff-field">Scheduled for (optional)<input name="scheduledFor" type="date" /></label>
+              {assignError && <div className="home-unsent" data-problem role="alert"><p>{assignError}</p></div>}
+              <div className="staff-buttons"><InteractiveButton primary type="submit" disabled={assigning}>Assign</InteractiveButton><InteractiveButton onClick={() => openAssign(null)}>Cancel</InteractiveButton></div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }

@@ -28,6 +28,7 @@ vi.mock("@/lib/events/logLearningEvent", () => ({
 }));
 
 import { getAllTeacherAlerts } from "@/lib/intelligence/teacherAlerts";
+import { STAFF_TABS } from "@/lib/staff/staffNavigation";
 
 const TEACHER_ID = "teacher-1";
 const SCHOOL_ID = "school-1";
@@ -193,10 +194,9 @@ describe("teacher alerts page", () => {
     expect(fs.existsSync(filePath)).toBe(true);
   });
 
-  it("alerts page links back to dashboard", () => {
-    const filePath = path.resolve("app/teacher/alerts/page.tsx");
-    const source = fs.readFileSync(filePath, "utf-8");
-    expect(source).toContain("/teacher/dashboard");
+  it("the way back is the shared menu: Alerts belongs to Home, which opens the dashboard", () => {
+    const home = STAFF_TABS.teacher.find((tab) => tab.links.some(([, href]) => href === "/teacher/alerts"));
+    expect(home).toMatchObject({ id: "HOME", href: "/teacher/dashboard" });
   });
 
   it("alerts page supports filter tabs for all/active/reviewed/dismissed", () => {

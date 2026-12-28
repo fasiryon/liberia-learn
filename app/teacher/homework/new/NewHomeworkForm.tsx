@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type ClassOption = { id: string; name: string };
 
@@ -61,91 +62,24 @@ export default function NewHomeworkForm({ classes }: { classes: ClassOption[] })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-          {error}
-        </div>
-      )}
-
-      <div className="space-y-1">
-        <label htmlFor="homework-classId" className="text-sm font-medium text-[var(--ll-text)]">
-          Class
-        </label>
-        <select
-          id="homework-classId"
-          name="classId"
-          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-        >
-          {classes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="homework-title" className="text-sm font-medium text-[var(--ll-text)]">
-          Title
-        </label>
-        <input
-          id="homework-title"
-          name="title"
-          required
-          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-          placeholder="Homework 1 – Fractions practice"
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="homework-instructions" className="text-sm font-medium text-[var(--ll-text)]">
-          Instructions
-        </label>
-        <textarea
-          id="homework-instructions"
-          name="instructions"
-          rows={3}
-          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-          placeholder="Explain to students what to do..."
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="homework-questions" className="text-sm font-medium text-[var(--ll-text)]">
-          Questions (one per line)
-        </label>
-        <textarea
-          id="homework-questions"
-          name="questions"
-          required
-          rows={6}
-          className="w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-          placeholder={`Example:
-1) What is 3/4 + 1/2 ?
-2) Explain in your own words what a fraction is.`}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="homework-dueAt" className="text-sm font-medium text-[var(--ll-text)]">
-          Due date (optional)
-        </label>
-        <input
-          id="homework-dueAt"
-          type="date"
-          name="dueAt"
-          className="[color-scheme:dark] w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm text-[var(--ll-text)]"
-        />
-      </div>
-
-      <button
-        type="submit"
-        disabled={submitting}
-        className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-60"
-      >
-        {submitting ? "Creating..." : "Create Homework"}
-      </button>
+    <form onSubmit={handleSubmit} className="staff-form">
+      {error && <div role="alert" className="home-unsent" data-problem><p>{error}</p></div>}
+      <label className="staff-field" htmlFor="homework-classId">Class
+        <select id="homework-classId" name="classId">{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      </label>
+      <label className="staff-field" htmlFor="homework-title">Title
+        <input id="homework-title" name="title" required placeholder="Homework 1: Fractions practice" />
+      </label>
+      <label className="staff-field" htmlFor="homework-instructions">Instructions
+        <textarea id="homework-instructions" name="instructions" rows={3} placeholder="Explain to students what to do..." />
+      </label>
+      <label className="staff-field" htmlFor="homework-questions">Questions (one per line)
+        <textarea id="homework-questions" name="questions" required rows={6} placeholder={"What is 3/4 + 1/2?\nExplain in your own words what a fraction is."} />
+      </label>
+      <label className="staff-field" htmlFor="homework-dueAt">Due date (optional)
+        <input id="homework-dueAt" type="date" name="dueAt" />
+      </label>
+      <div className="staff-buttons"><InteractiveButton primary type="submit" disabled={submitting}>{submitting ? "Creating..." : "Create Homework"}</InteractiveButton></div>
     </form>
   );
 }

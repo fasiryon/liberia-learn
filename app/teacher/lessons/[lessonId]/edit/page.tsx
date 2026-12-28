@@ -2,9 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
+import { ObjectiveFields } from "@/components/staff/ObjectiveFields";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { LessonEditor } from "@/components/editor/LessonEditor";
 import { VersionHistory } from "@/components/editor/VersionHistory";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type Lesson = {
   id: string;
@@ -31,6 +34,7 @@ export default function LessonEditPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [restored, setRestored] = useState(0);
   const [regenAudio, setRegenAudio] = useState(false);
 
   useEffect(() => {
@@ -102,174 +106,67 @@ export default function LessonEditPage() {
   function handleRestore(html: string) {
     setBodyHtml(html);
     setDirty(true);
+    // The editor reads its text only when it starts, so a restored version starts it again.
+    setRestored((n) => n + 1);
   }
 
-  if (loading) {
+  async function regenerateAudio() {
+    if (!lesson) return;
+    setRegenAudio(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/teacher/lessons/${lesson.contentId}/regenerate-audio`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Audio generation failed");
+      setToast("Audio generated successfully");
+      setTimeout(() => setToast(null), 4000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setRegenAudio(false);
+    }
+  }
+
+  const problem = error && <div className="home-unsent" data-problem role="alert"><p>{error}</p></div>;
+  if (loading) return <div className="home" role="status"><section className="home-panel"><p>Loading lesson…</p></section></div>;
+  // Without the lesson there is nothing safe to save, so no empty form is offered.
+  if (!lesson) return <div className="home"><header className="home-top"><div><h1>Edit lesson</h1></div></header>{problem}<InteractiveButton href="/teacher/lessons">My lessons</InteractiveButton></div>;
+
+  if (lesson.canEdit === false) {
     return (
-      <div className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-        <p className="text-sm text-[var(--ll-text-muted)]">Loading lesson...</p>
+      <div className="home">
+        <header className="home-top"><div><h1>{lesson.title ?? "Lesson"}</h1></div></header>
+        {problem}
+        <section className="home-panel staff-narrow">
+          <p>Other classes use this lesson, so you cannot change it here. Make your own copy and edit that instead.</p>
+          <InteractiveButton primary onClick={makeCopy} disabled={saving}>{saving ? "Making a copy…" : "Make my own copy"}</InteractiveButton>
+        </section>
       </div>
-    );
-  }
-
-  if (lesson && lesson.canEdit === false) {
-    return (
-      <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-        <div className="mx-auto max-w-5xl space-y-5">
-          <Link href="/teacher/lessons" className="text-sm text-[var(--ll-yellow)]">Back to my lessons</Link>
-          <h1 className="text-2xl font-bold">{lesson.title ?? "Lesson"}</h1>
-          <p className="text-sm">Other classes use this lesson, so you cannot change it here. Make your own copy and edit that instead.</p>
-          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-          <button type="button" onClick={makeCopy} disabled={saving}
-            className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50">
-            {saving ? "Making a copy…" : "Make my own copy"}
-          </button>
-        </div>
-      </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <Link href="/teacher/lessons" className="text-sm text-[var(--ll-yellow)]">
-              Back to my lessons
-            </Link>
-            <h1 className="mt-2 text-2xl font-bold">Edit Lesson</h1>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => save()}
-              disabled={saving || submitting}
-              className="rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm disabled:opacity-50"
-            >
-              {saving ? "Saving..." : "Save Draft"}
-            </button>
-            {lesson?.editReviewStatus === "APPROVED" ? (
-              <button
-                type="button"
-                onClick={makeCopy}
-                disabled={saving}
-                className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50"
-              >
-                Create v{(lesson.lessonVersion ?? 1) + 1}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => save("PENDING")}
-                disabled={saving || submitting}
-                className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50"
-              >
-                {submitting ? "Submitting…" : "Submit for Review"}
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={regenAudio || !lesson}
-              onClick={async () => {
-                if (!lesson) return;
-                setRegenAudio(true);
-                setError(null);
-                try {
-                  const res = await fetch(`/api/teacher/lessons/${lesson.contentId}/regenerate-audio`, { method: "POST" });
-                  const data = await res.json();
-                  if (!res.ok) throw new Error(data.error ?? "Audio generation failed");
-                  setToast("Audio generated successfully");
-                  setTimeout(() => setToast(null), 4000);
-                } catch (err: any) {
-                  setError(err.message);
-                } finally {
-                  setRegenAudio(false);
-                }
-              }}
-              className="rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm disabled:opacity-50"
-            >
-              {regenAudio ? "Generating…" : "Regenerate Audio"}
-            </button>
-          </div>
-        </div>
-
-        {toast && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300">
-            {toast}
-          </div>
-        )}
-        {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">
-            {error}
-          </div>
-        )}
-
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5 space-y-4">
-          <div>
-            <label className="block text-xs text-[var(--ll-text-muted)]">Title</label>
-            <input
-              value={title}
-              onChange={(e) => { setTitle(e.target.value); setDirty(true); }}
-              className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs text-[var(--ll-text-muted)]">Learning objectives (max 8)</label>
-            <div className="mt-1 space-y-2">
-              {objectives.map((obj, i) => (
-                <div key={i} className="flex gap-2">
-                  <input
-                    value={obj}
-                    onChange={(e) => {
-                      setObjectives((prev) => prev.map((o, j) => j === i ? e.target.value : o));
-                      setDirty(true);
-                    }}
-                    placeholder={`Objective ${i + 1}`}
-                    className="flex-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                  />
-                  {objectives.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => { setObjectives((prev) => prev.filter((_, j) => j !== i)); setDirty(true); }}
-                      className="text-xs text-red-400 hover:text-red-300"
-                    >Remove</button>
-                  )}
-                </div>
-              ))}
-              {objectives.length < 8 && (
-                <button
-                  type="button"
-                  onClick={() => { setObjectives((prev) => [...prev, ""]); setDirty(true); }}
-                  className="text-xs text-[var(--ll-yellow)]"
-                >+ Add objective</button>
-              )}
-              {objectives.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => { setObjectives([""]); setDirty(true); }}
-                  className="text-xs text-[var(--ll-yellow)]"
-                >+ Add objective</button>
-              )}
+    <div className="home">
+      <header className="home-top"><div><h1>Edit lesson</h1></div><InteractiveButton href={`/teacher/lessons/${lessonId}/share`}>Share</InteractiveButton></header>
+      <div className="staff-stack staff-narrow">
+        <section className="home-panel">
+          <div className="staff-form">
+            <label className="staff-field">Title<input value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} /></label>
+            <ObjectiveFields value={objectives} onChange={(next) => { setObjectives(next); setDirty(true); }} />
+            <div className="staff-field"><span>Lesson</span><LessonEditor key={`${lesson.id}:${restored}`} initialContent={bodyHtml} onChange={handleBodyChange} /></div>
+            {problem}
+            {toast && <div className="home-unsent" role="status"><p>{toast}</p></div>}
+            <div className="staff-buttons">
+              <InteractiveButton primary onClick={() => save()} disabled={saving || submitting}>{saving ? "Saving..." : "Save Draft"}</InteractiveButton>
+              {lesson.editReviewStatus === "APPROVED"
+                ? <InteractiveButton onClick={makeCopy} disabled={saving}>Create version {(lesson.lessonVersion ?? 1) + 1}</InteractiveButton>
+                : <InteractiveButton onClick={() => save("PENDING")} disabled={saving || submitting}>{submitting ? "Submitting…" : "Submit for Review"}</InteractiveButton>}
+              <InteractiveButton onClick={regenerateAudio} disabled={regenAudio}>{regenAudio ? "Generating…" : "Regenerate Audio"}</InteractiveButton>
             </div>
           </div>
-
-          <div>
-            <label className="block text-xs text-[var(--ll-text-muted)]">Lesson content</label>
-            <div className="mt-1">
-              <LessonEditor
-                key={lesson?.id}
-                initialContent={bodyHtml}
-                onChange={handleBodyChange}
-              />
-            </div>
-          </div>
-        </div>
-
-        {lesson && (
-          <VersionHistory lessonId={lessonId} onRestore={handleRestore} />
-        )}
+        </section>
+        <VersionHistory lessonId={lessonId} onRestore={handleRestore} />
       </div>
-    </main>
+    </div>
   );
 }

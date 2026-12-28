@@ -124,13 +124,14 @@ describe("wave4b — create page has all 8 subjects", () => {
     const fs = await import("fs");
     const source = fs.readFileSync("app/teacher/lessons/create/page.tsx", "utf-8");
     expect(source).toContain("learningObjectives");
-    expect(source).toContain("Add objective");
+    expect(source).toContain("<ObjectiveFields");
+    expect(fs.readFileSync("components/staff/ObjectiveFields.tsx", "utf-8")).toContain("Add objective");
   });
 
   it("create page source includes fork tab", async () => {
     const fs = await import("fs");
     const source = fs.readFileSync("app/teacher/lessons/create/page.tsx", "utf-8");
-    expect(source).toContain("Fork AI lesson");
+    expect(source).toContain("Copy a lesson");
     expect(source).toContain("forkable");
   });
 
