@@ -1,0 +1,31 @@
+{
+  "recordVersion": "lab-production-record/1.0.0",
+  "labId": "g9-lifting-lever",
+  "labVersion": "1.0.0",
+  "tier": "HERO",
+  "tierReason": "First lab with parts placed by its model and with built surfaces.",
+  "status": "DRAFT",
+  "authority": {
+    "governedObjective": false,
+    "objectiveIds": ["lifting-lever-mechanical-advantage"],
+    "note": "Proposed objective only. No academic approval, official evidence or release."
+  },
+  "design": {
+    "pedagogyBrief": "docs/labs/g9-lifting-lever/DESIGN.md",
+    "storyboard": "docs/labs/g9-lifting-lever/DESIGN.md",
+    "simulationSpec": "docs/labs/g9-lifting-lever/DESIGN.md",
+    "assetSpec": "docs/labs/g9-lifting-lever/DESIGN.md"
+  },
+  "assets": [
+    { "id": "procedural-yard", "componentIds": ["*"], "kind": "procedural", "license": "original", "provenance": "Shapes and surfaces written for LiberiaLearn.", "bytes": 0, "profiles": ["HIGH", "STANDARD", "LOW", "FALLBACK_2D"], "maxTexturePx": 0 }
+  ],
+  "rounds": [],
+  "disagreements": [],
+  "runtimeExtensions": [
+    { "id": "RX-007", "capability": "Parts placed by the model", "proposal": "docs/architecture/runtime-extensions/RX-007-model-placed-parts.md", "status": "IMPLEMENTED", "reviewers": [], "tests": "__tests__/interactive-labs/lifting-lever.test.ts" },
+    { "id": "RX-008", "capability": "Built surfaces: timber, concrete, steel and earth", "proposal": "docs/architecture/runtime-extensions/RX-008-built-surfaces.md", "status": "IMPLEMENTED", "reviewers": [], "tests": "__tests__/interactive-labs/lifting-lever.test.ts" }
+  ],
+  "tradeoffs": [
+    { "what": "The beam has no weight", "why": "The pupil can check every number with one multiplication. The design paper gives the size of the simplification." }
+  ]
+}

@@ -2,6 +2,7 @@
 // the worked examples future lab authors copy. They add no curriculum or evidence authority.
 import { CIRCUIT_LAB_ID } from "../definitions/circuit";
 import { HEART_G4_REVIEW_SCENARIOS, HEART_G9_REVIEW_SCENARIOS } from "./heartScenarios";
+import { LIFTING_LEVER_REVIEW_SCENARIOS } from "./liftingLeverScenarios";
 import { HYDROPOWER_LAB_ID } from "../definitions/hydropower";
 import { SOLIDS_LAB_ID, SOLIDS_LAB_VERSION } from "../definitions/solids";
 import type { InteractiveLabDefinition, LabAction, LabState } from "../types";
@@ -135,6 +136,7 @@ export const HYDROPOWER_REVIEW_SCENARIOS: LabReviewScenarioSet = {
 
 /** Registered scenario sets, keyed by lab id. A lab entering the production team adds its set here. */
 export const LAB_REVIEW_SCENARIO_SETS: Readonly<Record<string, LabReviewScenarioSet>> = Object.freeze({
+  [LIFTING_LEVER_REVIEW_SCENARIOS.labId]: LIFTING_LEVER_REVIEW_SCENARIOS,
   [SOLIDS_REVIEW_SCENARIOS.labId]: SOLIDS_REVIEW_SCENARIOS,
   [CIRCUIT_REVIEW_SCENARIOS.labId]: CIRCUIT_REVIEW_SCENARIOS,
   [HYDROPOWER_REVIEW_SCENARIOS.labId]: HYDROPOWER_REVIEW_SCENARIOS,

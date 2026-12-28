@@ -26,7 +26,7 @@ const identity = (item: RenderItem | undefined) => item && { label: item.label, 
 
 describe("RX-005 A1 semantic cues", () => {
   it("every registered high-fidelity lab declares cues for each check-critical part, never shape alone", () => {
-    expect(fidelityLabs.map((definition) => definition.id).sort()).toEqual(["fixture-simple-circuit", "g4-human-heart", "g4-solid-figures", "g9-human-heart", "mount-coffee-hydropower"]);
+    expect(fidelityLabs.map((definition) => definition.id).sort()).toEqual(["fixture-simple-circuit", "g4-human-heart", "g4-solid-figures", "g9-human-heart", "g9-lifting-lever", "mount-coffee-hydropower"]);
     for (const definition of fidelityLabs) {
       expect(checkCriticalComponentIds(definition).length, definition.id).toBeGreaterThan(0);
       expect(validateSemanticCues(definition), definition.id).toEqual([]);

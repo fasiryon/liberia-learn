@@ -9,6 +9,7 @@ export type LabCourseUnit = Readonly<{ courseId: string; grade: number; course: 
 
 const LAB_COURSE_UNITS: Readonly<Record<string, readonly LabCourseUnit[]>> = Object.freeze({
   "mount-coffee-hydropower": [{ courseId: "stem1-g9-science", grade: 9, course: "SCIENCE", unit: 5, title: "Energy resources and hydropower" }],
+  "g9-lifting-lever": [{ courseId: "stem1-g9-engineering", grade: 9, course: "ENGINEERING", unit: 3, title: "Mechanical advantage" }],
 });
 
 export function labCourseUnits(labId: string): readonly LabCourseUnit[] {

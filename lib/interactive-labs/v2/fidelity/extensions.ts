@@ -1,11 +1,11 @@
 // The socket optional engine features plug into. Every lab downloads the renderers, but few labs hold a scan or a
 // beating part, so the renderers know only these calls. The module behind each one fills it in when a lab's
-// definition imports it (geometry/scans.ts, pulse.ts).
-import type { CapabilityProfile } from "../types";
+// definition imports it (geometry/scans.ts, pulse.ts, placedParts.ts).
+import type { CapabilityProfile, Transform } from "../types";
 import type { Mat4, Vec3 } from "./math";
 import type { RenderItem, RenderList } from "./renderList";
 import type { GeometryMesh, ScanDescriptor } from "./geometry/types";
-import type { HighFidelitySpec } from "./types";
+import type { FidelityState, HighFidelitySpec, StateMotionDefinition } from "./types";
 
 type ScreenPoint = { x: number; y: number; depth?: number };
 export type ScreenProjector = (point: Vec3) => ScreenPoint | null;
@@ -22,6 +22,9 @@ export type EngineExtensions = {
   pulseOf?: (spec: HighFidelitySpec, componentId: string, quantities: Record<string, number>, root: Mat4, shift: Vec3) => RenderItem["pulse"];
   /** The part's matrix at this moment of its beat. */
   pulseMatrix?: (pulse: NonNullable<RenderItem["pulse"]>, base: Mat4, timeSeconds: number) => Mat4;
+  /** RX-007: the next frame of the quantities that place parts, and where those parts stand. */
+  easeShown?: (spec: HighFidelitySpec, displayed: FidelityState, target: FidelityState, dt: number, reducedMotion: boolean) => NonNullable<FidelityState["shown"]>;
+  placeParts?: (motion: StateMotionDefinition, display: FidelityState, quantities: Record<string, number>) => Record<string, Partial<Transform>>;
   /** Names at the sides; set by ScanGate before a renderer starts. */
   overlay?: () => NameOverlay;
 };
