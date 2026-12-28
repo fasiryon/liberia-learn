@@ -1,5 +1,6 @@
 import { classifyActivity, localKeyBlocks } from "./teaching/answerBoundary";
 import type { Scene } from "./types";
+import type { InstructionalPurpose } from "@/lib/curriculum/v2/contract";
 
 type AssistedStep = Pick<Scene, "type" | "tools" | "teaching"> & Readonly<{ interaction: Readonly<{ kind: string }> }>;
 /** Interactions that ask the pupil something. The helper would be answering for them. */
@@ -8,14 +9,18 @@ const QUESTIONS: ReadonlySet<string> = new Set(["ASSESSMENT_HANDOFF", "FREE_RESP
 const EXPLAINING: ReadonlySet<string> = new Set(["INTRO", "OBJECTIVE", "EXPLANATION", "MEDIA", "GUIDED_EXAMPLE", "INTERACTIVE_DIAGRAM"]);
 
 /** Purposes that only explain, for a step without a teaching phase. */
-const EXPLAINING_PURPOSES: ReadonlySet<string> = new Set(["HOOK_PHENOMENON", "STATE_OBJECTIVE", "ACTIVATE_PRIOR_KNOWLEDGE", "EXPLAIN_CONCEPT", "MODEL_WORKED_EXAMPLE", "GUIDED_PRACTICE", "ADDRESS_MISCONCEPTION"]);
+const explaining: InstructionalPurpose[] = ["HOOK_PHENOMENON", "STATE_OBJECTIVE", "ACTIVATE_PRIOR_KNOWLEDGE", "EXPLAIN_CONCEPT", "MODEL_WORKED_EXAMPLE", "GUIDED_PRACTICE", "ADDRESS_MISCONCEPTION"];
+const EXPLAINING_PURPOSES: ReadonlySet<unknown> = new Set(explaining);
+/** Purposes that may have help when the phase also says that the step teaches. Any other word, or no word, is closed. */
+const guided: InstructionalPurpose[] = ["PREDICT", "INVESTIGATE", "REFLECT", "REVIEW"];
+const PURPOSES_WITH_HELP: ReadonlySet<unknown> = new Set([...explaining, ...guided]);
 
 /**
  * The server's answer. It also knows why the step was written, which the pupil's copy does not say.
- * A step whose purpose is missing, asks something, or disagrees with its phase is closed.
+ * A step whose purpose is missing or unknown, asks something, or disagrees with its phase is closed.
  */
 export function stepAllowsTutor(scene: AssistedStep, purpose: string | undefined): boolean {
-  if (!purpose || purpose === "CHECK_UNDERSTANDING" || !sceneAllowsTutor(scene)) return false;
+  if (!PURPOSES_WITH_HELP.has(purpose) || !sceneAllowsTutor(scene)) return false;
   if (scene.teaching) return classifyActivity({ ...scene, purpose }).kind === "TEACHING";
   // An investigation is guided only when the step itself is a guided example.
   return EXPLAINING_PURPOSES.has(purpose) || (purpose === "INVESTIGATE" && scene.type === "GUIDED_EXAMPLE");

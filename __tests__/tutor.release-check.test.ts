@@ -87,6 +87,7 @@ describe("the helper reads only a lesson that this pupil can open", () => {
   it.each([
     ["INDEPENDENT_PRACTICE", "VISUALIZE"], ["APPLY", "VISUALIZE"], ["ASSESS_MASTERY", "DEMONSTRATE"], ["CHECK_UNDERSTANDING", "VISUALIZE"],
     ["INDEPENDENT_PRACTICE", null], ["APPLY", null], ["CHECK_UNDERSTANDING", null], ["PREDICT", null], ["A_PURPOSE_NOBODY_KNOWS", null], [undefined, null],
+    ["A_PURPOSE_NOBODY_KNOWS", "VISUALIZE"], ["explain_concept", "VISUALIZE"], ["", "VISUALIZE"], [undefined, "VISUALIZE"], [null, "VISUALIZE"], [7, "VISUALIZE"], [["EXPLAIN_CONCEPT"], "VISUALIZE"], [{ purpose: "EXPLAIN_CONCEPT" }, null],
   ])("a step made for %s, with the phase %s, is closed and lends no words", async (purpose, phase) => {
     const fold = row.payload.curriculumV2.scenes.find((scene: any) => scene.id === "fold");
     fold.content.body = "WORDS_OF_THE_FOLD_STEP"; fold.type = "EXPLANATION"; fold.interaction = { kind: "NONE" }; fold.purpose = purpose;
