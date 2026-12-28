@@ -35,7 +35,8 @@ export function ServiceWorkerRegistration() {
         dispatchState("ready", registration);
 
         const announceUpdate = () => {
-          if (!registration.waiting || !browserWindow || typeof CustomEvent === "undefined") return;
+          // A first visit also passes through "waiting". It is an update only when an older copy is active.
+          if (!registration.waiting || !registration.active || !browserWindow || typeof CustomEvent === "undefined") return;
           browserWindow.dispatchEvent(new CustomEvent("liberialearn-pwa-update-available", {
             detail: { registration },
           }));
