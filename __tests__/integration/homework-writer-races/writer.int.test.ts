@@ -36,7 +36,7 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
   beforeEach(async () => { await db.assignmentSubmission.deleteMany(); auditedBefore = await allAudited(); });
   afterAll(async () => { await other?.$disconnect(); await db?.$disconnect(); vi.unstubAllGlobals(); });
 
-  const write = (content: string, writtenAt?: Date) => record({ user, assignmentId: "assignment", studentId: "profile-A", content, writtenAt });
+  const write = (content: string, writtenAt?: Date) => record({ user, assignmentId: "assignment", studentId: "profile-A", currentGrade: 4, content, writtenAt });
   const stored = () => db.assignmentSubmission.findUniqueOrThrow({ where: { assignmentId_studentId: key } });
   const start = (turnedInAt: Date) => db.assignmentSubmission.create({ data: { ...key, content: "Original work", turnedInAt } });
 
@@ -99,7 +99,7 @@ describe.skipIf(!admitted)("homework writer races on native PostgreSQL", () => {
   });
 
   it("a refused first submission leaves no row and no audit entry", async () => {
-    const result = await record({ user: { id: "student-A", schoolId: "school-B" }, assignmentId: "assignment", studentId: "profile-A", content: "Work" });
+    const result = await record({ user: { id: "student-A", schoolId: "school-B" }, assignmentId: "assignment", studentId: "profile-A", currentGrade: 4, content: "Work" });
     expect(result).toEqual({ ok: false, refusal: "unavailable", current: expect.anything() });
     expect(await db.assignmentSubmission.count()).toBe(0);
     expect(await audited()).toBe(0);

@@ -342,7 +342,8 @@ describe("Learn My classes (enrollment authority, not lesson subjects)", () => {
     expect(block().querySelector("a[aria-label='Open class: Grade 4A Mathematics']")?.getAttribute("href")).toBe("/student/classes/class-4a");
     expect(block().textContent).toContain("Math · Grade 4 · Mr. Kollie");
     expect(block().querySelector("a[href='/student/classes']")).not.toBeNull();
-    expect(block().querySelector("a[href='/student/schedule']")).not.toBeNull();
+    // The schedule has its own tab; the card does not repeat it.
+    expect(block().querySelector("a[href='/student/schedule']")).toBeNull(); expect(host.querySelector("nav[aria-label=Student] a[href='/student/schedule']")).not.toBeNull();
   });
   it("does not invent classes from discovery subjects when the learner has none", async () => {
     replies["/api/student/classes"] = { body: myClasses([]) };
