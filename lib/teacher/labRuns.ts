@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { restoreSession } from "@/lib/interactive-labs/v2/kernel";
+import { restoreOwnSession } from "@/lib/interactive-labs/v2/kernel";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 import { buildTeacherSummary } from "@/lib/interactive-labs/v2/summary";
 import { isVirtualLabsEnabled } from "@/lib/serverFlags";
@@ -31,7 +31,7 @@ export async function loadLabRuns(db: Db, schoolId: string, rows: readonly Hande
 
   const sessions = await db.labSession.findMany({
     where: { schoolId, scheduledWorkId: { in: [...new Set(wanted.map((row) => row.scheduledWorkId!))] }, studentId: { in: [...new Set(wanted.map((row) => row.pupilUserId))] } },
-    select: { id: true, labId: true, studentId: true, scheduledWorkId: true, schoolId: true, observations: true },
+    select: { id: true, labId: true, studentId: true, scheduledWorkId: true, schoolId: true, observations: true, aiAnalysis: true },
     orderBy: { createdAt: "asc" },
   });
   const unknown = [...new Set(sessions.map((session) => session.labId).filter((id) => !getInteractiveLabDefinition(id)))];
@@ -50,20 +50,32 @@ export async function loadLabRuns(db: Db, schoolId: string, rows: readonly Hande
 /** The labs that the lesson itself lists (ScheduledWork.suggestedLabs). Linking a lab to a lesson adds it there. */
 const labIds = (listed: unknown): unknown[] => Array.isArray(listed) ? listed.map((lab) => lab?.labId) : [];
 
-function summarise(session: { id: string; labId: string; studentId: string; schoolId: string; observations: unknown }, storedTitle?: string): LabRun {
+type Session = { id: string; labId: string; studentId: string; schoolId: string; observations: unknown; aiAnalysis: unknown };
+
+/** Tasks this pupil did right in this session at any time. Starting the lab again clears the lab, but the server keeps the record of each right answer. */
+function everDone(session: Session, labVersion: string): Set<string> {
+  const kept = (session.aiAnalysis as { interactiveLabEvidence?: unknown } | null)?.interactiveLabEvidence, start = `${session.id}:`;
+  return new Set((Array.isArray(kept) ? kept : []).filter((item) => item?.performance?.correct === true && item.learner?.studentUserId === session.studentId && item.schoolId === session.schoolId
+    && item.activity?.activityId === session.labId && item.activity.activityVersion === labVersion && typeof item.attemptId === "string" && item.attemptId.startsWith(start)).map((item) => item.attemptId.slice(start.length)));
+}
+
+function summarise(session: Session, storedTitle?: string): LabRun {
   const definition = getInteractiveLabDefinition(session.labId);
   const title = definition?.title ?? storedTitle ?? "Lab";
   const nothing = { title, lastWorkedAt: null, checks: [], wrongTries: 0 };
   if (session.observations === null) return { ...nothing, state: "not_started" };
-  const saved = definition ? restoreSession(session.observations, definition) : null;
+  const saved = definition ? restoreOwnSession(session, definition) : null;
   // The saved work names its own pupil, school and session. If they differ from the row, it is not shown as this pupil's.
-  if (!definition || !saved || saved.sessionId !== session.id || saved.learnerId !== session.studentId || saved.tenantId !== session.schoolId) return { ...nothing, state: "unreadable" };
+  if (!definition || !saved) return { ...nothing, state: "unreadable" };
   const summary = buildTeacherSummary(definition.checks, saved);
-  const at = new Date(saved.updatedAt);
+  const at = new Date(saved.updatedAt), ever = everDone(session, definition.version);
   return {
     title, state: summary.status === "COMPLETED" ? "finished" : "started",
     lastWorkedAt: Number.isNaN(at.getTime()) ? null : at.toISOString(),
-    checks: definition.checks.map((check) => ({ prompt: check.prompt, done: saved.completedChecks.includes(check.id) })),
+    checks: definition.checks.map((check) => {
+      const done = saved.completedChecks.includes(check.id);
+      return { prompt: check.prompt, done, ...(!done && ever.has(check.id) ? { before: true as const } : {}) };
+    }),
     wrongTries: summary.retries,
   };
 }

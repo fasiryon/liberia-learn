@@ -77,8 +77,9 @@ export type LabReviewPreview = {
  * unapproved lab with normal learner behaviour (intro, auto profile, downgrades); it records no evidence.
  * The student Labs server host also reuses it after the explicit showcase-student authorization check.
  * `onStateChange` lets a host observe presentation state (e.g. to return to a lesson); it cannot change it.
+ * `initialState` carries on from the pupil's saved work, and `onAction` tells a host each action the lab accepted, in order.
  */
-export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: LabState, profile: CapabilityProfile) => void };
+export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: LabState, profile: CapabilityProfile) => void; initialState?: LabState; onAction?: (action: LabAction) => void };
 
 /** The job of the picked part, above the object it belongs to. Its height is reserved, so a tap never moves the scene. Questions hide it: it would answer them. */
 function PartJob({ definition, state }: { definition: InteractiveLabDefinition<LabState>; state: LabState }) {
@@ -87,9 +88,9 @@ function PartJob({ definition, state }: { definition: InteractiveLabDefinition<L
   return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] items-center border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
 }
 
-export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, reviewPreview, internalPreview, onStateChange }: { labId?: string; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks) {
+export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, reviewPreview, internalPreview, onStateChange, initialState, onAction }: { labId?: string; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks) {
   const definition = getInteractiveLabDefinition(labId);
-  const [state, setState] = useState<LabState>(() => reviewPreview ? structuredClone(reviewPreview.initialState) : initializeLab(definition ?? getInteractiveLabDefinition("g4-solid-figures")!));
+  const [state, setState] = useState<LabState>(() => reviewPreview ? structuredClone(reviewPreview.initialState) : initialState ? structuredClone(initialState) : initializeLab(definition ?? getInteractiveLabDefinition("g4-solid-figures")!));
   const [profile, setProfile] = useState<CapabilityProfile>(() => override ?? "LOW");
   const manualProfileChoice = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,34 +115,36 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   // A performance downgrade in this session, or remembered from an earlier one, blocks every later auto-upgrade.
   const performanceDowngraded = useRef(false);
   const canUpgrade = !reviewPreview && override === undefined && !manualProfileChoice.current && !performanceDowngraded.current && profile === "LOW" && upgradeEligibility(deviceHints) && !recallPerformanceDowngrade(getProfileStorage());
-  const [intro, setIntro] = useState(!reviewPreview);
+  const [intro, setIntro] = useState(!reviewPreview && !initialState);
   // R3 interaction P1: restarting wipes progress, so it asks once inline (no browser dialog) and never reads as "Reset plant".
   const [confirmRestart, setConfirmRestart] = useState(false);
   const checks = useMemo(() => definition?.checks ?? [], [definition]);
+  // The newest state, ahead of the next render. Only `commit` changes it, so two quick actions build on each other.
   const latest = useRef(state);
   useEffect(() => {
-    latest.current = state;
     if (reviewPreview && typeof window !== "undefined") {
       const reviewWindow = window as Window & { __labReviewStateRevision?: number };
       reviewWindow.__labReviewStateRevision = (reviewWindow.__labReviewStateRevision ?? 0) + 1;
     }
   }, [state, reviewPreview]);
-  const reviewDispatch = useCallback((action: LabAction) => {
+  const commit = useCallback((action: LabAction) => {
     if (!definition) return { ok: false, reason: "Unknown lab." };
     const result = acceptLabAction(definition, latest.current, action);
     if ("reason" in result) return { ok: false, reason: result.reason };
+    if (result.state === latest.current) return { ok: true };
     latest.current = result.state;
     setState(result.state);
+    onAction?.(action);
     return { ok: true };
-  }, [definition]);
+  }, [definition, onAction]);
   useEffect(() => { onStateChange?.(state, profile); }, [onStateChange, state, profile]);
   const onReviewReady = reviewPreview?.onReady;
-  useLayoutEffect(() => { onReviewReady?.({ dispatch: reviewDispatch }); }, [onReviewReady, reviewDispatch]);
+  useLayoutEffect(() => { onReviewReady?.({ dispatch: commit }); }, [onReviewReady, commit]);
   useEffect(() => {
     const next = resolveInitialProfile({ supportsWebGL: !!window.WebGLRenderingContext, requested: override, remembered: override ? null : recallProfile(getProfileStorage()) });
     setProfile(next);
   }, [override]);
-  const dispatch = (action: LabAction) => setState((current) => { const result = acceptLabAction(definition, current, action); return result.ok ? result.state : current; });
+  const dispatch = (action: LabAction) => { commit(action); };
   // A14 pending confirm: presentation only. It lives here, never in LabState, so it never reaches acceptLabAction
   // or the events route (IGNORED). Escape, blur or Cancel clears it; there is no timer.
   const [pendingControl, setPendingControl] = useState<PendingControl | null>(null);
@@ -157,12 +160,8 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   const onDragControl = (componentId: string, t: number) => {
     const control = definition?.fidelity?.components.find((candidate) => candidate.id === componentId)?.control;
     if (!control || !definition?.fidelity) return;
-    setState((current) => {
-      const action = current.fidelity ? dragAction(definition.fidelity!, current.fidelity, control, t) : null;
-      if (!action) return current;
-      const result = acceptLabAction(definition, current, action);
-      return result.ok ? result.state : current;
-    });
+    const action = latest.current.fidelity ? dragAction(definition.fidelity, latest.current.fidelity, control, t) : null;
+    if (action) commit(action);
   };
   // RX-005d camera rails and Recentre (presentation only; each rail stop is an ordinary camera-preset action).
   const [rail, setRail] = useState<RailPosition | null>(null);

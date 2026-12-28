@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({ requireRole: auth }));
 vi.mock("@/lib/student/labEligibility", () => ({ loadAuthorizedPracticalSessions: vi.fn(async () => []) }));
-vi.mock("@/lib/serverFlags", () => ({ isAiLabsEnabled: () => false }));
+vi.mock("@/lib/serverFlags", () => ({ isAiLabsEnabled: () => false, isVirtualLabsEnabled: () => true }));
 vi.mock("@/components/interactive-labs/v2/InteractiveLabPlayer", () => ({
   InteractiveLabPlayer: ({ labId, internalPreview }: { labId: string; internalPreview?: boolean }) =>
     <div data-showcase={String(internalPreview)}>{labId}</div>,

@@ -138,9 +138,11 @@ describe("review harness cannot expose unapproved labs to learners", () => {
     expect(learnerPage).not.toContain("internalPreview");
     // internalPreview follows that decision and cannot grant access on its own: DENIED never mounts the player.
     const learnerScreen = read("components/learner-experience/InteractiveLabScreen.tsx");
-    expect(learnerScreen).toContain('access === "DENIED" ? <p>This lab is not available.</p> : <InteractiveLabPlayer labId={labId} internalPreview={access === "SHOWCASE"} />');
+    expect(learnerScreen).toContain('access === "DENIED" ? <p>This lab is not available.</p> : access === "SHOWCASE" ? <InteractiveLabPlayer labId={labId} internalPreview /> : <SavedLabPlayer labId={labId} saved={saved} />');
     expect(learnerScreen).toContain("internalPreview={false}");
-    expect(learnerScreen.match(/internalPreview=/g)).toHaveLength(2);
+    expect(learnerScreen.match(/internalPreview/g)).toHaveLength(3); // the comment, the released host (false) and the showcase
+    // The player that saves pupils' work can never open an unapproved lab.
+    expect(read("components/learner-experience/SavedLabPlayer.tsx")).not.toContain("internalPreview");
   });
 
   // Anonymous harness access was retired. The real middleware/session rejection cases now live in
