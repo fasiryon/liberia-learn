@@ -69,8 +69,6 @@ export default function LessonCreatePage() {
           classId: classId || (classes[0]?.id ?? ""),
           title: form.title.trim(),
           content: bodyHtml,
-          assessmentQuestions: ["Review question 1"],
-          estimatedMinutes: 45,
           status: "draft",
           source: "TEACHER",
           subject: form.subject,

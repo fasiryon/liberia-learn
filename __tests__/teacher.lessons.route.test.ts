@@ -44,8 +44,8 @@ vi.mock("@/lib/queue", () => ({
   QueueUnavailableError: class extends Error { status = 503; },
 }));
 
-vi.mock("@/lib/db", () => ({
-  prisma: {
+vi.mock("@/lib/db", () => {
+  const prisma = {
     class: { findUnique: mockClassFindUnique },
     standard: { findUnique: mockStandardFindUnique },
     curriculumContent: {
@@ -54,8 +54,11 @@ vi.mock("@/lib/db", () => ({
       update: mockCurriculumUpdate,
     },
     scheduledWork: { create: mockScheduledWorkCreate },
-  },
-}));
+    $queryRaw: async () => [],
+    $transaction: (run: (tx: unknown) => unknown): unknown => run(prisma),
+  };
+  return { prisma };
+});
 
 import { POST } from "@/app/api/teacher/lessons/route";
 
@@ -134,6 +137,38 @@ describe("POST /api/teacher/lessons", () => {
     await expect(res.json()).resolves.toEqual({ error: "P2A_PROVENANCE_AUTHORITY_REQUIRED" });
     expect(mockCurriculumCreate).not.toHaveBeenCalled();
     expect(mockScheduledWorkCreate).not.toHaveBeenCalled();
+  });
+
+  const { assessmentQuestions: _questions, estimatedMinutes: _minutes, ...wordsOnly } = validBody;
+
+  it("saves a lesson without questions or a length, and makes up neither", async () => {
+    expect((await POST(makeReq(wordsOnly))).status).toBe(200);
+    const { payload } = mockCurriculumCreate.mock.calls[0][0].data;
+    expect(payload.body).toBe(validBody.content);
+    expect(payload).not.toHaveProperty("assessmentQuestions");
+    expect(payload).not.toHaveProperty("estimatedMinutes");
+  });
+
+  it("keeps the questions and length already stored when a later save leaves them out", async () => {
+    const stored = { id: "content-1", contentId: "lesson-1", teacherCreated: true, editedById: "teacher-1", schoolId: "school-1",
+      payload: { createdByUserId: "teacher-1", copiedByUserId: "teacher-1", assessmentQuestions: ["Which is more, 1/2 or 1/3?"], estimatedMinutes: 30 } };
+    mockCurriculumFindUnique.mockResolvedValue(stored);
+    mockCurriculumUpdate.mockResolvedValue(stored);
+    expect((await POST(makeReq({ ...wordsOnly, contentId: "lesson-1" }))).status).toBe(200);
+    expect(mockCurriculumUpdate.mock.calls[0][0].data.payload).toMatchObject({
+      body: validBody.content, copiedByUserId: "teacher-1", assessmentQuestions: ["Which is more, 1/2 or 1/3?"], estimatedMinutes: 30,
+    });
+  });
+
+  it.each(["curriculumV2", "lessonExperience"])("does not write over a lesson made of steps (%s)", async (key) => {
+    const stored = { id: "content-1", contentId: "lesson-1", teacherCreated: true, editedById: "teacher-1", schoolId: "school-1",
+      payload: { createdByUserId: "teacher-1", copiedByUserId: "teacher-1", [key]: { scenes: [{ id: "s1" }] } } };
+    mockCurriculumFindUnique.mockResolvedValue(stored);
+    mockCurriculumUpdate.mockResolvedValue(stored);
+    const res = await POST(makeReq({ ...wordsOnly, contentId: "lesson-1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This lesson is made of steps. Saving from this page would remove them, so nothing was changed." });
+    expect(mockCurriculumUpdate).not.toHaveBeenCalled();
   });
 
   it("queues embeddings when SQS is configured", async () => {
