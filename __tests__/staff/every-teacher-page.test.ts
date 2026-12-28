@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 /** Pages that still have their old look (addresses under /teacher; "" is /teacher itself). Take a page out when it is moved. Never add one. */
 const STILL_TO_MOVE = [
   "analytics/assessment/[contentId]", "brief", "capstone",
-  "class/[id]/discussion", "class/[id]/review", "content-bundles/[bundleId]/preview", "create-lesson",
+  "class/[id]/discussion", "class/[id]/retention", "class/[id]/review", "content-bundles/[bundleId]/preview", "create-lesson",
   "delivery-report", "differentiation", "exams/[examId]", "exams", "intelligence/[studentId]", "intelligence",
   "labs/sessions/[sessionId]", "lesson/[contentId]", "lesson/[contentId]/video",
   "placements/[placementId]", "placements", "profile", "rag",

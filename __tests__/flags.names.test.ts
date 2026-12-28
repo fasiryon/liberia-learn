@@ -6,7 +6,8 @@ vi.mock("@vercel/edge-config", () => ({ get: read }));
 import * as flags from "@/lib/flags";
 
 const switches: [string, () => Promise<boolean>, boolean][] = [
-  ["feature_ai_tutor", flags.isAiTutorFlagEnabled, true],
+  // The AI helper opens only on an exact "true".
+  ["feature_ai_tutor", flags.isAiTutorFlagEnabled, false],
   ["feature_sms", flags.isSmsFlagEnabled, true],
   ["feature_league_table", flags.isLeagueTableFlagEnabled, true],
   ["feature_portfolio", flags.isPortfolioFlagEnabled, true],
