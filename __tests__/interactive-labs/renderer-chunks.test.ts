@@ -111,9 +111,13 @@ describe("RX-005 A8: import graph", () => {
   }, 120_000);
 });
 
+/** Files that only a 3D picture asks for: the two renderers, the names beside a scan, and the shape of the scanned heart. Anything else that is loaded later counts for the flat picture too, so a new part is never missed. */
+const ONLY_FOR_3D = /\/(ThreeScene\.tsx|WebGLScene\.tsx|calloutOverlay\.tsx?|assets\/human-heart\/(high|standard|low)\.json)$/;
+/** Loaded only for the labs that have work tools. */
+const TOOLS = /\/LearningTools\.tsx$/;
 /**
- * What one pupil downloads for one lab without 3D: the shared player plus that lab's own file and everything both import.
- * Until 28 December 2026 this summed every lab at once, because the player carried them all.
+ * What one pupil downloads for one lab without 3D: the shared player, that lab's file group, and everything either of them
+ * can ask for later. Until 28 December 2026 this summed every lab at once, because the player carried them all.
  */
 async function labDownloads(root: string, sharedPrefix = "") {
   const dir = path.join(root, "components/interactive-labs/v2"), ids = Object.keys(LAB_LOADERS);
@@ -127,14 +131,21 @@ async function labDownloads(root: string, sharedPrefix = "") {
     if (!seen.has(from)) { seen.add(from); for (const one of outputs[from].imports) if (one.kind === "import-statement" && outputs[one.path]) closure(one.path, seen); }
     return seen;
   };
+  /** Follows files that are loaded later as well. `skip` names the ones this lab never asks for. */
+  const everything = (from: string, skip: (entry: string) => boolean, seen = new Set<string>()): Set<string> => {
+    if (!seen.has(from)) { seen.add(from); for (const one of outputs[from].imports) if (outputs[one.path] && (one.kind === "import-statement" || !skip(outputs[one.path].entryPoint ?? ""))) everything(one.path, skip, seen); }
+    return seen;
+  };
   const bytes = (files: Iterable<string>) => [...files].reduce((sum, key) => sum + outputs[key].bytes, 0);
   const sources = (files: Iterable<string>) => [...new Set([...files].flatMap((key) => Object.keys(outputs[key].inputs)))];
   const shared = closure(entry), loaders = readFileSync(path.join(root, "lib/interactive-labs/v2/labLoaders.ts"), "utf8");
   const labs = ids.map((id) => {
     const ownFile = new RegExp(`"${id}": \\(\\) => import\\("\\./(definitions/[\\w/]+)"\\)`).exec(loaders)?.[1];
     const own = Object.keys(outputs).find((key) => ownFile && new RegExp(`/${ownFile}(/index)?\\.ts$`).test(outputs[key].entryPoint ?? ""));
-    const tools = getInteractiveLabDefinition(id)?.fidelity?.learningTools ? closure(Object.keys(outputs).find((key) => outputs[key].entryPoint?.endsWith("/LearningTools.tsx"))!) : [];
-    return { id, own, bytes: own ? bytes(new Set([...shared, ...closure(own), ...tools])) : Infinity };
+    const hasTools = !!getInteractiveLabDefinition(id)?.fidelity?.learningTools, seen = new Set<string>();
+    const skip = (file: string) => ONLY_FOR_3D.test(file) || (!hasTools && TOOLS.test(file)) || (/\/v2\/definitions\//.test(file) && file !== outputs[own!]?.entryPoint);
+    if (own) { everything(entry, skip, seen); everything(own, skip, seen); }
+    return { id, own, bytes: own ? bytes(seen) : Infinity };
   });
   return { shared: bytes(shared), sharedSources: sources(shared), labs, lazy: Object.keys(outputs).filter((key) => !shared.has(key)) };
 }
@@ -154,6 +165,11 @@ describe("RX-005 A19: one lab's 2D first-load set", () => {
     const { shared, sharedSources } = await labDownloads(root);
     expect(sharedSources.filter((file) => /v2\/(definitions\/|registry)/.test(file))).toEqual([]);
     expect(shared).toBeLessThanOrEqual(SHARED_LIMIT);
+  }, 120_000);
+  it("counts a file that a lab asks for later, unless only a 3D picture needs it", async () => {
+    const { labs: usual } = await labDownloads(root), { labs } = await labDownloads(root, `const later = () => import("@/lib/interactive-labs/v2/registry"); export { later }; `);
+    // The registry holds every lab, so each opening grows by far more than any single lab.
+    labs.forEach((lab, i) => expect(lab.bytes - usual[i].bytes, lab.id).toBeGreaterThan(50_000));
   }, 120_000);
   it("notices one lab that is put into the shared player", async () => {
     const { shared, sharedSources } = await labDownloads(root, 'export { hydropowerDefinition } from "@/lib/interactive-labs/v2/definitions/hydropower"; ');

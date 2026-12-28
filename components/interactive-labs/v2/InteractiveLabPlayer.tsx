@@ -26,7 +26,10 @@ const withOneLab = (load: LabLoader) => lazy(async () => {
 });
 const PLAYERS: Readonly<Record<string, ComponentType<PlayerProps>>> = Object.fromEntries(Object.entries(LAB_LOADERS).map(([id, load]) => [id, withOneLab(load)]));
 
-/** The player for one lab. A pupil downloads the shared player and this lab's own file, never the other labs. */
+/**
+ * The player for one lab. A pupil downloads the shared player and the file group of the lab that is opened. Labs written in
+ * one file come together: the three Grade 7 labs, and the two hearts. Every other lab stays on the server.
+ */
 export function InteractiveLabPlayer({ labId = "g4-solid-figures", ...props }: { labId?: string } & PlayerProps) {
   const Player = Object.hasOwn(PLAYERS, labId) ? PLAYERS[labId] : null;
   return Player ? <LabFileBoundary key={labId}><Suspense fallback={<Opening />}><Player {...props} /></Suspense></LabFileBoundary> : <NotAvailable />;
