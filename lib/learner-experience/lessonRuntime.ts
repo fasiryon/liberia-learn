@@ -164,6 +164,7 @@ export function resolveLessonDelivery(raw: unknown, input: { serverCompletedAt?:
     objectives: delivery.objectives, scenes: delivery.scenes,
     // The delivery grants no offline admission of its own.
     offline: { packageable: false, requiredAssets: [] },
+    ...(delivery.teachingVersions !== undefined ? { teachingVersions: delivery.teachingVersions } : {}),
   });
   if (typeof experience === "string") return { kind: "UNAVAILABLE", reason: experience };
   return {

@@ -411,13 +411,15 @@ export function AreaModelBlock({ block, onDone }: { block: BlockOf<"AREA_MODEL">
   useReportDone(block.id, done, onDone);
   const id = useId();
   const widths = columnParts.map((part) => Math.max(18, (part / block.factorA) * 100));
+  // On a phone a narrow part still has room for its own numbers, so that they never run into the next part.
+  const tracks = widths.map((width) => `minmax(64px, ${width}fr)`).join(" ");
   const firstProblem = cellResults.flat().find((result) => result.kind !== "CORRECT");
   return <BlockFrame label={fill ? "Area model: fill it in" : "Area model"} title={block.prompt} className="ll5-areamodel" data={{ "data-area-model": block.id }}>
     <div className="ll5-am" role="group" aria-label={`${block.factorA} split into ${columnParts.join(" + ")}, by ${block.factorB}${rowParts.length > 1 ? ` split into ${rowParts.join(" + ")}` : ""}`}>
-      <div className="ll5-am-top" style={{ gridTemplateColumns: widths.map((width) => `${width}fr`).join(" ") }}>{columnParts.map((part, c) => <span key={c}>{part}</span>)}</div>
+      <div className="ll5-am-top" style={{ gridTemplateColumns: tracks }}>{columnParts.map((part, c) => <span key={c}>{part}</span>)}</div>
       {rowParts.map((row, r) => <div key={r} className="ll5-am-row">
         <span className="ll5-am-side">{row}</span>
-        <div className="ll5-am-cells" style={{ gridTemplateColumns: widths.map((width) => `${width}fr`).join(" ") }}>
+        <div className="ll5-am-cells" style={{ gridTemplateColumns: tracks }}>
           {columnParts.map((column, c) => <div key={c} className="ll5-am-cell" data-result={fill && checked ? (cellResults[r][c].kind === "CORRECT" ? "right" : "retry") : undefined}>
             {fill
               ? <><label htmlFor={`${id}-${r}-${c}`} className="ll5-am-q"><MathExpression tex={`${row} \\times ${column}`} /></label>

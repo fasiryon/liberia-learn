@@ -19,6 +19,7 @@
 import type { GovernedEvidenceType } from "@/lib/learning-evidence/evidenceContract";
 import type { LearningExperienceLink } from "@/lib/learner-experience/links";
 import type { AgeBand, SceneType } from "@/lib/learner-experience/types";
+import type { LessonTeachingVersions } from "@/lib/learner-experience/types";
 import type { InstructionPlan, SceneTeaching } from "@/lib/learner-experience/teaching/instruction";
 import type { InstructionPhase_1_1, InstructionStandard } from "@/lib/learner-experience/teaching/instruction-1.1";
 
@@ -254,6 +255,8 @@ export type CurriculumLessonV2 = Readonly<{
   prerequisites: Readonly<{ conceptIds: readonly string[]; assumptions: readonly string[] }>;
   misconceptions: readonly CandidateMisconception[];
   scenes: readonly CandidateScene[];
+  /** Every lesson with teaching blocks says which versions they were made under. A lesson that does not cannot be released. */
+  teachingVersions?: LessonTeachingVersions;
   assessmentHandoffs: readonly ResolvedAssessmentHandoff[];
   labLinks: readonly ResolvedLabLink[];
   provenance: Readonly<{

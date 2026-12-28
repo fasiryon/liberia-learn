@@ -46,6 +46,8 @@ export type LessonExperienceDelivery = DeliveryIdentity & Readonly<{
   title: string; subject: string; grade: number; ageBand: LessonExperience["ageBand"] | null;
   objectives: LessonExperience["objectives"]; objectiveIds: readonly string[];
   scenes: readonly LearnerScene[]; sceneIds: readonly string[];
+  /** The versions the lesson's blocks were made under, when they were stored with it. */
+  teachingVersions?: LessonExperience["teachingVersions"];
   authorizedLabLinks: readonly AuthorizedLabLink[]; assessmentRefs: readonly AssessmentHandoff[];
   legacyPayload: ReturnType<typeof projectStudentLessonPayload> | null;
   evidenceDisposition: Readonly<{ status: EvidenceDisposition; authoritativeSubmission: false; masteryMutation: false; nextActionAuthority: "LEARNING_ORCHESTRATOR"; handoff: "EXISTING_GOVERNED_EVIDENCE_ADAPTER"; submissionEndpoint: null }>;
@@ -223,7 +225,7 @@ async function resolveDelivery(
     lessonId: row.contentId, lessonVersion: row.version, releaseId: experience?.authority.releaseId ?? null, releaseIdentity: experience?.authority.releaseIdentity ?? null,
     revisionId: row.provenance?.currentRevisionId ?? null, title: experience?.title ?? (typeof projected.title === "string" ? projected.title : row.contentId), subject: String(row.subject), grade: row.grade,
     ageBand: experience?.ageBand ?? null, objectives: experience?.objectives ?? [], objectiveIds: experience?.objectives.map((objective) => objective.id) ?? [],
-    scenes, sceneIds: scenes.map((scene) => scene.id), authorizedLabLinks, assessmentRefs, legacyPayload: native ? null : projected,
+    scenes, sceneIds: scenes.map((scene) => scene.id), ...(experience?.teachingVersions ? { teachingVersions: experience.teachingVersions } : {}), authorizedLabLinks, assessmentRefs, legacyPayload: native ? null : projected,
     evidenceDisposition: { status: "OBSERVATION_ONLY", authoritativeSubmission: false, masteryMutation: false, nextActionAuthority: "LEARNING_ORCHESTRATOR", handoff: "EXISTING_GOVERNED_EVIDENCE_ADAPTER", submissionEndpoint: null },
     offlinePolicy: { presentation: "READ_ONLY_AFTER_AUTHORIZED_CACHE", authoritativeSubmission: false, reauthorizeOnReconnect: true, purgeOnAccessLoss: true, versionMismatch: "INCOMPATIBLE_VERSION", trust: "ONLINE_SERVER_RESOLUTION_REQUIRED" },
     provenance: { provenanceId: row.provenance?.id ?? null, revisionId: row.provenance?.currentRevisionId ?? null, approvalId, releaseSourceRef },
