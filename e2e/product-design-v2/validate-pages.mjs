@@ -62,7 +62,7 @@ await page.goto(`${base}/student/help?help=off`); await page.getByText("The tuto
 assert.deepEqual(await page.locator("main a").evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/student/messages", "/student/offline-lessons", "/student/offline-status"]);
 await page.goto(`${base}/student/homework?homework=1`); await page.getByText("Not marked yet").waitFor(); await page.getByText("Teacher's mark: 0").waitFor();
 assert.equal(await page.locator("section[aria-labelledby=homework-todo] li").count(), 2);
-await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework yet.").waitFor();
+await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework here yet.").waitFor();
 await browser.close();
 assert.deepEqual({ problems, errors }, { problems: [], errors: [] });
 console.log("Labs, Progress, Help, Homework, Assignments and Schedule passed: 2 modes, 4 school colours, 3 widths, contrast scans, and true counts.");
