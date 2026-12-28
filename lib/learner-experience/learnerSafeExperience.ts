@@ -7,6 +7,9 @@
  * not student-ready instead of stringifying or forwarding it. Unknown keys never survive the rebuild.
  */
 import { findRestrictedLearnerText } from "./learnerText";
+import { localKeyBlocks, mayCarryLocalKeys } from "./teaching/answerBoundary";
+import { INSTRUCTION_PHASES_1_1 } from "./teaching/instruction-1.1";
+import { validateBlock } from "./teaching/registry";
 import { SCENE_TYPES, LESSON_EXPERIENCE_CONTRACT_VERSION, type AgeBand, type LessonExperience, type Scene, type SceneInteraction } from "./types";
 
 export class LearnerProjectionError extends Error {}
@@ -132,6 +135,27 @@ function interaction(value: unknown, path: string): SceneInteraction {
   }
 }
 
+/**
+ * V4 teaching blocks. Each is rebuilt by its own registered schema, so an unknown block or field is refused. A block that
+ * holds its answer is delivered only in a step that is declared as teaching (owner D1). A lesson with a block that cannot
+ * be delivered is refused: a step must never lose its activity without anyone being told.
+ */
+function teaching(value: unknown, sceneType: Scene["type"], path: string): NonNullable<Scene["teaching"]> {
+  const t = obj(value, path);
+  const block = (input: unknown, p: string) => {
+    const result = validateBlock(input);
+    return result.block && !result.problems.length ? result.block : fail(p);
+  };
+  const rebuilt = {
+    phase: oneOf(t.phase, INSTRUCTION_PHASES_1_1 as readonly string[], `${path}.phase`),
+    blocks: arr(t.blocks, `${path}.blocks`).map((entry, i) => block(entry, `${path}.blocks[${i}]`)),
+    ...(t.visual !== undefined ? { visual: block(t.visual, `${path}.visual`) } : {}),
+  };
+  const step = { type: sceneType, teaching: rebuilt };
+  if (sceneType === "MASTERY_CHECK" || (localKeyBlocks(step).length > 0 && !mayCarryLocalKeys(step))) fail(`${path}.local_answer`);
+  return rebuilt as NonNullable<Scene["teaching"]>;
+}
+
 function scene(value: unknown, index: number): Scene {
   const path = `scenes[${index}]`;
   const s = obj(value, path);
@@ -185,6 +209,7 @@ function scene(value: unknown, index: number): Scene {
       ? { kind: "NONE" }
       : { kind: oneOf(evidence.kind, EVIDENCE_KINDS, `${path}.evidence.kind`), evidenceType: str(evidence.evidenceType, `${path}.evidence.evidenceType`) as never, objectiveIds: strs(evidence.objectiveIds, `${path}.evidence.objectiveIds`) },
     completion: { kind: oneOf(completion.kind, COMPLETION_KINDS, `${path}.completion.kind`) } as Scene["completion"],
+    ...(s.teaching !== undefined ? { teaching: teaching(s.teaching, oneOf(s.type, SCENE_TYPES, `${path}.type`), `${path}.teaching`) } : {}),
   };
 }
 
@@ -228,7 +253,8 @@ export function rebuildLearnerExperience(value: unknown): LessonExperience {
 
 /**
  * Defence in depth: no secret-named key anywhere in a learner projection. The single permitted
- * exception is the formative `correctIndex` on a MULTIPLE_CHOICE item (instant offline feedback).
+ * exceptions are the formative `correctIndex` on a MULTIPLE_CHOICE item (instant offline feedback) and the
+ * blocks of a declared teaching step, whose schemas are checked by the rebuild (owner D1).
  */
 export function assertNoLearnerSecretKeys(value: unknown, path = "$"): void {
   if (Array.isArray(value)) { value.forEach((entry, index) => assertNoLearnerSecretKeys(entry, `${path}[${index}]`)); return; }
@@ -237,6 +263,7 @@ export function assertNoLearnerSecretKeys(value: unknown, path = "$"): void {
     const normalized = key.toLowerCase().replace(/[^a-z]/g, "");
     const formativeKey = key === "correctIndex" && /\.scenes\[\d+\]\.interaction\.items\[\d+\]$/.test(path);
     if (LEARNER_SECRET_KEYS.includes(normalized) && !formativeKey) throw new LearnerProjectionError(`learner_projection_secret_key:${path}.${key}`);
+    if (key === "teaching" && /\.scenes\[\d+\]$/.test(path) && mayCarryLocalKeys(value)) continue;
     assertNoLearnerSecretKeys(child, `${path}.${key}`);
   }
 }

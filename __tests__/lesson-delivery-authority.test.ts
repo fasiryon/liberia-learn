@@ -5,6 +5,7 @@ import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { deterministicReleaseIdentity, GRADE4_MATH_ONTOLOGY_RELEASE } from "@/lib/learning-authority/governedGrade4Math";
 import { learnerContentAllowed, learnerRowAllowed } from "@/lib/curriculum/learnerEligibility";
 import { resolveLessonDelivery as parseRuntimeDelivery } from "@/lib/learner-experience/lessonRuntime";
+import { logger } from "@/lib/logger";
 import { resolveLessonDelivery, deliveryTrustDisposition } from "@/lib/lessons/lessonExperienceDelivery";
 
 // Reviewed native releases exist only in these isolated mocks, never in production data.
@@ -57,6 +58,16 @@ describe("server lesson delivery authority", () => {
   });
   it.each(["TEACHER", "ADMIN"])("D: denies role %s", async (role) => {
     await expect(resolveLessonDelivery(tx, { ...learner, role }, row.contentId)).rejects.toMatchObject({ status: 403 });
+  });
+  it("refuses a lesson with a block pupils may not get, and logs the step and block without what they say", async () => {
+    const step = row.payload.curriculumV2.scenes.find((scene: any) => scene.type !== "MASTERY_CHECK");
+    step.teaching = { phase: "SOLVE_WITH_SUPPORT", blocks: [{ type: "NEW_BLOCK", id: "n1", answer: "S3CRET" }] };
+    pin();
+    const log = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    await expect(resolveLessonDelivery(tx, learner, row.contentId)).rejects.toMatchObject({ status: 404, reason: "NOT_STUDENT_READY" });
+    expect(JSON.stringify(log.mock.calls)).toContain(`step ${step.id}, block NEW_BLOCK n1`);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("S3CRET");
+    log.mockRestore();
   });
   it("E: rejects a requested old version", async () => {
     await expect(resolveLessonDelivery(tx, learner, row.contentId, "old")).rejects.toMatchObject({ status: 409 });

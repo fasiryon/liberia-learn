@@ -1,11 +1,13 @@
 /** Server read seam. No client assertion, approval mutation, scoring or mastery write. */
 import type { Prisma } from "@prisma/client";
 import { learnerMetadataAllowed, learnerLifecycleAllowed, learnerScopeAllows, loadLearnerScope } from "@/lib/curriculum/learnerEligibility";
+import { lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { isNativeCurriculumV2Payload, CURRICULUM_V2_PAYLOAD_KEY, type CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
 import { formativeFeedbackFor } from "@/lib/curriculum/v2/compat";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
 import { buildCurriculumContentSnapshot, CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
+import { logger } from "@/lib/logger";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { publishedRelease } from "@/lib/learning-authority/publishedReleases";
 import { deterministicReleaseIdentity, type CurriculumOntologyRelease } from "@/lib/learning-authority/governedGrade4Math";
@@ -138,7 +140,11 @@ async function resolveDelivery(
   if (requestedVersion !== undefined && requestedVersion !== row.version) throw new LessonDeliveryError(409, "INCOMPATIBLE_VERSION", native ? "NATIVE_V2" : undefined);
   const projected = projectStudentLessonPayload(row.payload);
   if (projected.studentReady !== true) {
-    if (native) denyNative("NOT_STUDENT_READY");
+    if (native) {
+      // Names the step and the block, never what they say.
+      logger.warn("A released lesson was refused for pupils", { contentId: row.contentId, version: row.version, reason: lessonRefusalReason(row.payload) });
+      denyNative("NOT_STUDENT_READY");
+    }
     unavailable();
   }
   let experience: LessonExperience | null = null;
