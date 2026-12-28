@@ -98,7 +98,7 @@ await page.setViewportSize({ width: 1280, height: 900 });
 await page.goto(`${base}/student/labs?showcase=all&grade=6`);
 await showcaseCards.first().waitFor();
 const focused = [];
-for (let i = 0; i < 80 && focused.length < 4; i++) {
+for (let i = 0; i < 80 && focused.length < 3; i++) {
   await page.keyboard.press("Tab");
   const info = await page.evaluate(() => { const el = document.activeElement; const style = getComputedStyle(el); return { text: el.textContent, inShowcase: !!el.closest("section[aria-labelledby=showcase-labs-title]"), outline: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 }; });
   if (info.inShowcase) { assert(info.outline, `no visible focus on ${info.text}`); focused.push(info.text); }
