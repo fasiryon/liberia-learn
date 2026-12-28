@@ -2,9 +2,9 @@
 // Every item names an exact commit and is checked again just before it runs. Nothing is forced: an unsafe item is
 // refused with a reason and the rest go on. A branch is kept under refs/archive before its name is removed.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, readSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { digest, isSha } from './core.mjs';
 import { FileLedger } from './ledger.mjs';
@@ -64,6 +64,16 @@ function strays(root, dir = root, found = { links: [], repositories: [] }) {
   }
   return found;
 }
+/** The name of another worktree that takes its packages from this folder, or from anything in it. */
+function borrower(cwd, target) {
+  for (const w of worktrees(cwd)) {
+    if (same(w.path, target) || !existsSync(w.path)) continue;
+    const packages = git(w.path, ['ls-files', '-z', '--', 'package.json', '*/package.json']).split('\0').filter(Boolean).map(file => join(w.path, dirname(file), 'node_modules'));
+    const links = [...readdirSync(w.path).map(name => join(w.path, name)), ...packages].filter(path => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink());
+    if (links.some(path => { const to = resolve(dirname(path), readlinkSync(path)); return same(to, target) || inside(resolve(target), to); })) return basename(w.path);
+  }
+  return null;
+}
 const isModulesLink = path => basename(path) === 'node_modules';
 function worktreeProblem(cwd, item) {
   const w = worktrees(cwd).find(x => same(x.path, item.target));
@@ -86,6 +96,9 @@ function worktreeProblem(cwd, item) {
   if (found.repositories.length) return `nested-repository:${found.repositories[0]}`;
   const kept = status.map(l => l.slice(3)).find(p => !REBUILDABLE.test(p));
   if (kept) return `ignored-files:${kept}`;
+  // Read again here: a link can be made after the list was approved.
+  const used = borrower(cwd, w.path);
+  if (used) return `used-by:${used}`;
   if (!git(cwd, ['for-each-ref', '--count=1', `--contains=${item.sha}`, '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags', 'refs/archive']).trim()) return 'commits-only-here';
   return null;
 }
@@ -134,7 +147,11 @@ function act(cwd, item, day) {
   const kept = spawnSync('git', ['-C', cwd, 'rev-parse', '--verify', '-q', archive], options);
   if (kept.status === 0 ? kept.stdout.trim() !== item.sha : !ok(cwd, ['update-ref', archive, item.sha, '0'.repeat(40)])) return 'archive-failed';
   if (item.kind === 'delete-merged-branch') git(cwd, ['update-ref', '--no-deref', '-d', `refs/heads/${item.target}`, item.sha]);
-  else git(cwd, ['push', '-q', 'origin', `:refs/heads/${item.target.replace(/^origin\//, '')}`]);
+  else {
+    // The remote deletes the approved commit or nothing: a push that arrived after the check stays.
+    const ref = `refs/heads/${item.target.replace(/^origin\//, '')}`;
+    git(cwd, ['push', '-q', `--force-with-lease=${ref}:${item.sha}`, 'origin', `:${ref}`]);
+  }
   return null;
 }
 

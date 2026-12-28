@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { outcome, world } from './cleanup-world.mjs';
 
@@ -71,4 +71,23 @@ test('a branch whose own reflog holds a dropped commit stays when the backup lac
 test('a branch being bisected stays', async t => {
   const w = world(t), path = join(w.root, 'bisecting'); w.g('worktree', 'add', '-q', path, 'done'); w.run(path, 'bisect', 'start'); w.run(path, 'checkout', '-q', '--detach');
   assert.deepEqual(await outcome(w.go([branch('done', w.done)])), [[false, 'checked-out']]);
+});
+test('a push that arrives between the check and the deletion is never lost', async t => {
+  const w = world(t), hook = join(w.repo, '.git', 'hooks', 'reference-transaction'), remote = w.remote.replaceAll('\\', '/');
+  // Making the archive name is the last step before the deletion. Someone else pushes at that moment.
+  mkdirSync(join(w.repo, '.git', 'hooks'), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n[ "$1" = committed ] && grep -q refs/archive/ && env -u GIT_DIR git -C "${remote}" update-ref refs/heads/done ${w.g('rev-parse', 'main')}\nexit 0\n`); chmodSync(hook, 0o755);
+  const [[done, reason]] = await outcome(w.go([{ kind: 'delete-remote-branch', target: 'origin/done', sha: w.done }]));
+  assert.equal(done, false); assert.match(reason, /^failed:/);
+  assert.match(w.g('ls-remote', w.remote, 'refs/heads/done'), new RegExp(w.g('rev-parse', 'main')));
+});
+test('a worktree whose packages another worktree uses stays', async t => {
+  const w = world(t), shared = w.tree('shared', 'done'), user = w.tree('user', 'done'), deep = w.tree('deep', 'done');
+  mkdirSync(join(shared, 'node_modules', 'pkg'), { recursive: true });
+  symlinkSync(join(shared, 'node_modules'), join(user, 'node_modules'), 'junction');
+  assert.deepEqual(await outcome(w.go([tree(shared, w.done)])), [[false, 'used-by:user']]);
+  assert.equal(existsSync(join(user, 'node_modules', 'pkg')), true);
+  // The one that borrows can go, and then the shared one.
+  assert.deepEqual(await outcome(w.go([tree(user, w.done), tree(shared, w.done)])), [[true, 'done'], [true, 'done']]);
+  assert.equal(existsSync(deep), true);
 });
