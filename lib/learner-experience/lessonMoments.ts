@@ -129,3 +129,27 @@ export function stagedMoments(moments: readonly LessonMoment[]): { steps: (Lesso
   const practice = list.findIndex((moment, index) => index > teaching && index >= opening && moment.role === "PRACTICE");
   return { notes, steps: list.map((moment, index) => ({ ...moment, stage: index < opening ? "DISCOVER" : practice >= 0 && index >= practice ? "PRACTICE" : "LEARN" })) };
 }
+
+/** Pictures are stored by paragraph number of the lesson text. A marker carries each one to the moment that holds that paragraph. */
+const PICTURE = /^\[\[ll-picture-(\d+)\]\]$/;
+export function markPictures(markdown: string, positions: readonly (number | string)[]): string {
+  const placed = positions.flatMap((position, index) => (typeof position === "number" ? [{ position, index }] : []));
+  if (!placed.length) return markdown;
+  const paragraphs = markdown.split(/\n{2,}/);
+  return paragraphs.map((text, at) => [text, ...placed.filter(({ position }) => Math.max(0, Math.min(position, paragraphs.length - 1)) === at).map(({ index }) => `[[ll-picture-${index}]]`)].join("\n\n")).join("\n\n");
+}
+export function takePictures<M extends LessonMoment>(moments: readonly M[]): { moments: M[]; pictures: Map<string, number[]> } {
+  const pictures = new Map<string, number[]>();
+  const kept = moments.map((moment) => {
+    const found: number[] = [];
+    const blocks = moment.blocks.filter((block) => {
+      const match = block.kind === "paragraph" ? PICTURE.exec(block.text.trim()) : null;
+      if (match) found.push(Number(match[1]));
+      return !match;
+    });
+    if (!found.length) return moment;
+    pictures.set(moment.id, found);
+    return { ...moment, blocks };
+  });
+  return { moments: kept, pictures };
+}

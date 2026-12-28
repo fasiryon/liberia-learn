@@ -560,3 +560,51 @@ button.ll5-fpart:focus-visible { outline: 3px solid var(--st-info, #8fb8ff); out
 .ll5-sg-answer legend { grid-column: 1 / -1; margin-bottom: 4px; }
 .ll5-set-groups textarea.ll5-input { width: 100%; box-sizing: border-box; min-height: 5.5rem; }
 @media print { .ll5-sg-group, .ll5-sg-pile { break-inside: avoid; } .ll5-sg-dot { background: none; } }
+
+/* The lesson, one step at a time (LessonSteps, LessonMoment). */
+.ll6-stages { display: grid; gap: 4px; }
+.ll6-stage { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 16px; font-weight: 650; color: var(--ll-text-muted); }
+.ll6-stage[aria-current] { color: var(--ll-text); }
+.ll6-stages [data-done] > .ll6-stage .ll3-outline-num { border-color: var(--ll-success); color: var(--ll-success); }
+.ll6-stage-steps { margin: 2px 0 8px 22px; padding-left: 8px; border-left: 1px solid var(--ll-border); }
+.ll6-step { width: 100%; max-width: 1040px; margin-inline: auto; display: grid; gap: 20px; }
+.ll6-step > section { min-width: 0; }
+.ll6-step > section[hidden] { display: none; }
+.ll6-tools { display: grid; gap: 12px; }
+.ll6-title { margin: 0 0 16px; }
+.ll6-listen { display: grid; gap: 10px; justify-items: start; }
+.ll6-listen > * { max-width: 100%; }
+.ll6-text > .ll6-formula { font-size: 1.15em; font-weight: 650; padding: 4px 0 4px 18px; border-left: 3px solid var(--ll-accent); overflow-x: auto; }
+.ll6-kicker { color: var(--ll-text-muted); font-size: 15px; font-weight: 600; }
+.ll6-continued { font-size: .55em; font-weight: 500; color: var(--ll-text-muted); }
+.ll6-moment[data-look=read] .ll3-scene-body { grid-template-columns: minmax(0, 1fr); }
+.ll6-slide-top { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.ll6-start { display: grid; gap: 18px; }
+.ll6-start .ll-lesson-hero { margin: 0; max-width: 640px; }
+.ll6-sub { font-size: 18px; font-weight: 700; }
+.ll6-goals { list-style: disc; margin-top: 8px; padding-left: 1.3em; display: grid; gap: 6px; font-size: 17px; line-height: 1.55; max-width: var(--ll-measure); }
+.ll6-start-foot { display: grid; gap: 12px; justify-items: start; max-width: 640px; }
+.ll6-unit { width: 100%; border: 1px solid var(--ll-border); border-radius: 12px; padding: 0 14px; }
+.ll6-unit[open] { padding-bottom: 12px; }
+.ll6-unit summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 600; }
+.ll6-unit summary > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ll6-unit summary > span:last-child { flex-shrink: 0; color: var(--ll-text-muted); font-size: 15px; }
+.ll6-notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.ll6-notes ul { list-style: disc; padding-left: 1.3em; display: grid; gap: 6px; font-size: 15px; line-height: 1.5; }
+.ll6-notes section + section { margin-top: 16px; }
+.ll6-notes .ll3-reading { font-size: 15px; }
+.ll6-question { display: grid; gap: 16px; min-width: 0; border: 0; padding: 0; max-width: var(--ll-measure); }
+.ll6-question legend { font-size: 20px; line-height: 1.5; font-weight: 600; padding: 0 0 16px; }
+.ll6-choices { display: grid; gap: 10px; }
+.ll6-choices label { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 12px 16px; border: 1px solid var(--ll-border-strong); border-radius: 12px; font-size: 18px; line-height: 1.45; cursor: pointer; }
+.ll6-choices label:has(:checked) { border-color: var(--ll-accent); box-shadow: inset 0 0 0 1px var(--ll-accent); }
+.ll6-choices label:has(:focus-visible) { outline: 3px solid var(--ll-accent); outline-offset: 2px; }
+.ll6-choices input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--ll-accent); }
+.ll6-choices span { min-width: 0; overflow-wrap: anywhere; }
+.ll6-question textarea { width: 100%; border: 1px solid var(--ll-border-strong); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); padding: 14px 16px; font-size: 18px; line-height: 1.6; }
+.ll6-hand-in { display: grid; gap: 18px; font-size: 18px; line-height: 1.55; max-width: var(--ll-measure); }
+.ll6-check { display: grid; border-top: 1px solid var(--ll-border); }
+.ll6-check button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ll-border); text-align: left; color: var(--ll-text-muted); }
+.ll6-check button[data-answered] { color: var(--ll-text); }
+.ll6-end { min-width: 48px; }
+@media (max-width: 639px) { .ll6-go { display: none; } .ll6-question legend, .ll6-choices label { font-size: 17px; } }

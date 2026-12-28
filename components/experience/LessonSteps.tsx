@@ -18,6 +18,8 @@ export type LessonStep = {
   ownHeading?: boolean;
   /** Stays in the page, hidden, once opened: for steps where the learner types or builds something. */
   keep?: boolean;
+  /** Steps of one group share one element on the page, so full screen stays open from slide to slide. */
+  group?: string;
   /** Outside the lesson's count (optional practice). Back returns to the lesson. */
   extra?: boolean;
   /** Replaces Next on this step. */
@@ -36,7 +38,7 @@ const memory = {
 export type LessonPosition = { id: string; index: number; go: (id: string) => void; restore: (id: string) => void };
 
 /** `ids` are the lesson's steps in order; the first is where a new lesson opens. */
-export function useLessonPosition(ids: readonly string[], storageKey: string | null): LessonPosition {
+export function useLessonPosition(ids: readonly string[], storageKey: string | null, oldNames: Readonly<Record<string, string | undefined>> = {}): LessonPosition {
   const [wanted, setWanted] = useState<string | null>(null);
   const moved = useRef(false), named = useRef(false);
   const memoryKey = storageKey ? `ll-read-section:${storageKey}` : null;
@@ -48,7 +50,9 @@ export function useLessonPosition(ids: readonly string[], storageKey: string | n
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [memoryKey]);
-  const index = Math.max(0, wanted ? ids.indexOf(wanted) : 0), id = ids[index] ?? "";
+  // A place saved by the older page has another name; an unknown one opens the start.
+  const place = wanted && !ids.includes(wanted) ? oldNames[wanted] : wanted;
+  const index = Math.max(0, place ? ids.indexOf(place) : 0), id = ids[index] ?? "";
   const go = useCallback((next: string) => {
     if (next === id) return;
     moved.current = true; named.current = true; setWanted(next);
@@ -123,7 +127,7 @@ export function LessonSteps({ steps, position, support, supportLabel = "Lesson h
       support={support} supportLabel={supportLabel} mainId="lesson-step" mainLabelledBy={`${step.id}-h`} bottomSpace={barHeight}>
       <div className="ll6-step" data-lesson-step={step.id} data-stage={step.stage}>
         {tools && !step.extra && (step.stage === "DISCOVER" || step.stage === "LEARN") && <div className="ll6-tools">{tools}</div>}
-        {shown.map((item) => <section key={item.id} hidden={item !== step} aria-labelledby={`${item.id}-h`} data-section-id={item.id}>
+        {shown.map((item) => <section key={item.group ?? item.id} hidden={item !== step} aria-labelledby={`${item.id}-h`} data-section-id={item.id}>
           {!item.ownHeading && <h1 id={`${item.id}-h`} tabIndex={-1} className="ll3-scene-title ll6-title"><InlineText text={item.title} /></h1>}
           <Fragment>{item.content}</Fragment>
         </section>)}

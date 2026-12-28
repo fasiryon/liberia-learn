@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Flag } from "lucide-react";
+import { Flag } from "lucide-react";
 
 import { LessonQuizPanel } from "@/components/student/LessonQuizPanel";
-import { ProblemRevealSection } from "@/components/student/ProblemRevealSection";
+import { ProblemReveal } from "@/components/student/ProblemRevealSection";
 import { UnitSequenceSidebar } from "@/components/student/UnitSequenceSidebar";
 import { StudentLessonHelpPanel } from "@/components/student/StudentLessonHelpPanel";
 import LessonLabPanel from "@/components/labs/LessonLabPanel";
@@ -12,12 +12,10 @@ import { PencilButton, PencilButtonFloat } from "@/components/ui/PencilButton";
 import { gradeToTutorBand } from "@/lib/ai/studentLessonSupport";
 import { tutorActionForQuestion, type TutorIdentity } from "@/lib/ai/tutor/contextContract";
 import { lessonDurationLabel, renderSimpleMarkdown, selectLessonBody } from "@/lib/lessons";
-import { LessonHero, type HeroImageMetaLike, type InlineIllustrationLike } from "@/components/lesson/LessonImage";
-import { LessonBody } from "@/components/lesson/LessonBody";
+import { LessonHero, LessonInlineImage, type HeroImageMetaLike, type InlineIllustrationLike } from "@/components/lesson/LessonImage";
 import { LessonFullscreenButton } from "@/components/lesson/LessonFullscreenButton";
 import { exitLessonFullscreen } from "@/lib/lesson/fullscreen";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
-import { parseToSlides } from "@/lib/lessons/parseToSlides";
 import { enqueueOfflineRequest } from "@/lib/offline-queue";
 import { RECOVERY_COPY } from "@/lib/offline/recoveryCopy";
 import { loadLessonProgress, removeLessonProgress, saveLessonProgress } from "@/lib/offline/lessonProgress";
@@ -35,14 +33,18 @@ import { AILiteracySubmit } from "@/components/grading/AILiteracySubmit";
 import type { LabId } from "@/lib/labs/types";
 import type { PseudoLab, SimulationDefinition } from "@/lib/schemas/labSimulation";
 import { looksLikeHtml } from "@/lib/lessons";
-import { parseLessonBlocks, slideBlocks, splitLessonSections } from "@/lib/learner-experience/lessonText";
-import { FocusedHeader, LearningStage } from "@/components/experience/FocusedLearning";
+import { lessonMoments, markPictures, stagedMoments, takePictures } from "@/lib/learner-experience/lessonMoments";
+import { isAnswered } from "@/lib/student/exitTicket";
+import { FocusedHeader } from "@/components/experience/FocusedLearning";
 import { SubjectPicture } from "@/components/student/SubjectPicture";
-import { LegacyReading, LegacySlides } from "@/components/experience/LegacyLesson";
+import { LessonSteps, useLessonPosition, type LessonStep } from "@/components/experience/LessonSteps";
+import { LessonNotes, MomentText, MomentView, SlideScreen } from "@/components/experience/LessonMoment";
 import { StateNotice } from "@/components/experience/StateNotice";
 import { Chip } from "@/components/experience/Frame";
 
 type ExitTicketQuestion = {
+  /** Its place in the stored list. Absent only in a copy saved by an older version. */
+  index?: number;
   question: string;
   type: "mcq" | "short_answer";
   choices?: string[];
@@ -541,20 +543,18 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const [openLabId, setOpenLabId] = useState<LabId | null>(null);
   const [toolkitOpen, setToolkitOpen] = useState(false);
   const [mode, setMode] = useState<LessonMode>("read");
-  const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
   const [audioRequesting, setAudioRequesting] = useState(false);
   const [tutorQuestion, setTutorQuestion] = useState("");
   const [tutorMessages, setTutorMessages] = useState<TutorMessage[]>([]);
   const [tutorLoading, setTutorLoading] = useState(false);
-  const [currentSection, setCurrentSection] = useState("overview");
-  const [sectionOrder, setSectionOrder] = useState<string[]>(["overview", "lesson-content", "exit-ticket"]);
+  const [handedIn, setHandedIn] = useState<"online" | "device" | null>(null);
   const [flagPanelOpen, setFlagPanelOpen] = useState(false);
   const [flagNote, setFlagNote] = useState("");
   const [flagSubmitting, setFlagSubmitting] = useState(false);
   const [flagDone, setFlagDone] = useState(false);
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const slideFullscreenRef = useRef<HTMLDivElement | null>(null);
   const hasRestoredProgressRef = useRef(false);
+  const restoredRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -656,79 +656,60 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     setMode(readPersistedLessonMode(window.localStorage));
   }, []);
 
-  const renderedBody = useMemo(() => {
-    if (!lesson) return "";
-    return selectLessonBody(
-      {
-        body: lesson.body,
-        body_standard: lesson.bodyStandard,
-        body_block: lesson.bodyBlock,
-      },
-      lesson.classFormat,
-      mode
-    );
-  }, [lesson, mode]);
+  // One body for every way of using the lesson, so Read, Slides and Listen always show the same place.
+  const body = useMemo(() => (lesson ? selectLessonBody({ body: lesson.body, body_standard: lesson.bodyStandard, body_block: lesson.bodyBlock }, lesson.classFormat, "read") : ""), [lesson]);
+  const isHtml = useMemo(() => looksLikeHtml(body), [body]);
+  const sequence = useMemo(() => {
+    if (!lesson || !body.trim() || isHtml) return { steps: [], notes: [], pictures: new Map<string, number[]>() };
+    const found = takePictures(lessonMoments(markPictures(body, (lesson.inlineIllustrations ?? []).map((item) => item.position)), lesson.title, lesson.takeawaySummary));
+    return { ...stagedMoments(found.moments), pictures: found.pictures };
+  }, [lesson, body, isHtml]);
 
-  const slides = useMemo(() => {
-    if (!lesson) return [];
-    return parseToSlides({
-      title: lesson.title,
-      content: renderedBody,
-      takeawaySummary: lesson.takeawaySummary ?? undefined,
-    });
-  }, [lesson, renderedBody]);
-
-
-  useEffect(() => {
-    if (currentSlideIndex > Math.max(0, slides.length - 1)) {
-      setCurrentSlideIndex(Math.max(0, slides.length - 1));
-    }
-  }, [currentSlideIndex, slides.length]);
-
-  const slideScenes = useMemo(() => slides.map((slide) => ({ title: slide.title, blocks: slideBlocks(slide.title, slide.content) })), [slides]);
-  const readingSections = useMemo(() => (lesson && renderedBody && !looksLikeHtml(renderedBody) ? splitLessonSections(parseLessonBlocks(renderedBody), lesson.title) : []), [lesson, renderedBody]);
-
-  const exitTicketQuestions = lesson?.deliveryProfile?.exitTicket?.questions ?? [];
+  const exitTicketQuestions = useMemo(() => lesson?.deliveryProfile?.exitTicket?.questions ?? [], [lesson]);
+  const look = mode === "video" || (mode === "slides" && (isHtml || !sequence.steps.length)) ? "read" : mode;
   const aiTutorEnabled = process.env.NEXT_PUBLIC_ENABLE_AI_TUTOR !== "false";
   const lessonProgressKey = useMemo(() => `lesson_progress_${lessonId}`, [lessonId]);
-  const currentSectionIndex = sectionOrder.indexOf(currentSection);
   const availableLabs = useMemo(() => {
     if (!lesson) return [] as Array<{ labId: LabId; label: string }>;
     return getLessonLabLinks({ subject: lesson.subject, grade: lesson.grade });
   }, [lesson]);
 
-  const registerSection = useCallback(
-    (sectionId: string) => (node: HTMLElement | null) => {
-      sectionRefs.current[sectionId] = node;
-    },
-    []
-  );
+  const questions = useMemo(() => exitTicketQuestions.map((question, index) => ({ ...question, index: question.index ?? index })), [exitTicketQuestions]);
+  const answeredCount = questions.filter(({ index }) => isAnswered(answers[index])).length;
+  // A lesson of a few words is read on its opening page; it does not need a page of its own.
+  const shortLesson = sequence.steps.length === 1 && sequence.steps[0].blocks.length <= 3 && !sequence.pictures.size;
+  const moments = shortLesson ? [] : sequence.steps;
+  const readingIds = isHtml ? ["lesson-text"] : moments.map((moment) => moment.id);
+  const practiceIds = lesson ? [
+    ...lesson.problemSets.map((problem) => `problem-${problem.id}`),
+    ...((lesson.codeExercises?.length ?? 0) > 0 ? ["code-exercises"] : []),
+    ...((lesson.aiLiteracyExercises?.length ?? 0) > 0 ? ["ai-literacy"] : []),
+    ...(lesson.pseudoLabs.length > 0 ? ["lab-activity"] : []),
+    ...(lesson.simulationDefinitions.length > 0 ? ["simulations"] : []),
+  ] : [];
+  const questionIds = questions.map(({ index }) => `question-${index + 1}`);
+  const ids = lesson ? ["overview", ...(lesson.activeVideo ? ["lesson-video"] : []), ...readingIds, ...practiceIds, ...questionIds, "hand-in", "lesson-quiz"] : [];
+  const afterReading = [...practiceIds, ...questionIds, "hand-in"][0];
+  const position = useLessonPosition(ids, lesson ? lesson.id : null, { "lesson-content": readingIds[0], "exit-ticket": questionIds[0] ?? "hand-in" });
 
   const persistLessonProgress = useCallback(() => {
     if (typeof window === "undefined" || !lesson || lesson.status === "completed") return;
     const payload: LessonProgressState = {
       scrollPosition: window.scrollY,
-      lastReadSection: currentSection,
+      lastReadSection: position.id,
     };
     persistLessonProgressState(window.sessionStorage, lessonProgressKey, payload);
     void saveLessonProgress(lessonId, payload).catch(() => {});
-  }, [currentSection, lesson, lessonId, lessonProgressKey]);
+  }, [position.id, lesson, lessonId, lessonProgressKey]);
 
-  const scrollToSection = useCallback((sectionId: string) => {
-    const target = sectionRefs.current[sectionId];
-    if (!target) return;
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
-    setCurrentSection(sectionId);
-  }, []);
-
-  const goToAssessmentFromSlides = useCallback(async () => {
+  const goToAssessmentFromSlides = async () => {
     try {
       await exitLessonFullscreen();
     } catch {
       // Continue to the assessment even if the browser denies fullscreen exit.
     }
-    window.setTimeout(() => scrollToSection("exit-ticket"), 0);
-  }, [scrollToSection]);
+    if (afterReading) position.go(afterReading);
+  };
 
   const openLessonLab = useCallback((labId: LabId) => {
     setOpenLabId(labId);
@@ -781,39 +762,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }, [mode, requestAudio]);
 
   useEffect(() => {
-    if (!lesson) return;
-
-    const nextSectionOrder = ["overview", "lesson-content"];
-    if (lesson.objectives.length > 0) nextSectionOrder.push("objectives");
-    if ((lesson.codeExercises?.length ?? 0) > 0) nextSectionOrder.push("code-exercises");
-    if ((lesson.aiLiteracyExercises?.length ?? 0) > 0) nextSectionOrder.push("ai-literacy");
-    if (lesson.pseudoLabs.length > 0) nextSectionOrder.push("lab-activity");
-    if (lesson.simulationDefinitions.length > 0) nextSectionOrder.push("simulations");
-    nextSectionOrder.push("exit-ticket");
-    setSectionOrder(nextSectionOrder);
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
-        const sectionId = visible?.target.getAttribute("data-section-id");
-        if (sectionId) setCurrentSection(sectionId);
-      },
-      {
-        rootMargin: "-15% 0px -55% 0px",
-        threshold: [0.2, 0.45, 0.7],
-      }
-    );
-
-    Object.values(sectionRefs.current).forEach((node) => {
-      if (node) observer.observe(node);
-    });
-
-    return () => observer.disconnect();
-  }, [aiTutorEnabled, lesson]);
-
-  useEffect(() => {
     if (!lesson || typeof window === "undefined" || hasRestoredProgressRef.current) return;
     hasRestoredProgressRef.current = true;
 
@@ -821,26 +769,15 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     void loadLessonProgress(lessonId).then((durable) => {
       const parsed = durable ?? (saved ? parseLessonProgressState(saved) : null);
       if (parsed) {
-      const savedScrollPosition = parsed.scrollPosition;
-      const savedSection = parsed.lastReadSection;
-
-      setCurrentSection(savedSection);
-
-      window.requestAnimationFrame(() => {
-        window.setTimeout(() => {
-          const targetSection = sectionRefs.current[savedSection];
-          if (savedScrollPosition > 0) {
-            window.scrollTo({ top: savedScrollPosition, behavior: "auto" });
-          } else if (targetSection) {
-            targetSection.scrollIntoView({ block: "start", behavior: "auto" });
-          }
-        }, 0);
-      });
+        position.restore(parsed.lastReadSection);
       } else if (saved) {
       clearLessonProgressState(window.sessionStorage, lessonProgressKey);
       }
-    }).catch(() => {});
-  }, [lesson, lessonId, lessonProgressKey]);
+    }).catch(() => {}).finally(() => { restoredRef.current = true; });
+  }, [lesson, lessonId, lessonProgressKey, position]);
+
+  // Each new step is saved at once, but never before the saved place has been read back.
+  useEffect(() => { if (restoredRef.current) persistLessonProgress(); }, [persistLessonProgress]);
 
   useEffect(() => {
     if (!lesson || typeof window === "undefined") return;
@@ -935,15 +872,12 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }
 
   async function handleSubmitExitTicket() {
-    if (!lesson) return;
+    if (!lesson || submitting || (questions.length > 0 && !answeredCount)) return;
     setSubmitting(true);
     setSubmitMessage(null);
 
     try {
-      const exitTicketAnswers = exitTicketQuestions.map((question, index) => ({
-        questionIndex: index,
-        answer: answers[index] ?? null,
-      }));
+      const exitTicketAnswers = questions.map(({ index }) => ({ questionIndex: index, answer: answers[index] ?? null }));
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         // Offline completion must name the exact release the learner used;
         // the server rejects completions without it, so do not queue one.
@@ -967,7 +901,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
           contentHash: lesson.contentHash ?? null,
           dedupeKey: `lesson-complete:${lesson.id}`,
         });
-        setSubmitMessage(RECOVERY_COPY.saved);
+        setHandedIn("device");
         return;
       }
       const response = await fetch(`/api/student/lessons/${lesson.id}/complete`, {
@@ -982,7 +916,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       }
       void removeLessonProgress(lessonId).catch(() => {});
       setLesson((current) => (current ? { ...current, status: "completed", completedAt: data?.completedAt ?? new Date().toISOString() } : current));
-      setSubmitMessage("Lesson complete! Great work.");
+      setHandedIn("online");
     } catch (submitError: any) {
       setSubmitMessage(submitError?.message ?? "Failed to complete lesson.");
     } finally {
@@ -998,58 +932,13 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }
 
   const subjectLabel = lesson.subject.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const supportRail = <>
-    <section aria-labelledby="assigned-on-page">
-      <h2 id="assigned-on-page">On this page</h2>
-      <ol className="ll3-outline-list mt-2">
-        {sectionOrder.map((sectionId, index) => (
-          <li key={sectionId}>
-            <button type="button" onClick={() => scrollToSection(sectionId)} aria-current={sectionId === currentSection ? "step" : undefined}>
-              <span className="ll3-outline-num" aria-hidden="true">{index + 1}</span><span className="capitalize">{sectionId.replace(/-/g, " ")}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </section>
-    {lesson.objectives.length > 0 && <section aria-labelledby="assigned-goals"><h2 id="assigned-goals">Lesson goals</h2>
-      <ul className="mt-2 grid gap-2 text-[15px] leading-6">{lesson.objectives.map((objective, index) => <li key={`${objective}-${index}`} className="flex gap-2"><span aria-hidden="true" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[var(--ll-accent)]" />{objective}</li>)}</ul>
-    </section>}
-    {(aiTutorEnabled || availableLabs.length > 0) && <section aria-labelledby="assigned-help"><h2 id="assigned-help">Help and tools</h2>
-      <div className="mt-2 grid gap-2">
-        {aiTutorEnabled ? <PencilButton onClick={() => setHelpPanelOpen(true)} label="Ask the tutor" active={helpPanelOpen} /> : null}
-        {availableLabs.map((lab) => (
-          <button key={lab.labId} type="button" onClick={() => openLessonLab(lab.labId)} className="ll3-btn w-full">{lab.label}</button>
-        ))}
-      </div>
-    </section>}
-    <p className="text-sm text-[var(--ll-text-muted)]">{lesson.teacherName} · {lesson.schoolName}</p>
-  </>;
-
-  return (
-    <>
-    <FocusedHeader backHref="/student/today" backLabel="Back to Today" title={lesson.title}
-      context={`Grade ${lesson.grade} · ${subjectLabel} · ${lessonDurationLabel(lesson.classFormat)}`}
-      extra={lesson.status === "completed" ? <Chip tone="success">Completed</Chip> : <Chip>Assigned by {lesson.teacherName}</Chip>}
-      progress={{ value: ((Math.max(0, currentSectionIndex) + 1) / Math.max(1, sectionOrder.length)) * 100, label: "Position in this lesson" }} />
-    <LearningStage support={supportRail} supportLabel="Lesson help" mainLabelledBy="lesson-title">
-    <div className="space-y-6 pb-28">
-        <section ref={registerSection("overview")} data-section-id="overview" className="grid gap-4">
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="lesson-head min-w-0 flex-1"><SubjectPicture subject={lesson.subject} /><h1 id="lesson-title" className="ll3-title">{lesson.title}</h1></div>
-            <button
-              type="button"
-              aria-label="Flag this lesson for teacher help"
-              aria-expanded={flagPanelOpen}
-              title={flagDone ? "Flagged — your teacher has been notified" : "Flag this lesson for help"}
-              onClick={() => flagDone ? undefined : setFlagPanelOpen((v) => !v)}
-              className="ll3-btn shrink-0"
-            >
-              <Flag size={18} aria-hidden="true" /> {flagDone ? "Flagged" : "Need help?"}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Chip>{subjectLabel}</Chip><Chip>Grade {lesson.grade}</Chip><Chip>{lessonDurationLabel(lesson.classFormat)}</Chip>
-          </div>
+  const finished = lesson.status === "completed";
+  const done = finished || handedIn !== null;
+  const minutes = Math.ceil(body.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 200);
+  const flagControl = <>
+          <button type="button" aria-expanded={flagPanelOpen} disabled={flagDone} onClick={() => setFlagPanelOpen((open) => !open)} className="ll3-btn w-full">
+            <Flag size={18} aria-hidden="true" /> {flagDone ? "Teacher told" : "Tell my teacher I need help"}
+          </button>
           {flagPanelOpen && !flagDone && (
             <div className="ll3-panel grid max-w-xl gap-2">
               <p className="font-semibold">Flag for teacher help</p>
@@ -1070,62 +959,29 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
             </div>
           )}
           {flagDone && <p role="status" className="text-sm">Flag sent. Your teacher has been notified.</p>}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="ll3-modes" role="group" aria-label="How to use this lesson">
-              {(["read", "slides", "listen", ...(lesson.activeVideo ? ["video"] : [])] as LessonMode[]).map((entry) => (
-                <button key={entry} type="button" onClick={() => changeMode(entry)} aria-pressed={mode === entry} className="capitalize">{entry}</button>
-              ))}
-            </div>
-            <SaveForOfflineButton
-              contentId={lesson.contentId}
-              lessonData={{ metadata: null, payload: { title: lesson.title, body: lesson.body } }}
-            />
-          </div>
-          <p className="ll3-muted">Work through the lesson, then answer the assessment at the end. Your teacher uses it to see how you did.</p>
-        </section>
+  </>;
+  const support = <>
+    <section aria-labelledby="assigned-help"><h2 id="assigned-help">Get help</h2>
+      <div className="mt-2 grid gap-2">
+        {aiTutorEnabled ? <PencilButton onClick={() => setHelpPanelOpen(true)} label="Ask the tutor" active={helpPanelOpen} /> : null}
+        {availableLabs.map((lab) => (
+          <button key={lab.labId} type="button" onClick={() => openLessonLab(lab.labId)} className="ll3-btn w-full">{lab.label}</button>
+        ))}
+        {flagControl}
+      </div>
+    </section>
+    {lesson.objectives.length > 0 && <details className="ll6-notes"><summary>Lesson goals</summary><ul>{lesson.objectives.map((objective, index) => <li key={index}>{objective}</li>)}</ul></details>}
+    <LessonNotes notes={sequence.notes} />
+  </>;
 
-        {mode === "video" && lesson.activeVideo ? (
-          <VideoSection
-            video={lesson.activeVideo}
-            contentId={lesson.contentId}
-            lessonId={lesson.id}
-          />
-        ) : null}
-
-        {lesson.contentId ? (
-          <UnitSequenceSidebar contentId={lesson.contentId} scheduledWorkId={lessonId} />
-        ) : null}
-
-        <section ref={registerSection("lesson-content")} data-section-id="lesson-content" className={mode === "video" ? "hidden" : ""}>
-          {lesson.heroImage?.url ? (
-            <LessonHero url={lesson.heroImage.url} meta={lesson.heroImage.meta} />
-          ) : null}
-          {mode === "listen" ? (
-            <div className="mb-6 rounded-xl border border-[var(--ll-silver)]/20 bg-[var(--ll-silver-soft)] p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ll-silver)]">Listen Mode</p>
-                  <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-                    The full lesson text stays below while audio plays.
-                  </p>
-                </div>
-                {lesson.audio?.storageUrl && lesson.audio.status === "GENERATED" ? (
-                  <a
-                    href={lesson.audio.storageUrl}
-                    download
-                    className="rounded-lg border border-[var(--ll-border)] px-3 py-2 text-sm font-semibold text-[var(--ll-text)]"
-                  >
-                    Download audio
-                  </a>
-                ) : null}
-              </div>
-              <div className="mt-4">
-                <LessonAudioPlayer
-                  audio={lesson.audio}
-                  contentId={lesson.contentId}
-                  lessonId={lesson.id}
-                />
-              </div>
+  const tools = <>
+    <div className="ll3-modes" role="group" aria-label="How to use this lesson">
+      {(isHtml || !moments.length ? ["read", "listen"] as const : ["read", "slides", "listen"] as const).map((entry) => (
+        <button key={entry} type="button" onClick={() => changeMode(entry)} aria-pressed={look === entry} className="capitalize">{entry}</button>
+      ))}
+    </div>
+    {look === "listen" && <div className="ll6-listen">
+      <LessonAudioPlayer audio={lesson.audio} contentId={lesson.contentId} lessonId={lesson.id} />
               {lesson.audio?.status === "GENERATED" && (lesson.audio?.storageUrl || lesson.audio?.audioParts?.length) ? (
                 <div className="mt-3 flex flex-wrap gap-2 text-xs">
                   {[0.75, 1, 1.25, 1.5].map((speed) => (
@@ -1143,61 +999,39 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
                   ))}
                 </div>
               ) : null}
-            </div>
-          ) : null}
+      {lesson.audio?.storageUrl && lesson.audio.status === "GENERATED" ? <a href={lesson.audio.storageUrl} download className="ll3-btn">Download audio</a> : null}
+    </div>}
+  </>;
 
-          {mode === "slides" ? (
-            <LegacySlides
-              slides={slideScenes}
-              subject={lesson.subject}
-              index={currentSlideIndex}
-              onIndexChange={setCurrentSlideIndex}
-              containerRef={slideFullscreenRef}
-              topActions={<LessonFullscreenButton targetRef={slideFullscreenRef} />}
-              lastAction={<button type="button" onClick={goToAssessmentFromSlides} className="ll3-btn" data-primary="">Go to assessment</button>}
-            />
-          ) : (
-            <>
-              {renderedBody && (
-                <p className="mb-4 text-sm text-[var(--ll-text-muted)]">
-                  {(() => {
-                    const words = renderedBody.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
-                    const mins = Math.ceil(words / 200);
-                    return `About ${mins} min read · ${words.toLocaleString()} words`;
-                  })()}
-                </p>
-              )}
-              {readingSections.length > 0 && !(lesson.inlineIllustrations ?? []).some((item) => typeof item.position === "number")
-                // Readable text column with contents; inline illustrations keep their positioned renderer.
-                ? <LegacyReading title={lesson.title} sections={readingSections} storageKey={lesson.id}
-                    after={<div className="ll3-task"><p className="ll3-task-label">Next</p><p>When you have read the lesson, answer the assessment questions below.</p><div><button type="button" className="ll3-btn" onClick={() => scrollToSection("exit-ticket")}>Go to assessment</button></div></div>} />
-                : <div className="ll3-reading"><LessonBody renderedBody={renderedBody} inline={lesson.inlineIllustrations} /></div>}
-              {lesson.problemSets && lesson.problemSets.length > 0 ? (
-                <div className="mt-6">
-                  <ProblemRevealSection lessonId={lesson.id} problemSets={lesson.problemSets} />
-                </div>
-              ) : null}
-            </>
-          )}
-        </section>
+  const momentSteps = moments.map((moment): LessonStep => {
+    const pictures = (sequence.pictures.get(moment.id) ?? []).map((at) => <LessonInlineImage key={at} illustration={lesson.inlineIllustrations![at]} />);
+    const viewOf = <MomentView moment={moment} headingId={`${moment.id}-h`} look={look === "slides" ? "slides" : "read"} subject={lesson.subject} pictures={pictures.length ? pictures : undefined} />;
+    return { id: moment.id, stage: moment.stage, title: moment.title, ownHeading: true, ...(look === "slides" ? { group: "slides" } : {}),
+      content: look === "slides"
+        ? <SlideScreen rootRef={slideFullscreenRef} moments={moments} currentId={moment.id} onMove={position.go}
+            topActions={<LessonFullscreenButton targetRef={slideFullscreenRef} />}
+            lastAction={<button type="button" onClick={goToAssessmentFromSlides} className="ll3-btn" data-primary="">{practiceIds.length ? "Go to practice" : questions.length ? "Go to assessment" : "Finish"}</button>}>{viewOf}</SlideScreen>
+        : viewOf };
+  });
 
-        {lesson.objectives.length > 0 ? (
-          <section ref={registerSection("objectives")} data-section-id="objectives" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-            <h2 className="text-lg font-semibold text-[var(--ll-text)]">Lesson Objectives</h2>
-            <ul className="mt-4 space-y-3 text-base text-[var(--ll-text)]">
-              {lesson.objectives.map((objective, index) => (
-                <li key={`${objective}-${index}`} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 px-4 py-3">
-                  {objective}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-      {(lesson.codeExercises?.length ?? 0) > 0 ? (
-        <section ref={registerSection("code-exercises")} data-section-id="code-exercises" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Coding Exercise</h2>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">Write Python code and run it against test cases. Your submission is graded automatically.</p>
+  const steps: LessonStep[] = [
+    { id: "overview", stage: "DISCOVER", title: "Start", ownHeading: true, content: <div className="ll6-start">
+      <div className="lesson-head"><SubjectPicture subject={lesson.subject} /><h1 id="overview-h" tabIndex={-1} className="ll3-title">{lesson.title}</h1></div>
+      <p className="ll3-muted">{subjectLabel}, Grade {lesson.grade}. {lessonDurationLabel(lesson.classFormat)}{minutes > 1 ? `, about ${minutes} minutes of reading` : ""}. Assigned by {lesson.teacherName}.</p>
+      {finished && <StateNotice kind="preview" title="You finished this lesson" compact>You can read it again any time.</StateNotice>}
+      {lesson.heroImage?.url ? <LessonHero url={lesson.heroImage.url} meta={lesson.heroImage.meta} /> : null}
+      {lesson.objectives.length > 0 && <section aria-labelledby="lesson-goals"><h2 id="lesson-goals" className="ll6-sub">In this lesson you will</h2><ul className="ll6-goals">{lesson.objectives.map((objective, index) => <li key={index}>{objective}</li>)}</ul></section>}
+      {shortLesson && <MomentText blocks={sequence.steps[0].blocks} />}
+      <div className="ll6-start-foot">
+        {lesson.contentId ? <UnitSequenceSidebar contentId={lesson.contentId} scheduledWorkId={lessonId} /> : null}
+        <SaveForOfflineButton contentId={lesson.contentId} lessonData={{ metadata: null, payload: { title: lesson.title, body: lesson.body } }} />
+      </div>
+    </div> },
+    ...(lesson.activeVideo ? [{ id: "lesson-video", stage: "DISCOVER" as const, title: "Watch the introduction", content: <VideoSection video={lesson.activeVideo} contentId={lesson.contentId} lessonId={lesson.id} /> }] : []),
+    ...(isHtml ? [{ id: "lesson-text", stage: "LEARN" as const, title: lesson.title, content: <div className="ll3-reading ll6-text" dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(body) }} /> }] : momentSteps),
+    ...lesson.problemSets.map((problem, index): LessonStep => ({ id: `problem-${problem.id}`, stage: "PRACTICE", keep: true, title: lesson.problemSets.length > 1 ? `Practice problem ${index + 1}` : "Practice problem",
+      content: <><p className="ll3-muted mb-3">Try it on paper first. Practice does not count towards your mark.</p><ProblemReveal lessonId={lesson.id} problemSet={problem} /></> })),
+    ...(practiceIds.includes("code-exercises") ? [{ id: "code-exercises", stage: "PRACTICE" as const, keep: true, title: "Coding exercise", content: <><p className="ll3-muted">Write Python code and run it against test cases. Your submission is graded automatically.</p>
           <div className="mt-4 space-y-6">
             {lesson.codeExercises!.map((ex) => (
               <CodeSubmit
@@ -1213,13 +1047,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
               />
             ))}
           </div>
-        </section>
-      ) : null}
-
-      {(lesson.aiLiteracyExercises?.length ?? 0) > 0 ? (
-        <section ref={registerSection("ai-literacy")} data-section-id="ai-literacy" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">AI Literacy Exercise</h2>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">Think critically about AI — there is no single right answer for most of these.</p>
+</> }] : []),
+    ...(practiceIds.includes("ai-literacy") ? [{ id: "ai-literacy", stage: "PRACTICE" as const, keep: true, title: "Think about AI", content: <><p className="ll3-muted">There is no single right answer for most of these.</p>
           <div className="mt-4 space-y-6">
             {lesson.aiLiteracyExercises!.map((ex) => (
               <AILiteracySubmit
@@ -1235,12 +1064,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
               />
             ))}
           </div>
-        </section>
-      ) : null}
-
-      {lesson.pseudoLabs.length > 0 ? (
-        <section ref={registerSection("lab-activity")} data-section-id="lab-activity" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Lab Activity</h2>
+</> }] : []),
+    ...(practiceIds.includes("lab-activity") ? [{ id: "lab-activity", stage: "PRACTICE" as const, title: "Lab activity", content: 
           <div className="mt-4 space-y-4">
             {lesson.pseudoLabs.map((lab) => (
               <article key={lab.id} className="rounded-xl border border-[var(--ll-silver)]/20 bg-[var(--ll-bg)]/60 p-5">
@@ -1290,62 +1115,40 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
               </article>
             ))}
           </div>
-        </section>
-      ) : null}
-
-      {lesson.simulationDefinitions.length > 0 ? (
-        <section ref={registerSection("simulations")} data-section-id="simulations" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Interactive Simulation</h2>
+ }] : []),
+    ...(practiceIds.includes("simulations") ? [{ id: "simulations", stage: "PRACTICE" as const, keep: true, title: "Interactive simulation", content: 
           <div className="mt-4 space-y-4">
             {lesson.simulationDefinitions.map((definition) => (
               <SimulationCard key={definition.id} definition={definition} />
             ))}
           </div>
-        </section>
-      ) : null}
-
-        <section ref={registerSection("exit-ticket")} data-section-id="exit-ticket" data-tour="assessment" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 p-5 sm:p-7">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">Complete Assessment</h2>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">Answer these questions to finish the lesson — your teacher uses this to see how you did.</p>
-          <div className="mt-4 space-y-5">
-            {exitTicketQuestions.map((question, index) => (
-              <div key={`${question.question}-${index}`} className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/60 p-4">
-                <p className="text-base font-medium leading-7 text-[var(--ll-text)]">{question.question}</p>
-                {question.type === "mcq" ? (
-                  <div className="mt-3 space-y-2">
-                    {(question.choices ?? []).map((choice, choiceIndex) => (
-                      <label key={`${choice}-${choiceIndex}`} className="flex min-h-12 items-center gap-3 rounded-xl border border-[var(--ll-border)] px-4 py-3 text-base text-[var(--ll-text)]">
-                        <input
-                          type="radio"
-                          name={`exit-ticket-${index}`}
-                          checked={answers[index] === String(choiceIndex)}
-                          onChange={() => setAnswers((current) => ({ ...current, [index]: String(choiceIndex) }))}
-                          className="h-5 w-5"
-                        />
-                        <span>{choice}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <textarea
-                    value={answers[index] ?? ""}
-                    onChange={(event) => setAnswers((current) => ({ ...current, [index]: event.target.value }))}
-                    className="mt-3 min-h-28 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/80 px-4 py-3 text-base leading-7 text-[var(--ll-text)] outline-none focus:border-[var(--ll-yellow)] focus:ring-1 focus:ring-[var(--ll-yellow)]/60"
-                    placeholder="Write your answer here"
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Under the questions, so it never depends on how far the page has scrolled. */}
-          <button type="button" onClick={handleSubmitExitTicket} disabled={submitting || lesson.status === "completed"} className="ll3-btn mt-5" data-primary="">
-            {lesson.status === "completed" ? "Lesson already completed" : submitting ? "Submitting..." : "Submit Assessment"}
-          </button>
-          {submitMessage ? <p role="status" className="mt-3 text-sm text-[var(--ll-text)]">{submitMessage}</p> : null}
-        </section>
-
-        <div id="lesson-quiz">
+ }] : []),
+    ...questions.map((question, at): LessonStep => ({ id: `question-${question.index + 1}`, stage: "SHOW", title: `Question ${at + 1}`,
+      content: <fieldset className="ll6-question" disabled={done}>
+        <legend>{question.question}</legend>
+        {question.type === "mcq" ? <div className="ll6-choices">{(question.choices ?? []).map((choice, choiceIndex) => (
+          <label key={choiceIndex}><input type="radio" name={`exit-ticket-${question.index}`} checked={answers[question.index] === String(choiceIndex)}
+            onChange={() => setAnswers((current) => ({ ...current, [question.index]: String(choiceIndex) }))} /><span>{choice}</span></label>))}</div>
+          : <textarea aria-label="Your answer" rows={6} value={answers[question.index] ?? ""} placeholder="Write your answer here"
+              onChange={(event) => setAnswers((current) => ({ ...current, [question.index]: event.target.value }))} />}
+      </fieldset> })),
+    { id: "hand-in", stage: "SHOW", title: done ? (handedIn === "device" ? "Saved on this device" : "Lesson finished") : questions.length ? "Check and hand in" : "Finish the lesson",
+      content: <div className="ll6-hand-in">
+        {done ? <>
+          <p role="status">{handedIn === "device" ? RECOVERY_COPY.saved : questions.length ? "Your answers are with your teacher." : "Your teacher can see that you finished it."}</p>
+          <div className="flex flex-wrap gap-3"><a href="/student/today" className="ll3-btn" data-primary="">Back to Today</a><button type="button" className="ll3-btn" onClick={() => position.go("lesson-quiz")}>Extra practice (optional)</button></div>
+        </> : <>
+          {questions.length > 0 ? <>
+            <p>You answered {answeredCount} of {questions.length}. {answeredCount < questions.length ? "Questions you leave out count as wrong." : "You can still change an answer."}</p>
+            <ul className="ll6-check">{questions.map((question, at) => <li key={question.index}><button type="button" onClick={() => position.go(`question-${question.index + 1}`)} data-answered={isAnswered(answers[question.index]) ? "" : undefined}>
+              <span>Question {at + 1}</span><span>{isAnswered(answers[question.index]) ? "Answered" : "Not answered"}</span></button></li>)}</ul>
+          </> : <p>This lesson has no questions. Finishing it tells your teacher that you worked through it. It is not a mark.</p>}
+          <div><button type="button" onClick={handleSubmitExitTicket} disabled={submitting || (questions.length > 0 && !answeredCount)} className="ll3-btn" data-primary="">
+            {submitting ? "Sending…" : questions.length ? "Hand in my answers" : "Finish lesson"}</button></div>
+          {submitMessage ? <p role="alert">{submitMessage}</p> : null}
+        </>}
+      </div> },
+    { id: "lesson-quiz", stage: "PRACTICE", extra: true, keep: true, title: "Extra practice", content: <div className="grid gap-4"><p className="ll3-muted">Optional. It helps you see what to go over again.</p>
           <LessonQuizPanel
             lessonId={lesson.id}
             lessonStatus={lesson.status}
@@ -1364,35 +1167,15 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
             lessonBody={lesson.body ?? ""}
             onAiTutor={aiTutorEnabled ? () => setHelpPanelOpen(true) : undefined}
           />
-        </div>
+    </div> },
+  ];
 
-        <div className="sticky bottom-3 z-10" data-section-navigation>
-          <nav aria-label="Lesson steps" className="flex items-center gap-2 rounded-2xl border border-[var(--ll-border-strong)] bg-[var(--ll-bg)] p-2">
-            <p className="mr-auto min-w-0 px-2 text-sm font-semibold text-[var(--ll-text-muted)]">Step {currentSectionIndex + 1} of {sectionOrder.length}</p>
-            <button
-              type="button"
-              onClick={() => {
-                const previousSection = sectionOrder[Math.max(0, currentSectionIndex - 1)];
-                if (previousSection) scrollToSection(previousSection);
-              }}
-              disabled={currentSectionIndex <= 0}
-              className="ll3-btn"
-            >
-              <ChevronLeft size={16} aria-hidden="true" /> Back
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const nextSection = sectionOrder[Math.min(sectionOrder.length - 1, currentSectionIndex + 1)];
-                if (nextSection) scrollToSection(nextSection);
-              }}
-              disabled={currentSectionIndex >= sectionOrder.length - 1}
-              className="ll3-btn"
-            >
-              Next <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </nav>
-        </div>
+  return (
+    <>
+    <FocusedHeader backHref="/student/today" backLabel="Back to Today" title={lesson.title} context={subjectLabel}
+      extra={finished ? <Chip tone="success">Completed</Chip> : undefined}
+      progress={{ value: (Math.min(position.index + 1, steps.length - 1) / (steps.length - 1)) * 100, label: "Position in this lesson" }} />
+    <LessonSteps steps={steps} position={position} support={support} tools={tools} finished={finished} stageLabels={questions.length ? undefined : { SHOW: "Finish" }} />
       <StudentLessonHelpPanel
         open={aiTutorEnabled && helpPanelOpen}
         onClose={() => setHelpPanelOpen(false)}
@@ -1422,8 +1205,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
           />
         </div>
       ) : null}
-    </div>
-    </LearningStage>
     </>
   );
 }
