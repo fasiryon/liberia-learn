@@ -29,6 +29,8 @@ const IN_WORDS = [
   ["bases and legs that close", "A trapezoid has bases 6 cm and 10 cm and legs 5 cm and 5 cm. Find the area.", true],
   ["one base angle, which leaves the area and perimeter open", "A trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.", false],
   ["one angle, which leaves the area open", "A trapezoid has bases 6 cm and 10 cm. An angle measures 60 degrees. Find the area.", false],
+  ["a denied right angle", "A trapezoid has bases 6 cm and 10 cm. It has no right angles. One base angle is 60 degrees. Find the area and perimeter.", false],
+  ["two legs without lengths", "A trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Both legs are unknown. Find the area and perimeter.", false],
   ["an isosceles trapezoid with one base angle", "An isosceles trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.", true],
 ] as const;
 it.each(IN_WORDS)("%s: a release decides on its own merits", async (_name, text, right) => {
