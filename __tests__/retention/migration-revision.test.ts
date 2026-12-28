@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync("prisma/migrations/20261113_000001_dret_retention_schedule/migration.sql", "utf8");
+const sql = readFileSync("prisma/canonical/migrations/20261228_000001_dret_retention_schedule/migration.sql", "utf8");
 const schema = readFileSync("prisma/schema.prisma", "utf8");
 const fn = (name: string) => {
   const start = sql.indexOf(`CREATE FUNCTION "${name}"`);

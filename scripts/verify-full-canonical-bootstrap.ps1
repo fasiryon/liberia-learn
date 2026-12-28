@@ -181,7 +181,10 @@ try {
   }
 
   $tableRls = Query-Scalar "SELECT count(*) || '|' || count(*) FILTER (WHERE rowsecurity) FROM pg_tables WHERE schemaname='public';"
-  if ($tableRls -ne "239|239") { throw "Expected 239/239 public tables with RLS, received $tableRls" }
+  if ($tableRls -ne "241|241") { throw "Expected 241/241 public tables with RLS, received $tableRls" }
+
+  $retentionGrants = Query-Scalar "SELECT count(*) FROM information_schema.table_privileges WHERE table_schema='public' AND grantee IN ('PUBLIC','anon','authenticated') AND table_name IN ('RetentionScheduleItem','SchoolClosure');"
+  if ($retentionGrants -ne "0") { throw "Unexpected retention browser grants: $retentionGrants" }
 
   $p2cTableCount = Query-Scalar "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('CurriculumAuthoritySource','CurriculumAuthoritySourceVersion','MoeCurriculumObjective','AssessmentBaselineFramework','AssessmentBaselineSubject','AssessmentBaselineCompetency','CurriculumBaselineAlignment','CurriculumAlignmentValidityEvent','CurriculumLearningTarget','CurriculumCompetencyCoverage','ExamPreparationProfile','PolicyConfig','PolicyOverride');"
   if ($p2cTableCount -ne "13") { throw "P2-C table count mismatch: $p2cTableCount" }
@@ -217,8 +220,16 @@ try {
     Remove-Job -Job $claimOneJob -Force
     throw "P2-B first concurrent claimant never reached its transaction hold point"
   }
-  $claimTwoOutput = & docker exec $containerName psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U postgres -d $database -f /workspace/scripts/p2b-claim-session-2.sql 2>&1
-  $claimTwoExitCode = $LASTEXITCODE
+  # Windows PowerShell treats redirected native stderr as an error record.
+  # Capture the expected rejection so the exact constraint check below can run.
+  $previousErrorAction = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = "Continue"
+    $claimTwoOutput = & docker exec $containerName psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U postgres -d $database -f /workspace/scripts/p2b-claim-session-2.sql 2>&1
+    $claimTwoExitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorAction
+  }
   Wait-Job -Job $claimOneJob | Out-Null
   $claimOneResult = Receive-Job -Job $claimOneJob
   Remove-Job -Job $claimOneJob -Force
@@ -300,8 +311,9 @@ try {
     migrationCount = $migrationNames.Count
     migrationLedger = $migrationNames
     nonTransactionalMigration = [ordered]@{ name = $specialMigration; sha256 = $specialHash; executedBeforeResolve = $true }
-    publicTables = 239
-    rlsEnabledTables = 239
+    retentionBrowserGrants = [int]$retentionGrants
+    publicTables = 241
+    rlsEnabledTables = 241
     p2cTables = 13
     p2cAnonAuthenticatedGrants = 0
     p2bConcurrency = [ordered]@{
@@ -332,7 +344,7 @@ try {
   $evidenceFile = Join-Path $resolvedArtifacts "verification-evidence.json"
   [IO.File]::WriteAllText($evidenceFile, ($evidence | ConvertTo-Json -Depth 8) + "`n", [Text.UTF8Encoding]::new($false))
   Write-Output "Full canonical PostgreSQL 17 bootstrap: PASS"
-  Write-Output "migrations=$($migrationNames.Count) tables=239 rls=239 p2cGrants=0 layeredDiffs=$(@($diffReport.diffStatementKeys).Count)"
+  Write-Output "migrations=$($migrationNames.Count) tables=241 rls=241 p2cGrants=0 layeredDiffs=$(@($diffReport.diffStatementKeys).Count)"
   Write-Output "evidence=$evidenceFile"
 }
 finally {

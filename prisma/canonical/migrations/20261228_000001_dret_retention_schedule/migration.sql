@@ -307,3 +307,9 @@ END
 $$;
 
 CREATE TRIGGER "ScheduledWork_retention_reparent_guard" BEFORE UPDATE OF "classId" ON "ScheduledWork" FOR EACH ROW EXECUTE FUNCTION "retention_work_reparent_guard"();
+
+-- Server-only access, including on installations with default browser grants.
+ALTER TABLE "RetentionScheduleItem" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "RetentionScheduleItem" FROM PUBLIC, anon, authenticated;
+ALTER TABLE "SchoolClosure" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "SchoolClosure" FROM PUBLIC, anon, authenticated;
