@@ -20,7 +20,7 @@ vi.mock("@/lib/interactive-labs/v2/registry", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/interactive-labs/v2/registry")>();
   return { ...actual, getInteractiveLabDefinition: (id: string) => { const definition = actual.getInteractiveLabDefinition(id); return definition && { ...definition, reviewState: "APPROVED", approvalState: "APPROVED" }; } };
 });
-const { InteractiveLabPlayer } = await import("@/components/interactive-labs/v2/InteractiveLabPlayer");
+const { RegistryLabPlayer } = await import("@/components/interactive-labs/v2/review/RegistryLabPlayer");
 await import("@/components/interactive-labs/v2/calloutOverlay");
 const { extensions } = await import("@/lib/interactive-labs/v2/fidelity/extensions");
 const { heartG9Definition } = await import("@/lib/interactive-labs/v2/definitions/heart");
@@ -40,7 +40,7 @@ const settle = async (ms: number) => { for (let t = 0; t < ms; t += 50) await ac
 const profile = () => host.querySelector("[data-lab-active-profile]")?.getAttribute("data-lab-active-profile");
 async function open(override: "HIGH" | "LOW", ms = 200) {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-  act(() => root.render(<InteractiveLabPlayer labId={heartG9Definition.id} override={override} />));
+  act(() => root.render(<RegistryLabPlayer labId={heartG9Definition.id} override={override} />));
   act(() => button("Start exploring")!.click());
   await settle(ms);
 }
