@@ -272,6 +272,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/favicon.ico" ||
     pathname === "/manifest.json" ||
     pathname === "/sw.js" ||
+    pathname === "/retention-offline-v1.js" ||
     pathname === "/offline.html" ||
     pathname.startsWith("/icons/") ||
     pathname.startsWith("/screenshots/") ||
