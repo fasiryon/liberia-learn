@@ -13,7 +13,7 @@ vi.mock("@/lib/learner-experience/labExperience", async (original) => ({ ...(awa
 
 const LAB = "g4-solid-figures";
 let admitted = false;
-try { const url = new URL(process.env.DATABASE_URL ?? ""); admitted = process.env.LL_LAB_SAVING_DB_TEST === "1" && url.hostname === "127.0.0.1" && url.port === "55432" && /^\/lab_saving_t1_\d+$/.test(url.pathname) && /^[1-9]$/.test(url.searchParams.get("connection_limit") ?? ""); } catch { /* Local only. */ }
+try { const url = new URL(process.env.DATABASE_URL ?? ""); admitted = process.env.LL_LAB_SAVING_DB_TEST === "1" && url.hostname === "127.0.0.1" && ["55432", "54329"].includes(url.port) && /^\/lab_saving_t1_\d+$/.test(url.pathname) && /^[1-9]$/.test(url.searchParams.get("connection_limit") ?? ""); } catch { /* Local only. */ }
 if (process.env.LL_LAB_SAVING_DB_TEST === "1" && !admitted) throw Error("Lab saving needs its own loopback database");
 
 describe.skipIf(!admitted)("saving lab work on a real database", () => {
