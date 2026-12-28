@@ -63,11 +63,32 @@ function triangle(text: string): Omit<ShapeFault, "text">[] {
     ? [{ code: "triangle_height_wrong", why: `With sides ${a}, ${b} and ${c}, the height on the base ${side} is ${show(real)}, not ${height[0].value}.` }] : [];
 }
 
-/** Whether two parallel sides and two slanted sides close at this height. */
-function closes(p: number, q: number, l: number, r: number, h: number): boolean {
-  if (l < h || r < h) return false;
-  const x = Math.sqrt(l * l - h * h), y = Math.sqrt(r * r - h * h), gap = Math.abs(p - q);
-  return [x + y, Math.abs(x - y)].some((reach) => Math.abs(reach - gap) <= Math.max(0.06, gap * 0.01));
+/** How far a written measure may be from the real one: 5.4 stands for 5.35 to 5.45. A whole number is taken as exact unless the text says it is rounded. */
+const slack = (value: number, rounded: boolean) => rounded ? 0.55 : Number.isInteger(value) ? 0 : 0.5 / 10 ** (String(value).split(".")[1]?.length ?? 0);
+/** Whether two parallel sides and two slanted sides close at this height. A slanted side is never shorter than the height. */
+function closes(p: number, q: number, l: number, r: number, h: number, rounded = false): boolean {
+  const dh = slack(h, rounded), gap = Math.abs(p - q), room = Math.max(0.06, gap * 0.01) + slack(p, rounded) + slack(q, rounded);
+  if ([l, r].some((leg) => leg + slack(leg, rounded) < h - dh)) return false;
+  const reach = (leg: number) => { const d = slack(leg, rounded), root = (a: number, b: number) => Math.sqrt(Math.max(0, a * a - b * b)); return [root(Math.max(0, leg - d), h + dh), root(leg + d, h - dh)]; };
+  const [x0, x1] = reach(l), [y0, y1] = reach(r), within = (from: number, to: number) => gap >= from - room && gap <= to + room;
+  return within(x0 + y0, x1 + y1) || within(Math.max(0, x0 - y1, y0 - x1), Math.max(x1 - y0, y1 - x0));
+}
+const LEG = "(?:legs?|slant(?:ed|ing)? sides?|non-parallel sides?)";
+/** The slanted sides, only when the text names them as sides of the shape. Other lengths in the text are not sides. */
+function legsOf(text: string, parallel: readonly Length[], sides: readonly Length[]): Length[] {
+  const list = listAfter(text, `(?:legs|slant(?:ed|ing)? sides|non-parallel sides|other (?:two )?sides)(?: (?:each|both|that|which))?`, 2);
+  if (list.length === 2) return list;
+  if (sides.length === 4 && parallel.length === 2) {
+    const left = [...sides];
+    for (const base of parallel) { const at = left.findIndex((one) => one.value === base.value); if (at >= 0) left.splice(at, 1); }
+    if (left.length === 2) return left;
+  }
+  const apart = ["left (?:side|leg)", "right (?:side|leg)"].map((word) => after(text, word));
+  if (apart.every((one) => one.length === 1)) return apart.flat();
+  const named = after(text, `${LEG}(?: each)?`);
+  if (named.length !== 1) return named.length === 2 ? named : [];
+  const second = new RegExp(String.raw`\b(?:another|other|second) ${LEG}${IS}\d`, "i"), both = new RegExp(String.raw`\b(?:isosceles|(?:each|both|every)(?: of the)?(?: two)? ${LEG}|equal ${LEG}|(?:legs|slant(?:ed|ing)? sides|non-parallel sides)\b.{0,30}\b(?:each|equal|both))\b`, "i");
+  return second.test(text) || both.test(text) ? [named[0], named[0]] : named;
 }
 function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
@@ -75,19 +96,29 @@ function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const pair = named.length === 2 ? named : [...after(text, "(?:top|shorter|smaller|upper|first|one)(?: (?:parallel )?(?:side|base))?"), ...after(text, "(?:bottom|longer|larger|lower|second|other)(?: (?:parallel )?(?:side|base))?")];
   const parallel = pair.length === 2 ? pair : [];
   const every = [...text.matchAll(new RegExp(LENGTH.replace(")?(?!", ")(?!"), "gi"))].length, faults: Omit<ShapeFault, "text">[] = [];
+  const legs = legsOf(text, parallel, sides), rounded = /about|approx|≈|round/i.test(text), all = [...parallel, ...legs, ...height];
+  if (legs.length && height.length <= 1 && oneUnit(all)) {
+    const [l, r] = legs.map((one) => one.value), h = height[0]?.value, short = h !== undefined && legs.find((leg) => leg.value + slack(leg.value, rounded) < h - slack(h, rounded));
+    if (short) faults.push({ code: "trapezoid_cannot_exist", why: `A slanted side of ${short.value} cannot reach a height of ${h}.` });
+    else if (parallel.length === 2 && legs.length === 2) {
+      const [p, q] = parallel.map((one) => one.value), gap = Math.abs(p - q), room = [p, q, l, r].reduce((sum, value) => sum + slack(value, rounded), 0);
+      const fits = h !== undefined ? closes(p, q, l, r, h, rounded) : gap === 0 ? Math.abs(l - r) <= room : l + r + room > gap && Math.abs(l - r) - room < gap;
+      if (!fits) faults.push({ code: "trapezoid_cannot_exist", why: `No trapezoid has parallel sides ${p} and ${q} and slanted sides ${l} and ${r}${h === undefined ? "" : ` with height ${h}`}.` });
+    }
+  }
   if (every && !PICTURE.test(whole)) {
-    const asked = askedFor(text), four = every - height.length >= 4, angle = /\d\s*(?:°|degrees?)/i.test(text);
+    const asked = askedFor(text), four = legs.length === 2 || sides.length === 4, angle = /\d\s*(?:°|degrees?)/i.test(text);
     if (asked.area) {
       if (parallel.length < 2) faults.push({ code: "trapezoid_parallel_sides_missing", why: "The area needs the two parallel sides, and the text does not say which they are." });
-      // Two parallel sides and both slanted sides fix the height, so it need not be given.
-      if (!height.length && !angle && !(parallel.length === 2 && four)) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
+      // Two different parallel sides and both slanted sides fix the height, so it need not be given.
+      if (!height.length && !angle && !(parallel.length === 2 && legs.length === 2 && parallel[0].value !== parallel[1].value)) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
     }
-    if (asked.perimeter && !four && !angle && sides.length < 4 && !/isosceles|right[- ]angled|\bright trapez|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant)/i.test(text))
+    if (asked.perimeter && !four && !angle && !/isosceles|right[- ]angled|\bright trapez|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant)/i.test(text))
       faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides." });
   }
-  if (sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
+  if (!faults.some((fault) => fault.code === "trapezoid_cannot_exist") && sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
     const v = sides.map((one) => one.value), h = height[0].value;
-    const fits = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]].some(([p, q, l, r]) => closes(v[p], v[q], v[l], v[r], h));
+    const fits = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]].some(([p, q, l, r]) => closes(v[p], v[q], v[l], v[r], h, rounded));
     if (!fits) faults.push({ code: "trapezoid_cannot_exist", why: `No trapezoid has sides ${v.join(", ")} and height ${h}.` });
   }
   return faults;

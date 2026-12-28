@@ -94,3 +94,35 @@ describe("shape problems in lesson text", () => {
     expect(() => assertShapesHold({ payload: null })).not.toThrow();
   });
 });
+describe("the legs of a trapezoid", () => {
+  it("counts only measures that are named as sides", () => {
+    expect(codes("A trapezoid has bases 6 cm and 10 cm. A pupil has a 15 cm ruler and a 20 cm ruler. Find the area and perimeter.")).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm. A fence is 5 cm from a 5 cm post. Find the area.")).toEqual(["trapezoid_height_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm and one leg of 5 cm. Find the area and perimeter.")).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm and height 4 cm. A rope is 15 cm and a stick is 20 cm. Find the perimeter.")).toEqual(["trapezoid_side_missing"]);
+  });
+  it.each([
+    ["too far apart in length", "A trapezoid has bases 6 cm and 10 cm and legs 3 cm and 9 cm. Find the area."],
+    ["too short to reach", "A trapezoid has bases 6 cm and 20 cm and legs 5 cm and 5 cm. Find the area."],
+    ["just touching", "A trapezoid has bases 6 cm and 10 cm and legs 2 cm and 2 cm. Find the area."],
+    ["shorter than the height", "A trapezoid has bases 6 cm and 10 cm, legs of 3 cm each and a height of 5 cm. Find the area."],
+    ["one shorter than the height", "A trapezoid has bases 6 cm and 10 cm, one leg of 3 cm and a height of 5 cm. Find the area."],
+    ["not closing at this height", "A trapezoid has bases 6 cm and 12 cm, legs 5 cm and 5 cm and a height of 3 cm. Find the area."],
+    ["different on equal bases", "A trapezoid has bases 6 cm and 6 cm and legs 4 cm and 5 cm. Find the perimeter."],
+    ["left over from four named sides", "A trapezoid has parallel sides 6 cm and 10 cm. Its sides are 6 cm, 3 cm, 10 cm and 9 cm. Find the area."],
+  ])("refuses legs that are %s", (_why, text) => expect(codes(text)).toEqual(["trapezoid_cannot_exist"]));
+  it.each([
+    "A trapezoid has bases 6 cm and 10 cm and legs 5 cm and 5 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm. Each leg is 5 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm. Both slanted sides are 5 cm. Find the area.",
+    "An isosceles trapezoid has bases 6 cm and 10 cm and legs of 5 cm. Find the area.",
+    "A trapezoid has parallel sides 6 cm and 10 cm. The other two sides are 3 cm and 5 cm. Find the area.",
+    "A trapezoid has parallel sides 6 cm and 10 cm. Its sides are 6 cm, 5 cm, 10 cm and 5 cm. Find the area.",
+    "A trapezoid has bases 6 cm and 10 cm, one leg of 5 cm and another leg of 5 cm. Find the area and perimeter.",
+    "A right trapezoid has bases 6 cm and 9 cm, legs 4 cm and 5 cm and a height of 4 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm, legs 5.4 cm and 5.4 cm and a height of 5 cm. Find the area and perimeter.",
+  ])("accepts %s", (text) => expect(codes(text)).toEqual([]));
+  it("does not take a height from two equal bases, which any height fits", () => {
+    expect(codes("A trapezoid has bases 6 cm and 6 cm and legs 5 cm and 5 cm. Find the area.")).toEqual(["trapezoid_height_missing"]);
+  });
+});

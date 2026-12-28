@@ -23,6 +23,10 @@ const IN_WORDS = [
   ["a height to find from a given area", "A trapezoid has parallel sides 6 cm and 10 cm. Its area is 32 square cm. Find the height.", true],
   ["a perimeter that cannot be found", "A trapezoid has bases 6 cm and 10 cm and height 4 cm. Find the area and perimeter.", false],
   ["a second triangle that cannot exist", "A triangle has sides 3 cm, 4 cm and 5 cm. A second triangle has sides 1 cm, 2 cm and 4 cm.", false],
+  ["rulers that are not sides of the trapezoid", "A trapezoid has bases 6 cm and 10 cm. A pupil has a 15 cm ruler and a 20 cm ruler. Find the area and perimeter.", false],
+  ["two legs that cannot meet the bases", "A trapezoid has bases 6 cm and 10 cm and legs 3 cm and 9 cm. Find the area.", false],
+  ["legs shorter than the height", "A trapezoid has bases 6 cm and 10 cm, legs of 3 cm each and a height of 5 cm. Find the area.", false],
+  ["bases and legs that close", "A trapezoid has bases 6 cm and 10 cm and legs 5 cm and 5 cm. Find the area.", true],
 ] as const;
 it.each(IN_WORDS)("%s: a release decides on its own merits", async (_name, text, right) => {
   const tx = store([lesson(4.8), { payload: { text } }]), done = release(tx as any, where, { versionId: "v", status: "published" });
