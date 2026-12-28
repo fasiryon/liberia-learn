@@ -439,7 +439,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
       .filter((item) => item.status !== "completed")
       .slice(0, 8);
 
-    const current = items.find((item) => item.status !== "completed") ?? items[0] ?? null;
+    const current = items.find((item) => item.status !== "completed") ?? null;
     const next = current
       ? items.find((item) => item.order > current.order && item.status !== "completed") ?? null
       : null;
@@ -588,9 +588,9 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
           };
         });
 
-    const firstActionable = schoolDayItems.find((item) =>
-      ["current", "upcoming", "missed"].includes(item.status)
-    );
+    // Only a period that has work in it can be the next step. A break or a period without a lesson never is.
+    const openPeriods = schoolDayItems.filter((item) => item.status !== "completed" && (item.scheduledWorkId || item.assignmentId || item.primaryAction.href !== "/student/lessons"));
+    const firstActionable = openPeriods.find((item) => item.status === "current") ?? openPeriods[0];
     const adaptiveActions = [
       ...items
         .filter((item) => item.status !== "completed")
@@ -779,8 +779,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
         primaryHref: firstActionable?.primaryAction.href ?? smartContinue?.href ?? "/student/lessons",
         currentOrNext:
           firstActionable?.title ??
-          current?.title ??
-          next?.title ??
+          items.find((item) => item.status !== "completed" && item.lessonHref === smartContinue?.href)?.title ??
           smartContinue?.label ??
           "No current class",
         status: firstActionable?.status ?? null,

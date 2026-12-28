@@ -55,17 +55,8 @@ function SavedState({ contentId, href, offline }: { contentId: string; href: str
 }
 
 const SCHOOL_TIME = "Africa/Monrovia";
-/** Monday to Friday of this school week; at the weekend, of the coming one. */
-function schoolWeek(now: Date) {
-  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: SCHOOL_TIME }).format(now).split("-").map(Number);
-  const today = new Date(Date.UTC(year, month - 1, day));
-  const weekday = today.getUTCDay();
-  const monday = today.getTime() + (weekday === 6 ? 2 : 1 - weekday) * 86400000;
-  return [0, 1, 2, 3, 4].map((offset) => {
-    const date = new Date(monday + offset * 86400000);
-    return { key: date.toISOString(), name: date.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }), number: date.getUTCDate(), isToday: date.getTime() === today.getTime() };
-  });
-}
+/** The short plan on Home. The whole day is on the Schedule page. */
+const PLAN_ROWS = 4;
 
 export function TodayV2() {
   const identity = useStudentIdentity();
@@ -113,9 +104,10 @@ export function TodayV2() {
   const assignedCurrent = assignments.state === "ready";
   const work = [...(assignments.data?.assignments ?? []), ...(assignments.data?.homework ?? [])].filter((item) => !item.submission?.turnedInAt);
   const lessons = [...(today.data?.items ?? []), ...(today.data?.catchUpItems ?? [])].filter((item, index, all) => item.status !== "completed" && all.findIndex((other) => other.id === item.id || other.contentId === item.contentId) === index);
-  // A lesson that sits in one of today's periods is shown there and nowhere else.
+  // Home shows what is on now and what comes next. A lesson that sits in a period shown here is not listed again.
   const periods = planCurrent && today.data?.schoolDay?.mode === "timetable" ? today.data.schoolDay.items : [];
-  const inPeriod = new Set((today.data?.items ?? []).filter((item) => periods.some((period) => period.scheduledWorkId === item.id)).map((item) => item.contentId));
+  const still = periods.filter((period) => period.status === "current" || period.status === "upcoming"), plan = still.slice(0, PLAN_ROWS);
+  const inPeriod = new Set((today.data?.items ?? []).filter((item) => plan.some((period) => period.scheduledWorkId === item.id)).map((item) => item.contentId));
   const otherLessons = lessons.filter((item) => !inPeriod.has(item.contentId));
   const limit = 3;
   const dueWork = work.filter((item) => item.isOverdue || item.dueAt && Date.parse(item.dueAt) <= Date.now() + 86400000);
@@ -164,12 +156,9 @@ export function TodayV2() {
       </section>
       <div className="home-side">
         {dueWork.length > 0 && handIn}
-        <section className="home-panel" aria-labelledby="week-heading"><h2 id="week-heading">{now.toLocaleDateString("en-GB", { month: "long", timeZone: SCHOOL_TIME })}</h2>
-          <ol className="home-week" aria-label="This week">{schoolWeek(now).map((day) => <li key={day.key} aria-current={day.isToday ? "date" : undefined}>{day.name}<b>{day.number}</b></li>)}</ol>
-          <InteractiveButton href="/student/schedule">My schedule</InteractiveButton></section>
         <section className="home-panel" aria-labelledby="day-heading"><h2 id="day-heading">Today</h2>
-          {today.state === "loading" ? <p role="status">Loading…</p> : !planCurrent ? <p className="pdv2-error" role="status">{today.data?.availability === "stale" ? "This is an old plan. It may have changed." : "School plan could not load. You may still have work."}</p> : !lessons.length && !periods.length ? <p>No more lessons today.</p> : null}
-          {periods.length > 0 ? <ol className="home-list" aria-label="Today's classes">{periods.map((item) => {
+          {today.state === "loading" ? <p role="status">Loading…</p> : !planCurrent ? <p className="pdv2-error" role="status">{today.data?.availability === "stale" ? "This is an old plan. It may have changed." : "School plan could not load. You may still have work."}</p> : !periods.length ? <p>{lessons.length ? "No class times are set for today." : "No more lessons today."}</p> : !plan.length ? <p>Your classes for today are over.</p> : null}
+          {plan.length > 0 && <ol className="home-list" aria-label="Today's classes">{plan.map((item) => {
             const period = describePeriod(item.periodLabel ?? "Class", item.subject);
             const [from, until] = (clockRange(item.timeRange) ?? "").split(" – ");
             const lesson = today.data?.items.find((row) => row.id === item.scheduledWorkId);
@@ -178,16 +167,15 @@ export function TodayV2() {
               <span><b>{period.subject ? subjectLabel(period.subject) : period.name}</b>{!period.isBreak && item.title && <span>{item.title}</span>}{period.subject && <small>{period.name}</small>}{lesson && <SavedState contentId={lesson.contentId} href={lesson.lessonHref} offline={offline} />}</span>
               {!period.isBreak && PERIOD_STATE[item.status] && <small className="home-state">{PERIOD_STATE[item.status]}</small>}</>;
             return <li key={item.id} data-state={item.status} data-break={period.isBreak || undefined}>{open ? <Link className="home-row" href={item.primaryAction.href}>{body}</Link> : <div className="home-row">{body}</div>}</li>;
-          })}</ol> : lessonList}</section>
+          })}</ol>}
+          {planCurrent && !!today.data?.completedCount && <p className="home-done"><b>{today.data.completedCount} lesson{today.data.completedCount === 1 ? "" : "s"} finished today</b> <small>This is work you finished. It does not measure mastery.</small></p>}
+          <InteractiveButton href="/student/schedule">View schedule</InteractiveButton></section>
         {dueWork.length === 0 && handIn}
-        <section className="home-panel" aria-labelledby="finished-heading"><h2 id="finished-heading">Finished today</h2>
-          {planCurrent && typeof today.data?.completedCount === "number" ? <p className="home-count"><b>{today.data.completedCount}</b> lesson{today.data.completedCount === 1 ? "" : "s"}</p> : <p>Not known right now.</p>}
-          <p><small>This is work you finished. It does not measure mastery.</small></p><InteractiveButton href="/student/progress">My progress</InteractiveButton></section>
       </div>
       <div className="home-main">
-        {subjects.size > 0 && <section aria-labelledby="subjects-heading"><h2 id="subjects-heading">My subjects</h2>
+        {subjects.size > 0 && <section aria-labelledby="subjects-heading"><div className="home-heading"><h2 id="subjects-heading">My subjects</h2><Link href="/student/learn">View all</Link></div>
           <ul className="home-subjects">{[...subjects].map(([name, { done, total }]) => <li key={name}><Link href="/student/learn" data-subject={name}><SubjectPicture subject={name} /><span><b>{name}</b><small>{total ? `${done} of ${total} lesson${total === 1 ? "" : "s"} finished today` : "No lesson set for today"}</small>{total > 0 && <progress value={done} max={total} aria-hidden="true" />}</span></Link></li>)}</ul></section>}
-        {periods.length > 0 && otherLessons.length > 0 && <section className="home-panel" aria-labelledby="more-heading"><h2 id="more-heading">More lessons</h2>{lessonList}</section>}
+        {otherLessons.length > 0 && <section className="home-panel" aria-labelledby="more-heading"><h2 id="more-heading">Lessons to do</h2>{lessonList}</section>}
         <section className="home-more" aria-label="More for you">
           <details><summary>School news</summary><AnnouncementBanner /></details>
           <details><summary>From my teachers</summary>{teacherLessons.state !== "ready" && <p role="status">{teacherLessons.state === "loading" ? "Loading…" : "Teacher lessons could not load. Try Refresh."}</p>}<ul className="home-list">{teacherLessons.data?.lessons.map((lesson) => <li key={lesson.id}><Link className="home-row" href={lesson.lessonHref}><SubjectPicture subject={lesson.subject} /><span><b>{lesson.title ?? "Teacher lesson"}</b><small>{subjectLabel(lesson.subject)}{teacherLessons.state === "error" ? " · Last loaded" : ""}</small></span></Link></li>)}</ul>{teacherLessons.state === "ready" && teacherLessons.data?.lessons.length === 0 && <p>Nothing from your teachers yet.</p>}</details>

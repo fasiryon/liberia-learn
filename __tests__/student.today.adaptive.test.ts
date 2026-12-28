@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nextActionDisplay } from "@/lib/learner-experience/todayPresentation";
 
 const mockRequireRole = vi.hoisted(() => vi.fn());
 const mockStudentFindUnique = vi.hoisted(() => vi.fn());
@@ -166,6 +167,28 @@ describe("student today layered school day", () => {
       title: "Ratios in Market Prices",
     });
     expect(body.todayFocus.primaryHref).toBe("/student/lessons/content-1");
+  });
+
+  const slot = (id: string, periodLabel: string, subject: string, startTime: string | null, endTime: string | null) => ({ id, classId: "class-1", periodLabel, subject, startTime, endTime, teacherId: "teacher-mary", teacherName: "Mary Pewee", assignment: null });
+  const dayOf = (...periods: ReturnType<typeof slot>[]) => mockGetTimetableForStudent.mockResolvedValue({ configured: true, date: "2026-05-04", dayName: "Monday", periods });
+
+  it("passes over a break and a period without a lesson when it names the next lesson", async () => {
+    mockScheduledWorkFindMany.mockResolvedValueOnce([scheduledWork({ startTime: null, endTime: null })]).mockResolvedValueOnce([]);
+    dayOf(slot("a", "Morning Assembly", "ENGLISH", null, null), slot("b", "Period 1", "ENGLISH", null, null), slot("c", "Period 2", "MATH", null, null));
+    const { GET } = await import("@/app/api/student/today/route");
+    const body = await (await GET()).json();
+    expect(body.todayFocus).toMatchObject({ primaryHref: "/student/lessons/content-1", currentOrNext: "Ratios in Market Prices" });
+  });
+
+  it("never names a finished lesson as the next one", async () => {
+    mockBuildLearningIntelligence.mockResolvedValue({ generatedAt: "2026-04-23T00:00:00.000Z", masteryBySubject: [], weaknesses: [], recommendedNextActions: [] });
+    mockScheduledWorkFindMany.mockResolvedValueOnce([scheduledWork({ progress: [{ startedAt: new Date(), completedAt: new Date() }] })]).mockResolvedValueOnce([]);
+    dayOf(slot("a", "Period 1", "MATH", "09:00", "09:45"), slot("b", "Period 2", "ENGLISH", "10:00", "10:45"));
+    const { GET } = await import("@/app/api/student/today/route");
+    const body = await (await GET()).json();
+    expect(body).toMatchObject({ completedCount: 1, currentItemId: null, nextItemId: null });
+    expect(body.todayFocus.currentOrNext).not.toBe("Ratios in Market Prices");
+    expect(nextActionDisplay({ state: "ready", data: { available: false } }, { state: "ready", data: body })).toMatchObject({ state: "empty", message: expect.stringContaining("You finished the lessons set for today") });
   });
 
   it("does not crash when a timetable period is missing teacher details", async () => {
