@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-administrator; rationale=lists the notices sent to people of the caller's own school, without technical errors or account ids
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";

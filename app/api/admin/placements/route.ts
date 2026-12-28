@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-administrator; rationale=lists placement results of the caller's own school; only a platform administrator may name another school
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
