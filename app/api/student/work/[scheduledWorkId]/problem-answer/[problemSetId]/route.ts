@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 // route-policy: auth=session; scope=tenant; authority=enrollment-and-release-policy; rationale=answer access requires enrollment and explicit server release state
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { mayReleaseStudentAnswer, type StudentAnswerReleasePolicy } from "@/lib/learning-authority/answerRelease";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 
@@ -19,7 +20,7 @@ export async function GET(
 
     const student = await prisma.student.findFirst({
       where: { userId: user.id, user: { schoolId: user.schoolId ?? null } },
-      select: { id: true },
+      select: { id: true, currentGrade: true },
     });
     if (!student) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -29,7 +30,7 @@ export async function GET(
         bundleId: true, bundleVersion: true, bundleContentHash: true,
         itemId: true, itemVersion: true, itemKind: true,
         classId: true,
-        content: { select: { payload: true, status: true } },
+        content: { select: { payload: true, status: true, grade: true } },
         class: { select: { schoolId: true } },
         progress: {
           where: { studentId: user.id },
@@ -46,6 +47,8 @@ export async function GET(
     if (sw.class.schoolId !== user.schoolId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    if (!demoGradeAllows(sw.class.schoolId, student.currentGrade, sw.content.grade)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const enrollment = await prisma.enrollment.findUnique({
       where: { studentId_classId: { studentId: student.id, classId: sw.classId } },

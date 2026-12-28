@@ -4,6 +4,7 @@ import "@/components/student/StudentHome.css";
 
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeAllowsClass } from "@/lib/demo/gradeRule";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 
@@ -15,6 +16,7 @@ export default async function StudentAssignmentPage({ params }: { params: { id: 
     where: { userId: user.id },
     select: {
       id: true,
+      currentGrade: true,
       enrollments: { select: { classId: true } },
     },
   });
@@ -29,6 +31,7 @@ export default async function StudentAssignmentPage({ params }: { params: { id: 
         select: {
           id: true,
           schoolId: true,
+          gradeLevel: true,
           name: true,
         },
       },
@@ -49,7 +52,7 @@ export default async function StudentAssignmentPage({ params }: { params: { id: 
       },
     },
   });
-  if (!assignment) {
+  if (!assignment || !demoGradeAllowsClass(assignment.Class.schoolId, student.currentGrade, assignment.Class.gradeLevel)) {
     redirect("/assignments");
   }
 

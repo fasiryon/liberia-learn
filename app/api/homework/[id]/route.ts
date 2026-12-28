@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 import { HOMEWORK_MARKED, recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 import { submissionForPupil } from "@/lib/homework/reviewedScore";
 
@@ -25,7 +26,7 @@ export async function GET(
     }
 
     const homework = await prisma.homework.findFirst({
-      where: { id: params.id, Class: { schoolId: user.schoolId, enrollments: { some: { studentId: student.id } } } },
+      where: { id: params.id, Class: { ...demoGradeClasses(user.schoolId, student.currentGrade), schoolId: user.schoolId, enrollments: { some: { studentId: student.id } } } },
       include: {
         Class: {
           include: { School: true },
@@ -120,12 +121,12 @@ export async function POST(
       return NextResponse.json({ error: "Not enrolled in this class" }, { status: 403 });
     }
 
-    const saved = await recordHomeworkSubmission({ homeworkId: params.id, studentId: student.id, answers: body.answers });
+    const saved = await recordHomeworkSubmission({ homeworkId: params.id, studentId: student.id, pupil: { schoolId: user.schoolId, currentGrade: student.currentGrade }, answers: body.answers });
     if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
     return NextResponse.json({ success: true, submission: submissionForPupil(saved.submission) });
   } catch (err: any) {
-    if (err?.status === 401 || err?.status === 403) {
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Internal error" }, { status: 500 });

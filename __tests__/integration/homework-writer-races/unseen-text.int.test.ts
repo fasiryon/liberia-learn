@@ -47,7 +47,7 @@ describe.skipIf(!admitted)("a grade belongs to the text the teacher read (HR-1)"
   /** At the hand-in time of the old text when `writtenAt` is given: a device sends its own time. */
   const studentReplaces = async (writtenAt?: Date) => {
     const { recordStudentSubmission } = await import("@/lib/assignments/recordSubmission");
-    expect((await recordStudentSubmission({ user: { id: "student-A", schoolId: "school-A" }, ...key, content: "Text the teacher never saw", writtenAt })).ok).toBe(true);
+    expect((await recordStudentSubmission({ user: { id: "student-A", schoolId: "school-A" }, ...key, currentGrade: null, content: "Text the teacher never saw", writtenAt })).ok).toBe(true);
   };
   const request = (method: string, body: object) => new NextRequest("http://localhost/x", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seenWork: assignmentWork({ turnedInAt: read, content: "Text the teacher read" }), ...body }) });
   const routes: [string, () => Promise<Response>][] = [
@@ -78,7 +78,7 @@ describe.skipIf(!admitted)("a grade belongs to the text the teacher read (HR-1)"
   describe("homework questions", () => {
     const answers = ["The answers the teacher read"], replaced = ["Answers the teacher never saw"];
     const key = { homeworkId: "homework", studentId: "profile-A" }, seenWork = homeworkWork({ submittedAt: read, answers });
-    const hand = async (value: string[], writtenAt?: Date) => (await import("@/lib/homework/recordSubmission")).recordHomeworkSubmission({ ...key, answers: value, writtenAt });
+    const hand = async (value: string[], writtenAt?: Date) => (await import("@/lib/homework/recordSubmission")).recordHomeworkSubmission({ ...key, pupil: { schoolId: "school-A", currentGrade: null }, answers: value, writtenAt });
     const start = (extra: object = {}) => db.homeworkSubmission.create({ data: { id: "sent", ...key, answers, submittedAt: read, aiScore: 90, aiFeedback: { feedback: "For the old answers" }, ...extra } });
     const ungraded = () => db.homeworkSubmission.update({ where: { id: "sent" }, data: { aiScore: null, aiFeedback: Prisma.DbNull } });
     const says = (overallScore: number) => ({ content: JSON.stringify({ overallScore, overallFeedback: "ok", questions: [] }) });

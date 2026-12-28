@@ -17,6 +17,11 @@ export function demoGradeAllows(schoolId: string | null | undefined, currentGrad
   const limit = demoGradeLimit(schoolId, currentGrade);
   return limit === null || grade === limit;
 }
+/** For a direct link to class work: the class is of the pupil's own grade, or of no set grade. */
+export function demoGradeAllowsClass(schoolId: string | null | undefined, currentGrade: number | null | undefined, gradeLevel: number | null | undefined): boolean {
+  const limit = demoGradeLimit(schoolId, currentGrade);
+  return limit === null || gradeLevel == null || gradeLevel === limit;
+}
 /** For lists of class work: the classes of the pupil's own grade, or of no set grade. Empty when there is no limit. */
 export function demoGradeClasses(schoolId: string | null | undefined, currentGrade: number | null | undefined) {
   const limit = demoGradeLimit(schoolId, currentGrade);

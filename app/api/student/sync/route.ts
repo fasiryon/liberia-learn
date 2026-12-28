@@ -11,6 +11,7 @@ import { logAudit } from "@/lib/audit";
 import { recordHomeworkSubmission } from "@/lib/homework/recordSubmission";
 import { recordMetricEvent } from "@/lib/metrics/events";
 import { logLearningEvent } from "@/lib/events/logLearningEvent";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 import { recordStudentSubmission } from "@/lib/assignments/recordSubmission";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 import {
@@ -551,7 +552,7 @@ export async function POST(req: NextRequest) {
             results.push({ opId: opKey, entity, status: "rejected", resolutionHint: "invalid_assignment_submission" });
             continue;
           }
-          const student = await prisma.student.findUnique({ where: { userId: user.id }, select: { id: true } });
+          const student = await prisma.student.findUnique({ where: { userId: user.id }, select: { id: true, currentGrade: true } });
           const assignmentModel = (prisma as typeof prisma & { assignment?: { findUnique?: (args: unknown) => Promise<any> } }).assignment;
           if (!student || !assignmentModel?.findUnique) {
             skipped++;
@@ -587,6 +588,7 @@ export async function POST(req: NextRequest) {
             user,
             assignmentId,
             studentId: student.id,
+            currentGrade: student.currentGrade,
             content,
             writtenAt: clientTime ? new Date(clientTime) : undefined,
           });
@@ -784,14 +786,15 @@ export async function POST(req: NextRequest) {
           const studentModel = (prisma as typeof prisma & {
             student?: { findUnique?: (args: unknown) => Promise<any> };
           }).student;
-          let homeworkStudentId: string | null = null;
+          let homeworkStudentId: string | null = null, homeworkGrade: number | null = null;
           if (homeworkModel?.findFirst && studentModel?.findUnique) {
-            const profile = await studentModel.findUnique({ where: { userId: user.id }, select: { id: true } });
+            const profile = await studentModel.findUnique({ where: { userId: user.id }, select: { id: true, currentGrade: true } });
             homeworkStudentId = profile?.id ?? null;
+            homeworkGrade = profile?.currentGrade ?? null;
             const homework = await homeworkModel.findFirst({
               where: {
                 id: homeworkId,
-                Class: { schoolId: user.schoolId, enrollments: { some: { studentId: profile?.id ?? "__missing__" } } },
+                Class: { ...demoGradeClasses(user.schoolId, homeworkGrade), schoolId: user.schoolId, enrollments: { some: { studentId: profile?.id ?? "__missing__" } } },
               },
               select: { id: true },
             });
@@ -837,7 +840,7 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          const saved = await recordHomeworkSubmission({ homeworkId, studentId: persistedHomeworkStudentId, answers, writtenAt: new Date(clientTime) });
+          const saved = await recordHomeworkSubmission({ homeworkId, studentId: persistedHomeworkStudentId, pupil: { schoolId: user.schoolId, currentGrade: homeworkGrade }, answers, writtenAt: new Date(clientTime) });
 
           if (saved.ok === false) {
             const resolutionHint = saved.refusal === "marked" ? "submission_graded_server_wins" : "submission_last_write_wins_by_timestamp";
