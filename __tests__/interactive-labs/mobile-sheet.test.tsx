@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { hydropowerDefinition } from "@/lib/interactive-labs/v2/definitions/hydropower";
 import { initializeLab } from "@/lib/interactive-labs/v2/kernel";
-import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/RegistryLabPlayer";
+import { LabPlayer } from "@/components/interactive-labs/v2/LabPlayer";
 import { dragSnap, nextSnap } from "@/components/interactive-labs/v2/MobileSheet";
 
 let matches = false;
@@ -26,7 +26,7 @@ describe("mobile bottom sheet", () => {
   afterEach(() => { if (!host) return; act(() => root.unmount()); host.remove(); host = undefined as unknown as HTMLDivElement; });
   const mount = () => {
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    act(() => root.render(<RegistryLabPlayer labId={hydropowerDefinition.id} override="FALLBACK_2D" reviewPreview={{ initialState: initializeLab(hydropowerDefinition) }} />));
+    act(() => root.render(<LabPlayer definition={hydropowerDefinition} override="FALLBACK_2D" reviewPreview={{ initialState: initializeLab(hydropowerDefinition) }} />));
   };
 
   it("on a phone in portrait, the peek states the task, the HUD quantities and the latest causal line; the body is hidden", () => {

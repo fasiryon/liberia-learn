@@ -27,7 +27,7 @@ export function initialFidelityState(spec: HighFidelitySpec): FidelityState {
     inspectedComponentId: null,
     guidedStepIndex: 0,
     hiddenFlowIds: spec.flows.filter((flow) => !flow.visibleByDefault).map((flow) => flow.id),
-    ...(spec.turns ? { turns: { played: [], stops: 0 } } : {}),
+    ...(spec.turns ? { turns: { played: [], stops: 0, stopped: [] } } : {}),
   };
 }
 
@@ -228,14 +228,14 @@ function applyFidelityAction(spec: HighFidelitySpec, state: FidelityState, actio
     case "toggle-flow":
       return { ...state, hiddenFlowIds: toggle(state.hiddenFlowIds, action.flowId) };
     case "finish-turn": {
-      const played = playedTurns(state), stops = state.turns?.stops ?? 0;
-      if (deriveSimulation(spec, state).quantities[spec.turns!.overloadQuantityId] === 1) return { ...state, turns: { played: [...played], stops: Math.min(MAX_STOPS, stops + 1) } };
-      return { ...state, variables: { ...state.variables, ...spec.turns!.nextTurn }, turns: { played: [...played, { ...state.variables }], stops } };
+      const played = [...playedTurns(state)], stops = state.turns?.stops ?? 0, stopped = state.turns?.stopped ?? [], plan = { ...state.variables };
+      if (deriveSimulation(spec, state).quantities[spec.turns!.overloadQuantityId] === 1) return { ...state, variables: { ...plan, ...spec.turns!.afterStop }, turns: { played, stops: Math.min(MAX_STOPS, stops + 1), stopped: [...stopped, { turn: played.length, plan }].slice(-KEPT_STOPS) } };
+      return { ...state, variables: { ...plan, ...spec.turns!.nextTurn }, turns: { played: [...played, plan], stops, stopped } };
     }
   }
 }
 
-const MAX_STOPS = 999;
+const MAX_STOPS = 999, KEPT_STOPS = 20;
 const EMPTY_SIMULATION: SimulationOutput = Object.freeze({ quantities: {}, flows: {}, componentStates: {}, explanation: [] }) as SimulationOutput;
 
 /** Runs the simulation rule layer. The renderer never computes consequences itself. */
@@ -288,18 +288,22 @@ export function evaluateFidelityCheck(spec: HighFidelitySpec, state: FidelitySta
   }
 }
 
-/** Every kept turn must be a plan the learner could have finished at that point of the year. */
+/** Every kept turn must be a plan the learner could have finished at that point, and every kept stop one that asked too much there. */
 function validTurns(spec: HighFidelitySpec, state: FidelityState): boolean {
   if (!spec.turns) return state.turns === undefined;
   const turns = state.turns;
   if (!turns || !Array.isArray(turns.played) || turns.played.length > spec.turns.count || !Number.isInteger(turns.stops) || turns.stops < 0 || turns.stops > MAX_STOPS) return false;
+  if (!Array.isArray(turns.stopped) || turns.stopped.length !== Math.min(KEPT_STOPS, turns.stops)) return false;
   const ids = spec.variables.map((variable) => variable.id).sort().join("|");
-  return turns.played.every((plan, index) => {
+  const fits = (plan: Record<string, number>, turn: number, stops: boolean) => {
     if (!plan || typeof plan !== "object" || Object.keys(plan).sort().join("|") !== ids) return false;
-    const before = turns.played.slice(0, index);
+    const before = turns.played.slice(0, turn);
     return spec.variables.every((variable) => validateVariableValue(variable, plan[variable.id]).ok) && (spec.validateVariables?.(plan, before).ok ?? true)
-      && (spec.turns!.blocker?.(plan) ?? null) === null && spec.simulation?.evaluate({ variables: plan, placements: state.placements ?? {}, turns: before }).quantities[spec.turns!.overloadQuantityId] !== 1;
-  });
+      && (spec.turns!.blocker?.(plan) ?? null) === null && (spec.simulation?.evaluate({ variables: plan, placements: state.placements ?? {}, turns: before }).quantities[spec.turns!.overloadQuantityId] === 1) === stops;
+  };
+  // A stop belongs to a turn that has been reached, and they are in the order in which they happened.
+  return turns.played.every((plan, index) => fits(plan, index, false)) && turns.stopped.every((stop, index) => !!stop && Number.isInteger(stop.turn)
+    && stop.turn >= (index ? turns.stopped[index - 1].turn : 0) && stop.turn <= turns.played.length && stop.turn < spec.turns!.count && fits(stop.plan, stop.turn, true));
 }
 
 /** Structural validation for restored checkpoints: a corrupt or tampered fidelity slice is rejected, not repaired. */

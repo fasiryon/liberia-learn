@@ -12,6 +12,7 @@ describe("keyboard walkthroughs", () => {
     it(`${walkthrough.labId}: every pressed control exists and the start scenario is registered`, () => {
       const definition = getInteractiveLabDefinition(walkthrough.labId)!;
       const spec = definition.fidelity!;
+      if (spec.turns) return; // Its own panel: control-room.test.tsx presses every step of this walkthrough.
       expect(getLabReviewScenarioSet(walkthrough.labId)?.scenarios.some((scenario) => scenario.id === walkthrough.scenario)).toBe(true);
       const names = new Set<string>([
         ...FIXED_UI,

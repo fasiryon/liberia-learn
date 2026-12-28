@@ -7,7 +7,7 @@ import { ExperienceLinkError, isLinkStudentVisible, validateExperienceLink } fro
 
 const BASE = "/lab-review/experience";
 const context: LabLaunchContext = { v: 1, labId: "mount-coffee-hydropower", linkId: link.linkId, origin: { experienceId: lesson.id, experienceVersion: lesson.version, sceneId: "lab", objectiveIds: link.objectiveIds, activityId: lesson.id } };
-const observation: LabReturnObservation = { labId: "mount-coffee-hydropower", labVersion: "1.1.0", linkId: link.linkId, completedCheckIds: ["trace-water"], totalChecks: 5, tripObserved: true, resetObserved: true, finalProfile: "LOW", minutesInLab: 7, exit: "RETURNED_EARLY" };
+const observation: LabReturnObservation = { labId: "mount-coffee-hydropower", labVersion: "2.0.0", linkId: link.linkId, completedCheckIds: ["whole-year"], totalChecks: 1, tripObserved: true, resetObserved: true, finalProfile: "LOW", minutesInLab: 7, exit: "RETURNED_EARLY" };
 
 function query(href: string) {
   return Object.fromEntries(new URL(href, "http://x").searchParams.entries());

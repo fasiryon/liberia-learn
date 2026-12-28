@@ -2,6 +2,7 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
 import { LAB_LOADERS, type LabLoader } from "@/lib/interactive-labs/v2/labLoaders";
+import { OWN_PARTS } from "./ownParts";
 import { LabPlayer, type LabPlayerProps } from "./LabPlayer";
 
 const NotAvailable = () => <p className="p-6">This lab is not available.</p>;
@@ -18,13 +19,13 @@ class LabFileBoundary extends Component<{ children: ReactNode }, { failed: boole
   }
 }
 
-type PlayerProps = Omit<LabPlayerProps, "definition" | "tools">;
-const withOneLab = (load: LabLoader) => lazy(async () => {
-  const definition = await loadChunkWithRetry(load);
+type PlayerProps = Omit<LabPlayerProps, "definition" | "tools" | "own">;
+const withOneLab = (id: string, load: LabLoader) => lazy(async () => {
+  const [definition, own] = await Promise.all([loadChunkWithRetry(load), Object.hasOwn(OWN_PARTS, id) ? loadChunkWithRetry(OWN_PARTS[id]) : undefined]);
   const tools = definition.fidelity?.learningTools ? (await loadChunkWithRetry(() => import("./LearningTools"))).LearningTools : undefined;
-  return { default: function OneLab(props: PlayerProps) { return <LabPlayer definition={definition} tools={tools} {...props} />; } };
+  return { default: function OneLab(props: PlayerProps) { return <LabPlayer definition={definition} tools={tools} own={own} {...props} />; } };
 });
-const PLAYERS: Readonly<Record<string, ComponentType<PlayerProps>>> = Object.fromEntries(Object.entries(LAB_LOADERS).map(([id, load]) => [id, withOneLab(load)]));
+const PLAYERS: Readonly<Record<string, ComponentType<PlayerProps>>> = Object.fromEntries(Object.entries(LAB_LOADERS).map(([id, load]) => [id, withOneLab(id, load)]));
 
 /**
  * The player for one lab. A pupil downloads the shared player and the file group of the lab that is opened. Labs written in

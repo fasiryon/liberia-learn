@@ -3,6 +3,7 @@
 import { CIRCUIT_LAB_ID } from "../definitions/circuit";
 import { HEART_G4_REVIEW_SCENARIOS, HEART_G9_REVIEW_SCENARIOS } from "./heartScenarios";
 import { HYDROPOWER_LAB_ID } from "../definitions/hydropower";
+import { CONTROL_ROOM_REVIEW_SCENARIOS } from "./controlRoomScenarios";
 import { SOLIDS_LAB_ID, SOLIDS_LAB_VERSION } from "../definitions/solids";
 import type { InteractiveLabDefinition, LabAction, LabState } from "../types";
 import { LAB_REVIEW_SCENARIO_VERSION, type LabReviewScenario, type LabReviewScenarioSet } from "./scenarios";
@@ -83,6 +84,7 @@ const unit3Parts: LabAction[] = [
 const traceHydro: LabAction[] = ["headpond", "intake-1", "penstock-1", "turbine-1", "tailrace-1", "river-downstream"].map((nodeId) => ({ type: "trace-node", flowId: "water-u1", nodeId }));
 const hydroScenario = (id: string, title: string, stage: LabReviewScenario["stage"], storyboardScene: string, actions: LabAction[], motion = false): LabReviewScenario => ({ id, title, stage, storyboardScene, actions, ...(motion ? { motion: { frames: 10, intervalMs: 90 } } : {}) });
 
+/** Version 1.1.0, whose parts the simple and flat pictures of the Control Room still use. The registered set is the Control Room's. */
 export const HYDROPOWER_REVIEW_SCENARIOS: LabReviewScenarioSet = {
   scenarioVersion: LAB_REVIEW_SCENARIO_VERSION,
   labId: HYDROPOWER_LAB_ID,
@@ -137,7 +139,7 @@ export const HYDROPOWER_REVIEW_SCENARIOS: LabReviewScenarioSet = {
 export const LAB_REVIEW_SCENARIO_SETS: Readonly<Record<string, LabReviewScenarioSet>> = Object.freeze({
   [SOLIDS_REVIEW_SCENARIOS.labId]: SOLIDS_REVIEW_SCENARIOS,
   [CIRCUIT_REVIEW_SCENARIOS.labId]: CIRCUIT_REVIEW_SCENARIOS,
-  [HYDROPOWER_REVIEW_SCENARIOS.labId]: HYDROPOWER_REVIEW_SCENARIOS,
+  [CONTROL_ROOM_REVIEW_SCENARIOS.labId]: CONTROL_ROOM_REVIEW_SCENARIOS,
   [HEART_G9_REVIEW_SCENARIOS.labId]: HEART_G9_REVIEW_SCENARIOS,
   [HEART_G4_REVIEW_SCENARIOS.labId]: HEART_G4_REVIEW_SCENARIOS,
 });

@@ -5,6 +5,7 @@ import { initializeLab, acceptLabAction } from "@/lib/interactive-labs/v2/kernel
 import { recallPerformanceDowngrade, recallProfile, readDeviceHints, rememberPerformanceDowngrade, rememberProfile, resolveInitialProfile, upgradeEligibility, upgradeTarget } from "@/lib/interactive-labs/v2/capabilities";
 import { downgradeProfile } from "@/lib/interactive-labs/v2/fidelity/profiles";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
+import type { OwnLabParts } from "@/lib/interactive-labs/v2/ownParts";
 import type { CapabilityProfile, InteractiveLabDefinition, LabAction, LabState } from "@/lib/interactive-labs/v2/types";
 import { labCourseUnits } from "@/lib/learner-experience/labCourseUnits";
 import { Fallback2D } from "./Fallback2D";
@@ -89,10 +90,12 @@ function PartJob({ definition, state }: { definition: InteractiveLabDefinition<L
   return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] items-center border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
 }
 
-export type LabPlayerProps = { definition: InteractiveLabDefinition<LabState>; tools?: typeof LearningTools; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks;
+const asItIs = (state: LabState) => state;
+
+export type LabPlayerProps = { definition: InteractiveLabDefinition<LabState>; tools?: typeof LearningTools; own?: OwnLabParts; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks;
 
 /** The shared player. It is given one lab and knows no other, so no lab's words or shapes travel with it. */
-export function LabPlayer({ definition, tools, override, reviewPreview, internalPreview, onStateChange, initialState, onAction }: LabPlayerProps) {
+export function LabPlayer({ definition, tools, own, override, reviewPreview, internalPreview, onStateChange, initialState, onAction }: LabPlayerProps) {
   const [state, setState] = useState<LabState>(() => reviewPreview ? structuredClone(reviewPreview.initialState) : initialState ? structuredClone(initialState) : initializeLab(definition));
   const [profile, setProfile] = useState<CapabilityProfile>(() => override ?? "LOW");
   const manualProfileChoice = useRef(false);
@@ -118,12 +121,13 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
   // A performance downgrade in this session, or remembered from an earlier one, blocks every later auto-upgrade.
   const performanceDowngraded = useRef(false);
   const canUpgrade = !reviewPreview && override === undefined && !manualProfileChoice.current && !performanceDowngraded.current && profile === "LOW" && upgradeEligibility(deviceHints) && !recallPerformanceDowngrade(getProfileStorage());
-  const [intro, setIntro] = useState(!reviewPreview && !initialState);
+  const [intro, setIntro] = useState(!reviewPreview && !initialState && !own);
   // R3 interaction P1: restarting wipes progress, so it asks once inline (no browser dialog) and never reads as "Reset plant".
   const [confirmRestart, setConfirmRestart] = useState(false);
   const checks = useMemo(() => definition.checks ?? [], [definition]);
   // The newest state, ahead of the next render. Only `commit` changes it, so two quick actions build on each other.
   const latest = useRef(state);
+  const useShown = own?.useShown ?? asItIs, showing = useShown(state);
   useEffect(() => {
     if (reviewPreview && typeof window !== "undefined") {
       const reviewWindow = window as Window & { __labReviewStateRevision?: number };
@@ -209,6 +213,7 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
   const progress = Math.round(state.completedChecks.length / Math.max(checks.length, 1) * 100);
   const traceFlowId = activeCheck?.fidelity?.kind === "trace-path" ? activeCheck.fidelity.flowId : null;
   const onPick = (pick: ScenePick) => {
+    if (showing !== state) return;
     if (pick.kind !== "node" && definition.fidelity?.componentAction && state.fidelity) {
       const action = definition.fidelity.componentAction(pick.item.id, state.fidelity.variables);
       if (action) { dispatch(action); return; }
@@ -255,16 +260,40 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
 
   if (intro) return <section className="mx-auto max-w-5xl rounded-3xl bg-slate-950 p-8 text-white shadow-2xl"><p className="text-sm font-semibold uppercase tracking-[.2em] text-cyan-300">Interactive lab</p><h1 className="mt-3 text-3xl font-bold">{definition.title ?? "Interactive lab"}</h1><p className="mt-4 max-w-2xl text-slate-300">{definition.summary ?? "Use the scene to complete the checks."}</p><button type="button" onClick={() => setIntro(false)} className="mt-7 rounded-full bg-cyan-300 px-6 py-3 font-bold text-slate-950">Start exploring</button></section>;
 
+  const quality = (
+    <>
+      <label className="sr-only" htmlFor="profile">Visual quality</label>
+          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option value="HIGH">Best picture</option><option value="STANDARD">Good picture</option><option value="LOW">Simple picture</option><option value="FALLBACK_2D">Flat picture</option></select>
+    </>
+  );
+  const pause = labMoves(definition) && !prefersReducedMotion && <button type="button" onClick={() => setPaused((value) => !value)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{paused ? "Play" : "Pause"}</button>;
+  const restart = confirmRestart
+      ? <>
+          <button type="button" onClick={() => { setConfirmRestart(false); dispatch({ type: "reset" }); }} className="min-h-11 rounded-full border border-red-300 bg-red-700 px-4 py-2 text-sm font-bold text-white">Yes, restart the lab</button>
+          <button type="button" onClick={() => setConfirmRestart(false)} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm">Keep my progress</button>
+        </>
+      : <button type="button" disabled={!!definition.fidelity?.independentAssessment && state.mode === "ASSESSMENT"} onClick={() => setConfirmRestart(true)} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Restart lab (clears progress)</button>;
+  const picture = profile === "FALLBACK_2D"
+    ? <Fallback2D definition={definition} state={showing} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
+    : <SceneLoadBoundary key={profile} onError={onRendererLoadError} fallback={<Fallback2D definition={definition} state={showing} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}>
+        <ScanGate key={profile} spec={definition.fidelity} detail={profile}>{profile === "HIGH" || profile === "STANDARD"
+          ? own ? <own.Scene state={state} profile={profile} reducedMotion={reducedMotion} dispatch={dispatch} onReady={onSceneReady} onDowngrade={onDowngrade} /> : <ThreeScene definition={definition} state={showing} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} cameraLeg={cameraLeg} recenter={recenter} initialPose={cameraPose.current} onPoseChange={onPoseChange} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
+          : <WebGLScene definition={definition} state={showing} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} railActive={!!rail} recenter={recenter} initialPose={cameraPose.current} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}
+      </ScanGate></SceneLoadBoundary>;
+  const veil = profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={showing} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>;
+
+  // RX-010: the lab places the player's own pieces. Everything they do stays here.
+  if (own) return (
+    <section data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-7xl">
+      <own.Frame state={state} dispatch={dispatch} reducedMotion={reducedMotion} title={definition.title ?? definition.id} notice={notice} scene={<>{picture}{veil}</>} quality={quality} pause={pause} restart={restart} />
+    </section>
+  );
+
   const controlsBody = (
     <>
       <LabControlPanel definition={definition} state={state} activeCheck={activeCheck} dispatch={dispatch} onStartRail={startRail} tools={tools} />
       <div className="mt-8 flex gap-2">
-        {confirmRestart
-          ? <>
-              <button type="button" onClick={() => { setConfirmRestart(false); dispatch({ type: "reset" }); }} className="min-h-11 rounded-full border border-red-300 bg-red-700 px-4 py-2 text-sm font-bold text-white">Yes, restart the lab</button>
-              <button type="button" onClick={() => setConfirmRestart(false)} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm">Keep my progress</button>
-            </>
-          : <button type="button" disabled={!!definition.fidelity?.independentAssessment && state.mode === "ASSESSMENT"} onClick={() => setConfirmRestart(true)} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Restart lab (clears progress)</button>}
+        {restart}
         {definition.scene.objects.length > 0 && <button type="button" onClick={() => dispatch({ type: "focus", objectId: state.selectedObjectId ?? definition.scene.objects[0].id })} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm">Focus</button>}
       </div>
     </>
@@ -276,8 +305,7 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
         <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {labCourseUnits(definition.id)[0]?.grade ?? definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
         <div className="flex items-center gap-2 text-sm">
           <span>{progress}% complete</span>
-          <label className="sr-only" htmlFor="profile">Visual quality</label>
-          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option value="HIGH">Best picture</option><option value="STANDARD">Good picture</option><option value="LOW">Simple picture</option><option value="FALLBACK_2D">Flat picture</option></select>
+          {quality}
         </div>
       </div>
       {notice && <p role="status" className="border-b border-white/10 bg-amber-300/10 px-5 py-2 text-xs text-amber-100">{notice}</p>}
@@ -289,18 +317,12 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
           onBlur={(event) => { if (pendingControl && !event.currentTarget.contains(event.relatedTarget as Node | null)) setPendingControl(null); }}
           className={`relative min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
           {definition.fidelity?.environment === "SPECIMEN" && <PartJob definition={definition} state={state} />}
-          {profile === "FALLBACK_2D"
-            ? <Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
-            : <SceneLoadBoundary key={profile} onError={onRendererLoadError} fallback={<Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}>
-                <ScanGate key={profile} spec={definition.fidelity} detail={profile}>{profile === "HIGH" || profile === "STANDARD"
-                  ? <ThreeScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} cameraLeg={cameraLeg} recenter={recenter} initialPose={cameraPose.current} onPoseChange={onPoseChange} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
-                  : <WebGLScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} railActive={!!rail} recenter={recenter} initialPose={cameraPose.current} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}
-              </ScanGate></SceneLoadBoundary>}
+          {picture}
           <div className="absolute right-2 top-2 z-20 flex gap-2">
-            {labMoves(definition) && !prefersReducedMotion && <button type="button" onClick={() => setPaused((value) => !value)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{paused ? "Play" : "Pause"}</button>}
+            {pause}
             {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
           </div>
-          {profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>}
+          {veil}
           {rail && definition.fidelity && <CameraRailBar spec={definition.fidelity} position={rail} onNext={nextRailStop} onSkip={skipRail} />}
           <SceneHud definition={definition} state={state} dispatch={dispatch} />
           {pendingControl && <div data-lab-pending-control={pendingControl.componentId} className="flex flex-wrap items-center gap-2 border-t border-amber-200/40 bg-slate-900 px-3 py-2 text-sm text-white">

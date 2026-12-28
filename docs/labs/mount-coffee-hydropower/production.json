@@ -1,944 +1,129 @@
 {
   "recordVersion": "lab-production-record/1.0.0",
   "labId": "mount-coffee-hydropower",
-  "labVersion": "1.1.0",
+  "labVersion": "2.0.0",
   "tier": "HERO",
-  "tierReason": "The first complete hydropower lab is intended to set the subject benchmark and exercise all three production review rounds.",
+  "tierReason": "The owner chose this lab for the film and the Grade 9 demo. It replaces version 1.1.0 (record: production-1.1.0.json).",
   "status": "DRAFT",
   "authority": {
     "governedObjective": false,
     "objectiveIds": [
       "hydropower-cause-and-effect"
     ],
-    "note": "Curriculum alignment is PROPOSED, not governed. Every check remains RAW_OBSERVATION; fixture release binding does not approve or release this lab."
+    "note": "Course places are proposed, not governed. Finishing the year is a raw observation. The lab gives no mark and no approval."
   },
   "design": {
-    "pedagogyBrief": "docs/labs/mount-coffee-hydropower/design/01-PEDAGOGY_BRIEF.md",
-    "storyboard": "docs/labs/mount-coffee-hydropower/design/02-EXPERIENCE_STORYBOARD_AND_BENCHMARK.md",
-    "simulationSpec": "docs/labs/mount-coffee-hydropower/design/03-SIMULATION_SPEC.md",
-    "assetSpec": "docs/labs/mount-coffee-hydropower/design/04-ASSET_SPEC.md"
-  },
-  "benchmark": {
-    "references": [
-      {
-        "id": "REF-CIRCUIT-OVERVIEW",
-        "title": "Simple circuit overview",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/overview__HIGH__desktop.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      },
-      {
-        "id": "REF-CIRCUIT-CURRENT-MOTION",
-        "title": "Circuit current motion",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__HIGH__desktop__motion-sheet.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      },
-      {
-        "id": "REF-CIRCUIT-FALLBACK2D",
-        "title": "Circuit 2D fallback",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__FALLBACK_2D__desktop.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      },
-      {
-        "id": "REF-SOLIDS-EXPLODED-HIGH",
-        "title": "Solids exploded view",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      },
-      {
-        "id": "REF-SOLIDS-EXPLODED-LOW-MOBILE",
-        "title": "Solids exploded view, LOW mobile",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__LOW__mobile.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      },
-      {
-        "id": "REF-SOLIDS-PRISM-LOW-MOBILE",
-        "title": "Solids rebuilt prism, LOW mobile",
-        "source": "prior-lab",
-        "capture": "docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/prism-rebuilt__LOW__mobile.png",
-        "approval": "LiberiaLearn internal reference regenerated through documented capture tooling, not a historical smoke file. Source 8ca0dd9da09bf80f28a07796cc9f0f244ef48b8f; runs 37528777619 / 37528781631; provenance.json. SwiftShader composition/labels only."
-      }
-    ],
-    "qualities": [
-      {
-        "name": "Local relevance",
-        "description": "A legible Liberian run-of-river plant and local context.",
-        "referenceIds": [
-          "REF-CIRCUIT-OVERVIEW",
-          "REF-SOLIDS-EXPLODED-HIGH"
-        ],
-        "score": "BEATS",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-overview__HIGH__desktop.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/overview__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Cause-to-consequence legibility",
-        "description": "Water, generation and delivery changes are easy to follow.",
-        "referenceIds": [
-          "REF-CIRCUIT-CURRENT-MOTION"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-variable-dry-drop__HIGH__desktop__motion-sheet.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-shed-restore__HIGH__desktop__motion-sheet.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-overload-trip__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-shed-not-reset__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-challenge-reset-solved__HIGH__desktop.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__HIGH__desktop__motion-sheet.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Reach on LOW and FALLBACK_2D",
-        "description": "The causal scene and checks remain understandable on constrained profiles.",
-        "referenceIds": [
-          "REF-SOLIDS-EXPLODED-LOW-MOBILE",
-          "REF-CIRCUIT-FALLBACK2D"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-challenge-reset-solved__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-exploded-unit__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-overload-trip__FALLBACK_2D__desktop.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__FALLBACK_2D__desktop.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Cutaway and exploded clarity",
-        "description": "The unit 3 runner, shaft and generator are distinguishable.",
-        "referenceIds": [
-          "REF-SOLIDS-EXPLODED-HIGH"
-        ],
-        "score": "BELOW",
-        "evidence": "BELOW: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-exploded-unit__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-exploded-unit__LOW__mobile.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__LOW__mobile.png. Independent bounded design review; composition/labels and sampled transition arrangement only. Residual runner art/salience is BLOCKED on the asset track. Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Camera choreography",
-        "description": "Preset changes read as camera moves and frame the scene on portrait screens.",
-        "referenceIds": [
-          "REF-SOLIDS-EXPLODED-HIGH"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-exploded-unit__HIGH__desktop__motion-sheet.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop__motion-sheet.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Guided pacing and panel coherence",
-        "description": "The seven guided beats retain clear learner context.",
-        "referenceIds": [
-          "REF-CIRCUIT-CURRENT-MOTION",
-          "REF-SOLIDS-PRISM-LOW-MOBILE"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-cutaway-powerhouse__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-overload-trip__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-shed-not-reset__HIGH__desktop.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__HIGH__desktop__motion-sheet.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/prism-rebuilt__LOW__mobile.png. Independent bounded design review; composition/labels and sampled transition arrangement only. Changed guided beats only. Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Label legibility",
-        "description": "Part names remain readable without collisions.",
-        "referenceIds": [
-          "REF-CIRCUIT-OVERVIEW",
-          "REF-CIRCUIT-FALLBACK2D"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-cutaway-powerhouse__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-exploded-unit__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-cutaway-powerhouse__FALLBACK_2D__mobile.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/overview__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/current-starts__FALLBACK_2D__desktop.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Correct wow moment",
-        "description": "Dry-season scarcity and overload reveal a clear, scientifically bounded consequence.",
-        "referenceIds": [
-          "REF-SOLIDS-EXPLODED-HIGH"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-fault-overload-trip__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-challenge-reset-solved__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-variable-dry-drop__HIGH__desktop__motion-sheet.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop__motion-sheet.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      },
-      {
-        "name": "Scene readability",
-        "description": "Diorama context supports the process without obscuring the machine.",
-        "referenceIds": [
-          "REF-SOLIDS-EXPLODED-HIGH",
-          "REF-SOLIDS-PRISM-LOW-MOBILE"
-        ],
-        "score": "MATCHES",
-        "evidence": "MEETS: docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-challenge-reset-solved__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-challenge-reset-solved__LOW__mobile.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/hydro-cutaway-powerhouse__HIGH__desktop.png versus docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/cube-exploded__HIGH__desktop.png, docs/labs/mount-coffee-hydropower/evidence/stage-b-benchmark/prism-rebuilt__LOW__mobile.png. Independent bounded design review; composition/labels and sampled transition arrangement only.  Physical performance, visual fidelity and student engagement are UNVERIFIED."
-      }
-    ]
+    "pedagogyBrief": "docs/labs/mount-coffee-control-room/DESIGN.md",
+    "storyboard": "docs/labs/mount-coffee-control-room/DESIGN.md",
+    "simulationSpec": "docs/labs/mount-coffee-control-room/DESIGN.md",
+    "assetSpec": "docs/labs/mount-coffee-control-room/DESIGN.md"
   },
   "assets": [
     {
-      "id": "procedural-plant-and-waterway",
+      "id": "simple-and-flat-pictures",
       "componentIds": [
-        "headpond",
-        "dam",
-        "intake-1",
-        "penstock-1",
-        "tailrace",
-        "river-downstream",
-        "spillway-gate",
-        "powerhouse"
+        "*"
       ],
       "kind": "procedural",
       "license": "LiberiaLearn-original",
-      "provenance": "Hand-authored procedural primitives from the asset specification; no external geometry or textures.",
-      "bytes": 0,
-      "profiles": [
-        "HIGH",
-        "STANDARD",
-        "LOW",
-        "FALLBACK_2D"
-      ]
+      "provenance": "Parts of version 1.1.0, driven by the year."
     },
     {
-      "id": "procedural-machinery-and-grid",
+      "id": "ground-and-walls",
       "componentIds": [
-        "unit-1",
-        "unit-1-marker",
-        "unit-2",
-        "unit-2-marker",
-        "unit-3",
-        "unit-3-marker",
-        "unit-4",
-        "unit-4-marker",
-        "u3-runner",
-        "u3-shaft",
-        "u3-generator",
-        "switchyard",
-        "power-tower-1",
-        "power-tower-2",
-        "power-tower-3",
-        "city-hospital",
-        "hospital-sign",
-        "city-homes",
-        "city-shops",
-        "distance-break"
+        "valley-terrain"
       ],
-      "kind": "procedural",
-      "license": "LiberiaLearn-original",
-      "provenance": "Hand-authored primitive machinery, poles, city and place scale marker; internal unit 3 stack is builder merge from design/04-ASSET_SPEC.md.",
-      "bytes": 0,
+      "kind": "image",
+      "license": "CC0-1.0",
+      "provenance": "Poly Haven pictures, made smaller as WebP. Files: components/interactive-labs/v2/controlRoom/images/{concrete_c,concrete_n,concrete_r,dirt_c,dirt_n,dirt_r,land_c,land_n,land_r,plaster_c,plaster_n,plaster_r,zinc_c,zinc_n,zinc_r,leaf_c,rock_c}.webp.",
+      "bytes": 1918942,
       "profiles": [
         "HIGH",
-        "STANDARD",
-        "LOW",
-        "FALLBACK_2D"
-      ]
+        "STANDARD"
+      ],
+      "maxTexturePx": 1024
     },
     {
-      "id": "procedural-gauges-and-valley-decor",
+      "id": "trees-high",
       "componentIds": [
-        "gauge-seg-1",
-        "gauge-seg-2",
-        "gauge-seg-3",
-        "gauge-seg-4",
-        "demand-hospital",
-        "demand-homes",
-        "demand-shops",
-        "bank-lower",
-        "bank-upper",
-        "forest-1",
-        "forest-2",
-        "forest-3",
-        "forest-4",
-        "forest-5",
-        "forest-6"
+        "valley-trees"
       ],
-      "kind": "procedural",
-      "license": "LiberiaLearn-original",
-      "provenance": "Hand-authored gauge and scenery primitives; scenery is decorative and omitted at LOW.",
-      "bytes": 0,
+      "kind": "image",
+      "license": "CC0-1.0",
+      "provenance": "Poly Haven pictures, made smaller as WebP. Files: components/interactive-labs/v2/controlRoom/images/{island_tree_02,palm,pachira_aquatica_01}.webp.",
+      "bytes": 313908,
       "profiles": [
-        "HIGH",
-        "STANDARD",
-        "LOW",
-        "FALLBACK_2D"
-      ]
+        "HIGH"
+      ],
+      "maxTexturePx": 2048
+    },
+    {
+      "id": "trees-high-1024",
+      "componentIds": [
+        "valley-trees"
+      ],
+      "kind": "image",
+      "license": "CC0-1.0",
+      "provenance": "Poly Haven pictures, made smaller as WebP. Files: components/interactive-labs/v2/controlRoom/images/{island_tree_02,palm,pachira_aquatica_01}.webp. The same files, made 1,024 pixels wide on the device.",
+      "bytes": 313908,
+      "profiles": [
+        "STANDARD"
+      ],
+      "maxTexturePx": 1024
+    },
+    {
+      "id": "skies-high",
+      "componentIds": [
+        "valley-sky"
+      ],
+      "kind": "image",
+      "license": "CC0-1.0",
+      "provenance": "Poly Haven pictures, made smaller as WebP. Files: components/interactive-labs/v2/controlRoom/images/{sky_wet,sky_dry}.webp.",
+      "bytes": 221072,
+      "profiles": [
+        "HIGH"
+      ],
+      "maxTexturePx": 2048
+    },
+    {
+      "id": "skies-high-1024",
+      "componentIds": [
+        "valley-sky"
+      ],
+      "kind": "image",
+      "license": "CC0-1.0",
+      "provenance": "Poly Haven pictures, made smaller as WebP. Files: components/interactive-labs/v2/controlRoom/images/{sky_wet,sky_dry}.webp. The same files, made 1,024 pixels wide on the device.",
+      "bytes": 221072,
+      "profiles": [
+        "STANDARD"
+      ],
+      "maxTexturePx": 1024
     }
   ],
-  "rounds": [
-    {
-      "round": 1,
-      "label": "Round 1 partial with focused correction rechecks; overall OPEN",
-      "date": "2026-09-30",
-      "captures": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-stills/ (8 overview stills); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-perf/ (overview perf metadata); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-interaction-probe/ (overview probe); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-853dbc96-HIGH-desktop-stills/ through round-1-853dbc96-FALLBACK_2D-mobile-stills/ (184 full-matrix stills at checkpoint 853dbc96); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-8a5f2573-corrections/ (40 selected correction stills); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-cdf990e5-final-corrections/ (16 S7 and repair stills); artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-3fd19aee-repair-copy/ (8 repair-copy stills)",
-      "checkpoint": "3fd19aee",
-      "reviewers": [
-        "lab-visual-reviewer",
-        "lab-interaction-reviewer",
-        "lab-science-reviewer"
-      ],
-      "renderer": "Headless Chromium with SwiftShader software GL; valid for composition and labels only. Perf sign-off is invalid; no device/GPU performance claim.",
-      "findings": [
-        {
-          "id": "HYDRO-WATER-RETURN-001",
-          "severity": "P0",
-          "lens": "SCIENCE",
-          "summary": "Only Unit 1 appeared to return water through the tailrace, while explanatory copy said turbine water returns to the river.",
-          "status": "FIXED",
-          "resolution": "All four unit flows now pass through a tailrace node and end at the shared downstream river. The overview science reviewer confirmed all four paths return in WebGL and FALLBACK_2D.",
-          "commit": "e89075d3",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-stills/ (all four profiles, desktop/mobile)"
-        },
-        {
-          "id": "HYDRO-WEBGL-CITY-BLOCK-001",
-          "severity": "P1",
-          "lens": "VISUAL",
-          "summary": "An emissive city-load mesh and overlapping city structures appeared as a bright block at the WebGL scene's right edge.",
-          "status": "FIXED",
-          "resolution": "Reduced additive emissive wash and narrowed city-load meshes; the visual reviewer confirmed distinct city-side structures within scene bounds.",
-          "commit": "e89075d3",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-stills/ (HIGH/STANDARD/LOW, desktop/mobile)"
-        },
-        {
-          "id": "HYDRO-MOBILE-EXPLANATION-CUE-001",
-          "severity": "P1",
-          "lens": "VISUAL",
-          "summary": "The mobile explanation panel cut off text without signaling that more explanation was available.",
-          "status": "FIXED",
-          "resolution": "Added a visible scroll cue above the explanation. The visual reviewer confirmed discoverability in the mobile overview still; live scrolling remains untested.",
-          "commit": "e89075d3",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e89075d3-stills/hydro-overview__HIGH__mobile.png"
-        },
-        {
-          "id": "HYDRO-EXPLODED-FRAMING-001",
-          "severity": "P1",
-          "lens": "VISUAL",
-          "summary": "The desktop exploded Unit 3 stack clipped the generator and did not clearly show the runner.",
-          "status": "FIXED",
-          "resolution": "Added a wider exploded-bench camera preset. Reviewers confirm all three parts are separated and visible in the selected correction captures.",
-          "commit": "b06af4b2",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-8a5f2573-corrections/"
-        },
-        {
-          "id": "HYDRO-CHALLENGE-START-001",
-          "severity": "P1",
-          "lens": "INTERACTION",
-          "summary": "The seeded challenge-start state already satisfied the hospital-supply objective.",
-          "status": "FIXED",
-          "resolution": "Challenge start now keeps feeders on at dry flow with one unit, so the model truthfully reports an unmet state. Tests and all eight profile/viewport captures confirm this.",
-          "commit": "b06af4b2",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-8a5f2573-corrections/hydro-challenge-start__HIGH__mobile.png"
-        },
-        {
-          "id": "HYDRO-ASSESSMENT-ORDER-001",
-          "severity": "P2",
-          "lens": "INTERACTION",
-          "summary": "Assessment preview scenarios passed later checks out of order and showed stale feedback under a different active task.",
-          "status": "FIXED",
-          "resolution": "Seeded previews now complete preceding checks in order, leave the intended check active, clear old success feedback before repair, and use generic part instructions. Replay assertions and focused captures confirm the seeded states and wording; live assessment completion remains untested.",
-          "commit": "3fd19aee",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-3fd19aee-repair-copy/"
-        },
-        {
-          "id": "HYDRO-ENERGY-CHAIN-EVIDENCE-001",
-          "severity": "P1",
-          "lens": "SCIENCE",
-          "summary": "The S7 name-chain capture previously showed the Unit 3 machine task instead of the energy-chain task.",
-          "status": "FIXED",
-          "resolution": "S7 is now the seventh guided task, displays the energy-chain prompt, and places its explanation at the top of the panel. Science review accepted the explicit gravitational-potential and kinetic-energy wording.",
-          "commit": "cdf990e5",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-cdf990e5-final-corrections/"
-        },
-        {
-          "id": "HYDRO-FALLBACK-LABEL-EDGE-001",
-          "severity": "P2",
-          "lens": "VISUAL",
-          "summary": "Fallback 2D completed-assessment scene had clipped transmission pylons and crowded labels.",
-          "status": "OPEN",
-          "resolution": "SVG omits removed cutaway solids. The completed scenario resets to the valley camera; the latest 8-image profile/viewport capture shows pylon geometry fully in frame. Visual re-review says Intake, Unit 1/2 housing, Generator, and Switchyard labels remain crowded in the centered desktop scene. This P2 remains for label spacing only.",
-          "commit": "e09cb4ee",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-e09cb4ee-final-camera-fit/hydro-assessment-all-passed__FALLBACK_2D__desktop.png"
-        },
-        {
-          "id": "HYDRO-MOBILE-CUTAWAY-LABELS-001",
-          "severity": "P2",
-          "lens": "VISUAL",
-          "summary": "Peripheral scene labels were crowded around the LOW mobile powerhouse cutaway.",
-          "status": "FIXED",
-          "resolution": "The 56758033 full still matrix shows peripheral labels no longer crowded against the right edge; the primary river and machine labels remain readable.",
-          "commit": "a3426aba",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-56758033-stills-probe-perf/hydro-cutaway-powerhouse__LOW__mobile.png"
-        },
-        {
-          "id": "HYDRO-FLOOD-SPILLWAY-VISIBILITY-001",
-          "severity": "P1",
-          "lens": "SCIENCE",
-          "summary": "At 557 m³/s river input, the captured WebGL flood scene did not make the modeled 127 m³/s spillway consequence readily discernible in a paused reduced-motion still.",
-          "status": "FIXED",
-          "resolution": "The shared WebGL renderer draws process lines and static particle cues above solids, and the spillway follows the dam face in the active-water palette. Science review confirms the paused cue is visible in HIGH, STANDARD, and LOW; FALLBACK_2D also shows an unmistakable path and arrow. This proves state and placement, not animation.",
-          "commit": "a6caa9ad",
-          "verifiedOn": "artifacts/lab-review/mount-coffee-hydropower/1.0.0/round-1-a6caa9ad-spillway-cues/ (8 stills, four profiles, desktop/mobile; SwiftShader)"
-        },
-        {
-          "id": "HYDRO-FOUNDER-IMMERSION-001",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Founder hands-on review 2026-10-01 (live dev server, HIGH): impressive but reads as a 2D diagram, not an immersive 3D lab. Water is 1-px lines with sliding square dots; the scene is flat-shaded primitives with one light and no sky, haze or shadow; the camera is a narrow diorama (yaw ±1 rad, pitch -0.4..0.8); nearly every cause is driven from side-panel sliders rather than by acting on the plant.",
-          "status": "OPEN",
-          "resolution": "Founder chose three.js as the HIGH renderer (RX-005). The v1.1 pass added terrain, forest, sky, quantity-bound water surfaces, in-scene controls and a scene HUD. Round 3 design director (HYDRO-R3D-007): still OPEN, because the machine and city read as grey-box placeholders."
-        }
-      ]
-    },
-    {
-      "round": 2,
-      "label": "Round 2: visual + pedagogy review, fixes, CI-captured fix verification and interaction review; the founder latched-trip decision",
-      "date": "2026-10-02",
-      "captures": "GitHub Actions lab-review-capture.yml (SwiftShader): r2 inputs at 3fe1837a/6050f0f1; r2-fixes verification run 37059436767 at ad4f47cb (28 scenarios x 4 profiles x 2 viewports, 224/224 PASS, 8/8 walkthroughs); trip/reset run 37061766748 at b1df62a6; explanation-order run 37065728208 at 1ab0a316",
-      "checkpoint": "ad4f47cb",
-      "reviewers": [
-        "lab-visual-reviewer",
-        "lab-interaction-reviewer",
-        "lab-pedagogy-director"
-      ],
-      "renderer": "Headless Chromium on GitHub Actions with SwiftShader software GL; renderer identity enforced per still (three@186 / webgl-pass / svg). Composition, labels, layout and automation only; no performance claim.",
-      "findings": [
-        {
-          "id": "HYDRO-R2-V-INSIDE-UNIT-001",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "Unit 3 internals and generating units missing or vanishing in 3D (transparent sort plus depth-write).",
-          "status": "FIXED",
-          "resolution": "Near-opaque parts are drawn opaque; translucent parts never write depth.",
-          "commit": "7a409dfe",
-          "verifiedOn": "run 37059436767 cutaway/exploded stills; r3-final hydro-cutaway-powerhouse__HIGH__desktop.png"
-        },
-        {
-          "id": "HYDRO-R2-V-FEEDBACK-001",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "Trip and city feedback, and supply against demand, not readable in the scene.",
-          "status": "FIXED",
-          "resolution": "Scene HUD, trip banner and challenge status under the scene; larger city blocks.",
-          "commit": "0a409a6f",
-          "verifiedOn": "run 37059436767 and r3-final trip/challenge stills"
-        },
-        {
-          "id": "HYDRO-R2-V-MOBILE-001",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "Mobile 2D and LOW unreadable.",
-          "status": "FIXED",
-          "resolution": "Portrait horizontal-FOV fit, 2D label budget and LOW ground (R2); 2D phone framing and city labels completed in Round 3 (HYDRO-R3V-003).",
-          "commit": "7a409dfe, 22c5a2ed",
-          "verifiedOn": "r3-final hydro-guided-overload-beat__FALLBACK_2D__mobile.png"
-        },
-        {
-          "id": "HYDRO-R2-P-P0-1",
-          "severity": "P0",
-          "lens": "PEDAGOGY",
-          "summary": "Supply against demand not visible where the consequence happens.",
-          "status": "FIXED",
-          "resolution": "Scene HUD with Plant can make / City asks for / Spare on every profile.",
-          "commit": "0a409a6f",
-          "verifiedOn": "run 37059436767 stills"
-        },
-        {
-          "id": "HYDRO-R2-P-P1-1",
-          "severity": "P1",
-          "lens": "PEDAGOGY",
-          "summary": "Challenge solvable by shedding everything until the hospital is lit.",
-          "status": "FIXED",
-          "resolution": "Under-loaded challenge start, plus the founder decision of 2026-10-02: overload trips latch and only an explicit, validated Reset plant restores power.",
-          "commit": "4ccd8966, a91d3a80",
-          "verifiedOn": "hydropower-protection.test.ts; walkthroughs in run 37061766748"
-        },
-        {
-          "id": "HYDRO-R2-V-RIGHT-COLUMN-001",
-          "severity": "P1",
-          "lens": "VISUAL",
-          "summary": "Right column clips Next and challenge status.",
-          "status": "OPEN",
-          "resolution": "Reopened in Round 3 as HYDRO-R3D-005."
-        },
-        {
-          "id": "HYDRO-R3V-001",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "S2 'water starts' fixture showed a tripped plant.",
-          "status": "FIXED",
-          "resolution": "Fixture switches load off first; unit 1 generates through the turbine.",
-          "commit": "22c5a2ed",
-          "verifiedOn": "r3-final hydro-process-water-starts__LOW__desktop.png (22 MW, untripped, unit 1 turning)"
-        },
-        {
-          "id": "HYDRO-R3V-002",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "FALLBACK_2D city had no lit/dark state.",
-          "status": "FIXED",
-          "resolution": "Energised parts get a warm fill in 2D.",
-          "commit": "22c5a2ed",
-          "verifiedOn": "r3-final hydro-guided-overload-beat__FALLBACK_2D__mobile.png (lit homes warm, shops dark)"
-        },
-        {
-          "id": "HYDRO-R3V-003",
-          "severity": "P0",
-          "lens": "VISUAL",
-          "summary": "Phone-portrait 2D unreadable.",
-          "status": "FIXED",
-          "resolution": "Tighter near-square 2D window on phones; city preset re-centred.",
-          "commit": "22c5a2ed",
-          "verifiedOn": "r3-final hydro-guided-overload-beat__FALLBACK_2D__mobile.png"
-        },
-        {
-          "id": "HYDRO-R3I-001",
-          "severity": "P1",
-          "lens": "INTERACTION",
-          "summary": "Guided path hit the latched trip unannounced.",
-          "status": "FIXED",
-          "resolution": "Guided steps carry validated start states; the overload prompt names Reset plant.",
-          "commit": "22c5a2ed",
-          "verifiedOn": "hydropower-protection.test.ts"
-        },
-        {
-          "id": "HYDRO-R3I-003",
-          "severity": "P1",
-          "lens": "INTERACTION",
-          "summary": "A successful reset dropped keyboard focus without confirmation.",
-          "status": "FIXED",
-          "resolution": "A focused 'Plant reset: power restored' status.",
-          "commit": "22c5a2ed"
-        },
-        {
-          "id": "HYDRO-R3I-005",
-          "severity": "P1",
-          "lens": "INTERACTION",
-          "summary": "Focus indicator about 1.6:1 on lab buttons; none on 2D parts.",
-          "status": "FIXED",
-          "resolution": "Lab-scoped opaque ring with a halo; dark stroke on focused SVG parts; forced-colors fallback.",
-          "commit": "22c5a2ed"
-        }
-      ]
-    },
-    {
-      "round": 3,
-      "label": "Round 3: science, performance and design director on the final capture; product verdict DO_NOT_SHIP",
-      "date": "2026-10-03",
-      "captures": "artifacts/lab-review/mount-coffee-hydropower/1.1.0/ci-37073814606-<PROFILE>-r3-final/ (run 37073814606 at 8898c3ab, 32 scenarios x 4 profiles x desktop/mobile, 256/256 PASS incl. top-up run 37080819114); city-label follow-up run 37086350967 at 0a40f111",
-      "checkpoint": "8898c3ab",
-      "reviewers": [
-        "lab-design-director",
-        "lab-performance-reviewer",
-        "lab-science-reviewer"
-      ],
-      "renderer": "Headless Chromium on GitHub Actions with SwiftShader software GL; renderer identity enforced per still. Composition, labels and layout only. Draw counts are deterministic; timings are not valid for sign-off. Physical devices UNVERIFIED.",
-      "findings": [
-        {
-          "id": "HYDRO-R3S-001",
-          "severity": "P0",
-          "lens": "SCIENCE",
-          "summary": "max-served claimed 'the most load this supply can carry' with 20 MW spare.",
-          "status": "FIXED",
-          "resolution": "Claimed only while a block is still off; all-on states state the spare MW.",
-          "commit": "bcb40c42",
-          "verifiedOn": "hydropower-protection.test.ts 'never claims no further block fits'"
-        },
-        {
-          "id": "HYDRO-R3S-002",
-          "severity": "P0",
-          "lens": "SCIENCE",
-          "summary": "Bottle-cap analogy said a fuller stream turns the wheel faster (misconception 3).",
-          "status": "FIXED",
-          "resolution": "Bridges to the generator's steady speed.",
-          "commit": "bcb40c42",
-          "verifiedOn": "hydropower-protection.test.ts 'bottle-cap analogy'"
-        },
-        {
-          "id": "HYDRO-R3S-003",
-          "severity": "P1",
-          "lens": "SCIENCE",
-          "summary": "Latch stated as real-world fact; caveat hidden.",
-          "status": "FIXED",
-          "resolution": "'(simplified model)', 'In this model … here', automatic load-shedding mention; caveated line above safety.",
-          "commit": "bcb40c42"
-        },
-        {
-          "id": "HYDRO-R3S-004",
-          "severity": "P1",
-          "lens": "SCIENCE",
-          "summary": "Supply gauge length did not follow MW.",
-          "status": "FIXED",
-          "resolution": "componentStates.fill draws a left-anchored length.",
-          "commit": "bcb40c42"
-        },
-        {
-          "id": "HYDRO-R3P-001",
-          "severity": "P1",
-          "lens": "PERFORMANCE",
-          "summary": "Profile oscillation: a downgrade never blocked a re-upgrade.",
-          "status": "FIXED",
-          "resolution": "Remembered per runtime version; blocks auto-upgrade.",
-          "commit": "bcb40c42"
-        },
-        {
-          "id": "HYDRO-R3P-002",
-          "severity": "P1",
-          "lens": "PERFORMANCE",
-          "summary": "ThreeScene rebuilt the overlay DOM every rendered frame.",
-          "status": "FIXED",
-          "resolution": "At most every 120 ms or on a state change, with a trailing refresh.",
-          "commit": "bcb40c42"
-        },
-        {
-          "id": "HYDRO-R3P-003",
-          "severity": "P1",
-          "lens": "PERFORMANCE",
-          "summary": "HIGH/STANDARD draw planner does not match three.js renderer.info; shadow pass never measured.",
-          "status": "FIXED",
-          "resolution": "Planner parity including HIGH shadow pass proven in final runs; accounting only.",
-          "commit": "ae3a1ec05967fb249b3490f4d3598f7989640611",
-          "verifiedOn": "Final acceptance closure, REVIEW_LOG.md; runs37489886085/37489902558"
-        },
-        {
-          "id": "HYDRO-R3P-004",
-          "severity": "P1",
-          "lens": "PERFORMANCE",
-          "summary": "Budget baseline re-based without the required record.",
-          "status": "FIXED",
-          "resolution": "One dedicated baseline commit listing before and after for every lab.",
-          "commit": "8898c3ab"
-        },
-        {
-          "id": "HYDRO-R3P-005",
-          "severity": "P1",
-          "lens": "PERFORMANCE",
-          "summary": "Frame-monitor rAF never idled or paused.",
-          "status": "FIXED",
-          "resolution": "Scene activity/visibility pause and 30 fps cap tests accepted; device FPS unmeasured.",
-          "commit": "ae3a1ec05967fb249b3490f4d3598f7989640611",
-          "verifiedOn": "Final acceptance closure, REVIEW_LOG.md; runs37489886085/37489902558"
-        },
-        {
-          "id": "HYDRO-R3D-001",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Trip/restoration consequences across profiles",
-          "status": "FIXED",
-          "resolution": "Warm energized city material, separate available capacity/delivered MW, zero-delivery trip and exact blocker/reset state. Trip, safe-not-reset and restored scenes reviewed.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-002",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Portrait city framing",
-          "status": "FIXED",
-          "resolution": "Fit all city block bounds, preserve Hospital/Homes/Shops labels and keep phone controls clear of labels.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-003",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Cutaway/exploded instructional framing and runner salience",
-          "status": "BLOCKED",
-          "resolution": "Engineering framing, runner annotation and route obstruction are FIXED. Remaining slender-spoke rotor form/salience requires the separately scoped asset track (R3D-007 / FOUNDER-IMMERSION); no major asset rebuild or new mechanics in Stage B. Cutaway/exploded benchmark remains BELOW.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-004",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Guided prompts contradict actual state",
-          "status": "FIXED",
-          "resolution": "Use actual guided index, exposed stack, live capacity/demand/latch/reset reason, and selected seasonal/turbine flow. Zero-turbine flood wording is covered by a state-transition regression test and independent source-copy re-review.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-005",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Desktop Next step/challenge clipping",
-          "status": "FIXED",
-          "resolution": "Remove sticky explanation overlay; independently scroll explanation and outer control column. Actual desktop Next and challenge HUD/panel reviewed; keyboard reaches downstream controls.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-006",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "On phones the challenge objective is far below the fold.",
-          "status": "OPEN",
-          "resolution": "One-line objective chip under the HUD."
-        },
-        {
-          "id": "HYDRO-R3D-007",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Grey-box dominance; founder immersion finding not closed.",
-          "status": "OPEN",
-          "resolution": "Facade, window, roof and powerhouse-bay detail; fade occluders on presets."
-        },
-        {
-          "id": "HYDRO-R3D-008",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Idle/generating unit readability",
-          "status": "FIXED",
-          "resolution": "Naturally touched by R4V-005: every profile has readable status glyph and named HUD state; 2D glyph now painted after its polygon.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-009",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Missing benchmark references and inferred scores",
-          "status": "FIXED",
-          "resolution": "Regenerate six legitimate internal references via documented tooling on 8ca0dd9d; retain manifests/provenance and re-score nine dimensions using actual file pairs. Eight MEETS, one BELOW; device/art evidence remains UNVERIFIED.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        }
-      ]
-    },
-    {
-      "round": 4,
-      "label": "Stage B bounded non-asset polish; engineering ACCEPT, product DO_NOT_SHIP",
-      "date": "2026-10-07",
-      "captures": "docs/labs/mount-coffee-hydropower/evidence/stage-b-polish/; matrix run 37648349891, motion run 37648357989; primary source 78fb4f92c6b74de3532781ee78b2e217bd8d5e05; tap/drag runs 37654034076/37654041330 source 5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-      "checkpoint": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-      "reviewers": [
-        "lab-design-director",
-        "lab-interaction-reviewer",
-        "lab-science-reviewer",
-        "lab-performance-reviewer"
-      ],
-      "renderer": "Headless Chromium / SwiftShader; composition, label/layout, deterministic interaction/routing, accounting and lifecycle only. Physical devices UNVERIFIED.",
-      "findings": [
-        {
-          "id": "HYDRO-R3D-001",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Trip/restoration consequences across profiles",
-          "status": "FIXED",
-          "resolution": "Warm energized city material, separate available capacity/delivered MW, zero-delivery trip and exact blocker/reset state. Trip, safe-not-reset and restored scenes reviewed.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-002",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Portrait city framing",
-          "status": "FIXED",
-          "resolution": "Fit all city block bounds, preserve Hospital/Homes/Shops labels and keep phone controls clear of labels.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-003",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Cutaway/exploded instructional framing and runner salience",
-          "status": "BLOCKED",
-          "resolution": "Engineering framing, runner annotation and route obstruction are FIXED. Remaining slender-spoke rotor form/salience requires the separately scoped asset track (R3D-007 / FOUNDER-IMMERSION); no major asset rebuild or new mechanics in Stage B. Cutaway/exploded benchmark remains BELOW.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-004",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Guided prompts contradict actual state",
-          "status": "FIXED",
-          "resolution": "Use actual guided index, exposed stack, live capacity/demand/latch/reset reason, and selected seasonal/turbine flow. Zero-turbine flood wording is covered by a state-transition regression test and independent source-copy re-review.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-005",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Desktop Next step/challenge clipping",
-          "status": "FIXED",
-          "resolution": "Remove sticky explanation overlay; independently scroll explanation and outer control column. Actual desktop Next and challenge HUD/panel reviewed; keyboard reaches downstream controls.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-009",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Missing benchmark references and inferred scores",
-          "status": "FIXED",
-          "resolution": "Regenerate six legitimate internal references via documented tooling on 8ca0dd9d; retain manifests/provenance and re-score nine dimensions using actual file pairs. Eight MEETS, one BELOW; device/art evidence remains UNVERIFIED.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R4I-007",
-          "severity": "P1",
-          "lens": "INTERACTION",
-          "summary": "Small phone breaker/gauge targets",
-          "status": "FIXED",
-          "resolution": "44 CSS px native-button hit proxies, 4 px separation, measured nine-point hit coverage and expected visible-control completeness. Dedicated season/feeder presets and panel twins preserve actual geometry and keyboard actions.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R4V-005",
-          "severity": "P2",
-          "lens": "VISUAL",
-          "summary": "Lit-city profile consistency, idle glyphs and gauge legend",
-          "status": "FIXED",
-          "resolution": "Shared warm energized material, larger readable status glyphs (SVG drawn above its shape), textual status list and upper-capacity/lower-demand legend.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-008",
-          "severity": "P1",
-          "lens": "DESIGN",
-          "summary": "Idle/generating unit readability",
-          "status": "FIXED",
-          "resolution": "Naturally touched by R4V-005: every profile has readable status glyph and named HUD state; 2D glyph now painted after its polygon.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        },
-        {
-          "id": "HYDRO-R3D-010",
-          "severity": "P2",
-          "lens": "DESIGN",
-          "summary": "Unlabelled gauge strip",
-          "status": "FIXED",
-          "resolution": "Naturally touched: scene legend explains upper available capacity (22 MW per segment), lower demand and zero delivery during trip.",
-          "commit": "5fe8f3ca17dad18b020e30b77eb536ef6d2604cd",
-          "verifiedOn": "STAGE_B_REVIEW.md; evidence/stage-b-polish/summary.json; independent bounded review"
-        }
-      ]
-    }
-  ],
-  "disagreements": [
-    {
-      "id": "hydro-check-unit-target",
-      "between": [
-        "lab-simulation-architect",
-        "lab-asset-director"
-      ],
-      "topic": "find-generator originally targeted u1-generator, while the asset plan contains one detailed unit 3 stack.",
-      "resolution": "The check identifies u3-generator; the model remains equivalent across units and no science claim depends on unit identity.",
-      "precedence": "accessibility",
-      "why": "Keeping one internal stack makes the cutaway and repair check reachable on LOW."
-    },
-    {
-      "id": "rx001-spin-glyph",
-      "between": [
-        "lab-asset-director",
-        "lab-performance-reviewer"
-      ],
-      "topic": "Whether the static spin glyph should appear only for reduced motion or across WebGL profiles.",
-      "resolution": "Render the accessible static glyph for every active motion group on every profile; use the off-axis pole marker as the in-scene spin cue. Round 1 captures confirm glyphs are present in every profile; the reviewer confirms desktop legibility but cannot establish individual glyph legibility on mobile, so later review must revisit it.",
-      "precedence": "accessibility",
-      "why": "The glyph makes state perceivable without relying on animation, and the marker supports visual interpretation."
-    },
-    {
-      "id": "inactive-flow-palette",
-      "between": [
-        "lab-asset-director",
-        "lab-design-director"
-      ],
-      "topic": "The proposed #94a3b8 inactive grey cannot meet both the contrast and fuchsia-highlight separation gates with the selected highlight token.",
-      "resolution": "Use shared #779ab2 after-alpha contrast and ΔE00 gates; retain active water #67e8f9 and spill #cffafe after palette checks.",
-      "precedence": "accessibility",
-      "why": "The measured token meets 3:1 contrast and the shared colour-separation gates."
-    }
-  ],
+  "rounds": [],
+  "disagreements": [],
   "runtimeExtensions": [
     {
-      "id": "RX-001",
-      "capability": "State-driven component motion",
-      "proposal": "docs/architecture/runtime-extensions/RX-001-state-driven-component-motion.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "__tests__/interactive-labs/runtime-extensions.test.ts; implementation checkpoint a3426aba"
+      "id": "RX-009",
+      "capability": "A year played in turns; a turn that stops is kept with its plan",
+      "proposal": "docs/labs/mount-coffee-control-room/DESIGN.md",
+      "status": "PROPOSED",
+      "reviewers": [],
+      "tests": "__tests__/interactive-labs/control-room-model.test.ts"
     },
     {
-      "id": "RX-002",
-      "capability": "Batched flow geometry",
-      "proposal": "docs/architecture/runtime-extensions/RX-002-003-004-flow-batching-decor-highlight.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "__tests__/interactive-labs/runtime-extensions.test.ts; implementation checkpoint a3426aba"
-    },
-    {
-      "id": "RX-003",
-      "capability": "Instructionally isolated decor",
-      "proposal": "docs/architecture/runtime-extensions/RX-002-003-004-flow-batching-decor-highlight.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "__tests__/interactive-labs/runtime-extensions.test.ts; implementation checkpoint a3426aba"
-    },
-    {
-      "id": "RX-004",
-      "capability": "Non-emissive shader rim highlight",
-      "proposal": "docs/architecture/runtime-extensions/RX-002-003-004-flow-batching-decor-highlight.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "__tests__/interactive-labs/runtime-extensions.test.ts; implementation checkpoint a3426aba"
-    },
-    {
-      "id": "RX-005",
-      "capability": "Immersive three.js HIGH/STANDARD renderer, quantity-bound surfaces and emitters, parametric geometry, in-scene controls, camera rails, scene-first shell",
-      "proposal": "docs/architecture/runtime-extensions/RX-005-immersive-high-renderer.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "Final evidence ae3a1ec05967fb249b3490f4d3598f7989640611: hydro 37489886085 (408 PASS/408 deterministic), circuit 37489902558 (144 PASS/144 deterministic); planner parity, zero three LOW/2D, shader gate, 20x remount/context fallback, LOW create 0 / bufferData 0 (hydro 878 / circuit 420 range updates); hydro 12 keyboard walkthroughs and blocked-three completion. 33 files / 316 local tests. Independent bounded performance ACCEPT c0e77a6d..13c0496d; A7 desktop1024 shadow quality ACCEPT on Intel GPU three stills at 13c0496d. See REVIEW_LOG final closure for accepted amendments and physical-phone UNVERIFIED limitations. Exact-head CI required before merge."
-    },
-    {
-      "id": "RX-006",
-      "capability": "LOW draw-call batching with per-part state",
-      "proposal": "docs/architecture/runtime-extensions/RX-006-low-batching.md",
-      "status": "IMPLEMENTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "Final evidence ae3a1ec05967fb249b3490f4d3598f7989640611: hydro 37489886085 (408 PASS/408 deterministic), circuit 37489902558 (144 PASS/144 deterministic); planner parity, zero three LOW/2D, shader gate, 20x remount/context fallback, LOW create 0 / bufferData 0 (hydro 878 / circuit 420 range updates); hydro 12 keyboard walkthroughs and blocked-three completion. 33 files / 316 local tests. Independent bounded performance ACCEPT c0e77a6d..13c0496d; A7 desktop1024 shadow quality ACCEPT on Intel GPU three stills at 13c0496d. See REVIEW_LOG final closure for accepted amendments and physical-phone UNVERIFIED limitations. Exact-head CI required before merge."
-    },
-    {
-      "id": "RX-005i",
-      "capability": "Bundled glTF asset loader",
-      "proposal": "docs/architecture/runtime-extensions/RX-005-immersive-high-renderer.md#A20",
-      "status": "REJECTED",
-      "reviewers": [
-        "lab-performance-reviewer",
-        "lab-design-director"
-      ],
-      "tests": "Proposal review only; no loader implemented. See A20 disposition and REVIEW_LOG.md."
+      "id": "RX-010",
+      "capability": "A lab brings its own scene and panel, loaded only with that lab",
+      "proposal": "docs/labs/mount-coffee-control-room/DESIGN.md",
+      "status": "PROPOSED",
+      "reviewers": [],
+      "tests": "__tests__/interactive-labs/control-room.test.tsx"
     }
   ],
   "tradeoffs": [
     {
-      "what": "Mount Coffee hydraulics and feeder demands are intentionally simplified; several seasonal rates and every feeder MW value are model assumptions.",
-      "why": "The model focuses on grade 8 cause and effect and is explicitly labelled as a non-scale instructional model."
-    },
-    {
-      "what": "The HIGH experience uses procedural primitives rather than photoreal terrain, fluid simulation, or downloaded assets.",
-      "why": "The brief prioritizes comprehension, offline reach and reliable LOW/2D rendering."
-    },
-    {
-      "what": "Software GL captures can support composition and label review only.",
-      "why": "They do not measure GPU/device performance, battery, memory or real-device frame rate."
-    },
-    {
-      "what": "Overload protection trips are latched and cleared only by an explicit, validated Reset plant (founder decision 2026-10-02); no commit-load workflow.",
-      "why": "Prediction, action, consequence, diagnosis, correction and explicit recovery; the science reviewer accepted it as a caveated simplification of operator-driven restoration."
-    },
-    {
-      "what": "A7 sun shadow map is 1024 px on every device; desktop still quality accepted with minor stepped ground-shadow edges.",
-      "why": "Independent performance and design reviewers ACCEPT the bounded cost/readability amendment; GPU stills in evidence/rx-a7-desktop-gpu. Physical-phone performance remains UNVERIFIED."
+      "what": "The valley draws more than the shared scene budget: 614,000 triangles and 394 draws a frame at Best, 367,000 and 394 at Good (valley view, 28 December 2026). The shared budget is 100,000 and 120, and 60,000 and 90.",
+      "why": "The owner approved this realism. The budget test counts the parts of the simple picture, so it does not see the valley. OPEN: needs the performance review and a run on real school devices. A slow device lowers the sharpness first, then steps down to the simple picture by itself."
     }
-  ],
-  "designVerdict": {
-    "verdict": "DO_NOT_SHIP",
-    "round": 4,
-    "date": "2026-10-07"
-  }
+  ]
 }

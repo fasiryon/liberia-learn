@@ -1,7 +1,7 @@
 // Mount Coffee Control Room: one year at the station, in six turns of two months. Pure and deterministic.
 // Real: four Francis units of 22 MW, about 107.5 m³/s each at full load, 23.1 m of head, and no storage between seasons.
 // Made up for the lab, and the lab says so: what the city needs, the fuel, the worn machine and the price of an urgent repair.
-import type { SimulationModel } from "../fidelity/types";
+import type { SimulationModel, StoppedTurn } from "../fidelity/types";
 import { DESIGN_FLOW_PER_UNIT, HOMES_BLOCK_MW, HOSPITAL_MW, SHOPS_BLOCK_MW, UNIT_COUNT, UNIT_RATING_MW } from "./hydropowerModel";
 
 export const PERIODS = Object.freeze([
@@ -17,6 +17,8 @@ export const FACTORY_MW = 12, FUEL_TANKS = 8, TANK_MW = 4, MAX_TANKS_PER_TURN = 
 const BREAKS_AT = 2, RUNS_AGAIN_AT = 4;
 
 export type Plan = Readonly<{ hospital: number; homes: number; markets: number; factory: number; fuel: number; repair: number; estimate?: number }>;
+/** Tells a real shortage from the last digits of a sum. Every place that says "too much" uses this, never the rounded numbers. */
+export const asksTooMuch = (neededMW: number, availableMW: number) => neededMW > availableMW + 1e-9;
 export type Machine3 = "worn" | "good" | "broken";
 type Variables = Readonly<Record<string, number>>;
 export const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -49,12 +51,17 @@ export function planAllowed(plan: Variables, played: readonly Variables[] = []):
   return { ok: true };
 }
 
+/** What a tap on a place in the picture changes: a lit block goes off with those after it, a dark one lights up to there. */
+export function tapPlace(place: "hospital" | "homes" | "markets" | "factory", index: number, plan: Variables): { variableId: string; value: number } {
+  const now = plan[place]; return { variableId: place, value: place === "hospital" || place === "factory" ? 1 - now : index < now ? index : index + 1 };
+}
+
 export const NEXT_TURN = Object.freeze({ fuel: 0, repair: 0 });
 
 export const controlRoomModel: SimulationModel = {
   id: "mount-coffee-control-room", version: "1.0.0", kind: "deterministic-rules",
   evaluate: ({ variables, turns = [] }) => {
-    const turn = turns.length, { fuel, machine3, fuelLost } = stationAt(turns), p = powerFor(turn, variables, machine3), over = p.needed > p.available + 1e-9 ? 1 : 0;
+    const turn = turns.length, { fuel, machine3, fuelLost } = stationAt(turns), p = powerFor(turn, variables, machine3), over = asksTooMuch(p.needed, p.available) ? 1 : 0;
     return {
       quantities: {
         turn, finished: turn >= PERIODS.length ? 1 : 0, riverFlow: p.period.flow, usedFlow: p.usedFlow, unitsReady: p.units, unitsRunning: Math.min(p.units, Math.ceil(p.usedFlow / DESIGN_FLOW_PER_UNIT - 1e-9)),
@@ -66,10 +73,20 @@ export const controlRoomModel: SimulationModel = {
   },
 };
 
-/** One row of the year report, worked out again from the plans and never stored. */
-export function yearReport(played: readonly Variables[]) {
-  return played.map((plan, turn) => {
-    const { machine3 } = stationAt(played, turn), p = powerFor(turn, plan, machine3);
-    return { months: p.period.months, riverMW: round1(p.river), availableMW: round1(p.available), neededMW: p.needed, hospital: plan.hospital === 1, homes: plan.homes, markets: plan.markets, factory: plan.factory === 1, fuel: plan.fuel, repaired: plan.repair === 1, machine3Broken: machine3 === "broken" };
-  });
+/** Everything in the city, switched on. */
+const WHOLE_CITY_MW = HOSPITAL_MW + 4 * (HOMES_BLOCK_MW + SHOPS_BLOCK_MW) + FACTORY_MW;
+/** What was asked for, what was delivered, and what was left off, as three separate things. A stop delivers nothing to anybody. */
+function rowFor(played: readonly Variables[], turn: number, plan: Variables) {
+  const { machine3 } = stationAt(played, turn), p = powerFor(turn, plan, machine3), tripped = asksTooMuch(p.needed, p.available);
+  const asked = { hospital: plan.hospital === 1, homes: plan.homes, markets: plan.markets, factory: plan.factory === 1 };
+  return {
+    turn, months: p.period.months, riverMW: round1(p.river), availableMW: round1(p.available), neededMW: p.needed, asked, tripped,
+    served: tripped ? { hospital: false, homes: 0, markets: 0, factory: false } : asked, deliveredMW: tripped ? 0 : p.needed, notServedMW: tripped ? p.needed : 0, leftOffMW: WHOLE_CITY_MW - p.needed,
+    fuel: plan.fuel, repaired: plan.repair === 1, machine3Broken: machine3 === "broken", prediction: plan.prediction ?? 0, estimate: plan.estimate ?? null,
+  };
 }
+export type YearRow = ReturnType<typeof rowFor>;
+/** The finished months, worked out again from the plans and never stored. */
+export const yearReport = (played: readonly Variables[]): YearRow[] => played.map((plan, turn) => rowFor(played, turn, plan));
+/** The plans that stopped the station, each beside the months it was meant for. */
+export const stopReport = (played: readonly Variables[], stopped: readonly StoppedTurn[]): YearRow[] => stopped.map((stop) => rowFor(played, stop.turn, stop.plan));

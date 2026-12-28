@@ -5,55 +5,30 @@
 export type WalkthroughStep =
   /** scope "panel": only a control outside the scene and the scene control bar counts (the 2D scene has same-named parts). */
   | { press: string; match?: "exact" | "prefix"; repeat?: number; scope?: "panel"; note?: string }
-  | { expectStatus: string; note?: string };
+  | { expectStatus: string; note?: string }
+  /** The lab is showing something and has no control to press yet. */
+  | { waitMs: number; note?: string };
 
 export type LabWalkthrough = { labId: string; scenario: string; steps: WalkthroughStep[] };
 
-const CHECK = { press: "Check my work" } as const;
-const CORRECT = { expectStatus: "Nice work" } as const;
-
-/**
- * Mount Coffee: trip the plant in the dry-season challenge, diagnose and correct it, reset it explicitly (the latched
- * trip, founder decision 2026-10-02), then complete all five direct-manipulation checks in order.
- */
-const HYDROPOWER: LabWalkthrough = {
+/** Mount Coffee Control Room: ask for too much and see it stop, correct the plan, then finish the year. */
+const months = (name: string, next: string): WalkthroughStep[] => [
+  { press: "Yes, enough", scope: "panel" }, { press: `Run ${name}`, scope: "panel" }, { waitMs: 3200, note: "the months are shown running" },
+  { expectStatus: "What happened" }, { press: next, scope: "panel" },
+];
+const CONTROL_ROOM: LabWalkthrough = {
   labId: "mount-coffee-hydropower",
-  scenario: "hydro-overview",
+  scenario: "year-start",
   steps: [
-    { press: "Challenge", note: "challenge mode: starts dry, four units, hospital only (under-loaded)" },
-    { press: "Shops: one block on", repeat: 2, note: "one block too many: 4 + 8 MW of about 10 MW trips the plant" },
-    { expectStatus: "Tripped", note: "the trip is reported in the challenge status" },
-    { expectStatus: "Reset unavailable: demand is still 2 MW above available generation.", note: "the HUD names the exact shortfall" },
-    { press: "Reset plant", note: "reset while still overloaded: focusable but refused (aria-disabled)" },
-    { expectStatus: "Tripped", note: "still tripped after the refused reset" },
-    { press: "Shops: one block off", note: "correct the overload: 4 + 4 MW fits" },
-    { expectStatus: "Demand fits now: press Reset plant", note: "corrected but not reset: power stays off" },
-    { press: "Reset plant", note: "explicit recovery" },
-    { expectStatus: "Challenge met", note: "dry-season challenge solved by keyboard alone, through trip, diagnosis and reset" },
-    { press: "Assessment", note: "assessment starts fresh: rainy season, full load" },
-    // trace-water: the panel lists the traceable nodes alphabetically; press them in water order.
-    ...["headpond", "intake", "penstock", "turbine", "tailrace", "downstream"].map((label) => ({ press: label, scope: "panel" as const })),
-    CHECK, CORRECT,
-    // find-generator: open the cutaway, then inspect the generator from the collapsed parts list.
-    { press: "Open the powerhouse section" },
-    { press: "Parts and traces" },
-    { press: "Generator", scope: "panel" },
-    CHECK, CORRECT,
-    // dry-season-output: four units are already on; the season sets what the river allows.
-    { press: "Season: Dry", note: "the full city load in the dry season trips the plant; capability is still about 10 MW" },
-    CHECK, CORRECT,
-    // dry-season-peak: shed what does not fit (keep the hospital and one shops block).
-    { press: "Homes: one block off", repeat: 4 },
-    { press: "Shops: one block off", repeat: 3 },
-    { press: "Reset plant", note: "the trip from the season change stays latched until reset" },
-    CHECK, CORRECT,
-    // repair-unit-3: take unit 3 apart and rebuild it in its slots.
-    { press: "Take the", match: "prefix" },
-    { press: "Runner", scope: "panel" }, { press: "Runner position", match: "prefix", scope: "panel" }, { press: "Confirm", scope: "panel" },
-    { press: "Shaft", scope: "panel" }, { press: "Shaft position", match: "prefix", scope: "panel" }, { press: "Confirm", scope: "panel" },
-    { press: "Generator", scope: "panel" }, { press: "Generator position", match: "prefix", scope: "panel" }, { press: "Confirm", scope: "panel" },
-    CHECK, CORRECT,
+    { press: "More neighbourhoods", repeat: 4, scope: "panel" },
+    { press: "More markets", repeat: 4, scope: "panel", note: "68 MW with the hospital; the river gives about 62" },
+    { expectStatus: "Your city asks for 68 MW" },
+    { press: "No, too little", scope: "panel" }, { press: "Run May and June", scope: "panel" },
+    { expectStatus: "Everything went dark", note: "nobody has power, not even the hospital" },
+    { press: "Change the plan", scope: "panel" }, { press: "Fewer neighbourhoods", repeat: 4, scope: "panel" }, { press: "Fewer markets", repeat: 3, scope: "panel" },
+    ...months("May and June", "Go to July and August"), ...months("July and August", "Go to September and October"), ...months("September and October", "Go to November and December"),
+    ...months("November and December", "Go to January and February"), ...months("January and February", "Go to March and April"), ...months("March and April", "See your year"),
   ],
 };
 
-export const LAB_WALKTHROUGHS: Readonly<Record<string, LabWalkthrough>> = Object.freeze({ [HYDROPOWER.labId]: HYDROPOWER });
+export const LAB_WALKTHROUGHS: Readonly<Record<string, LabWalkthrough>> = Object.freeze({ [CONTROL_ROOM.labId]: CONTROL_ROOM });

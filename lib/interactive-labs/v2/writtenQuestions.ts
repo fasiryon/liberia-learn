@@ -11,9 +11,10 @@ const WRITTEN_QUESTIONS: Readonly<Record<string, readonly WrittenQuestion[]>> = 
     { id: "low-river", version: 1, grades: [4], prompt: "In which months was it hardest to keep the lights on? Why?" },
     { id: "same-height-less-power", version: 1, grades: [4], prompt: "In the dry months the water behind the dam looks just as high. Why does the station make less electricity?" },
     { id: "fair-choice", version: 1, grades: [4], prompt: "Who did you switch off first? Was that fair? Say why." },
-    { id: "power-sum", version: 1, grades: [9], prompt: "Work out the power when 49 m³ of water falls 23.1 m each second and 90% of its energy becomes electricity. Show your steps." },
-    { id: "river-and-machines", version: 1, grades: [9], prompt: "In the flood, why can the station not use all the water? Use numbers from the lab." },
-    { id: "who-keeps-power", version: 1, grades: [9], prompt: "Which places would you keep on in January and February, and why?" },
+    { id: "river-and-machines", version: 2, grades: [9], prompt: "In July and August, why can the station not use all the water in the river? Use numbers from the lab." },
+    { id: "who-keeps-power", version: 2, grades: [9], prompt: "Which places did you keep on in January and February, and why?" },
+    { id: "repair-choice", version: 1, grades: [9], prompt: "When did you repair machine 3, or why did you not? What did that choice change in your year?" },
+    { id: "better-mix", version: 1, grades: [9], prompt: "Which mix of power would you recommend for the model city, and why? Name one limit and one trade-off." },
   ],
 });
 

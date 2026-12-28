@@ -23,7 +23,7 @@ import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/Regis
 import { SHOWCASE_LAB_IDS } from "@/lib/student/showcaseLabs";
 import { classifyLabExperience, findLabExperience, listLabExperiences } from "@/lib/learner-experience/labExperience";
 
-const TITLES = { "g4-solid-figures": "Solid figures", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee hydropower" } as const;
+const TITLES = { "g4-solid-figures": "Solid figures", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee Control Room" } as const;
 const demoUser = { id: "seeded-user", role: "STUDENT", schoolId: "school-cha" };
 const demoAccount = { ...demoUser, email: process.env.E2E_DEMO_STUDENT_EMAIL ?? "student1@cha.edu.lr", loginId: "CHA-2026-0001" };
 const demoStudent = { id: "seeded-student", userId: demoUser.id, currentGrade: 6, user: demoAccount };
@@ -155,8 +155,10 @@ describe("F. showcase interaction has no persistence path", () => {
       const host = document.createElement("div");
       const root = createRoot(host);
       await act(async () => { root.render(<RegistryLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
-      const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring")!;
-      await act(async () => { start.click(); });
+      // The Control Room opens on its plan, without a start screen.
+      const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring");
+      expect(Boolean(start)).toBe(labId !== "mount-coffee-hydropower");
+      if (start) await act(async () => { start.click(); });
       for (const button of [...host.querySelectorAll("button")].slice(0, 6)) await act(async () => { button.click(); });
       act(() => root.unmount());
       expect(fetch).not.toHaveBeenCalled();

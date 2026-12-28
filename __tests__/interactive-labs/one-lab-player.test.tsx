@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { interactiveLabDefinitions } from "@/lib/interactive-labs/v2/registry";
+import { OWN_PARTS } from "@/components/interactive-labs/v2/ownParts";
 
 const h = vi.hoisted(() => ({ failing: "", tries: 0 }));
 vi.mock("@/lib/interactive-labs/v2/labLoaders", async (original) => {
@@ -21,6 +22,7 @@ beforeAll(() => {
 beforeEach(() => { h.failing = ""; h.tries = 0; vi.resetModules(); vi.spyOn(console, "error").mockImplementation(() => undefined); host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); localStorage.clear(); vi.restoreAllMocks(); });
 
+/** Labs with a panel of their own open on it, without a start screen. */
 async function open(labId: string, internalPreview = true) {
   const { InteractiveLabPlayer } = await import("@/components/interactive-labs/v2/InteractiveLabPlayer");
   await act(async () => { root.render(<InteractiveLabPlayer labId={labId} internalPreview={internalPreview} override="FALLBACK_2D" />); });
@@ -39,7 +41,7 @@ describe("the player for one lab", () => {
     }
   }, 30_000);
   it.each(Object.values(interactiveLabDefinitions).map((lab) => [lab.id, lab.title]))("opens %s", async (id, title) => {
-    await open(id!); expect(host.textContent).toContain(title); press("Start exploring");
+    await open(id!); expect(host.textContent).toContain(title); if (!OWN_PARTS[id!]) press("Start exploring");
     expect(host.querySelector("[data-lab-active-profile]")).not.toBeNull();
   }, 30_000);
   it("brings the work tools with a lab that has them", async () => {

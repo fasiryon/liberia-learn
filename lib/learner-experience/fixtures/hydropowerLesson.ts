@@ -97,11 +97,11 @@ const scenes: Scene[] = [
   {
     id: "lab", type: "LAB", title: "Explore in the lab: run Mount Coffee", objectiveIds: [OBJ_ENERGY_CHAIN, OBJ_SUPPLY_DEMAND],
     content: {
-      body: "Now run the plant yourself. In the lab:",
+      body: "Now run the plant yourself for one year. In the lab:",
       keyPoints: [
-        "Trace the water from the headpond, through a turbine, back to the river.",
-        "Add shops blocks one at a time until the plant **trips**.",
-        "Find out what has to change before **Reset plant** works.",
+        "Share the power between the hospital, homes, markets and the factory, two months at a time.",
+        "Ask once for more than the plant can make, and see what happens when it **trips**.",
+        "Find out what has to change before the city gets power again.",
       ],
     },
     interaction: { kind: "LAB_LAUNCH", linkId: HYDROPOWER_LAB_LINK_ID },
@@ -191,12 +191,12 @@ export const hydropowerLabLink: LearningExperienceLink = Object.freeze<LearningE
   authority: { basis: "Phase A prototype: the lab's own fixture objective matches the lesson objective. No curriculum authority.", approvedBy: null, approvedAt: null },
   lesson: { experienceId: HYDROPOWER_EXPERIENCE_ID, experienceVersion: HYDROPOWER_EXPERIENCE_VERSION },
   objectiveIds: [OBJ_ENERGY_CHAIN],
-  experience: { kind: "INTERACTIVE_LAB", labId: HYDROPOWER_LAB_ID, labVersion: "1.1.0" },
+  experience: { kind: "INTERACTIVE_LAB", labId: HYDROPOWER_LAB_ID, labVersion: "2.0.0" },
   placement: { sceneId: "lab" },
   requirement: "RECOMMENDED",
   preLab: { sceneIds: ["energy-chain", "quick-check"] },
   postLab: { reflectionSceneId: "reflection", checkSceneId: "mastery" },
-  evidenceMapping: ["trace-water", "find-generator", "dry-season-output", "dry-season-peak", "repair-unit-3"].map((labCheckId) => ({ labCheckId, objectiveId: OBJ_ENERGY_CHAIN, disposition: "RAW_OBSERVATION" as const })),
+  evidenceMapping: ["whole-year"].map((labCheckId) => ({ labCheckId, objectiveId: OBJ_ENERGY_CHAIN, disposition: "RAW_OBSERVATION" as const })),
 });
 
 /** Registry of native lesson experiences. Phase A holds only the internal prototype. */

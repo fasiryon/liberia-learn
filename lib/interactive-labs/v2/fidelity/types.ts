@@ -276,7 +276,8 @@ export type ProtectionDefinition = {
 /**
  * RX-009: a lab played in turns. The learner variables are the plan for the present turn. `finish-turn` keeps that plan
  * and starts the next turn. Everything earlier turns led to is worked out again from the kept plans by the simulation, so
- * a saved year cannot hold a result its plans did not give. A plan that asks too much is not kept: it counts as a stop.
+ * a saved year cannot hold a result its plans did not give. A plan that asks too much is kept as a stop, never as a turn
+ * that was played: nothing was delivered, the same turn comes again, and nothing it asked for was used up.
  */
 export type TurnsDefinition = {
   count: number;
@@ -286,11 +287,15 @@ export type TurnsDefinition = {
   blocker?: (variables: Readonly<Record<string, number>>) => string | null;
   /** Learner variables set back when a turn begins. The others keep the learner's choice. */
   nextTurn: Readonly<Record<string, number>>;
+  /** Learner variables set back when a plan stopped, before the same turn is planned again. */
+  afterStop: Readonly<Record<string, number>>;
 };
+/** A plan that asked too much, and the turn it was for (0 is the first). */
+export type StoppedTurn = { turn: number; plan: Record<string, number> };
 
 export type FidelityState = {
-  /** Present only for a lab played in turns. `stops` counts plans that asked for too much. */
-  turns?: { played: Record<string, number>[]; stops: number };
+  /** Present only for a lab played in turns. `stops` counts every plan that asked too much; `stopped` keeps the latest of them. */
+  turns?: { played: Record<string, number>[]; stops: number; stopped: StoppedTurn[] };
   variables: Record<string, number>;
   explode: Record<string, number>;
   activeCutawayId: string | null;

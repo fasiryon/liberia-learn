@@ -82,6 +82,9 @@ describe("lab production records", () => {
   it("assets need licence and provenance; generated assets need a human check", () => {
     const record = structuredClone(shipped);
     record.assets.push({ id: "turbine", componentIds: ["turbine"], kind: "gltf", license: "unknown", provenance: "downloaded", bytes: 10, profiles: ["HIGH"] });
+    const picture = structuredClone(record);
+    picture.assets.push({ id: "sky", componentIds: ["x"], kind: "image", license: "found on the web", provenance: "p" });
+    expect(validateProductionRecord(picture).join(" ")).toMatch(/license "found on the web" is not allowed.*bytes and profiles/);
     record.assets.push({ id: "gen", componentIds: ["x"], kind: "generated", license: "CC0-1.0", provenance: "tool", bytes: 10, profiles: ["HIGH"] });
     const problems = validateProductionRecord(record).join(" ");
     expect(problems).toContain('license "unknown" is not allowed');

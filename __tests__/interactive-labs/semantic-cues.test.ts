@@ -28,7 +28,8 @@ describe("RX-005 A1 semantic cues", () => {
   it("every registered high-fidelity lab declares cues for each check-critical part, never shape alone", () => {
     expect(fidelityLabs.map((definition) => definition.id).sort()).toEqual(["fixture-simple-circuit", "g4-human-heart", "g4-solid-figures", "g9-human-heart", "mount-coffee-hydropower"]);
     for (const definition of fidelityLabs) {
-      expect(checkCriticalComponentIds(definition).length, definition.id).toBeGreaterThan(0);
+      // A lab played in turns is checked on the finished year, not on a part. Its places are named buttons in the panel.
+      if (!definition.fidelity!.turns) expect(checkCriticalComponentIds(definition).length, definition.id).toBeGreaterThan(0);
       expect(validateSemanticCues(definition), definition.id).toEqual([]);
     }
   });

@@ -43,7 +43,7 @@ describe("lab route migration", () => {
     await act(async () => { root.render(<RegistryLabPlayer labId="mount-coffee-hydropower" />); });
     expect(host.textContent).toContain("This lab is not available.");
     await act(async () => { root.render(<RegistryLabPlayer labId="mount-coffee-hydropower" internalPreview />); });
-    expect(host.textContent).toContain("Mount Coffee hydropower");
+    expect(host.textContent).toContain("Mount Coffee Control Room");
     expect(host.textContent).not.toContain("This lab is not available.");
     act(() => root.unmount());
   });

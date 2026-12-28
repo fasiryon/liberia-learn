@@ -65,7 +65,7 @@ describe("a 3D lab linked to a lesson", () => {
   });
   it("gives no questions for a suggestion, another grade, an old version or a closed lab", () => {
     const entry = { labId: LAB, labVersion: definition.version, title: "x", runtime: "INTERACTIVE_V2" };
-    expect(linkedLabQuestions([entry], 9)).toHaveLength(3);
+    expect(linkedLabQuestions([entry], 9)).toHaveLength(4); expect(linkedLabQuestions([entry], 4)).toHaveLength(3);
     for (const [labs, grade] of [[[{ labId: LAB }], 4], [[entry], 7], [[entry], null], [[{ ...entry, labVersion: "0.0.1" }], 4], [[null], 4], ["x", 4]] as const) expect(linkedLabQuestions(labs, grade)).toEqual([]);
     h.open = false; expect(linkedLabQuestions([entry], 4)).toEqual([]);
   });

@@ -51,8 +51,10 @@ export function LabExperienceHost({ context, lessonTitle, sceneTitle, labVersion
 
   const onStateChange = useCallback((state: LabState, profile: CapabilityProfile) => {
     const t = tracking.current;
-    const latched = state.fidelity?.variables?.protectionLatched === 1;
-    if (latched) t.tripped = true;
+    const latched = state.fidelity?.variables?.protectionLatched === 1, turns = state.fidelity?.turns;
+    // A lab played in turns keeps its stops: supply came back once the turn that stopped has been finished.
+    if (turns?.stopped.length) { t.tripped = true; if (turns.played.length > turns.stopped.at(-1)!.turn) t.reset = true; }
+    else if (latched) t.tripped = true;
     else if (t.tripped) t.reset = true;
     t.latest = state;
     t.profile = profile;
