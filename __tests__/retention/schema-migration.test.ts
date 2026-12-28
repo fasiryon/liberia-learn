@@ -1,13 +1,13 @@
 /**
  * D-RET persistence (spec T1-D-RET-SPEC-20261113 §1, CoS gate 6): two NEW models and one additive migration.
- * Nothing existing changes in the database: the migration only creates the new types, tables, indexes, foreign keys
+ * Guard triggers on Class and ScheduledWork supplement the new types, tables, indexes, foreign keys
  * and CHECKs. Back-relation fields on existing Prisma models are virtual (no column) and are allowed.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
-const MIGRATION_DIR = "prisma/migrations/20261113_000001_dret_retention_schedule";
+const MIGRATION_DIR = "prisma/canonical/migrations/20261228_000001_dret_retention_schedule";
 const sql = () => readFileSync(`${MIGRATION_DIR}/migration.sql`, "utf8");
 const block = (kind: "model" | "enum", name: string) => {
   const m = schema.match(new RegExp(`^${kind} ${name} \\{([\\s\\S]*?)^\\}`, "m"));
@@ -39,7 +39,12 @@ describe("schema: RetentionScheduleItem and SchoolClosure", () => {
 
 describe("migration: additive only", () => {
   it("is the only D-RET migration and creates only new objects", () => {
-    expect(readdirSync("prisma/migrations").filter((d) => d.includes("dret"))).toEqual(["20261113_000001_dret_retention_schedule"]);
+    expect(readdirSync("prisma/canonical/migrations").filter((d) => d.includes("dret"))).toEqual(["20261228_000001_dret_retention_schedule"]);
+    expect(readdirSync("prisma/migrations").filter((d) => d.includes("dret") && existsSync(`prisma/migrations/${d}/migration.sql`))).toEqual([]);
+    for (const table of ["RetentionScheduleItem", "SchoolClosure"]) {
+      expect(sql()).toContain(`ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY;`);
+      expect(sql()).toContain(`REVOKE ALL ON TABLE "${table}" FROM PUBLIC, anon, authenticated;`);
+    }
     // Dollar-quoted function bodies are collapsed first (their own statements are checked by the preservation test).
     const statements = sql().replace(/--.*$/gm, "").replace(/\$\$[\s\S]*?\$\$/g, "$$BODY$$").split(";").map((s) => s.trim()).filter(Boolean);
     expect(statements.length).toBeGreaterThan(0);
@@ -49,7 +54,7 @@ describe("migration: additive only", () => {
         // founder gate-3 R2: guard-only triggers on two existing tables (no column or data change)
         .replace(/\bBEFORE UPDATE OF "(schoolId|classId)" ON "(Class|ScheduledWork)"/, "");
       expect(dml, s).not.toMatch(/\b(DROP|TRUNCATE|DELETE|UPDATE|RENAME|ALTER COLUMN)\b/i);
-      expect(s, s).toMatch(/^(CREATE TYPE "Retention(Component|Timeliness)"|CREATE TABLE "(RetentionScheduleItem|SchoolClosure)"|CREATE (UNIQUE )?INDEX "[A-Za-z_]+" ON "(RetentionScheduleItem|SchoolClosure)"|ALTER TABLE "(RetentionScheduleItem|SchoolClosure)" ADD CONSTRAINT|CREATE FUNCTION "(retention_item_preserve_facts|retention_item_tenant_guard|school_closure_guard|school_closure_immutable|retention_require_delete_basis|retention_refuse_truncate|retention_item_evidence_guard|retention_class_reparent_guard|retention_work_reparent_guard)"\(\)|CREATE TRIGGER "(Class_retention_reparent_guard|ScheduledWork_retention_reparent_guard)" BEFORE UPDATE OF "(schoolId|classId)" ON "(Class|ScheduledWork)"|CREATE FUNCTION "retention_is_local_date"\(v text\)|CREATE TRIGGER "(RetentionScheduleItem_preserve_facts|RetentionScheduleItem_tenant_guard|SchoolClosure_guard|SchoolClosure_immutable|RetentionScheduleItem_delete_basis|SchoolClosure_delete_basis|RetentionScheduleItem_no_truncate|SchoolClosure_no_truncate)"|CREATE CONSTRAINT TRIGGER "RetentionScheduleItem_evidence_guard")/);
+      expect(s, s).toMatch(/^(ALTER TABLE "(RetentionScheduleItem|SchoolClosure)" ENABLE ROW LEVEL SECURITY$|REVOKE ALL ON TABLE "(RetentionScheduleItem|SchoolClosure)" FROM PUBLIC, anon, authenticated$|CREATE TYPE "Retention(Component|Timeliness)"|CREATE TABLE "(RetentionScheduleItem|SchoolClosure)"|CREATE (UNIQUE )?INDEX "[A-Za-z_]+" ON "(RetentionScheduleItem|SchoolClosure)"|ALTER TABLE "(RetentionScheduleItem|SchoolClosure)" ADD CONSTRAINT|CREATE FUNCTION "(retention_item_preserve_facts|retention_item_tenant_guard|school_closure_guard|school_closure_immutable|retention_require_delete_basis|retention_refuse_truncate|retention_item_evidence_guard|retention_class_reparent_guard|retention_work_reparent_guard)"\(\)|CREATE TRIGGER "(Class_retention_reparent_guard|ScheduledWork_retention_reparent_guard)" BEFORE UPDATE OF "(schoolId|classId)" ON "(Class|ScheduledWork)"|CREATE FUNCTION "retention_is_local_date"\(v text\)|CREATE TRIGGER "(RetentionScheduleItem_preserve_facts|RetentionScheduleItem_tenant_guard|SchoolClosure_guard|SchoolClosure_immutable|RetentionScheduleItem_delete_basis|SchoolClosure_delete_basis|RetentionScheduleItem_no_truncate|SchoolClosure_no_truncate)"|CREATE CONSTRAINT TRIGGER "RetentionScheduleItem_evidence_guard")/);
     }
   });
   it("enforces the invariants in the database: done and excused are exclusive, an excuse is complete, dates are well formed, extension is optional", () => {
