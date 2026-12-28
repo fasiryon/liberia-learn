@@ -8,6 +8,7 @@
  * deny. Release identity, lesson version, scene/objective identity, lab authorization, assessment
  * references and evidence disposition come from the server response and are presented as given.
  */
+import { stripFormativeKeys } from "./keylessFormative";
 import { LearnerProjectionError, rebuildLearnerExperience } from "./learnerSafeExperience";
 import { SceneContractError, validateLessonExperience } from "./sceneContract";
 import { LESSON_EXPERIENCE_CONTRACT_VERSION, type LessonExperience } from "./types";
@@ -119,9 +120,7 @@ function strictExperience(raw: Record<string, unknown>): LessonExperience | Less
     // The same strict rebuild the server ran: a cached or altered copy cannot carry more than it did.
     const rebuilt = rebuildLearnerExperience(raw);
     // Cached historical projections may carry formative keys. Never use them in the student runtime.
-    const experience: LessonExperience = { ...rebuilt, scenes: rebuilt.scenes.map((scene) => scene.interaction.kind === "MULTIPLE_CHOICE"
-      ? { ...scene, interaction: { kind: "MULTIPLE_CHOICE", feedbackAuthority: "SERVER_REQUIRED", items: scene.interaction.items.map(({ id, prompt, options }) => ({ id, prompt, options })) } }
-      : scene) };
+    const experience: LessonExperience = stripFormativeKeys(rebuilt);
     validateLessonExperience(experience);
     return experience;
   } catch (error) {

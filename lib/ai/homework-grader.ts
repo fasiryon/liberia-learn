@@ -2,11 +2,14 @@
 import { CHAT_ROUTE } from "@/lib/ai/modelRegistry";
 import { prisma } from "@/lib/db";
 import { homeworkStillHolds, homeworkWork, workChangedError } from "@/lib/gam/seenWork";
+import { UNMARKED_HOMEWORK } from "@/lib/homework/recordSubmission";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 import { assertLegacyRecordWriteAllowed } from "@/lib/academic-records/demo/legacyGuard";
 const AGENT_ID = "homework-grader";
+const limitReached = () => Object.assign(new Error("The AI grader has reached its limit for now. You can still mark this work yourself."), { status: 503 });
 
 
 export type QuestionFeedback = {
@@ -81,13 +84,13 @@ async function getOrCreateGraderAgent() {
 }
 
 export class HomeworkGrader {
-  /** Asks for a suggestion and saves it on the submission, only while the row still holds the answers that were graded. */
+  /** Asks for a suggestion and saves it, only while the row still holds the answers that were graded and nobody has marked or reviewed them. */
   static async gradeSubmission(submissionId: string): Promise<GradingResult> {
     const work = await prisma.homeworkSubmission.findUnique({ where: { id: submissionId }, select: { submittedAt: true, answers: true } });
     if (!work) throw new Error(`HomeworkSubmission ${submissionId} not found`);
     const suggestion = await HomeworkGrader.suggest(submissionId, homeworkWork(work));
     const saved = await prisma.homeworkSubmission.updateMany({
-      where: { id: submissionId, ...homeworkStillHolds(work) },
+      where: { id: submissionId, ...UNMARKED_HOMEWORK, ...homeworkStillHolds(work) },
       data: { aiScore: suggestion.overallScore, aiFeedback: suggestion },
     });
     if (saved.count !== 1) throw workChangedError();
@@ -161,15 +164,14 @@ const started = Date.now();try {
       };
       const scrubbedPayload = scrubPII(payload) as typeof payload;
 
-      const inputVerdict = await moderateText(JSON.stringify(scrubbedPayload.submission), "input", { audience: "minor" });
+      const inputVerdict = await moderateText(JSON.stringify(scrubbedPayload.submission), "input", { audience: "minor", schoolId: submission.Student.user.schoolId });
       if (inputVerdict.verdict !== "SAFE") {
         await enqueueEscalation({
           agentName: "lib.ai.homework-grader",
           userId: submission.Student.user.id,
-          reason: `Homework submission flagged unsafe on input moderation (submissionId: ${submissionId}).`,
-          priority: "HIGH",
+          ...safetyAlert(inputVerdict, "Homework submission flagged unsafe on input moderation", `(submissionId: ${submissionId})`),
         });
-        throw new Error("content_moderation_blocked_input");
+        throw inputVerdict.limitReached ? limitReached() : new Error("content_moderation_blocked_input");
       }
 
       // Ask the model to grade
@@ -204,7 +206,17 @@ const started = Date.now();try {
           },
         ],
         maxTokens: 800,
+        aiUsage: {
+          route: "lib/ai/homework-grader",
+          feature: "grading",
+          schoolId: submission.Student.user.schoolId,
+          studentId: submission.Student.user.id,
+          requestType: "homework_grade",
+        },
       });
+      if (completion.budgetBlocked) {
+        throw limitReached();
+      }
 
       const raw = completion.content ?? "{}";
 
@@ -228,15 +240,14 @@ const started = Date.now();try {
         parsed.overallFeedback,
         ...parsed.questions.map((q) => q.feedback),
       ].join("\n");
-      const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor" });
+      const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor", schoolId: submission.Student.user.schoolId });
       if (outputVerdict.verdict !== "SAFE") {
         await enqueueEscalation({
           agentName: "lib.ai.homework-grader",
           userId: submission.Student.user.id,
-          reason: `Homework grading output flagged unsafe for a K-12 audience (submissionId: ${submissionId}).`,
-          priority: "HIGH",
+          ...safetyAlert(outputVerdict, "Homework grading output flagged unsafe for a K-12 audience", `(submissionId: ${submissionId})`),
         });
-        throw new Error("content_moderation_blocked_output");
+        throw outputVerdict.limitReached ? limitReached() : new Error("content_moderation_blocked_output");
       }
 
       const durationMs = Date.now() - started;

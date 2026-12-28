@@ -1,3 +1,4 @@
+import { isAiLimitError } from "@/lib/ai/directSpend";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
@@ -220,7 +221,8 @@ export async function processAudioJob(jobId: string): Promise<ProcessResult> {
     };
   } catch (error: any) {
     const message = error?.message ?? "Audio generation failed.";
-    await prisma.lessonAudio.update({ where: { id: jobId }, data: { status: "FAILED" } }).catch(() => {});
+    // The limit stopped it before anything was made, so it goes back in the queue. The report still shows that it did not run.
+    await prisma.lessonAudio.update({ where: { id: jobId }, data: { status: isAiLimitError(error) ? "PENDING" : "FAILED" } }).catch(() => {});
     await notifyGradeOrchestrator({
       grade: row.lesson.grade,
       subject: row.lesson.subject,

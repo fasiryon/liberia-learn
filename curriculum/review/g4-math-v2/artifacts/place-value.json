@@ -13,7 +13,7 @@
     "releaseIdentity": "de256495ec6f72fe8160179331c7f891d0574a2087a21163fbe28b93f9d88540",
     "cellId": "cell-g4-math-v1",
     "cellVersion": "1.1.0",
-    "contextHash": "bd7482800ecb0978ef0064f5dedf7d28101d44688815650f130786d078dfc1bb",
+    "contextHash": "1beb5643425ad52e1a03df4090ac27417af71601a6466679c1a6bae762136228",
     "source": {
       "archiveChecksum": "82b95c17bf5bdbcdf8614c0c1b2c09f0a103c05fe50b5cb8bedf3cb3d9e429a0",
       "sourceMember": "GRADE-1-6/Math 1-6.pdf",
@@ -628,6 +628,11 @@
       "code": "STANDARD_UNBOUND",
       "severity": "ADVISORY",
       "detail": "moe-math-g4-s1-p1-numeration-addition-and-subtraction-obj1 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1."
+    },
+    {
+      "code": "MISCONCEPTION_CATALOGUE_UNCOVERED",
+      "severity": "ADVISORY",
+      "detail": "No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound."
     },
     {
       "code": "UNSUPPORTED_INTERACTION_DECLARED",

@@ -3,7 +3,7 @@
  * and lab return are testable without a browser. Progress is a learner-side
  * convenience: it is never evidence, scoring or mastery.
  */
-import type { LessonExperience, Scene } from "./types";
+import { isTextItemRef, type AssessmentItemRef, type LessonExperience, type Scene } from "./types";
 import { isLabReturnObservation, type LabReturnObservation } from "./labLaunch";
 import { lessonBlockRequiresCompletion } from "./teaching/stemBlocks";
 
@@ -89,6 +89,14 @@ export function pendingTeachingBlocks(scene: Scene, progress: ExperienceProgress
     .filter((id) => !revealed.includes(blockDoneKey(id)));
 }
 
+/** Choice: an index. Text: non-blank and within maxChars; an optional (extension) text item may stay blank. */
+function handoffItemAnswered(item: AssessmentItemRef, value: number | string | undefined): boolean {
+  if (!isTextItemRef(item)) return typeof value === "number";
+  if (value === undefined || value === "") return item.optional;
+  if (typeof value !== "string" || value.length > item.maxChars) return false;
+  return value.trim().length > 0 || item.optional;
+}
+
 export function isSceneComplete(scene: Scene, progress: ExperienceProgress): boolean {
   if (pendingTeachingBlocks(scene, progress).length > 0) return false;
   const responses = progress.responses[scene.id] ?? {};
@@ -98,7 +106,7 @@ export function isSceneComplete(scene: Scene, progress: ExperienceProgress): boo
       return scene.interaction.kind === "DIAGRAM_REVEAL" && scene.interaction.steps.every((step) => (progress.revealed[scene.id] ?? []).includes(step.id));
     case "ALL_ANSWERED":
       if (scene.interaction.kind === "MULTIPLE_CHOICE") return scene.interaction.items.every((item) => typeof responses[item.id] === "number");
-      if (scene.interaction.kind === "ASSESSMENT_HANDOFF") return scene.interaction.assessment.items.every((item) => typeof responses[item.itemId] === "number");
+      if (scene.interaction.kind === "ASSESSMENT_HANDOFF") return scene.interaction.assessment.items.every((item) => handoffItemAnswered(item, responses[item.itemId]));
       return false;
     case "ALL_RESPONSES_WRITTEN":
       return scene.interaction.kind === "FREE_RESPONSE" && scene.interaction.prompts.every((prompt) => String(responses[prompt.id] ?? "").trim().length >= prompt.minLength);

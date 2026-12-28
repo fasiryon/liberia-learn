@@ -338,6 +338,35 @@ describe("answerGroundedQuestion", () => {
     expect(mockRoutedCompletion).not.toHaveBeenCalled();
   });
 
+  describe.each(["TEACHER", "ADMIN"] as const)("a failed safety check, for %s", (role) => {
+    const failed = { verdict: "UNCERTAIN" as const, reason: "moderation_error", notChecked: true };
+    const ask = () => answerGroundedQuestion({ question: "How do I teach fractions?", schoolId: "school-1", role, chunks: [{ id: "c1", title: "Fractions", sourceType: "lesson", content: "A fraction is an equal part of a whole.", similarity: 0.9 }] as never });
+    beforeEach(() => { mockRoutedCompletion.mockResolvedValue({ content: JSON.stringify({ answer: "UNCHECKED TEXT", sourceIds: ["c1"] }), model: "m", tier: "smart", inputTokens: 1, outputTokens: 1, estimatedCostUSD: 0 }); });
+    it("holds the answer back, says why, and pays for no second try", async () => {
+      mockModerateText.mockResolvedValueOnce({ verdict: "SAFE" }).mockResolvedValue(failed);
+      const result = await ask();
+      expect(result).toMatchObject({ fallbackReason: "safety_check_failed", hadFallback: true, answer: expect.stringMatching(/could not run its safety check.*try again/) });
+      expect(JSON.stringify(result)).not.toContain("UNCHECKED TEXT");
+      expect(mockRoutedCompletion).toHaveBeenCalledTimes(1);
+    });
+    it("asks no model when the question could not be checked", async () => {
+      mockModerateText.mockResolvedValue(failed);
+      expect(await ask()).toMatchObject({ fallbackReason: "safety_check_failed" });
+      expect(mockRoutedCompletion).not.toHaveBeenCalled();
+    });
+    it("does not release text that the check is unsure about", async () => {
+      mockModerateText.mockResolvedValueOnce({ verdict: "SAFE" }).mockResolvedValue({ verdict: "UNCERTAIN", reason: "borderline" });
+      const result = await ask();
+      expect(result.fallbackReason).toBe("output_moderation_unsafe");
+      expect(JSON.stringify(result)).not.toContain("UNCHECKED TEXT");
+    });
+  });
+  it("checks a guardian's question by the family rules", async () => {
+    mockModerateText.mockResolvedValue({ verdict: "UNSAFE", reason: "guardian_fail_closed:borderline" });
+    expect(await answerGroundedQuestion({ question: "Help", schoolId: "school-1", role: "GUARDIAN" })).toMatchObject({ fallbackReason: "input_moderation_blocked" });
+    expect(mockModerateText).toHaveBeenCalledWith("Help", "input", expect.objectContaining({ audience: "guardian" }));
+  });
+
   it("blocks unsafe input before any retrieval or LLM call (NR-9.5)", async () => {
     mockModerateText.mockResolvedValueOnce({ verdict: "UNSAFE", reason: "unsafe_input" });
 

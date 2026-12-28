@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "factory-model-request/1.0.0",
+  "mode": "FIXTURE",
+  "order": "GO-G04-P1-MATH-U1",
+  "providers": { "author": "anthropic", "evaluate": "openai", "critique": "grok" },
+  "budget_usd": 25,
+  "max_output_tokens": 8000,
+  "max_calls": 30,
+  "out": "artifacts/factory-model-proof/fixture"
+}

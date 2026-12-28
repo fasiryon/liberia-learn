@@ -21,6 +21,7 @@
 import { routedCompletion } from "@/lib/ai/router";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 export const MIN_WORDS_TO_GRADE = 50;
 
@@ -113,6 +114,7 @@ export async function gradeEssay(input: {
   subject: string;
   prompt: string;
   rubric?: EssayRubric;
+  schoolId?: string | null;
 }): Promise<EssayGradeOutput> {
   const wordCount = countWords(input.essayText);
   if (wordCount < MIN_WORDS_TO_GRADE) {
@@ -121,12 +123,11 @@ export async function gradeEssay(input: {
 
   const rubric = input.rubric ?? DEFAULT_RUBRIC;
 
-  const inputVerdict = await moderateText(input.essayText.slice(0, 8000), "input", { audience: "minor" });
+  const inputVerdict = await moderateText(input.essayText.slice(0, 8000), "input", { audience: "minor", schoolId: input.schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.grading.gradeEssay",
-      reason: `Essay submission flagged unsafe on input moderation (subject: ${input.subject}, grade: ${input.grade}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "Essay submission flagged unsafe on input moderation", `(subject: ${input.subject}, grade: ${input.grade})`),
     });
     return neutralBlockedResult(rubric);
   }
@@ -162,6 +163,7 @@ Return ONLY valid JSON — no preamble, no code fences:
       aiUsage: {
         route: "lib/grading/gradeEssay",
         feature: "grading",
+        schoolId: input.schoolId ?? null,
         subject: input.subject,
         requestType: "essay_grade",
         metadata: { grade: input.grade, wordCount },
@@ -169,7 +171,7 @@ Return ONLY valid JSON — no preamble, no code fences:
     });
 
     // No usable reply: the catch below tells the student that the teacher will review it.
-    if (result.stopIssue) throw new Error(`essay_grade_reply_${result.stopIssue}`);
+    if (result.stopIssue || result.budgetBlocked) throw new Error(`essay_grade_reply_${result.stopIssue ?? "ai_limit_reached"}`);
     const parsed = safeParseGradeJSON(result.content);
     const criteriaResult = parsed.criteria ?? {};
 
@@ -197,12 +199,11 @@ Return ONLY valid JSON — no preamble, no code fences:
         : "Well done for completing your essay. Keep practising — every essay makes you a stronger writer!";
 
     const feedbackText = [feedback, ...Object.values(breakdown).map((b) => b.comment)].join("\n");
-    const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor" });
+    const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor", schoolId: input.schoolId });
     if (outputVerdict.verdict !== "SAFE") {
       await enqueueEscalation({
         agentName: "lib.grading.gradeEssay",
-        reason: `Essay grading output flagged unsafe for a K-12 audience (subject: ${input.subject}, grade: ${input.grade}).`,
-        priority: "HIGH",
+        ...safetyAlert(outputVerdict, "Essay grading output flagged unsafe for a K-12 audience", `(subject: ${input.subject}, grade: ${input.grade})`),
       });
       return neutralBlockedResult(rubric);
     }

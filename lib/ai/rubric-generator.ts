@@ -2,6 +2,7 @@
 import { prisma } from "@/lib/db";
 import { HomeworkGrader } from "@/lib/ai/homework-grader";
 import { homeworkStillHolds, workChangedError } from "@/lib/gam/seenWork";
+import { UNMARKED_HOMEWORK } from "@/lib/homework/recordSubmission";
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 
 
@@ -26,6 +27,7 @@ export async function generateHomeworkRubric(
 ): Promise<HomeworkRubric> {
   const homework = await prisma.homework.findUnique({
     where: { id: homeworkId },
+    include: { Class: { select: { schoolId: true } } },
   });
 
   if (!homework) throw new Error(`Homework ${homeworkId} not found`);
@@ -61,7 +63,15 @@ Return ONLY valid JSON. No backticks, no explanation.`;
       { role: "user", content: prompt },
     ],
     maxTokens: 1500,
+    aiUsage: {
+      route: "lib/ai/rubric-generator",
+      feature: "grading",
+      schoolId: homework.Class?.schoolId ?? null,
+      requestType: "homework_rubric",
+    },
   });
+  // Stop before the save below: an empty rubric must not replace the one that is there.
+  if (completion.budgetBlocked) throw new Error("ai_limit_reached");
 
   const raw = completion.content ?? "{}";
   const parsed = JSON.parse(raw);
@@ -167,9 +177,9 @@ export async function gradeSubmissionWithRubric(
   const totalMax = questionResults.reduce((s, q) => s + q.maxScore, 0);
   const overallScore = totalMax > 0 ? Math.round((totalScore / totalMax) * 100) : 0;
 
-  // Saved only while the row still holds the answers that were scored above.
+  // Saved only while the row still holds the answers that were scored above, and nobody has marked or reviewed them.
   const saved = await prisma.homeworkSubmission.updateMany({
-    where: { id: submissionId, ...homeworkStillHolds(submission) },
+    where: { id: submissionId, ...UNMARKED_HOMEWORK, ...homeworkStillHolds(submission) },
     data: {
       aiScore: overallScore,
       aiFeedback: {

@@ -143,6 +143,7 @@ export async function generateTargetedPracticeWithUsage(
   if (result.budgetBlocked !== true) {
     const outputVerdict = await moderateText(result.content, "output", {
       audience: "minor",
+      ...(usageContext?.schoolId ? { schoolId: usageContext.schoolId } : {}),
     });
     if (outputVerdict.verdict !== "SAFE") {
       throw Object.assign(

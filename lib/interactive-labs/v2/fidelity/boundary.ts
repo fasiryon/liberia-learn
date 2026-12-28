@@ -5,6 +5,7 @@ import { deriveSimulation, initialFidelityState } from "./engine";
 import { validateVariableValue } from "./variables";
 import { compositeHex, contrastRatio, deltaE00, highlightColor, HIGHLIGHT_COLOR, INACTIVE_FLOW_COLOR } from "./palette";
 import { resolveGeometryVariant } from "./geometry/builders";
+import { scanAssets } from "./geometry/scans";
 import { validateSurfaces } from "./surfaces";
 import { validateControls } from "./controls";
 import { validateSemanticCues } from "./semanticCues";
@@ -93,6 +94,19 @@ export function validateHighFidelityDefinition(definition: InteractiveLabDefinit
     const radialDistance = (position: number[]) => motion.axis === "x" ? Math.hypot(position[1] - motion.pivot[1], position[2] - motion.pivot[2]) : motion.axis === "y" ? Math.hypot(position[0] - motion.pivot[0], position[2] - motion.pivot[2]) : Math.hypot(position[0] - motion.pivot[0], position[1] - motion.pivot[1]);
     if (members.length > 0 && members.every((component) => component.geometry === "sphere" || ((component.geometry === "cylinder" || component.geometry === "cone") && radialDistance(component.transform.position) < 1e-4))) errors.push(`motion_invisible:${motion.id}`);
   }
+  const pulsing = new Set<string>();
+  for (const pulse of spec.pulses ?? []) {
+    for (const id of pulse.componentIds) { if (!known(id)) errors.push(`pulse_component_unknown:${pulse.id}:${id}`); if (pulsing.has(id)) errors.push(`pulse_component_shared:${id}`); pulsing.add(id); }
+    if (!(Math.abs(pulse.amount) > 0 && Math.abs(pulse.amount) <= 0.2)) errors.push(`pulse_amount_invalid:${pulse.id}`);
+    if (!(pulse.window[0] >= 0 && pulse.window[0] < pulse.window[1] && pulse.window[1] <= 1)) errors.push(`pulse_window_invalid:${pulse.id}`);
+    if (!spec.simulation || !Number.isFinite(deriveSimulation(spec, initialFidelityState(spec)).quantities[pulse.perMinuteQuantityId])) errors.push(`pulse_rate_unknown:${pulse.id}:${pulse.perMinuteQuantityId}`);
+  }
+  for (const view of [...spec.guidedPath.map((step) => ({ id: step.id, view: step.view })), ...Object.entries(spec.modeStart ?? {}).map(([id, start]) => ({ id, view: start?.view }))]) {
+    if (view.view?.cutawayId && !spec.cutaways.some((cutaway) => cutaway.id === view.view!.cutawayId)) errors.push(`view_cutaway_unknown:${view.id}`);
+    for (const [id, factor] of Object.entries(view.view?.explode ?? {})) if (!spec.exploded.some((exploded) => exploded.assemblyId === id) || !(factor >= 0 && factor <= 1)) errors.push(`view_explode_invalid:${view.id}:${id}`);
+    for (const id of view.view?.shownFlowIds ?? []) if (!spec.flows.some((flow) => flow.id === id)) errors.push(`view_flow_unknown:${view.id}:${id}`);
+  }
+  if (scanAssets(spec.components).length && !(spec.credit?.text.trim() && spec.credit.links.length)) errors.push("scan_credit_missing");
   for (const assembly of spec.assemblies) {
     if (assembly.rootObjectId && !objectIds.includes(assembly.rootObjectId)) errors.push(`assembly_root_unknown:${assembly.id}`);
     if (assembly.rootComponentId && !known(assembly.rootComponentId)) errors.push(`assembly_root_component_unknown:${assembly.id}`);
@@ -106,7 +120,7 @@ export function validateHighFidelityDefinition(definition: InteractiveLabDefinit
     if (!spec.assemblies.some((assembly) => assembly.id === view.assemblyId)) errors.push(`exploded_assembly_unknown:${view.assemblyId}`);
     for (const id of Object.keys(view.offsets)) if (!known(id)) errors.push(`exploded_component_unknown:${id}`);
   }
-  for (const cutaway of spec.cutaways) for (const id of [...cutaway.removesComponentIds, ...cutaway.revealsComponentIds]) if (!known(id)) errors.push(`cutaway_component_unknown:${cutaway.id}:${id}`);
+  for (const cutaway of spec.cutaways) for (const id of [...cutaway.removesComponentIds, ...cutaway.revealsComponentIds, ...cutaway.slicesComponentIds ?? []]) if (!known(id)) errors.push(`cutaway_component_unknown:${cutaway.id}:${id}`);
   for (const component of spec.components) if (component.internal && !spec.cutaways.some((cutaway) => cutaway.revealsComponentIds.includes(component.id))) errors.push(`internal_unreachable:${component.id}`);
   for (const pose of spec.poseTransitions) if (!spec.variables.some((variable) => variable.id === pose.variableId && variable.min === 0 && variable.max === 1)) errors.push(`pose_variable_invalid:${pose.id}`);
   for (const variable of spec.variables) {

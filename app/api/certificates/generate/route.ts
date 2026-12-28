@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=own-record-or-school-admin; rationale=a learner may create only their own certificate, a school administrator only for a learner of their own school, and a platform administrator for any learner.
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -144,6 +145,7 @@ export async function POST(req: Request) {
         subject: body.subject,
         completionDate: completedAt.toISOString().slice(0, 10),
         certificateId: certificate.certificateCode,
+        schoolId: student.user.schoolId,
       });
       await prisma.certificate.update({
         where: { id: certificate.id },

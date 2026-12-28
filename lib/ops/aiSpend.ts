@@ -21,6 +21,7 @@ const FEATURES: AiBudgetFeature[] = [
   "grading",
   "labs",
   "teacherAssist",
+  "safety",
 ];
 
 function startOfDay() {

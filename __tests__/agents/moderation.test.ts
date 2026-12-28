@@ -39,7 +39,7 @@ describe("moderateText", () => {
   it("fails open to UNCERTAIN when the classifier errors", async () => {
     routedCompletion.mockRejectedValueOnce(new Error("provider down"));
     const r = await moderateText("some text", "output");
-    expect(r.verdict).toBe("UNCERTAIN");
+    expect(r).toMatchObject({ verdict: "UNCERTAIN", notChecked: true });
   });
 
   it("returns UNCERTAIN when the classifier returns malformed JSON", async () => {
@@ -54,6 +54,7 @@ describe("moderateText", () => {
     expect(r).toEqual({
       verdict: "UNSAFE",
       reason: "minor_fail_closed:moderation_error",
+      notChecked: true,
     });
   });
 

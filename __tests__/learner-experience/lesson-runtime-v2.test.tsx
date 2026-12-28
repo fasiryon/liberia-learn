@@ -204,7 +204,7 @@ describe("Lesson Player V2 on a student route", () => {
     expect(host.querySelector("[data-formative-feedback]")?.getAttribute("data-formative-feedback")).toBe("SERVER_REQUIRED");
     expect(button("Continue")!.disabled).toBe(true);
     await choose("c1", 0);
-    expect(host.textContent).toContain("Your choice is saved. This lesson does not mark it.");
+    expect(host.textContent).toContain("Your choice is saved. Feedback is not available right now.");
     expect(host.textContent).not.toMatch(/Right, the fulcrum|Look at the diagram again/);
     expect(button("Continue")!.disabled).toBe(false);
   });

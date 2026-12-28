@@ -9,8 +9,8 @@ import { LAB_REVIEW_SCENARIO_SETS } from "@/lib/interactive-labs/v2/review/refer
 const flowColors = [...new Set([INACTIVE_FLOW_COLOR, ...Object.keys(LAB_REVIEW_SCENARIO_SETS).flatMap((id) => getInteractiveLabDefinition(id)?.fidelity?.flows.map((flow) => flow.color) ?? [])])];
 
 describe("A10 environment rigs", () => {
-  it("declares studio, outdoor daylight and dark field, each with one backdrop token", () => {
-    expect(Object.keys(ENVIRONMENT_BACKDROP).sort()).toEqual(["DARK_FIELD", "DAYLIGHT", "STUDIO"]);
+  it("declares studio, outdoor daylight, dark field and the warm specimen studio, each with one backdrop token", () => {
+    expect(Object.keys(ENVIRONMENT_BACKDROP).sort()).toEqual(["DARK_FIELD", "DAYLIGHT", "SPECIMEN", "STUDIO"]);
   });
 
   it.each(Object.entries(ENVIRONMENT_BACKDROP))("every cased flow line reaches 3:1 on the %s backdrop", (_rig, backdrop) => {

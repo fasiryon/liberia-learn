@@ -114,10 +114,15 @@ function interaction(value: unknown, path: string): SceneInteraction {
           player: "ASSESSMENT_PLAYER_V2",
           scoring: "SERVER_AUTHORITY",
           objectiveIds: strs(a.objectiveIds, `${path}.assessment.objectiveIds`),
-          // Mastery items carry no key of any kind: only the reference, prompt and options.
+          // Mastery items carry no key of any kind: only the reference, the prompt, and the options or the limits of a written answer.
           items: arr(a.items, `${path}.assessment.items`).map((item, index) => {
             const p = `${path}.assessment.items[${index}]`;
             const i = obj(item, p);
+            if (i.responseKind !== undefined) {
+              const maxChars = num(i.maxChars, `${p}.maxChars`);
+              if (i.responseKind !== "TEXT" || i.phase !== "END_OF_LESSON" || typeof i.optional !== "boolean" || !Number.isInteger(maxChars) || maxChars < 1) return fail(p);
+              return { itemId: str(i.itemId, `${p}.itemId`), itemVersion: str(i.itemVersion, `${p}.itemVersion`), prompt: str(i.prompt, `${p}.prompt`), responseKind: "TEXT", maxChars, optional: i.optional, phase: "END_OF_LESSON" };
+            }
             return { itemId: str(i.itemId, `${p}.itemId`), itemVersion: str(i.itemVersion, `${p}.itemVersion`), prompt: str(i.prompt, `${p}.prompt`), options: strs(i.options, `${p}.options`) };
           }),
         },

@@ -1,0 +1,19 @@
+{
+ "note": "MOE item ids referenced by the V4 reference lessons (lib/curriculum/v4 V4_LESSONS objectives[].moeReferences). Included in the synthetic fixture as ids + structure only (synthetic text). Regenerate when V4_LESSONS changes; the v4 generation test fails under the fixture if one is missing.",
+ "ids": [
+  "moe-english-g6-s2-p5-english-and-reading-con1",
+  "moe-english-g7-s1-p1-constructing-sentences-antroduction-to-literatur-act6",
+  "moe-general-science-g7-s1-p1-scientific-knowledge-measurement-and-non-living--con11",
+  "moe-general-science-g7-s1-p1-scientific-knowledge-measurement-and-non-living--obj6",
+  "moe-math-g5-s1-p1-multiplication-and-division-of-wh-ole-numbers-an-con1",
+  "moe-math-g5-s1-p1-multiplication-and-division-of-wh-ole-numbers-an-obj2",
+  "moe-math-g5-s1-p1-multiplication-and-division-of-wh-ole-numbers-an-obj7",
+  "moe-math-g5-s2-p4-measurement-obj5",
+  "moe-math-g6-s2-p4-uii-measurement-con4",
+  "moe-math-g7-s1-p2-fractions-con1",
+  "moe-math-g7-s2-p5-geometry-act3",
+  "moe-math-g7-s2-p5-geometry-obj3",
+  "moe-social-studies-g5-s1-p1-geography-con6",
+  "moe-social-studies-g7-s1-p1-the-earth-and-the-solar-system-semester-one-act6"
+ ]
+}

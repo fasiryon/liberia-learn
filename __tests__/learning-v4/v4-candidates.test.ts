@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { buildV4ReviewManifest, evaluateV4Candidate, V4_LESSONS, V4_REVIEW_DIR, v4LearnerProjection } from "@/lib/curriculum/v4/candidates";
 import { MATH_PRACTICE_TARGET } from "@/lib/curriculum/v4/standard";
-import { INDEPENDENT_PHASES, INSTRUCTION_PATTERNS, isSupportBlock } from "@/lib/learner-experience/teaching/instruction";
+import { INSTRUCTION_PATTERNS, isSupportBlock } from "@/lib/learner-experience/teaching/instruction";
+import { INDEPENDENT_PHASES_1_1 } from "@/lib/learner-experience/teaching/instruction-1.1";
 import { subjectFamily } from "@/lib/learner-experience/teaching/registry";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { buildEvidenceEnvelope } from "@/lib/learner-experience/evidenceHandoff";
@@ -32,7 +33,7 @@ describe.each(V4_LESSONS.map((lesson) => [lesson.key, lesson] as const))("%s", (
   it("keeps independent work independent and mastery with the assessment authority", () => {
     for (const scene of outcome.candidate.scenes) {
       const blocks = [...(scene.teaching?.blocks ?? []), ...(scene.teaching?.visual ? [scene.teaching.visual] : [])];
-      if (scene.teaching && INDEPENDENT_PHASES.has(scene.teaching.phase)) { expect(blocks.some(isSupportBlock)).toBe(false); expect(scene.hints).toEqual([]); }
+      if (scene.teaching && INDEPENDENT_PHASES_1_1.has(scene.teaching.phase)) { expect(blocks.some(isSupportBlock)).toBe(false); expect(scene.hints).toEqual([]); }
       if (scene.type === "MASTERY_CHECK") { expect(blocks).toEqual([]); expect(scene.interaction.kind).toBe("ASSESSMENT_HANDOFF"); }
     }
   });

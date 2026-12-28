@@ -49,9 +49,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ conten
     await logAssetGenerationTelemetry({
       provider: outcome.provider ?? "none", model: outcome.category === "PHOTO" ? "curated" : "flux-schnell",
       assetType: "lesson_media_regenerate", tenantId: null, route: "admin.content-media.regenerate",
-      startTime: start, endTime: new Date(), success: outcome.status !== "FAILED",
-      estimatedCostUSD: outcome.cost, failureReason: outcome.reason ?? null,
-      metadata: { contentId, category: outcome.category, inline: outcome.inlineCount },
+      startTime: start, endTime: new Date(), success: outcome.status !== "FAILED" && outcome.status !== "PENDING",
+      estimatedCostUSD: 0, // Each paid picture was recorded when it was made.
+      failureReason: outcome.reason ?? null,
+      metadata: { contentId, costUSD: outcome.cost, category: outcome.category, inline: outcome.inlineCount },
     });
 
     const heroPreview = outcome.update.heroImageUrl

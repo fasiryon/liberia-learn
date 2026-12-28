@@ -4,6 +4,8 @@ const mockEmbeddingsCreate = vi.hoisted(() => vi.fn());
 const mockGetOpenAIClientOrThrow = vi.hoisted(() => vi.fn());
 const mockRoutedTextCompletion = vi.hoisted(() => vi.fn());
 
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
+vi.mock("@/lib/ai/interactionLog", () => ({ logAIInteraction: vi.fn() }));
 vi.mock("@/lib/ai/openaiClient", () => ({
   getOpenAIClientOrThrow: mockGetOpenAIClientOrThrow,
 }));

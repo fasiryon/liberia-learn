@@ -2,8 +2,8 @@
 
 - Lesson: `cv2-math-g4-s2-p6-geometry-and-statistics-obj6` v0.1.0 · Grade 4 MATH · unit `g4-math-u6-geometry-statistics`
 - Pipeline status: **REVIEW_BLOCKED** · governance: DRAFT, human review required, not published, MOE approval not claimed
-- Artifact hash: `d260faaa24a39749003a784737fea5d32cfa1a88cf221e36fed0725df9d3b1e6` (approve this exact revision only)
-- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `8bb7aa0a63d3cbe8…`
+- Artifact hash: `88288f0ad9ab491bfe93ce7ab1655f2005a25c4452572d4aebdee40a3be52908` (approve this exact revision only)
+- Pinned context: release `lr-moe-g4-math-fractions-2026.1` (identity `de256495ec6f72fe…`), cell `cell-g4-math-v1@1.1.0`, context `e01db2862b6d6030…`
 - Source: `GRADE-1-6/Math 1-6.pdf` (archive `82b95c17bf5b…`)
 - Provenance: AUTHORED_FIXTURE by curriculum-v2-assembler@1.0.0; prompt none@-; candidate `a59146701fa5496a…`
 - Strategy: STRUCTURED_PROBLEM_SOLVING — Learners read one class data set from a table, then a bar graph, then answer questions that need the graph, ending with the mode.
@@ -157,6 +157,7 @@ Answer each question. Your answers are checked by the school's learning system, 
 - **ADVISORY** CONCEPT_UNBOUND: moe-math-g4-s2-p6-geometry-and-statistics-obj6 has no governed concept in lr-moe-g4-math-fractions-2026.1; concept-level evidence stays unbound.
 - **ADVISORY** STANDARD_UNBOUND: moe-math-g4-s2-p6-geometry-and-statistics-obj6 has no standard/skill binding in lr-moe-g4-math-fractions-2026.1.
 - **ADVISORY** SOURCE_CONFIDENCE_MEDIUM: moe-math-g4-s2-p6-geometry-and-statistics-obj6 text was extracted at MEDIUM confidence; the reviewer confirms the wording.
+- **ADVISORY** MISCONCEPTION_CATALOGUE_UNCOVERED: No governed misconception signal in lr-moe-g4-math-fractions-2026.1 maps to these concepts; misconception design stays unbound.
 - **BLOCKING** MEDIA_ASSET_REQUIRED (`read-graph`): Required DIAGRAM has no governed asset; a reviewer supplies one or accepts the fallback.
 - **ADVISORY** UNSUPPORTED_INTERACTION_DECLARED (`match-bars`): MATCHING is a declared intent with no renderer yet; learners receive the FREE_RESPONSE fallback.
 - **ADVISORY** SCENE_USES_FALLBACK (`read-graph`): Delivered through its declared fallback under: DEFAULT, OFFLINE, WEBGL_UNAVAILABLE, VIDEO_UNAVAILABLE, KEYBOARD_ONLY, SCREEN_READER, REDUCED_MOTION, LOW_MEMORY, POINTER_DRAG_UNAVAILABLE.

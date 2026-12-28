@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { clearCurriculumEmbedding, saveCurriculumEmbedding } from "@/lib/curriculum/mutations/repository";
+import { isAiLimitError } from "@/lib/ai/directSpend";
 import { routedEmbedding } from "@/lib/ai/routedCompletion";
 import {
   buildAiCacheKey,
@@ -127,6 +128,8 @@ export async function embedTextForCacheScope(
       const response = await routedEmbedding({
         model: EMBEDDING_MODEL,
         input,
+        // A person's question counts towards the tutor limit of their school, not towards the one for making lessons.
+        ...(cacheScope.role === "system" ? {} : { spend: { feature: "tutor" as const, schoolId: cacheScope.tenantId === "global" ? null : cacheScope.tenantId } }),
       });
       const vector = response.embedding;
 
@@ -141,7 +144,7 @@ export async function embedTextForCacheScope(
     } catch (error: any) {
       lastError = error;
       const status = Number(error?.status ?? 0);
-      const retryable = status === 429 || status >= 500 || status === 0;
+      const retryable = !isAiLimitError(error) && (status === 429 || status >= 500 || status === 0);
 
       if (!retryable || attempt === MAX_RETRIES) {
         console.error("[RAG_EMBED] Embedding request failed", {

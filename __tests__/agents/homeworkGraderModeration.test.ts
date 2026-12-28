@@ -60,7 +60,7 @@ describe("HomeworkGrader.gradeSubmission (NR-9.6 moderation)", () => {
 
     expect(result.overallScore).toBe(85);
     expect(mockPrisma.homeworkSubmission.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "sub-1", submittedAt: SUBMISSION.submittedAt, answers: { equals: SUBMISSION.answers } }, data: expect.objectContaining({ aiScore: 85 }) })
+      expect.objectContaining({ where: { id: "sub-1", teacherScore: null, aiReviewed: false, submittedAt: SUBMISSION.submittedAt, answers: { equals: SUBMISSION.answers } }, data: expect.objectContaining({ aiScore: 85 }) })
     );
     expect(mockEnqueueEscalation).not.toHaveBeenCalled();
   });

@@ -1,6 +1,7 @@
 import { routedCompletion } from "@/lib/ai/routedCompletion";
 import { moderateText } from "@/lib/agents/moderation";
 import { enqueueEscalation } from "@/lib/agents/escalation";
+import { safetyAlert } from "@/lib/agents/safetyAlert";
 
 export type HomeworkGradeResult = {
   /** A percent, or null when there is no suggestion. */
@@ -35,20 +36,22 @@ const MODERATION_BLOCKED_RESULT: HomeworkGradeResult = {
   perQuestionFeedback: [],
 };
 
+const LIMIT_RESULT: HomeworkGradeResult = { ...MODERATION_BLOCKED_RESULT, rationale: "There is no AI mark because the AI limit was reached. Please mark this work yourself." };
+
 export async function gradeHomework(
   submission: { content: string | null },
   assignment: { title: string; description: string | null },
+  schoolId?: string | null,
 ): Promise<HomeworkGradeResult> {
   const content = submission.content?.trim() ?? "";
 
-  const inputVerdict = await moderateText(content, "input", { audience: "minor" });
+  const inputVerdict = await moderateText(content, "input", { audience: "minor", schoolId });
   if (inputVerdict.verdict !== "SAFE") {
     await enqueueEscalation({
       agentName: "lib.ai.homeworkGrader",
-      reason: `Assignment submission flagged unsafe on input moderation (assignment: ${assignment.title}).`,
-      priority: "HIGH",
+      ...safetyAlert(inputVerdict, "Assignment submission flagged unsafe on input moderation", `(assignment: ${assignment.title})`),
     });
-    return MODERATION_BLOCKED_RESULT;
+    return inputVerdict.limitReached ? LIMIT_RESULT : MODERATION_BLOCKED_RESULT;
   }
 
   const instructions = assignment.description?.trim() ?? "Complete the assignment as instructed.";
@@ -72,9 +75,11 @@ ${content}`;
       aiUsage: {
         route: "lib/ai/homeworkGrader",
         feature: "grading",
+        schoolId: schoolId ?? null,
         requestType: "homework_grade",
       },
     });
+    if (result.budgetBlocked) throw new Error("ai_limit_reached");
     const parsed = JSON.parse(result.content) as {
       grade?: unknown;
       feedback?: unknown;
@@ -93,7 +98,7 @@ ${content}`;
   try {
     const graded = await callAndParse();
     const feedbackText = [graded.feedback, graded.rationale, ...graded.perQuestionFeedback].join("\n");
-    const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor" });
+    const outputVerdict = await moderateText(feedbackText, "output", { audience: "minor", schoolId });
     if (outputVerdict.verdict !== "SAFE") {
       messages.push(
         { role: "user", content: JSON.stringify(graded) },
@@ -104,24 +109,27 @@ ${content}`;
         }
       );
       try {
+        // Another try cannot help when the check itself did not run.
+        if (outputVerdict.limitReached) throw new Error("ai_limit_reached");
         const retried = await callAndParse();
         const retriedText = [retried.feedback, retried.rationale, ...retried.perQuestionFeedback].join("\n");
-        const retryVerdict = await moderateText(retriedText, "output", { audience: "minor" });
+        const retryVerdict = await moderateText(retriedText, "output", { audience: "minor", schoolId });
         if (retryVerdict.verdict !== "SAFE") {
           throw new Error("still_unsafe_after_retry");
         }
         return retried;
       } catch {
+        // Told by the first check: a finding stays a finding, even when the limit then stopped the second try.
         await enqueueEscalation({
           agentName: "lib.ai.homeworkGrader",
-          reason: `Assignment grading output flagged unsafe twice for a K-12 audience (assignment: ${assignment.title}).`,
-          priority: "HIGH",
+          ...safetyAlert(outputVerdict, "Assignment grading output flagged unsafe twice for a K-12 audience", `(assignment: ${assignment.title})`),
         });
-        return MODERATION_BLOCKED_RESULT;
+        return outputVerdict.limitReached ? LIMIT_RESULT : MODERATION_BLOCKED_RESULT;
       }
     }
     return graded;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "ai_limit_reached") return LIMIT_RESULT;
     return {
       grade: null,
       feedback: "Your submission has been received. A teacher will review it shortly.",

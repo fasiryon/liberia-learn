@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { isTextItemRef } from "@/lib/learner-experience/types";
 import { isKeylessFormative, type AgeBand, type FormativeItem, type KeylessFormativeItem, type LessonExperience, type Scene } from "@/lib/learner-experience/types";
 import type { ExperienceProgress } from "@/lib/learner-experience/progress";
 import { sceneBodyFor } from "@/lib/learner-experience/sceneContract";
@@ -83,12 +85,49 @@ export function DiagramReveal({ scene, progress, onReveal }: { scene: Scene; pro
   );
 }
 
+/** Server-released formative feedback for one chosen option of one keyless item; null when none was released. */
+export type FormativeFeedbackRequester = (itemId: string, index: number) => Promise<Readonly<{ matchesKey: boolean; feedback: string }> | null>;
+type KeylessFeedback = Readonly<{ index: number; state: "PENDING" | "NONE" } | { index: number; state: "READY"; matchesKey: boolean; feedback: string }>;
+
 /**
  * CHECK_UNDERSTANDING: formative, local feedback when the item carries an authored key. A keyless item
- * (server-judged delivery) records the choice and says so; the device never decides it is right or wrong.
+ * (server-judged delivery) asks the server for the chosen option's feedback (T2 M1 ruling 12-18: same-item retry);
+ * the device never decides right or wrong itself, and without a release it only says the choice is saved. Inputs are
+ * never locked: a changed choice on the same item gets its own feedback, and a late reply for an earlier choice is
+ * dropped.
  */
-export function FormativeCheck({ scene, progress, onAnswer }: { scene: Scene; progress: ExperienceProgress; onAnswer: (itemId: string, index: number) => void }) {
+export function FormativeCheck({ scene, progress, onAnswer, requestFeedback, feedbackOffered = !!requestFeedback }: { scene: Scene; progress: ExperienceProgress; onAnswer: (itemId: string, index: number) => void; requestFeedback?: FormativeFeedbackRequester; /** This lesson can give feedback, even if not right now (offline). */ feedbackOffered?: boolean }) {
+  const [released, setReleased] = useState<Readonly<Record<string, KeylessFeedback>>>({});
+  const latest = useRef<Record<string, number>>({});
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const ask = (itemId: string, index: number) => {
+    if (!requestFeedback) return;
+    latest.current[itemId] = index;
+    setReleased((current) => ({ ...current, [itemId]: { index, state: "PENDING" } }));
+    const settle = (next: KeylessFeedback) => { if (mounted.current && latest.current[itemId] === index) setReleased((current) => ({ ...current, [itemId]: next })); };
+    requestFeedback(itemId, index).then(
+      (reply) => settle(reply && typeof reply.feedback === "string" && reply.feedback.trim() ? { index, state: "READY", matchesKey: reply.matchesKey === true, feedback: reply.feedback } : { index, state: "NONE" }),
+      () => settle({ index, state: "NONE" }),
+    );
+  };
+  // After a reload, or when the connection returns, ask again for each saved choice that has no feedback yet.
+  const canAsk = !!requestFeedback;
+  useEffect(() => {
+    if (!canAsk || scene.interaction.kind !== "MULTIPLE_CHOICE") return;
+    for (const item of scene.interaction.items) {
+      const saved = progress.responses[scene.id]?.[item.id], known = released[item.id];
+      if ("correctIndex" in item || typeof saved !== "number" || known?.index === saved && known.state !== "NONE") continue;
+      ask(item.id, saved);
+    }
+    // Only when asking becomes possible or the scene changes: a refused request is not repeated in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAsk, scene.id]);
   if (scene.interaction.kind !== "MULTIPLE_CHOICE") return null;
+  const answer = (itemId: string, index: number, keylessItem: boolean) => {
+    onAnswer(itemId, index);
+    if (keylessItem) ask(itemId, index);
+  };
   const responses = progress.responses[scene.id] ?? {};
   const keyless = isKeylessFormative(scene.interaction);
   const items = scene.interaction.items as readonly (FormativeItem | KeylessFormativeItem)[];
@@ -104,7 +143,7 @@ export function FormativeCheck({ scene, progress, onAnswer }: { scene: Scene; pr
             <div className="ll4-options">
               {item.options.map((option, index) => (
                 <label key={`${index}:${option}`} className="ll3-choice" data-selected={selected === index ? "" : undefined} data-verdict={selected === index && keyed ? (correct ? "right" : "retry") : undefined}>
-                  <input type="radio" name={item.id} checked={selected === index} onChange={() => onAnswer(item.id, index)} />
+                  <input type="radio" name={item.id} checked={selected === index} onChange={() => answer(item.id, index, keyed === null)} />
                   <span className="ll4-option-letter" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
                   <span><InlineText text={option} /></span>
                 </label>
@@ -114,11 +153,16 @@ export function FormativeCheck({ scene, progress, onAnswer }: { scene: Scene; pr
               <p role="status" className={selected === null ? "sr-only" : "ll3-feedback"} data-result={selected === null ? undefined : correct ? "right" : "retry"}>
                 {selected === null ? "" : <InlineText text={keyed.optionFeedback?.[selected] ?? (correct ? keyed.feedback.correct : keyed.feedback.incorrect)} />}
               </p>
-            ) : (
-              <p role="status" className={selected === null ? "sr-only" : "ll3-feedback"}>
-                {selected === null ? "" : "Your choice is saved. This lesson does not mark it."}
-              </p>
-            )}
+            ) : (() => {
+              const release = released[item.id];
+              const current = release && selected !== null && release.index === selected ? release : null;
+              const ready = current?.state === "READY" ? current : null;
+              return (
+                <p role="status" className={selected === null ? "sr-only" : "ll3-feedback"} data-result={ready ? (ready.matchesKey ? "right" : "retry") : undefined} aria-busy={current?.state === "PENDING" ? true : undefined}>
+                  {selected === null ? "" : ready ? <InlineText text={ready.feedback} /> : current?.state === "PENDING" ? "Checking your choice…" : feedbackOffered ? "Your choice is saved. Feedback is not available right now." : "Your choice is saved. This lesson does not mark it."}
+                </p>
+              );
+            })()}
           </fieldset>
         );
       })}
@@ -187,7 +231,7 @@ export function SceneMediaList({ scene }: { scene: Scene }) {
  * no answer key reaches this device, nothing is scored here, and submission
  * goes through the governed evidence handoff.
  */
-export function AssessmentHandoffSeam({ scene, progress, onAnswer, submitted, note }: { scene: Scene; progress: ExperienceProgress; onAnswer: (itemId: string, index: number) => void; submitted: boolean; note?: string }) {
+export function AssessmentHandoffSeam({ scene, progress, onAnswer, submitted, note }: { scene: Scene; progress: ExperienceProgress; onAnswer: (itemId: string, value: number | string) => void; submitted: boolean; note?: string }) {
   if (scene.interaction.kind !== "ASSESSMENT_HANDOFF") return null;
   const responses = progress.responses[scene.id] ?? {};
   const { assessment } = scene.interaction;
@@ -199,7 +243,19 @@ export function AssessmentHandoffSeam({ scene, progress, onAnswer, submitted, no
           <p className="mt-1 text-sm leading-6 text-[var(--ll-text-muted)]">{note}</p>
         </section>
       )}
-      {assessment.items.map((item, itemIndex) => (
+      {assessment.items.map((item, itemIndex) => isTextItemRef(item) ? (
+        // Q4 (a1): END_OF_LESSON constructed response. Collected only; a teacher moderates it (no score on this device).
+        <div key={item.itemId} className="rounded-2xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4" data-item-phase={item.phase}>
+          <label htmlFor={`handoff-text-${item.itemId}`} className="block px-1 text-base font-semibold leading-7 text-[var(--ll-text)]">
+            {itemIndex + 1}. {item.prompt}{item.optional && <span className="ml-2 rounded-full border border-[var(--ll-border)] px-2 py-0.5 text-xs font-medium text-[var(--ll-text-muted)]">Optional</span>}
+          </label>
+          <textarea id={`handoff-text-${item.itemId}`} name={item.itemId} disabled={submitted} maxLength={item.maxChars} rows={4}
+            value={typeof responses[item.itemId] === "string" ? String(responses[item.itemId]) : ""} onChange={(event) => onAnswer(item.itemId, event.target.value)}
+            aria-describedby={`handoff-text-${item.itemId}-limit`}
+            className="mt-3 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] p-3 text-base leading-7 text-[var(--ll-text)]" />
+          <p id={`handoff-text-${item.itemId}-limit`} className="mt-1 text-sm text-[var(--ll-text-muted)]">Up to {item.maxChars} characters.</p>
+        </div>
+      ) : (
         <fieldset key={item.itemId} disabled={submitted} className="rounded-2xl border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4">
           <legend className="px-1 text-base font-semibold leading-7 text-[var(--ll-text)]">{itemIndex + 1}. {item.prompt}</legend>
           <div className="mt-3 grid gap-2">

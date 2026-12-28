@@ -1,5 +1,6 @@
 import type { RenderItem, RenderList } from "@/lib/interactive-labs/v2/fidelity/renderList";
 import { itemCorners } from "@/lib/interactive-labs/v2/fidelity/camera";
+import { extensions } from "@/lib/interactive-labs/v2/fidelity/extensions";
 
 export type ScenePick = { kind: "item"; item: RenderItem } | { kind: "node"; flowId: string; nodeId: string };
 export type ScreenPoint = { x: number; y: number; /** Normalized device depth: -1 is nearest, +1 is farthest. */ depth?: number };
@@ -56,6 +57,12 @@ export function pickNearest(list: RenderList, project: (p: [number, number, numb
     if (item.detail === "decor" || !item.selectable || !item.inFocus) continue;
     const corners = itemCorners(item).map(project).filter((point): point is ScreenPoint => !!point);
     const bounds = corners.length === 8 ? { left: Math.min(...corners.map((p) => p.x)), right: Math.max(...corners.map((p) => p.x)), top: Math.min(...corners.map((p) => p.y)), bottom: Math.max(...corners.map((p) => p.y)) } : null;
+    if (item.parametricGeometry?.kind === "scan") {
+      const near = bounds && pointer.x >= bounds.left && pointer.x <= bounds.right && pointer.y >= bounds.top && pointer.y <= bounds.bottom;
+      const depth = near ? extensions.depth(item, project, pointer) : null;
+      if (depth !== null) consider({ kind: "item", item }, { ...pointer, depth }, bounds);
+      continue;
+    }
     consider({ kind: "item", item }, project(item.center), bounds);
   }
   return (best as Candidate | null)?.pick ?? null;

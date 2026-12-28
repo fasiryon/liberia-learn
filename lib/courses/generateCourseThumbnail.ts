@@ -31,7 +31,7 @@ Requirements:
 - 16:9 layout optimized for course catalog cards
 - no tiny text
 
-Return the Canva design URL.`);
+Return the Canva design URL.`, { schoolId: input.tenantId, userId: input.actorUserId });
 
     await logAssetGenerationTelemetry({
       provider: "anthropic_canva_mcp",

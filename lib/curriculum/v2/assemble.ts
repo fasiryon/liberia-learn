@@ -29,7 +29,7 @@ export type GenerationMetadata = Readonly<{
 }>;
 
 export type AssemblyOutcome =
-  | Readonly<{ status: "REJECTED"; errors: readonly string[]; gaps: readonly ReviewGap[] }>
+  | Readonly<{ status: "REJECTED"; errors: readonly string[]; gaps: readonly ReviewGap[]; retryCodes?: readonly string[] }>
   | Readonly<{ status: "REVIEW_BLOCKED" | "READY_FOR_HUMAN_REVIEW"; lesson: CurriculumLessonV2; deliverability: readonly SceneDeliverability[] }>;
 
 function sha256(value: unknown): string {

@@ -1,5 +1,6 @@
 import { getOpenAIClientOrThrow } from "@/lib/ai/openaiClient";
 import { checkBudget } from "@/lib/ai/budgetGuard";
+import { recordDirectCall, requireAiLimit, type SpendContext } from "@/lib/ai/directSpend";
 import {
   logAIInteraction,
   type AiBudgetFeature,
@@ -10,6 +11,7 @@ import { randomUUID } from "crypto";
 import { provenanceWritersEnabled } from "@/lib/curriculum/mutations/repository";
 import { getPrompt } from "@/lib/ai/promptRegistry";
 import { MODEL_REGISTRY, chatStopIssue, estimateModelCostUsd, findModel, isCallable, isServedModel, openChatRoute, outputLimitFields, type StopIssue } from "@/lib/ai/modelRegistry";
+import { completePinned, PINNED_MODELS, type PinnedProvider, type UnusableReply } from "./pinnedCompletion";
 
 let _groq: any = null;
 function getGroq() {
@@ -21,7 +23,7 @@ function getGroq() {
 }
 
 export type Tier = "fast" | "smart";
-export type Provider = "openai" | "groq" | "grok";
+export type Provider = PinnedProvider;
 
 export type AiUsageContext = {
   route: string;
@@ -53,12 +55,16 @@ export type AiUsageContext = {
 };
 
 export interface RouterOptions {
+  /** A pinned provider is asked once and fails closed. Without one, the shared route may try another model. */
+  provider?: Provider;
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   maxTokens?: number;
   forceSmartTier?: boolean;
   aiUsage?: AiUsageContext;
   /** When set to "json", instructs the model to return only valid JSON (JSON mode). */
   responseFormat?: "json" | "text";
+  /** Pinned OpenAI calls only: the provider itself refuses any field or label outside this schema. Counted in every cost bound. */
+  responseSchema?: { name: string; schema: Record<string, unknown> };
   /** Tried first. Ignored unless the registry lists it as VALIDATED and open. */
   modelOverride?: string;
 }
@@ -77,6 +83,8 @@ export interface RouterResult {
    */
   stopIssue?: StopIssue;
   generationCorrelationId?: string;
+  /** Names this one call in the cost record. A caller that writes its own record of the call passes it on, so the cost counts once. */
+  callKey?: string;
 }
 
 function completionTimeoutMs(aiUsage?: AiUsageContext) {
@@ -149,6 +157,7 @@ function buildTelemetryInput(
     stopIssue?: StopIssue;
   },
   fallbackUsed: boolean,
+  callKey: string,
   attempts: readonly Attempt[] = []
 ): LogAIInteractionInput {
   const registeredPrompt = usage.promptKey
@@ -191,6 +200,7 @@ function buildTelemetryInput(
     originalTimestamp: usage.originalTimestamp ?? null,
     syncReceivedAt: usage.syncReceivedAt ?? null,
     dedupeKey: usage.dedupeKey ?? null,
+    callKey,
     sourceEventId: usage.sourceEventId ?? null,
     metadata: completion.stopIssue || attempts.length
       ? { ...usage.metadata, ...(completion.stopIssue ? { stopIssue: completion.stopIssue } : {}), ...(attempts.length ? { attempts } : {}) }
@@ -266,6 +276,28 @@ function modelsToTry(today: string, requestedProvider: string | undefined, model
     return provider === "openai" || Boolean(process.env[PROVIDER_KEYS[provider]]);
   });
 }
+const PINNED_STOP: Record<UnusableReply, StopIssue> = { truncated: "truncated", refused: "refused", empty: "empty", incomplete: "unverified" };
+/** The named provider's one model, asked once. A failure is thrown: no other model answers in its place. */
+async function askPinned(opts: RouterOptions & { provider: Provider }): Promise<RouterResult> {
+  const { unusable, ...reply } = await completePinned(opts);
+  return { ...reply, ...(unusable ? { stopIssue: PINNED_STOP[unusable] } : {}) };
+}
+/** Refused on this side, before anything was sent: these cannot cost money. */
+const NOT_SENT = /^(provider_pin_|provider_key_missing:|provider_token_limit_invalid$|pinned_model_cost_unregistered$)/;
+/** A pinned request that failed after it was sent may have been billed, so its highest possible cost counts towards the caps. */
+async function recordPinnedFailure(usage: AiUsageContext, provider: Provider, messages: RouterOptions["messages"], maxTokens: number, tier: Tier, error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  if (NOT_SENT.test(message)) return;
+  const known = PINNED_MODELS[provider].model, otherModel = message.startsWith("provider_model_mismatch:");
+  const code = otherModel ? "served_model_mismatch" : message === "provider_usage_missing" ? "usage_missing" : message.startsWith("Request timed out") ? "timeout" : failureCode(error);
+  const maxCostUSD = mayBeBilled(code) ? maxCost(otherModel ? "unregistered" : known, messages, maxTokens) : 0;
+  // Its own key: under the job's ID alone, the paid reply of a repeated call would be dropped as a duplicate of this row.
+  const callKey = `ai-call:${randomUUID()}`;
+  try {
+    await logAIInteraction(buildTelemetryInput(usage, { inputTokens: 0, outputTokens: 0, estimatedCostUSD: maxCostUSD, model: known, tier, stopIssue: "unavailable" }, false, callKey,
+      [{ model: known, code, ...(maxCostUSD ? { maxCostUSD } : {}) }]));
+  } catch (logError) { console.error("[routedCompletion] a possible charge was not recorded:", logError instanceof Error ? logError.message : String(logError)); }
+}
 /** Too little time left for another model to give a useful answer. */
 const MIN_ATTEMPT_MS = 3_000;
 
@@ -278,6 +310,7 @@ function normalizeEmbeddingText(input: string): string {
 }
 
 type RoutedEmbeddingOptions = {
+  spend?: SpendContext;
   input: string | string[];
   model?: string;
 };
@@ -291,7 +324,7 @@ export function routedEmbedding(
   opts: { input: string; model?: string }
 ): Promise<{ model: string; embedding: number[] }>;
 export function routedEmbedding(
-  opts: { input: string[]; model?: string }
+  opts: { input: string[]; model?: string; spend?: SpendContext }
 ): Promise<{ model: string; embedding: number[][] }>;
 export async function routedEmbedding(
   opts: RoutedEmbeddingOptions
@@ -301,10 +334,14 @@ export async function routedEmbedding(
     : normalizeEmbeddingText(opts.input);
 
   const client = getOpenAIClientOrThrow();
+  await requireAiLimit(opts.spend);
   const response = await client.embeddings.create({
     model: opts.model ?? EMBEDDING_MODEL,
     input: normalizedInput,
   });
+  const characters = Array.isArray(normalizedInput) ? normalizedInput.join("").length : normalizedInput.length;
+  const inputTokens = response.usage?.total_tokens ?? Math.ceil(characters / 3), model = opts.model ?? EMBEDDING_MODEL;
+  await recordDirectCall({ ...opts.spend, route: "lib/ai/embedding", requestType: "embedding", provider: "openai", model, inputTokens, outputTokens: 0, costUsd: estimateModelCostUsd(model, inputTokens, 0) });
 
   if (Array.isArray(normalizedInput)) {
     const embedding = response.data.map((item) => item.embedding);
@@ -333,6 +370,7 @@ export async function routedEmbedding(
 }
 
 export async function routedCompletion(opts: RouterOptions): Promise<RouterResult> {
+  if (opts.provider && opts.aiUsage) opts.aiUsage = { ...opts.aiUsage, provider: opts.provider };
   if (opts.aiUsage?.feature === "curriculum" && !opts.aiUsage.generationCorrelationId) {
     opts.aiUsage = { ...opts.aiUsage, generationCorrelationId: randomUUID() };
   }
@@ -342,6 +380,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
     ? { tier: "smart" as Tier, reason: "forced" }
     : classifyMessage(lastUserMsg);
 
+  const callKey = `ai-call:${randomUUID()}`;
   const maxTokens = opts.maxTokens ?? 512;
   const timeoutMs = completionTimeoutMs(opts.aiUsage);
   if (opts.aiUsage) {
@@ -357,7 +396,8 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
             model: "budget_guard",
             tier: classification.tier,
           },
-          true
+          true,
+          callKey
         )
       );
       if (provenanceWritersEnabled()) {
@@ -379,15 +419,21 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
         estimatedCostUSD: 0,
         budgetBlocked: true,
         generationCorrelationId: opts.aiUsage.generationCorrelationId ?? undefined,
+        callKey,
       };
     }
   }
 
   const requestedProvider = opts.aiUsage?.provider?.trim().toLowerCase();
-  const candidates = modelsToTry(new Date().toISOString().slice(0, 10), requestedProvider, opts.modelOverride);
+  const pinned = opts.provider;
+  const candidates = pinned ? [] : modelsToTry(new Date().toISOString().slice(0, 10), requestedProvider, opts.modelOverride);
   // All attempts share one deadline, so trying another model never makes a student wait longer than one slow call did.
   const deadline = Date.now() + timeoutMs;
   let response: RouterResult | null = null;
+  if (pinned) try { response = await askPinned({ ...opts, provider: pinned }); } catch (error) {
+    if (opts.aiUsage) await recordPinnedFailure(opts.aiUsage, pinned, opts.messages, maxTokens, classification.tier, error);
+    throw error;
+  }
   const attempts: Attempt[] = [];
   for (const name of candidates) {
     const remaining = deadline - Date.now();
@@ -437,7 +483,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   };
   // The daily and monthly caps sum this figure, so attempts that may have been billed count in it, once, at their maximum.
   response.estimatedCostUSD += attempts.reduce((sum, attempt) => sum + (attempt.maxCostUSD ?? 0), 0);
-  const providerFallbackUsed = response.model !== (opts.modelOverride ?? candidates[0]);
+  const providerFallbackUsed = !pinned && response.model !== (opts.modelOverride ?? candidates[0]);
 
   if (response.stopIssue) {
     if (opts.responseFormat === "json") response = { ...response, content: "" };
@@ -446,7 +492,7 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
 
   if (opts.aiUsage) {
     const interactionLog = logAIInteraction(
-      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, attempts)
+      buildTelemetryInput(opts.aiUsage, response, providerFallbackUsed, callKey, attempts)
     );
     // An uncertain cost is written down before the caller continues, so the next budget check sees it.
     if (attempts.length || (opts.aiUsage.feature === "curriculum" && provenanceWritersEnabled())) {
@@ -461,5 +507,6 @@ export async function routedCompletion(opts: RouterOptions): Promise<RouterResul
   return {
     ...response,
     generationCorrelationId: opts.aiUsage?.generationCorrelationId ?? undefined,
+    callKey,
   };
 }

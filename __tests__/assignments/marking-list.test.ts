@@ -49,7 +49,7 @@ describe("the work to mark", () => {
 
   it("puts the lab of the homework's own lesson beside the answers, and gives it no part in the mark", async () => {
     m.homework.mockResolvedValue([homework({ Homework: { ...homework().Homework, scheduledWorkId: "lesson-1" } }), homework({ id: "h-2" })]);
-    m.lessons.mockResolvedValue([{ id: "lesson-1", classId: "c-1" }]);
+    m.lessons.mockResolvedValue([{ id: "lesson-1", classId: "c-1", suggestedLabs: [{ labId: "g4-solid-figures" }] }]);
     m.runs.mockResolvedValue([{ id: "run-1", labId: "g4-solid-figures", studentId: "user-1", scheduledWorkId: "lesson-1", schoolId: "s-1", observations: null }]);
     const { body } = await ask();
     expect(body.work.map((row: any) => [row.id, row.labRuns?.map((run: any) => run.state), row.mark, row.points])).toEqual([["h-1", ["not_started"], null, 100], ["h-2", undefined, null, 100]]);

@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { visionQualityCheck } from "@/lib/media/imageQA";
 import { generateLessonIllustration } from "@/lib/media/generateIllustration";
 
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
+vi.mock("@/lib/ai/interactionLog", () => ({ logAIInteraction: vi.fn() }));
+
 const input = { imageUrl: "https://example.test/i.jpg", subjectFocus: "a leaf" };
 const usage = { prompt_tokens: 10, completion_tokens: 5 };
 const says = (content: string, finish_reason: string | undefined = "stop", rest: object = {}) => ({ ok: true, json: async () => ({ model: "gpt-6-luna", usage, choices: [{ finish_reason, message: { content } }], ...rest }) });

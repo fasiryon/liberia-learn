@@ -7,6 +7,7 @@ export async function generateCertificate(input: {
   subject: string;
   completionDate: string;
   certificateId: string;
+  schoolId?: string | null;
 }): Promise<{ canvaUrl: string; designId: string }> {
   const response = await generateCanvaAsset(`Create a certificate of completion
 in Canva with these details:
@@ -29,7 +30,7 @@ Grade ${input.grade} ${input.subject} curriculum
 at ${input.schoolName}
 on ${input.completionDate}"
 
-Use colors that suggest education and achievement. Return the Canva design URL.`);
+Use colors that suggest education and achievement. Return the Canva design URL.`, { schoolId: input.schoolId });
 
   return { canvaUrl: response.canvaUrl, designId: response.designId };
 }

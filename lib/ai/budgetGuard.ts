@@ -49,6 +49,12 @@ function getFeatureDailyCap(feature: AiBudgetFeature) {
       return getAiCurriculumDailyBudgetUsd();
     case "labs":
       return getAiLabsDailyBudgetUsd();
+    case "safety":
+      return getAiBudgetDailyCap();
+    default:
+      // A name that is not in the list has no limit to check against, so nothing is spent under it.
+      logger.error("[AI_BUDGET] unknown feature; nothing allowed", { feature });
+      return 0;
   }
 }
 

@@ -18,7 +18,7 @@
  *   evidence.curriculum.ontologyReleaseIdentity = inventory.releaseIdentity
  *   evidence.strength.policyRef         = activity.evidencePolicyId
  */
-import { deterministicReleaseIdentity, validateOntologyRelease, type CurriculumOntologyRelease } from "./governedGrade4Math";
+import { deterministicReleaseIdentity, validateOntologyRelease, type CurriculumOntologyRelease, type ReleaseValidationOptions } from "./governedGrade4Math";
 import type { TemplateCell } from "./templateCell";
 
 export const GOVERNED_CELL_INVENTORY_VERSION = "governed-cell-inventory/1.0.0" as const;
@@ -27,7 +27,7 @@ export const EXTENSION_OBJECTIVE_PREFIX = "LIBERIALEARN_EXTENSION:";
 export type GovernedInventoryActivity = Readonly<{
   activityId: string;
   activityVersion: string;
-  evidenceType: "DIAGNOSTIC" | "PRACTICE";
+  evidenceType: "DIAGNOSTIC" | "PRACTICE" | "END_OF_LESSON_TRANSFER" | "END_OF_LESSON_EXTENSION";
   bindingId: string;
   conceptId: string;
   /** MOE structured objective id, or LIBERIALEARN_EXTENSION:<conceptId> for extension concepts. */
@@ -55,8 +55,8 @@ export type GovernedCellInventory = Readonly<{
   excluded: Readonly<{ draftLessons: number; reason: "DRAFT_UNREVIEWED is never governed inventory" }>;
 }>;
 
-export function buildGovernedCellInventory(cell: TemplateCell, release: CurriculumOntologyRelease): GovernedCellInventory {
-  validateOntologyRelease(release);
+export function buildGovernedCellInventory(cell: TemplateCell, release: CurriculumOntologyRelease, options: ReleaseValidationOptions = {}): GovernedCellInventory {
+  validateOntologyRelease(release, options);
   if (cell.releaseId !== release.id || cell.grade !== release.grade || cell.subject !== release.subject) throw new Error("inventory_cell_release_mismatch");
   if (cell.authority.moeApprovalState !== "NOT_CLAIMED") throw new Error("inventory_moe_claim_without_evidence");
 
@@ -73,7 +73,10 @@ export function buildGovernedCellInventory(cell: TemplateCell, release: Curricul
     }
   }
 
-  const items = new Map(release.items.map((item) => [item.id, item]));
+  // Q4 a1: bound constructed items are END_OF_LESSON activities (deliverable); evidence admission is gated elsewhere.
+  const items = new Map<string, Readonly<{ id: string; version: string; context: GovernedInventoryActivity["evidenceType"] }>>([
+    ...release.items.map((item) => [item.id, item as { id: string; version: string; context: "DIAGNOSTIC" | "PRACTICE" }] as const),
+    ...(release.constructedItems ?? []).map((item) => [item.id, item] as const)]);
   const activities: GovernedInventoryActivity[] = release.bindings.map((binding) => {
     const item = items.get(binding.itemId)!;
     const objective = conceptObjective.get(binding.conceptId)!;

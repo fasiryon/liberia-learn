@@ -34,6 +34,7 @@ vi.mock("@/lib/queue", () => ({
   isQueueConfigured: mockIsQueueConfigured,
 }));
 
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
 vi.mock("@/lib/ai/interactionLog", () => ({
   logAIInteraction: mockLogAIInteraction,
 }));
@@ -110,7 +111,8 @@ describe("lesson audio generation", () => {
     });
     expect(mockLogAIInteraction).toHaveBeenCalledWith(expect.objectContaining({
       requestType: "tts_generation_queued",
-      estimatedCostUSD: expect.any(Number),
+      estimatedCostUSD: 0, // Paid later, section by section.
+      metadata: expect.objectContaining({ expectedCostUSD: 0.015 }),
     }));
   });
 

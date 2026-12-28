@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "factory-live-allocations/1.0.0",
+  "authorization": "LIVE-2 (founder, 2026-11-08, COS-FOUNDER-DECISIONS-20261108.md): controlled live Content Factory experiment, $50 total ceiling across all providers, window 2026-11-09..2026-11-16 (America/New_York). Authorized: G4 <= $10, G9 <= $10. $30 RESERVED (needs a further founder release). LIVE-1 (2026-11-06) expired unspent.",
+  "capUsd": 50,
+  "timeZone": "America/New_York",
+  "acceptedSourceShas": [
+    "d8cb8036b9653897dab9a780de81f59fd2a1d7d3"
+  ],
+  "providers": {
+    "anthropic": {
+      "secret": "ANTHROPIC_API_KEY",
+      "host": "api.anthropic.com"
+    },
+    "openai": {
+      "secret": "OPENAI_API_KEY",
+      "host": "api.openai.com"
+    },
+    "groq": {
+      "secret": "GROQ_API_KEY",
+      "host": "api.groq.com"
+    }
+  },
+  "allocations": [
+    {
+      "id": "LIVE2-A",
+      "orderId": "GO-G04-P1-MATH-U1",
+      "usd": 10,
+      "status": "AVAILABLE"
+    },
+    {
+      "id": "LIVE2-B",
+      "orderId": "GO-G09-SCIENCE-U1-T",
+      "usd": 10,
+      "status": "BLOCKED_UNTIL_G9_BLUEPRINT_SEALER"
+    },
+    {
+      "id": "LIVE2-RESERVE",
+      "orderId": null,
+      "usd": 30,
+      "status": "HELD_NEEDS_FOUNDER_RELEASE"
+    }
+  ],
+  "expiresAtUtc": "2026-11-17T05:00:00Z",
+  "mockAllocations": [
+    "MOCK-RERUN-1",
+    "MOCK-TRANSPORT-1",
+    "MOCK-TRANSPORT-2",
+    "MOCK-RERUN-2",
+    "MOCK-TRANSPORT-3",
+    "MOCK-RERUN-3"
+  ],
+  "validFrom": "2026-11-09",
+  "validTo": "2026-11-16"
+}

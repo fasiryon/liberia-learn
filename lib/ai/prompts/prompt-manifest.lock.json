@@ -9,6 +9,13 @@
       "promptSha256": "60818affd533438c40f61135b5787f8e8fe792460b9935a5f1901f3422a76cc3"
     },
     {
+      "key": "lesson.deep",
+      "version": "3.0.1",
+      "path": "lib/ai/prompts/archive/lesson.deep/3.0.1.ts",
+      "fileSha256": "05d3444a0a031e82490197a65d8c182c766b93fd7550d633d457289ff450cc43",
+      "promptSha256": "a1429afcc6c371d74386a64feb22c601328df465242feb0569efb9ec5dcd934d"
+    },
+    {
       "key": "lesson.deep.v2",
       "version": "1.0.0",
       "path": "lib/ai/prompts/archive/lesson.deep.v2/1.0.0.ts",
@@ -21,6 +28,153 @@
       "path": "lib/ai/prompts/archive/curriculum.v2.lesson/1.0.0.ts",
       "fileSha256": "26264d3f5ec6eedb435c17fa8ca955762c6f0f0e9741fcbc21000b4017f202e5",
       "promptSha256": "3514413a38033b91bf0a131cd5aae29365ae036d5090fc0753beabc179828c87"
+    },
+    {
+      "key": "curriculum.v2.lesson",
+      "version": "1.2.0",
+      "path": "lib/ai/prompts/archive/curriculum.v2.lesson/1.2.0.ts",
+      "fileSha256": "9cfe18bf6888b2089d586b75a60ddb8a8f17743639d4bf7b4ff86c37d01498f0",
+      "promptSha256": "ccb2e5104abbdfbc2adfe2fb09633757975420b5a70358c62952476fb8b86bfe"
+    },
+    {
+      "key": "factory.v2.curriculum_architect",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.curriculum_architect/1.0.0.ts",
+      "fileSha256": "06c4c9bda2c43e689f4cffc5d610dba090bd28c495714c6a078bdf56c4b224fa",
+      "promptSha256": "400a3c5307b64300a27171c78f85c578928f519fb5d63b783f9b66ced6b1df32"
+    },
+    {
+      "key": "factory.v2.curriculum_architect",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.curriculum_architect/1.1.0.ts",
+      "fileSha256": "5972a4640b286e957921c760a71990aa183adc694c357919956b46641303c6c4",
+      "promptSha256": "6ad775c366c66d2cf6e553e63e896b059a0366b08ddb3f4850f522305103b562"
+    },
+    {
+      "key": "factory.v2.learning_science_designer",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.learning_science_designer/1.0.0.ts",
+      "fileSha256": "40cad3e5da51daa647b01e7bf1cc57dd4e626a1e03eddabc111216e5dd2378b2",
+      "promptSha256": "7ffc075157e8527dbaf3a1b3f9c2e8e9a7cc6cd73925df44e1a20cc5be11c6d3"
+    },
+    {
+      "key": "factory.v2.learning_science_designer",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.learning_science_designer/1.1.0.ts",
+      "fileSha256": "453b3a66a6248c659c29ef22f15da650f98e3b3cde260b4c033381757c250a7d",
+      "promptSha256": "2188d527724d95c62925982603ba7740a6eb6ba1376bb8a4644498ca2df86d49"
+    },
+    {
+      "key": "factory.v2.lesson_author",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.lesson_author/1.0.0.ts",
+      "fileSha256": "76b05315f0595ff6d0b220f9dc4c5c7dd55bb5071aa35fc4f7bfa9736d3f5687",
+      "promptSha256": "d2aaef387b639385006d65d2bf30c20fe8eaf6d06164319739ed7b7686dead88"
+    },
+    {
+      "key": "factory.v2.assessment_designer",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.assessment_designer/1.0.0.ts",
+      "fileSha256": "b99f5ea2ddbdc285fc8044526190cc953c7828b8a32ad972b665077236d2faa6",
+      "promptSha256": "c7768d74ca31b2180d92846704cc64db7a3431ef0930d0b9619d2dd33f423abd"
+    },
+    {
+      "key": "factory.v2.assessment_designer",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.assessment_designer/1.1.0.ts",
+      "fileSha256": "27e3873ed0a4925f2616590e19a084308a8658881c874e73b53d274a393e8788",
+      "promptSha256": "0d9c3bfabee36fd8a26299d128be6e0f48860f966a82c855267b8dde3e3180d8"
+    },
+    {
+      "key": "factory.v2.project_practical_designer",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.project_practical_designer/1.0.0.ts",
+      "fileSha256": "581ed728c6a8f32d12234d63ad3bd634b3d28520be61e161d1b09938c443a2b8",
+      "promptSha256": "8d7d416f6144ca89e497974f130d3ff07ede53d86b30e8ecc0b410c2d6e3c70f"
+    },
+    {
+      "key": "factory.v2.project_practical_designer",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.project_practical_designer/1.1.0.ts",
+      "fileSha256": "1ce99ac28fa680566f42c0006a457b0d6dc74bf542f189589177b46f170fdab5",
+      "promptSha256": "556de5ac1e8c2f5633369374ecda3cd45f067e69b97459f1ffb3884f255d87ca"
+    },
+    {
+      "key": "factory.v2.teacher_guide_section",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.teacher_guide_section/1.0.0.ts",
+      "fileSha256": "68f9af8d03a2af989ccfc07292b89030649b8b960e0899bb3b2123ab8103eb39",
+      "promptSha256": "e9607cbbfb9a028ff84a4e4ec99bf5bead4116f3ad24d6b7ce0013c727cb0416"
+    },
+    {
+      "key": "factory.v2.media_accessibility",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.media_accessibility/1.0.0.ts",
+      "fileSha256": "2bc458644270cd733328a744e9c0790f20af9faf442df16aba3341bbc57a95a0",
+      "promptSha256": "271bd7c9a902718588915db2a040e1163cd85aa7a985b0d3bb6a7c01969d7f93"
+    },
+    {
+      "key": "factory.v2.media_accessibility",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.media_accessibility/1.1.0.ts",
+      "fileSha256": "19ee825660f32fb63511252bfabe93e3de373bb1f620826ec141282926e99c5f",
+      "promptSha256": "c9ed5765afb2b8d12529af1b955ea0cfb301aeba78458afccd6f940913896c45"
+    },
+    {
+      "key": "factory.v2.independent_quality_reviewer",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.independent_quality_reviewer/1.0.0.ts",
+      "fileSha256": "963954493cc63dea0f48c58220122baf4aaf87e7330147c4ea3ee0c04d432239",
+      "promptSha256": "49ef575fbc441a6d70310302c631609a98bd100c9fb3b22207d2e943cb74e322"
+    },
+    {
+      "key": "factory.v2.answer-key-solver",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.answer-key-solver/1.0.0.ts",
+      "fileSha256": "bb7bece5adba88465499d0cf90d6370234998a5edd348f8ded64a788a15d8ac7",
+      "promptSha256": "71abd3e675335f650ba82f72fb694866bfc27c349469d7e1436467ab6ed1edd4"
+    },
+    {
+      "key": "factory.v2.rubric-reviewer",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.v2.rubric-reviewer/1.0.0.ts",
+      "fileSha256": "7fc5c71cf97ecaf8ab8c1be1ca281b7a7ac816b06305f200a2802cfb5e966e30",
+      "promptSha256": "5cdf9d20e2586e738bb1f959976571c92f559276ebe20b23b3fc91bf41bf90fe"
+    },
+    {
+      "key": "factory.v2.rubric-reviewer",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/factory.v2.rubric-reviewer/1.1.0.ts",
+      "fileSha256": "cf43ad362c4d3221b51afd3c98a57878281b7e60401513e8458f519329bc245a",
+      "promptSha256": "ac880260bdc8154e64438e00481d83bfe427accd055cb8023a99791407fb367e"
+    },
+    {
+      "key": "factory.p2b.ai.subject-sme.v1",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.p2b.ai.subject-sme.v1/1.0.0.ts",
+      "fileSha256": "13e4eafb262886d116a38aca83e736e8c6f64b94ea8f86a5e56f9106eea9c575",
+      "promptSha256": "cb9ad2bdf6d4d908b6746f18c9551208b32fad5e4bf2af18aea06be432c1623a"
+    },
+    {
+      "key": "factory.p2b.ai.curriculum-sme.v1",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.p2b.ai.curriculum-sme.v1/1.0.0.ts",
+      "fileSha256": "d87bbcaf26ac7694674c5149ded9eb62903615965f0c0b01e8a9354cac7b7a5d",
+      "promptSha256": "c9d81f9490966d77f44e31826c414374d2cc4aa7e706ca3bc60394b209bc0852"
+    },
+    {
+      "key": "factory.p2b.ai.adjudicator.v1",
+      "version": "1.0.0",
+      "path": "lib/ai/prompts/archive/factory.p2b.ai.adjudicator.v1/1.0.0.ts",
+      "fileSha256": "f12158314e12d28cc836d336df950c2ebb1c04b9049722685b25e3408c925521",
+      "promptSha256": "10c9ad93b5e653514ad27f3c6f543b021a9402086c180615c18dfa218c9d8140"
+    },
+    {
+      "key": "curriculum.v2.lesson",
+      "version": "1.1.0",
+      "path": "lib/ai/prompts/archive/curriculum.v2.lesson/1.1.0.ts",
+      "fileSha256": "2d28a41fdf725b54f1c1b10441d9dca7c851e92f31de2c89582dfa2c4c6781fa",
+      "promptSha256": "002267a1659bde08387aee8f1783581a99808205a387aa547e0c69fd435063c5"
     }
   ]
 }

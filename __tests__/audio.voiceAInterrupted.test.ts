@@ -4,6 +4,7 @@ const db = vi.hoisted(() => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany
 const lessons = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ prisma: { lessonAudio: db, curriculumContent: { findMany: lessons } } }));
 vi.mock("@/lib/queue", () => ({ JobType: {}, enqueueJob: vi.fn(), isQueueConfigured: () => false }));
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
 vi.mock("@/lib/ai/interactionLog", () => ({ logAIInteraction: vi.fn() }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: vi.fn(async (i: any) => `https://x/${i.path}`) }));
 const text = "The market was busy that morning.";

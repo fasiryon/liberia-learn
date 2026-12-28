@@ -106,6 +106,7 @@ const AiResponseSchema = z.object({
 
 
 async function tryAiEnhancement(params: {
+  schoolId: string;
   currentMetrics: SchoolDashboardMetrics;
   trends: TrendSeries;
   impactData?: ImpactSnapshot | null;
@@ -121,7 +122,15 @@ async function tryAiEnhancement(params: {
       { role: "user", content: prompt },
     ],
     maxTokens: 500,
+    aiUsage: {
+      route: "lib/ai/interventions/recommendationEngine",
+      feature: "teacherAssist",
+      schoolId: params.schoolId,
+      requestType: "intervention_recommendation",
+      promptKey: "intervention.recommendation.user",
+    },
   });
+  if (completion.budgetBlocked) return null;
 
   const raw = completion.content ?? "{}";
   let parsed: unknown;
@@ -218,6 +227,7 @@ export async function computeRecommendations(params: {
 
   try {
     const aiActions = await tryAiEnhancement({
+      schoolId: params.schoolId,
       currentMetrics,
       trends,
       impactData,

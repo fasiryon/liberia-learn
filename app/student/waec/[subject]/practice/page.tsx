@@ -1,15 +1,14 @@
 import { getServerSession } from "next-auth";
 import { redirect, notFound } from "next/navigation";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { DashboardTopBar } from "@/components/DashboardTopBar";
-import { LegalFooter } from "@/components/LegalFooter";
 import { waecSubjectFromSlug, waecSlug } from "@/lib/waec/syllabus";
 import { WAEC_MIN_GRADE } from "@/lib/waec/eligibility";
 import { WaecPracticeClient } from "@/components/waec/WaecPracticeClient";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 export const dynamic = "force-dynamic";
 
@@ -32,21 +31,9 @@ export default async function WaecPracticePage({ params }: { params: { subject: 
 
   return (
     <ErrorBoundary>
-      <main className="ll-dashboard-shell">
-        <div className="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
-          <DashboardTopBar
-            roleLabel="Student"
-            roleBadgeBg="bg-[var(--ll-yellow)]/10 border-emerald-500/20"
-            roleAccent="text-[var(--ll-accent)]"
-            userName={session.user.name || "Student"}
-            subtitle={`${subject.name} Practice · WAEC Prep`}
-          />
-          <Link href={`/student/waec/${slug}`} className="inline-flex w-fit items-center gap-1 text-xs text-[var(--ll-text-faint)] hover:text-[var(--ll-text)]">
-            <ChevronLeft size={14} /> {subject.name}
-          </Link>
-          <WaecPracticeClient slug={slug} subjectName={subject.name} />
-        </div>
-        <LegalFooter variant="portal" />
+      <main className="home pages-narrow" aria-labelledby="waec-practice-heading">
+        <header className="home-top"><div><h1 id="waec-practice-heading">{subject.name} practice</h1><p>WAEC Prep</p></div><InteractiveButton href={`/student/waec/${slug}`}>Back to {subject.name}</InteractiveButton></header>
+        <WaecPracticeClient slug={slug} subjectName={subject.name} />
       </main>
     </ErrorBoundary>
   );

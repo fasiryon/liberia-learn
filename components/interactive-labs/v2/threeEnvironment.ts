@@ -1,6 +1,8 @@
 // RX-005 A10/A7: environment rigs for the three.js renderer. Private to ThreeScene (imports `three`).
 // Everything is procedural (0 bytes on disk) and deterministic; no textures are downloaded.
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { EnvironmentRigId } from "@/lib/interactive-labs/v2/fidelity/palette";
 
 export const DAYLIGHT_SKY = { zenith: "#78a9d6", horizon: "#e7eef1", ground: "#b9c9b2" } as const;
 
@@ -27,13 +29,39 @@ function skyDome(radius: number): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderM
 
 export type EnvironmentRig = { shadows: boolean; dispose: () => void };
 
+type RigLights = { sky: THREE.HemisphereLight; key: THREE.DirectionalLight; fill: THREE.DirectionalLight; ground: THREE.Object3D };
+
+/**
+ * SPECIMEN: a warm studio for one object held up to look at. No floor and no sky; the page's light backdrop shows
+ * through. A soft key, a warm light from behind for the outline, and on HIGH the reflections of a lit room and
+ * shadows the object casts on itself.
+ */
+function specimenRig(renderer: THREE.WebGLRenderer, scene: THREE.Scene, lights: RigLights, high: boolean): EnvironmentRig {
+  const { sky, key, fill, ground } = lights;
+  scene.background = null; ground.visible = false;
+  sky.color.set("#fff8ee"); sky.groundColor.set("#c9a58e"); sky.intensity = high ? 0 : 1.5;
+  key.color.set("#fff3e4"); key.intensity = 3.1; key.position.set(-4, 6, 7);
+  fill.color.set("#ffd2b0"); fill.intensity = 2.2; fill.position.set(5, 3, -6);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
+  if (!high) return { shadows: false, dispose: () => {} };
+  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(), reflections = pmrem.fromScene(room, 0.04);
+  room.dispose(); pmrem.dispose();
+  scene.environment = reflections.texture; scene.environmentIntensity = 0.42;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.03; key.shadow.radius = 5;
+  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 22 }); key.shadow.camera.updateProjectionMatrix();
+  return { shadows: true, dispose: () => { scene.environment = null; reflections.dispose(); key.shadow.map?.dispose(); } };
+}
+
 /**
  * DAYLIGHT on HIGH: sky dome, image-based lighting prefiltered from that same sky (PMREM), PBR Neutral tone
  * mapping, light haze and one sun shadow map that is redrawn only when shadow casters move (A7).
  * DAYLIGHT on STANDARD: sky dome and haze only. STUDIO keeps the existing plain backdrop.
  */
-export function applyEnvironmentRig(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, options: { daylight: boolean; profile: "HIGH" | "STANDARD"; targetBox?: { min: readonly number[]; max: readonly number[] } }): EnvironmentRig {
-  if (!options.daylight) return { shadows: false, dispose: () => {} };
+export function applyEnvironmentRig(renderer: THREE.WebGLRenderer, scene: THREE.Scene, lights: RigLights, options: { rig: EnvironmentRigId; profile: "HIGH" | "STANDARD"; targetBox?: { min: readonly number[]; max: readonly number[] } }): EnvironmentRig {
+  const sun = lights.key;
+  if (options.rig === "SPECIMEN") return specimenRig(renderer, scene, lights, options.profile === "HIGH");
+  if (options.rig !== "DAYLIGHT") return { shadows: false, dispose: () => {} };
   const sky = skyDome(140);
   scene.add(sky);
   scene.background = null;

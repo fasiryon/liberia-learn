@@ -564,8 +564,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
         if (resolved.kind === "NATIVE" || resolved.kind === "UNAVAILABLE" || (resolved.kind === "NO_DELIVERY" && resolved.status !== "OFFLINE" && resolved.status !== 404)) {
           if (!cancelled) {
             if (resolved.kind !== "NATIVE" && !(resolved.kind === "UNAVAILABLE" && resolved.reason === "LOAD_FAILED")) {
-              const cachedRef = await loadCachedLessonSession<{ contentId: string }>(lessonId).catch(() => null);
-              if (cachedRef?.contentId) await removeCachedLesson(cachedRef.contentId);
+              // The pupil never waits for the device's storage: it can hang, and the answer is already known.
+              void loadCachedLessonSession<{ contentId: string }>(lessonId).then((ref) => ref?.contentId && removeCachedLesson(ref.contentId)).catch(() => {});
             }
             const contentId = resolved.kind === "NATIVE" ? resolved.identity.contentId : "";
             if (resolved.kind === "NATIVE") void cacheLessonSession(lessonId, { contentId, contentVersion: resolved.identity.lessonVersion, contentHash: null }).catch(() => {});
