@@ -16,6 +16,7 @@ vi.mock("@/lib/serverFlags", () => ({
   getAiBudgetMonthlyCap: mockGetAiBudgetMonthlyCap,
   isAiTrustIndicatorsEnabled: () => false,
 }));
+vi.mock("@/lib/flags", () => ({ isAiTutorFlagEnabled: async () => true }));
 vi.mock("@/lib/ai/router", () => ({ routedCompletion: mockRoutedCompletion }));
 vi.mock("@/lib/audit", () => ({ logAudit: mockLogAudit }));
 vi.mock("@/lib/metrics/events", () => ({ recordMetricEvent: mockRecordMetricEvent }));
@@ -48,7 +49,7 @@ describe("AI rate limiting", () => {
     mockGetAiBudgetMonthlyCap.mockReturnValue(100);
     mockAiInteractionLogAggregate.mockResolvedValue({ _sum: { estimatedCostUSD: 0 } });
     mockAiInteractionLogCreate.mockResolvedValue({ id: "log-1" });
-    mockLogAudit.mockResolvedValue(undefined);
+    mockLogAudit.mockResolvedValue(true);
     mockRecordMetricEvent.mockResolvedValue(undefined);
     mockRoutedCompletion.mockResolvedValue({
       content: JSON.stringify({

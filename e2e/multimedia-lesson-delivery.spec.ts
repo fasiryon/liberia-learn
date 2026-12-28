@@ -33,7 +33,7 @@ test("seeded lesson supports Read, Slides, and Listen modes", async ({ page }) =
 
   await page.getByRole("button", { name: "Listen" }).click();
   await expect(page.locator("text=/Audio being prepared|Audio is not generated yet|Download audio/")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Ask the tutor/i }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ask the tutor/i })).toHaveCount(0);
   await expect(page.locator("text=/Exit Ticket|Quiz/").first()).toBeVisible();
 });
 

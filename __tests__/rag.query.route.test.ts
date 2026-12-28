@@ -13,6 +13,8 @@ vi.mock("@/lib/auth", () => ({
   requireUser: mockRequireUser,
 }));
 
+vi.mock("@/lib/flags", () => ({ isAiTutorFlagEnabled: async () => true }));
+
 vi.mock("@/lib/serverFlags", async () => {
   const actual = await vi.importActual<any>("@/lib/serverFlags");
   return {
@@ -67,7 +69,7 @@ describe("POST /api/rag/query", () => {
       tokensUsed: 12,
       estimatedCost: 0.001,
     });
-    mockLogAudit.mockResolvedValue(undefined);
+    mockLogAudit.mockResolvedValue(true);
     mockStudentFindUnique.mockResolvedValue({
       currentGrade: 7,
       enrollments: [{ Class: { subject: "MATH" } }],
@@ -260,110 +262,34 @@ describe("POST /api/rag/query", () => {
     );
   });
 
-  it("downgrades guardian mixed mode to classroom for linked student context", async () => {
-    mockRequireUser.mockResolvedValue({
-      id: "guardian-1",
-      role: "GUARDIAN",
-      schoolId: "school-1",
-    });
-
-    await POST(
-      new Request("http://localhost/api/rag/query", {
-        method: "POST",
-        body: JSON.stringify({
-          question: "How can I help with fractions at home?",
-          subject: "MATH",
-          grade: 7,
-          pathname: "/guardian",
-          mode: "mixed",
-        }),
-      }) as any
-    );
-
-    expect(mockAnswerGroundedQuestion).toHaveBeenCalledWith({
-      question: "How can I help with fractions at home?",
-      schoolId: "school-1",
-      subject: "MATH",
-      grade: 7,
-      allowedSubjects: ["MATH"],
-      allowedGrades: [7],
-      mode: "classroom",
-      role: "GUARDIAN",
-      context: {
-        role: "GUARDIAN",
-        mode: "support",
-        subject: "MATH",
-        gradeLevel: "7",
-      },
-      usageContext: {
-        route: "/api/rag/query",
-        userId: "guardian-1",
-        studentId: null,
-      },
-    });
-  });
-
-  it("rejects guardian requests outside linked student grades or subjects", async () => {
-    mockRequireUser.mockResolvedValue({
-      id: "guardian-1",
-      role: "GUARDIAN",
-      schoolId: "school-1",
-    });
+  it.each([
+    ["their own child's subject and grade", { subject: "MATH", grade: 7 }],
+    ["another subject and grade", { subject: "SCIENCE", grade: 9 }],
+    ["nothing named", {}],
+  ])("refuses a guardian before anything is read or answered: %s", async (_label, scope) => {
+    mockRequireUser.mockResolvedValue({ id: "guardian-1", role: "GUARDIAN", schoolId: "school-1" });
 
     const response = await POST(
       new Request("http://localhost/api/rag/query", {
         method: "POST",
-        body: JSON.stringify({
-          question: "Explain photosynthesis",
-          subject: "SCIENCE",
-          grade: 9,
-          mode: "classroom",
-        }),
+        body: JSON.stringify({ question: "How can I help with fractions at home?", pathname: "/guardian", mode: "mixed", ...scope }),
       }) as any
     );
 
     expect(response.status).toBe(403);
+    expect(mockUserFindUnique).not.toHaveBeenCalled();
     expect(mockAnswerGroundedQuestion).not.toHaveBeenCalled();
+    expect(mockLogAudit).not.toHaveBeenCalled();
   });
 
-  it("rejects guardian requests that combine grade and subject from different linked students", async () => {
-    mockRequireUser.mockResolvedValue({
-      id: "guardian-1",
-      role: "GUARDIAN",
-      schoolId: "school-1",
-    });
-    mockUserFindUnique.mockResolvedValue({
-      guardianOf: [
-        {
-          student: {
-            currentGrade: 7,
-            enrollments: [{ Class: { subject: "MATH" } }],
-          },
-        },
-        {
-          student: {
-            currentGrade: 5,
-            enrollments: [{ Class: { subject: "LITERACY" } }],
-          },
-        },
-      ],
-    });
-
-    const response = await POST(
-      new Request("http://localhost/api/rag/query", {
-        method: "POST",
-        body: JSON.stringify({
-          question: "Help my child with reading at home",
-          subject: "LITERACY",
-          grade: 7,
-          pathname: "/guardian",
-          mode: "classroom",
-        }),
-      }) as any
-    );
-
-    expect(response.status).toBe(403);
-    expect(mockAnswerGroundedQuestion).not.toHaveBeenCalled();
+  it.each([["STUDENT", 503], ["TEACHER", 200]])("when the help could not be recorded, a %s gets %i", async (role, status) => {
+    mockLogAudit.mockResolvedValue(false);
+    mockRequireUser.mockResolvedValue({ id: "user-1", role, schoolId: "school-1" });
+    mockStudentFindUnique.mockResolvedValue({ currentGrade: 7, enrollments: [{ Class: { subject: "MATH", schoolId: "school-1" } }] });
+    const response = await POST(new Request("http://localhost/api/rag/query", { method: "POST", body: JSON.stringify({ question: "Explain fractions" }) }) as any);
+    expect(mockAnswerGroundedQuestion).toHaveBeenCalled();
+    expect(response.status).toBe(status);
+    expect((await response.text()).includes("Grounded answer")).toBe(role === "TEACHER");
   });
 
   it("logs zero spend when the grounded answer result was served from cache", async () => {

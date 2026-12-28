@@ -1,6 +1,6 @@
 import { StudentTutorPageContent } from "@/components/student/StudentTutorPageContent";
 import { requireRole } from "@/lib/auth";
-import { isRagTutorEnabled } from "@/lib/serverFlags";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 
 // The nav-visible "AI Tutor" experience. The actual grounded chat UI is the
 // same GlobalAssistantShell instance the student layout already mounts
@@ -9,7 +9,7 @@ import { isRagTutorEnabled } from "@/lib/serverFlags";
 // This page supplies the auth gate and the page shell behind it.
 export default async function StudentAiTutorPage() {
   await requireRole("STUDENT");
-  const ragEnabled = isRagTutorEnabled();
+  const ragEnabled = await isAiHelperOpen();
 
   return <StudentTutorPageContent available={ragEnabled} />;
 }

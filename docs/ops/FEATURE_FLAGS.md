@@ -38,6 +38,7 @@ The following major features remain controlled after this pass because they stil
 |---|---|---|
 | Student AI tutor | `AI_TUTOR_ENABLED`, `NEXT_PUBLIC_ENABLE_AI_TUTOR` | Requires provider-backed rollout and still uses split server/client flags |
 | RAG tutor | `ENABLE_RAG_TUTOR`, `NEXT_PUBLIC_ENABLE_RAG_TUTOR` | Depends on retrieval content quality and provider-backed tutor rollout |
+| AI helper off switch | `feature_ai_tutor` in Global Config (Edge Config) | Closes both helper routes, their pages and the box without a redeploy. Open only while the value is exactly `true`; missing or unreadable means closed |
 | Teacher AI assist | `AI_TEACHER_ASSIST_ENABLED` | Provider-backed AI surface |
 | Assignment tutor | `ENABLE_ASSIGNMENT_TUTOR` | Provider-backed AI surface |
 | AI grading assist | `ENABLE_AI_GRADING_ASSIST` | Provider-backed AI surface handling anonymized student work |
