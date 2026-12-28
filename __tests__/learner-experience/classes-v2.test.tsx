@@ -65,9 +65,10 @@ describe("Student shell and navigation", () => {
     expect([...nav.querySelectorAll(":scope > ul > li > a")].map((a) => a.textContent)).toEqual(["Home", "Schedule", "Learn", "Homework", "Labs", "Progress", "Help"]);
     expect(nav.querySelector("a[aria-current=page]")?.getAttribute("href")).toBe("/student/learn");
     const resources = host.querySelector("nav[aria-label='learn resources']")!;
-    expect(resources.querySelector("a[href='/student/classes']")?.textContent).toBe("My classes →");
-    expect(resources.querySelector("a[href='/student/schedule']")?.textContent).toBe("Class schedule →");
-    expect(resources.querySelector("a[href='/student/lessons']")?.textContent).toBe("Lesson library →");
+    expect(resources.querySelector("a[href='/student/classes']")).toBeNull(); // no link to the page you are already on
+    // The page itself has these two, once.
+    for (const href of ["/student/schedule", "/student/lessons"]) { expect(resources.querySelector(`a[href='${href}']`)).toBeNull(); expect(host.querySelectorAll(`#student-content a[href='${href}']`)).toHaveLength(1); }
+    expect(resources.querySelector("a[href='/student/textbooks']")).not.toBeNull();
   });
   it("keeps the lesson catalog and lesson deep links routable", () => {
     for (const route of ["app/student/lessons/page.tsx", "app/student/lessons/[id]/page.tsx", "app/student/lesson/[contentId]/page.tsx"]) expect(existsSync(path.resolve(route))).toBe(true);

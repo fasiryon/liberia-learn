@@ -17,6 +17,9 @@ const progress = { totalLessonsCompleted: 6, totalLessonsAssigned: 14, averageQu
     recommendedNextActions: [{ type: "review_weak_lesson", label: "Review: Place value in large numbers", reason: "Two recent quiz answers were wrong.", href: "/student/lesson/x", priority: 1 }] } };
 const work = (id, subject, score) => ({ id, title: id, subject, dueAt: null, isOverdue: false, className: "Class 7A", points: 10, description: "", isNew: false, submission: { turnedInAt: "2026-10-12T14:00:00Z", score } });
 const assignments = { assignments: [work("a", "MATH", 8), work("b", "ENGLISH", null), { ...work("Fractions practice", "MATH", null), description: "Answer questions 1 to 5.", dueAt: "2026-10-12T14:00:00Z", isOverdue: true, isNew: true, submission: null }], homework: [work("c", "MATH", 0), work("d", "CIVICS", 7)] };
+const questions = ["Colour three quarters of a circle.\nThen write the fraction.", "Which is larger, 2/3 or 3/4? Say how you know."];
+const homeworkWork = { "hw-write": { submission: null }, "hw-marked": { submission: { answers: ["3/4", "3/4 is larger."], aiReviewed: true, teacherScore: 80, teacherNotes: "Good start. Check part two." } } };
+const handedIn = [];
 let marks = "ready", loaded = true;
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -24,6 +27,9 @@ await context.route("**/api/**", (route) => {
   const path = new URL(route.request().url()).pathname;
   if (path === "/api/student/progress") return loaded ? route.fulfill({ json: progress }) : route.fulfill({ status: 503, json: { error: "Progress is unavailable." } });
   if (path === "/api/student/assignments") return marks === "ready" ? route.fulfill({ json: assignments }) : route.fulfill({ status: 503, json: {} });
+  const hw = homeworkWork[path.split("/")[3]];
+  if (hw && path.startsWith("/api/homework/")) return route.fulfill({ json: { homework: { id: path.split("/")[3], title: "Fractions of a whole", instructions: "Show your steps.", questions }, pupilId: "fixture", ...hw } });
+  if (path === "/api/homework/submit") { handedIn.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }
   if (path === "/api/adaptive/mastery") return route.fulfill({ json: { records: [{ skillKey: "MATH:G7:u1", score: 0.6, consecutiveCorrect: 2, masteredAt: null }] } });
   return route.fulfill({ json: {} });
 });
@@ -31,7 +37,7 @@ const errors = [];
 const open = async () => { const tab = await context.newPage(); tab.setDefaultTimeout(60000); tab.on("pageerror", (error) => errors.push(error.message)); return tab; };
 const page = await open();
 const row = (subject, tab = page) => tab.locator(`.pages-row[data-subject=${subject}]`);
-const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
+const PAGES = { labs: ["/student/labs?showcase=all", "#labs-heading"], progress: ["/student/progress?progress=1", "#progress-heading"], help: ["/student/help?help=1", "#help-heading"], assignments: ["/student/assignments?list=1", "#assignments-todo"], todo: ["/student/assignments/a1?work=todo", "form"], sent: ["/student/assignments/a1?work=sent", ".ll3-chip"], marked: ["/student/assignments/a1?work=marked", ".ll3-chip"], homework: ["/student/homework?homework=1", "#homework-heading"], "homework-write": ["/student/homework/hw-write?h=1", "textarea >> nth=0"], "homework-marked": ["/student/homework/hw-marked?h=1", "#mark-heading"], schedule: ["/student/schedule?s=1", "#schedule-heading"], week: ["/student/schedule?view=week", "#schedule-heading"] };
 const COLOURS = { gold: "", blue: "#123a7a", yellow: "#fff3b0", black: "#0c0c0c" };
 const problems = [];
 // PAGES_ONLY=labs,help looks at just those pages while working on them; a full run leaves it out.
@@ -63,6 +69,19 @@ assert.deepEqual(await page.locator("main a").evaluateAll((links) => links.map((
 await page.goto(`${base}/student/homework?homework=1`); await page.getByText("Not marked yet").waitFor(); await page.getByText("Teacher's mark: 0").waitFor();
 assert.equal(await page.locator("section[aria-labelledby=homework-todo] li").count(), 2);
 await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework yet.").waitFor();
+// One homework: write, hand in once, and the way back is the Homework page. Marked work cannot be changed.
+await page.goto(`${base}/student/homework/hw-write?h=1`); await page.getByLabel("Answer to question 1").fill("3/4"); await page.getByRole("button", { name: "Hand in" }).click();
+await page.getByText("Handed in", { exact: true }).waitFor(); assert.equal(await page.getByRole("button", { name: "Hand in" }).count(), 0); assert.equal(handedIn.length, 1); assert.deepEqual(handedIn[0].answers, ["3/4", ""]);
+assert.equal(await page.getByRole("link", { name: "Back to Homework" }).getAttribute("href"), "/student/homework");
+await page.goto(`${base}/student/homework/hw-marked?h=1`); await page.getByText("80%").waitFor(); assert.equal(await page.locator("textarea:enabled").count(), 0);
+// No page repeats at the bottom the links it has at the top, and no page links to itself.
+for (const path of ["/student/schedule?s=1", "/student/homework?homework=1", "/student/homework/hw-write?h=1", "/student/assignments/a1?work=todo", "/student/help?help=1", "/student/classes?c=1"]) {
+  await page.goto(`${base}${path}`); await page.locator("main h1").waitFor();
+  const links = await page.evaluate(() => [...document.querySelectorAll("#student-content a")].map((a) => a.getAttribute("href")).filter((href) => href?.startsWith("/student/") && !href.includes("?")));
+  const here = path.split("?")[0], twice = links.filter((href, at) => links.indexOf(href) !== at && !/^\/student\/(classes|homework|lessons?)\/./.test(href));
+  if (path.includes("/schedule")) assert(!links.includes("/student/homework"));
+  assert.deepEqual(twice, [], `${path} repeats ${twice}`); assert(path.includes("/schedule") || !links.includes(here), `${path} links to itself`);
+}
 await browser.close();
 assert.deepEqual({ problems, errors }, { problems: [], errors: [] });
 console.log("Labs, Progress, Help, Homework, Assignments and Schedule passed: 2 modes, 4 school colours, 3 widths, contrast scans, and true counts.");

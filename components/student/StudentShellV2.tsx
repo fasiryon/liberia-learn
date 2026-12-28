@@ -25,16 +25,20 @@ export function StudentOptionalPrompts({ children }: { children: ReactNode }) {
 
 const LINKS: Record<PrimaryDestination, Array<[string, string]>> = {
   TODAY: [],
-  SCHEDULE: [["My classes", "/student/classes"], ["Calendar", "/student/events"]],
-  HOMEWORK: [["Homework", "/student/homework"], ["Assignments", "/student/assignments"]],
+  SCHEDULE: [["Class schedule", "/student/schedule"], ["My classes", "/student/classes"], ["Calendar", "/student/events"]],
+  // The Homework pages have their own way to each other and back.
+  HOMEWORK: [],
   LEARN: [["My classes", "/student/classes"], ["Class schedule", "/student/schedule"], ["Assignments", "/student/assignments"], ["Lesson library", "/student/lessons"], ["Practice", "/student/adaptive"], ["Exams", "/student/exams"], ["Textbooks", "/student/textbooks"], ["Projects", "/student/capstone"]],
   LABS: [],
   PROGRESS: [["Portfolio", "/student/portfolio"], ["Passport", "/student/passport"], ["Certificates", "/student/certificates"], ["Certifications", "/student/certifications"], ["Report cards", "/student/report-cards"], ["Transcript", "/student/transcript"], ["Leaderboard", "/student/leaderboard"]],
   HELP: [["Messages", "/student/messages"], ["Discussion", "/student/discussion"], ["Student guide", "/help/student"], ["Offline lessons", "/student/offline-lessons"], ["Downloads", "/student/packs"], ["Sync status", "/student/offline-status"]],
 };
 
-/** The Help page has its own buttons for these. */
-const ON_HELP = ["/student/messages", "/student/offline-lessons", "/student/offline-status"];
+/** Links these pages already show themselves. The bottom of the page does not repeat them. */
+const ON_PAGE: Record<string, string[]> = {
+  "/student/help": ["/student/messages", "/student/offline-lessons", "/student/offline-status"],
+  "/student/classes": ["/student/schedule", "/student/lessons"],
+};
 
 /** Existing safe-logout page: syncs or warns about unsynced work before NextAuth sign-out. */
 export const SIGN_OUT_HREF = "/signout";
@@ -72,9 +76,9 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
         <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}>{children}</FrameMode.Provider>
-        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/homework" && path !== "/student/assignments" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
-          <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HOMEWORK" ? "Work to hand in" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
-          <div>{LINKS[active].filter(([, href]) => path !== "/student/help" || !ON_HELP.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
+        {!focused && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
+          <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
+          <div>{LINKS[active].filter(([, href]) => href !== path && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
             {active === "LEARN" && identity.grade != null && identity.grade >= WAEC_MIN_GRADE && <InteractiveButton href="/student/waec">WAEC Prep →</InteractiveButton>}
           </div>
         </nav>}

@@ -10,6 +10,7 @@ import { ClassDetailView } from "../../components/student/classes/ClassDetail";
 import { ScheduleView } from "../../components/student/classes/Schedule";
 import { classDetailFixture, myClassesFixture, scheduleFixture } from "./classFixtures";
 import { HomeworkList } from "../../components/student/HomeworkList";
+import StudentHomeworkTake from "../../app/student/homework/[id]/page";
 import { homeworkFixture } from "./homeworkFixture";
 import { StudentHelp } from "../../components/student/StudentHelp";
 import { LabsHubView } from "../../components/learner-experience/LabsHub";
@@ -76,8 +77,9 @@ const renderFixture = () => fixtureRoot.render(v4Key ? <V4LessonFixture lessonKe
     : showcase && path === "/student/labs" ? <LabsHubView tab={labsTabFixture(grade)} requested={params.get("tab")} showcase={showcase.labs} aiLabsEnabled />
     : showcase && labPage ? <InteractiveLabScreen labId={decodeURIComponent(labPage)} access={showcase.ids.includes(decodeURIComponent(labPage)) ? "SHOWCASE" : "DENIED"} />
     : path === "/student/homework" && params.has("homework") ? <HomeworkList homework={homeworkFixture(params.get("homework") === "none")} />
+    : path.startsWith("/student/homework/") ? <StudentHomeworkTake params={{ id: path.split("/")[3] }} />
     : path === "/student/assignments" && params.has("list") ? <StudentAssignmentsPage />
-    : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><h1 id="assignment-heading">Fractions practice</h1><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}
+    : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><header className="home-top"><h1 id="assignment-heading">Fractions practice</h1><a className="pdv2-action" href="/student/assignments">Back to Assignments</a></header><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}
         gradeData={params.get("work") === "marked" ? { score: 8, points: 10, feedback: "Good work.", gradedAt: "2026-10-13T10:00:00Z", turnedInAt: "2026-10-12T14:00:00Z", teacherApproved: true } : null} /></main>
     : path === "/student/help" && params.has("help") ? <StudentHelp tutor={params.get("help") !== "off"} />
     : path === "/student/progress" && params.has("progress") ? <StudentProgressDashboard />

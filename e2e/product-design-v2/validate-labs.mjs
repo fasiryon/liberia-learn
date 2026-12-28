@@ -29,7 +29,8 @@ for (const grade of [2, 6]) for (const width of WIDTHS) {
   assert.deepEqual(await showcaseCards.locator("h3").allTextContents(), LABS.map(([, title]) => title), `hub ${grade}/${width} titles`);
   assert.equal(await overflow(), false, `hub ${grade}/${width} overflows`);
   // Convergence: the showcase section owns the three labs; the ordinary Library tab never repeats them.
-  assert.equal(await page.locator("nav[aria-label='Lab sections'] a[aria-current=page]").textContent().then((t) => t.startsWith("Library")), true, `hub ${grade}/${width} default tab`);
+  // With no other labs, five empty tabs would only say that there are none.
+  assert.equal(await page.locator("nav[aria-label='Lab sections']").count(), 0, `hub ${grade}/${width} empty tabs`);
   assert.equal(await page.locator("section[aria-labelledby=labs-section-title] a[href^='/student/labs/']").count(), 0, `hub ${grade}/${width} Library duplicates showcase`);
   const metrics = await page.evaluate(() => [...document.querySelectorAll("section[aria-labelledby=showcase-labs-title] article")].map((card) => {
     const title = card.querySelector("h3"); const open = card.querySelector("a"); const box = open.getBoundingClientRect();

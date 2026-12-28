@@ -51,7 +51,6 @@ function Day({ day }: { day: ScheduleDay }) {
 export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unavailable"; view: "today" | "week" }) {
   const ready = typeof model === "object" && model.availability === "current" ? model : null;
   const todayDay = ready?.days.find((day) => day.isToday);
-  const weekHasMore = !!ready && ready.days.some((day) => !day.isToday);
   return <main className="home schedule-page" aria-labelledby="schedule-heading">
     <header className="home-top">
       <div><h1 id="schedule-heading">My schedule</h1>
@@ -62,6 +61,7 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
           <Link href="/student/schedule?view=week" aria-current={view === "week" ? "page" : undefined}>Week</Link>
         </nav>
         <InteractiveButton href="/student/classes">My classes</InteractiveButton>
+        <InteractiveButton href="/student/events">Calendar</InteractiveButton>
       </div>
     </header>
     {model === "unavailable" && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Unavailable</span> Your schedule could not load. This does not mean you have no classes. Try again.</p>}
@@ -69,8 +69,7 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
     {ready && ready.enrolled && !ready.timetableConfigured && <p className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Not set up</span> Your school has not set up a class timetable yet. Lessons your teachers scheduled for a date still appear below.</p>}
     {ready?.truncated && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Partial</span> Your timetable has more entries than can be shown here. Ask your teacher for the full timetable.</p>}
     {ready && ready.enrolled && (view === "today"
-      ? todayDay && <div className="pdv2-plan"><Day day={todayDay} />
-        {weekHasMore && <InteractiveButton href="/student/schedule?view=week">See this week</InteractiveButton>}</div>
+      ? todayDay && <div className="pdv2-plan"><Day day={todayDay} /></div>
       : <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} /></div>)}</div>)}
   </main>;
 }
