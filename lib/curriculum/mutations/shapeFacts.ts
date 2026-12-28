@@ -1,0 +1,121 @@
+/**
+ * Shape problems written in plain text: do the given measures fit one real shape, and are there enough of them?
+ * Lessons built from teaching blocks are checked by shapeProblems (teaching/models/geometry.ts); this reads the words.
+ * Only plain, certain contradictions are named. A text that shows a pupil's mistake, asks whether a shape can exist,
+ * or points at a picture is left to the reviewer. Passing says nothing about the rest of the lesson.
+ */
+export type ShapeFault = Readonly<{ code: string; why: string; text: string }>;
+
+const LENGTH = String.raw`(\d+(?:\.\d+)?)\s*(?:-\s*)?(mm|cm|km|m|millimet(?:er|re)s?|centimet(?:er|re)s?|kilomet(?:er|re)s?|met(?:er|re)s?|feet|ft|inch(?:es)?|units?)?(?![\w²³^√]|\s*(?:square|squared|degrees?|°))`;
+const IS = String.raw`(?:\s+(?:length|lengths|measure|measures|measuring))?\s*(?:of|is|are|=|:|measures?|measuring)?\s*(?:about\s+)?`;
+const UNIT: readonly [RegExp, string][] = [[/^(mm|millimet)/, "mm"], [/^(cm|centimet)/, "cm"], [/^(km|kilomet)/, "km"], [/^m/, "m"], [/^f/, "ft"], [/^i/, "in"]];
+const SHAPES: readonly [string, RegExp][] = [["triangle", /triang(?:le|ular)/i], ["trapezoid", /trapez(?:oid|ium)/i], ["rhombus", /rhombus/i],
+  ["other", /rectang|\bsquares?\b(?!\s*(?:m|cm|km|mm|f|units?)\w*)|parallelogram|hexagon|pentagon|circle|prism|pyramid|cone\b|cylinder/i]];
+const NOT_A_CLAIM = /mistake|incorrect|wrong|\berror\b|impossible|\b(?:says|claims|thinks|believes)\b|can (?:you|these|this|a triangle|the)|(?:is|are) (?:it|they|these|this) (?:a )?(?:possible|triangle)|inequality|true or false/i;
+const PICTURE = /diagram|figure|picture|drawing|\bshown\b|sketch below/i;
+const ASKS = /\b(?:find|calculate|determine|compute|work out|what is|how (?:much|many|long))\b/i;
+
+type Length = { value: number; unit: string };
+const length = (value: string, unit?: string): Length => ({ value: Number(value), unit: UNIT.find(([name]) => name.test((unit ?? "").toLowerCase()))?.[1] ?? "" });
+/** Every length that follows the word, once each. */
+function after(text: string, word: string): Length[] {
+  const found = [...text.matchAll(new RegExp(String.raw`\b${word}${IS}${LENGTH}`, "gi"))].map((m) => length(m[1], m[2]));
+  return found.filter((one, i) => found.findIndex((other) => other.value === one.value && other.unit === one.unit) === i);
+}
+/** The first list of `least` or more lengths that follows the word. */
+function listAfter(text: string, word: string, least: number): Length[] {
+  for (const start of text.matchAll(new RegExp(String.raw`\b${word}${IS}(?=\d)`, "gi"))) {
+    const run = new RegExp(String.raw`^${LENGTH}(?:(?:\s*,\s*(?:and\s+)?|\s+(?:and|by)\s+)${LENGTH})*`, "i").exec(text.slice(start.index! + start[0].length))?.[0];
+    const all = run ? [...run.matchAll(new RegExp(LENGTH, "gi"))].map((m) => length(m[1], m[2])) : [];
+    if (all.length >= least) return all;
+  }
+  return [];
+}
+const oneUnit = (all: readonly Length[]) => new Set(all.map((one) => one.unit).filter(Boolean)).size <= 1;
+const close = (a: number, b: number, rounded: boolean) => Math.abs(a - b) <= (rounded ? 0.55 : Math.max(0.06, b * 0.01));
+const show = (value: number) => String(Math.round(value * 100) / 100);
+
+function triangle(text: string): Omit<ShapeFault, "text">[] {
+  const short = /\b(\d+)\s*[-–,]\s*(\d+)\s*[-–,]\s*(\d+)\s+(?:right[- ])?triangle/i.exec(text) ?? /triangle\s+(\d+)\s*[-–,]\s*(\d+)\s*[-–,]\s*(?:and\s+)?(\d+)\b/i.exec(text);
+  const sides = short ? short.slice(1, 4).map((value) => length(value)) : listAfter(text, "sides?", 3);
+  const base = after(text, "base"), height = after(text, "(?:height|altitude)");
+  if (sides.length !== 3 || base.length > 1 || height.length > 1 || !oneUnit([...sides, ...base, ...height])) return [];
+  const [a, b, c] = sides.map((one) => one.value).sort((x, y) => x - y);
+  if (a + b <= c) return [{ code: "triangle_cannot_exist", why: `No triangle has sides ${a}, ${b} and ${c}.` }];
+  if (!base.length) return [];
+  const side = base[0].value;
+  if (![a, b, c].includes(side)) return [{ code: "triangle_base_not_a_side", why: `The base ${side} is not one of the sides ${a}, ${b} and ${c}.` }];
+  const s = (a + b + c) / 2, real = 2 * Math.sqrt(s * (s - a) * (s - b) * (s - c)) / side;
+  return height.length && !close(height[0].value, real, /about|approx|≈|round/i.test(text))
+    ? [{ code: "triangle_height_wrong", why: `With sides ${a}, ${b} and ${c}, the height on the base ${side} is ${show(real)}, not ${height[0].value}.` }] : [];
+}
+
+/** Whether two parallel sides and two slanted sides close at this height. */
+function closes(p: number, q: number, l: number, r: number, h: number): boolean {
+  if (l < h || r < h) return false;
+  const x = Math.sqrt(l * l - h * h), y = Math.sqrt(r * r - h * h), gap = Math.abs(p - q);
+  return [x + y, Math.abs(x - y)].some((reach) => Math.abs(reach - gap) <= Math.max(0.06, gap * 0.01));
+}
+function trapezoid(text: string): Omit<ShapeFault, "text">[] {
+  const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
+  const named = listAfter(text, "(?:parallel sides|bases)(?: (?:that|which))?", 2);
+  const pair = named.length === 2 ? named : [...after(text, "(?:top|shorter|smaller|upper|first|one)(?: (?:parallel )?(?:side|base))?"), ...after(text, "(?:bottom|longer|larger|lower|second|other)(?: (?:parallel )?(?:side|base))?")];
+  const parallel = pair.length === 2 ? pair : [];
+  const asks = ASKS.test(text), measured = new RegExp(LENGTH.replace(")?(?!", ")(?!"), "i").test(text), faults: Omit<ShapeFault, "text">[] = [];
+  if (asks && measured && !PICTURE.test(text)) {
+    if (/\barea\b/i.test(text)) {
+      if (parallel.length < 2) faults.push({ code: "trapezoid_parallel_sides_missing", why: "The area needs the two parallel sides, and the text does not say which they are." });
+      if (!height.length) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
+    } else if (/\bperimeter\b/i.test(text) && sides.length < 4 && !/isosceles|right[- ]angled|\bright trapez/i.test(text) && !(parallel.length === 2 && listAfter(text, "(?:non-parallel sides|slanted sides|slant sides|other (?:two )?sides|legs)", 2).length === 2))
+      faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides." });
+  }
+  if (sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
+    const v = sides.map((one) => one.value), h = height[0].value;
+    const fits = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]].some(([p, q, l, r]) => closes(v[p], v[q], v[l], v[r], h));
+    if (!fits) faults.push({ code: "trapezoid_cannot_exist", why: `No trapezoid has sides ${v.join(", ")} and height ${h}.` });
+  }
+  return faults;
+}
+
+function rhombus(text: string): Omit<ShapeFault, "text">[] {
+  const side = after(text, "sides?"), two = listAfter(text, "diagonals", 2), diagonals = two.length === 2 ? two : after(text, "diagonal");
+  if (side.length !== 1 || !diagonals.length || diagonals.length > 2 || !oneUnit([...side, ...diagonals])) return [];
+  const s = side[0].value, [d, e] = diagonals.map((one) => one.value);
+  const fits = d < 2 * s && (e === undefined || close(Math.hypot(d, e) / 2, s, /about|approx|≈|round/i.test(text)));
+  return fits ? [] : [{ code: "rhombus_cannot_exist", why: `No rhombus has side ${s} and diagonal${e === undefined ? "" : "s"} ${diagonals.map((one) => one.value).join(" and ")}.` }];
+}
+
+/** One stretch of text for each shape: a new one starts where a sentence names another shape. */
+function stretches(text: string): { shape: string; text: string }[] {
+  const out: { shape: string; text: string }[] = [];
+  for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z0-9*(])/)) {
+    const named = SHAPES.map(([shape, word]) => ({ shape, at: sentence.search(word) })).filter((one) => one.at >= 0).sort((a, b) => a.at - b.at)[0]?.shape;
+    const last = out.at(-1);
+    if (last && (!named || named === last.shape)) last.text += ` ${sentence}`; else if (named) out.push({ shape: named, text: sentence });
+  }
+  return out;
+}
+const CHECKS: Readonly<Record<string, (text: string) => Omit<ShapeFault, "text">[]>> = { triangle, trapezoid, rhombus };
+
+export function shapeFaultsInText(text: string): ShapeFault[] {
+  return text.split(/\n+|(?<=[.!?:;]\s+)(?=\(?\d{1,2}[.)]\s+[A-Z])/).flatMap((part) => stretches(part.replace(/[*_`$\\]/g, "").replace(/\s+/g, " ").trim()))
+    .filter((part) => !NOT_A_CLAIM.test(part.text))
+    .flatMap((part) => (CHECKS[part.shape]?.(part.text) ?? []).map((fault) => ({ ...fault, text: part.text.slice(0, 200) })));
+}
+
+/** Every text in a lesson, however it is nested. Each fault once. */
+export function shapeFaults(lesson: unknown): ShapeFault[] {
+  const seen = new Map<string, ShapeFault>();
+  const read = (value: unknown): void => {
+    if (typeof value === "string") for (const fault of shapeFaultsInText(value)) seen.set(`${fault.code}:${fault.why}`, seen.get(`${fault.code}:${fault.why}`) ?? fault);
+    else if (value && typeof value === "object") Object.values(value).forEach(read);
+  };
+  read(lesson);
+  return [...seen.values()];
+}
+
+/** Nobody can approve a lesson with a shape that cannot exist, or a shape question that cannot be answered. */
+export function assertShapesHold(lesson: { payload: unknown }): void {
+  const faults = shapeFaults(lesson.payload);
+  if (faults.length) throw Object.assign(new Error(`This lesson cannot be approved until its shape problems are right. ${faults.slice(0, 3).map((fault) => fault.why).join(" ")}`), { status: 422, code: "lesson_shape_faults", faults });
+}

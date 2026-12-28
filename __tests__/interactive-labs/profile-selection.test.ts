@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  PROBE_MIN_SAMPLES, probeAllowsUpgrade, recallProfile, rememberProfile, resolveInitialProfile,
+  PROBE_MAX_MEAN_FRAME_MS, PROBE_MIN_SAMPLES, probeAllowsUpgrade, recallProfile, rememberProfile, resolveInitialProfile,
   upgradeEligibility, upgradeTarget,
 } from "@/lib/interactive-labs/v2/capabilities";
 import { recordFrameSample, shouldDowngrade } from "@/lib/interactive-labs/v2/fidelity/profiles";
+import { downgradeFrameBudgetMs } from "@/lib/interactive-labs/v2/fidelity/runtimeTargets";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
 
 describe("RX-005 profile selection", () => {
@@ -25,11 +26,19 @@ describe("RX-005 profile selection", () => {
 
   it("requires 30 fast LOW frames before upgrading and respects reduced motion", () => {
     expect(probeAllowsUpgrade(Array(29).fill(8))).toBe(false);
-    expect(probeAllowsUpgrade(Array(PROBE_MIN_SAMPLES).fill(12))).toBe(true);
-    expect(probeAllowsUpgrade(Array(PROBE_MIN_SAMPLES).fill(12.1))).toBe(false);
+    // Samples are the gaps between screen refreshes, so an ordinary 60 Hz screen never gives less than 16.7 ms.
+    expect(probeAllowsUpgrade(Array(PROBE_MIN_SAMPLES).fill(1000 / 60))).toBe(true);
+    expect(probeAllowsUpgrade(Array(PROBE_MIN_SAMPLES).fill(1000 / 144))).toBe(true);
+    // A device that already misses frames on LOW stays there.
+    expect(probeAllowsUpgrade(Array(PROBE_MIN_SAMPLES).fill(20))).toBe(false);
+    expect(probeAllowsUpgrade([...Array(25).fill(1000 / 60), ...Array(5).fill(1000 / 30)])).toBe(false);
     expect(probeAllowsUpgrade([...Array(29).fill(8), Number.NaN])).toBe(false);
     expect(upgradeTarget({ reducedMotion: false })).toBe("HIGH");
     expect(upgradeTarget({ reducedMotion: true })).toBe("STANDARD");
+  });
+
+  it("never lets in a speed that the detailed graphics would at once send back", () => {
+    expect(PROBE_MAX_MEAN_FRAME_MS).toBeLessThan(downgradeFrameBudgetMs("HIGH"));
   });
 
   it("does not count idle gaps or intentionally skipped frames as slow device samples", () => {

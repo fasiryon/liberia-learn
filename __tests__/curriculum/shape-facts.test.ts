@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { assertShapesHold, shapeFaults, shapeFaultsInText } from "@/lib/curriculum/mutations/shapeFacts";
+
+const codes = (text: string) => shapeFaultsInText(text).map((fault) => fault.code);
+
+describe("shape problems in lesson text", () => {
+  it("finds the triangle with sides 6, 8 and 10 and an impossible height, and gives the right one", () => {
+    for (const text of ["A triangular garden has a base of 10 meters, a height of 6 meters, and sides of 10 meters, 8 meters, and 6 meters. Find its area.",
+      "Triangle 6, 8, 10 with height 6 on base 10. Find the area.", "Find the area of a 6-8-10 triangle. Its base is 10 cm and its height is 6 cm."]) {
+      expect(codes(text)).toEqual(["triangle_height_wrong"]); expect(shapeFaultsInText(text)[0].why).toContain("4.8");
+    }
+  });
+  it("accepts the right height, a rounded one that says so, and a base that is a short side", () => {
+    expect(codes("A triangle has sides of 6 m, 8 m and 10 m. The height on the base of 10 m has a height of 4.8 m.")).toEqual([]);
+    expect(codes("A triangle has a base of 10 m, a height of about 5 m, and sides of 6 m, 8 m and 10 m.")).toEqual([]);
+    expect(codes("A triangle has a base of 8 m, a height of 6 m, and sides of 6 m, 8 m and 10 m.")).toEqual([]);
+    expect(codes("A triangle has a base of 12 cm and a height of 5 cm. Find its area.")).toEqual([]);
+  });
+  it("finds sides that never meet and a base that is no side", () => {
+    expect(codes("A triangle has sides of 3 cm, 4 cm and 9 cm. Find its perimeter.")).toEqual(["triangle_cannot_exist"]);
+    expect(codes("A triangle has a base of 7 cm, a height of 4 cm and sides of 5 cm, 6 cm and 8 cm.")).toEqual(["triangle_base_not_a_side"]);
+  });
+  it("finds a trapezoid question that leaves a measure out", () => {
+    expect(codes("Calculate the area of a trapezoid with parallel sides of 8 cm and 12 cm.")).toEqual(["trapezoid_height_missing"]);
+    expect(codes("Find the area of a trapezoid with a height of 5 cm.")).toEqual(["trapezoid_parallel_sides_missing"]);
+    expect(codes("Find the perimeter of a trapezoid with sides of 5 cm, 6 cm and 7 cm.")).toEqual(["trapezoid_side_missing"]);
+    expect(codes("Calculate the area of a trapezoid with parallel sides of 8 cm and 12 cm and a height of 5 cm.")).toEqual([]);
+    expect(codes("A trapezoid has a top base of 6 m, a bottom base of 10 m and a height of 4 m. Find the area.")).toEqual([]);
+    expect(codes("How do you find the area of a trapezoid?")).toEqual([]);
+  });
+  it("finds the trapezoid of the Grade 7 lesson, which no order of its sides can close", () => {
+    expect(codes("A trapezoid plot has sides of 12 meters, 14 meters, 10 meters, and 16 meters and a height of 10 meters. Calculate the area and perimeter.")).toEqual(["trapezoid_parallel_sides_missing", "trapezoid_cannot_exist"]);
+    expect(codes("A trapezoid has parallel sides of 6 cm and 12 cm. It has sides of 6 cm, 5 cm, 12 cm and 5 cm and a height of 4 cm. Find the area.")).toEqual([]);
+  });
+  it("finds a rhombus that cannot exist and accepts a real one", () => {
+    expect(codes("A rhombus has a side of 5 cm and a diagonal of 11 cm.")).toEqual(["rhombus_cannot_exist"]);
+    expect(codes("A rhombus has a side of 5 cm and diagonals of 6 cm and 8 cm.")).toEqual([]);
+    expect(codes("With side 6 m and one diagonal 8 m, the other diagonal of the rhombus is 2√20 m.")).toEqual([]);
+  });
+  it("leaves a shown mistake, a question about possibility, a picture and mixed units to the reviewer", () => {
+    expect(codes("Kou says a triangle with sides of 6 m, 8 m and 10 m and a base of 10 m has a height of 6 m. Find the mistake.")).toEqual([]);
+    expect(codes("Can these sides make a triangle? The triangle has sides of 3 cm, 4 cm and 9 cm.")).toEqual([]);
+    expect(codes("Find the area of the trapezoid in the diagram. Its height is 5 cm.")).toEqual([]);
+    expect(codes("A triangle has a base of 1 m, a height of 48 cm and sides of 60 cm, 80 cm and 100 cm.")).toEqual([]);
+  });
+  it("keeps two shapes in one text apart", () => {
+    expect(codes("A triangle has sides of 3 m, 4 m and 5 m. A rectangle has a height of 9 m and a base of 5 m.")).toEqual([]);
+    expect(codes("1. A triangle has sides of 3 m, 4 m and 5 m. 2. A triangle has a base of 5 m and a height of 9 m.")).toEqual([]);
+  });
+  it("reads a whole lesson, names each fault once, and refuses the approval in plain words", () => {
+    const bad = "A triangle has a base of 10 m, a height of 6 m, and sides of 6 m, 8 m and 10 m.";
+    const payload = { title: "Area", assessment: { problemSets: [{ id: "gp2", studentPrompt: bad }] }, delivery: { body: `Intro.\n\n${bad}` } };
+    expect(shapeFaults(payload)).toHaveLength(1);
+    expect(() => assertShapesHold({ payload })).toThrow(/height on the base 10 is 4.8, not 6/);
+    try { assertShapesHold({ payload }); } catch (error) { expect(error).toMatchObject({ status: 422, code: "lesson_shape_faults" }); }
+    expect(() => assertShapesHold({ payload: null })).not.toThrow();
+  });
+});

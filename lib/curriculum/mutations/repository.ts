@@ -12,6 +12,7 @@ import {
   validateCurriculumContentSnapshot,
 } from "@/lib/curriculum/provenance/snapshot";
 import { rememberWhoChangedIt } from "@/lib/curriculum/mutations/lessonAuthorship";
+import { assertShapesHold } from "./shapeFacts";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import {
@@ -206,6 +207,10 @@ export async function updateCurriculumReleaseProjectionMany(
   where: Prisma.CurriculumContentWhereInput,
   data: Pick<Prisma.CurriculumContentUncheckedUpdateManyInput, "versionId" | "status">,
 ): Promise<{ count: number }> {
+  // A release opens lessons without a new approval, so an older approved lesson is checked here.
+  if (data.status === "published") {
+    for (const lesson of await tx.curriculumContent.findMany({ where, select: { payload: true } })) assertShapesHold(lesson);
+  }
   return tx.curriculumContent.updateMany({ where, data });
 }
 
