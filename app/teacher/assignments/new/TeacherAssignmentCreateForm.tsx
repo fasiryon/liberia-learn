@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type TeacherAssignmentCreateFormProps = {
   classes: Array<{
@@ -79,133 +81,30 @@ export default function TeacherAssignmentCreateForm({
   }
 
   return (
-    <form className="space-y-6" onSubmit={handleSubmit}>
-      <section className="grid gap-6 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 md:grid-cols-2">
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Class</span>
-          <select
-            value={classId}
-            onChange={(event) => setClassId(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            required
-          >
-            {classes.map((cls) => (
-              <option key={cls.id} value={cls.id}>
-                {cls.name} ({cls.subject.replace(/_/g, " ")})
-              </option>
-            ))}
+    <form className="home-panel staff-narrow" onSubmit={handleSubmit}>
+      <div className="staff-form">
+        <label className="staff-field">Class
+          <select value={classId} onChange={(event) => setClassId(event.target.value)} required>
+            {classes.map((cls) => <option key={cls.id} value={cls.id}>{cls.name} · {subjectLabel(cls.subject)}</option>)}
           </select>
         </label>
-
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Points</span>
-          <input
-            type="number"
-            min={1}
-            max={1000}
-            value={points}
-            onChange={(event) => setPoints(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            required
-          />
-        </label>
-
-        <label className="space-y-2 text-sm md:col-span-2">
-          <span className="text-[var(--ll-text)]">Title</span>
-          <input
-            type="text"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            placeholder="Fractions exit ticket"
-            required
-          />
-        </label>
-
-        <label className="space-y-2 text-sm md:col-span-2">
-          <span className="text-[var(--ll-text)]">Instructions</span>
-          <textarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            className="min-h-40 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            placeholder="Explain the task, expected format, and any success criteria."
-          />
-        </label>
-
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Due date</span>
-          <input
-            type="datetime-local"
-            value={dueAt}
-            onChange={(event) => setDueAt(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-          />
-        </label>
-
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Generation method</span>
-          <select
-            value={generationMethod}
-            onChange={(event) => setGenerationMethod(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-          >
-            <option value="manual">Manual</option>
-            <option value="ai_generated">AI generated</option>
-            <option value="suggested">Suggested</option>
-          </select>
-        </label>
-      </section>
-
-      <section className="grid gap-6 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 md:grid-cols-2">
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Scheduled work ID</span>
-          <input
-            type="text"
-            value={scheduledWorkId}
-            onChange={(event) => setScheduledWorkId(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            placeholder="Optional lesson schedule reference"
-          />
-        </label>
-
-        <label className="space-y-2 text-sm">
-          <span className="text-[var(--ll-text)]">Curriculum content ID</span>
-          <input
-            type="text"
-            value={contentId}
-            onChange={(event) => setContentId(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            placeholder="Optional curriculum content reference"
-          />
-        </label>
-
-        <label className="space-y-2 text-sm md:col-span-2">
-          <span className="text-[var(--ll-text)]">MOE standard codes</span>
-          <input
-            type="text"
-            value={moeStandardCodes}
-            onChange={(event) => setMoeStandardCodes(event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-[var(--ll-text)]"
-            placeholder="Optional comma-separated alignment codes"
-          />
-        </label>
-
-        <p className="text-sm text-[var(--ll-text-muted)] md:col-span-2">
-          These optional linkage fields keep assignment creation compatible with lesson-linked
-          suggestions and AI-generated drafts, but the assignment itself can now be created
-          directly from this page.
-        </p>
-      </section>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--ll-yellow-soft)] px-5 text-sm font-semibold text-[var(--ll-text-faint)] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {saving ? "Creating..." : "Create Assignment"}
-        </button>
-        {error ? <p className="text-sm text-red-300">{error}</p> : null}
+        <label className="staff-field">Title<input type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Fractions exit ticket" required /></label>
+        <label className="staff-field">Instructions<textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Explain the task, expected format, and any success criteria." /></label>
+        <label className="staff-field staff-mark">Points<input type="number" min={1} max={1000} value={points} onChange={(event) => setPoints(event.target.value)} required /></label>
+        <label className="staff-field">Due date<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} /></label>
+        <details className="staff-more"><summary>Link to a lesson (optional)</summary><div className="staff-form">
+          <p>These are filled in for you when you start from a lesson. You can leave them empty.</p>
+          <label className="staff-field">How it was made
+            <select value={generationMethod} onChange={(event) => setGenerationMethod(event.target.value)}>
+              <option value="manual">Manual</option><option value="ai_generated">AI generated</option><option value="suggested">Suggested</option>
+            </select>
+          </label>
+          <label className="staff-field">Scheduled work ID<input type="text" value={scheduledWorkId} onChange={(event) => setScheduledWorkId(event.target.value)} /></label>
+          <label className="staff-field">Curriculum content ID<input type="text" value={contentId} onChange={(event) => setContentId(event.target.value)} /></label>
+          <label className="staff-field">MOE standard codes, with commas between them<input type="text" value={moeStandardCodes} onChange={(event) => setMoeStandardCodes(event.target.value)} /></label>
+        </div></details>
+        {error && <div className="home-unsent" data-problem role="alert"><p>{error}</p></div>}
+        <div className="staff-buttons"><InteractiveButton primary type="submit" disabled={saving}>{saving ? "Creating..." : "Create Assignment"}</InteractiveButton></div>
       </div>
     </form>
   );

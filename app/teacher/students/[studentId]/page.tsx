@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { useParams } from "next/navigation";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { useAssignmentPolling } from "@/lib/hooks/useAssignmentPolling";
 import { completedScoreLabel, isNewSubmission, sortSubmissionsNewestFirst } from "@/lib/assignments/pollingPresentation";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type ProgressRecord = {
   id: string;
@@ -105,293 +107,70 @@ export default function TeacherStudentDetailPage() {
     return new Date(lastCheckedAt).toLocaleTimeString("en-LR", { hour: "numeric", minute: "2-digit" });
   }
 
-  if (loading) {
-    return (
-      <div className="ll-dashboard-shell px-4 py-5">
-        <div className="ll-page-enter mx-auto max-w-5xl">
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-14 rounded-xl bg-[var(--ll-surface)]/50 animate-pulse" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <div className="home" role="status"><section className="home-panel"><p>Loading student…</p></section></div>;
+  if (error && !student) return <div className="home"><div className="home-unsent" data-problem role="alert"><p>{error}</p><InteractiveButton onClick={() => { setLoading(true); loadStudent("page").catch((again: Error) => setError(again.message)).finally(() => setLoading(false)); }}>Try again</InteractiveButton></div></div>;
 
-  if (error) {
-    return (
-      <div className="ll-dashboard-shell px-4 py-5">
-        <div className="ll-page-enter mx-auto max-w-5xl">
-          <div className="rounded-xl border border-red-500/20 bg-[var(--ll-bg)]/70 p-8 text-center">
-            <p className="text-red-400">{error}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Subject breakdown
   const bySubject: Record<string, { completed: number; total: number }> = {};
   for (const r of records) {
-    if (!bySubject[r.subject]) bySubject[r.subject] = { completed: 0, total: 0 };
+    bySubject[r.subject] ??= { completed: 0, total: 0 };
     bySubject[r.subject].total++;
     if (r.completedAt) bySubject[r.subject].completed++;
   }
+  const active = trends?.lastActiveDaysAgo;
 
   return (
-    <div className="ll-dashboard-shell px-4 py-5">
-    <div className="ll-page-enter mx-auto max-w-5xl space-y-5">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-xs text-[var(--ll-text-faint)]">
-        <Link href="/teacher" className="hover:text-[var(--ll-yellow)]">
-          Dashboard
-        </Link>
-        <span>/</span>
-        <Link href="/teacher/students" className="hover:text-[var(--ll-yellow)]">
-          My Students
-        </Link>
-        <span>/</span>
-        <span className="text-[var(--ll-text-muted)]">{student?.name ?? "Student"}</span>
-      </nav>
+    <div className="home">
+      <header className="home-top">
+        <div><h1>{student?.name || "Student"}</h1><p>{student?.email}</p></div>
+        <InteractiveButton href={`/teacher/student/${studentId}`}>Homework and marks</InteractiveButton>
+      </header>
+      {error && <div className="home-unsent" data-problem role="alert"><p>{error}</p></div>}
+      {hasNewSubmission && <div className="home-unsent" role="status"><p>New submission received</p></div>}
 
-      <Link
-        href="/teacher/students"
-        className="inline-flex items-center gap-1 text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] mb-4 transition-colors"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        My Students
-      </Link>
+      {trends && <dl className="staff-counts">
+        <div><dt>Lessons this week</dt><dd>{trends.lessonsThisWeek}</dd></div>
+        <div><dt>Lessons this month</dt><dd>{trends.lessonsThisMonth}</dd></div>
+        <div><dt>Last active</dt><dd>{active == null ? "No data yet" : active === 0 ? "Today" : active === 1 ? "Yesterday" : `${active} days ago`}</dd></div>
+      </dl>}
 
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold mt-1">{student?.name || "Student"}</h1>
-          {hasNewSubmission ? (
-            <span className="rounded-full bg-[var(--ll-yellow-soft)] px-3 py-1 text-xs font-semibold text-[var(--ll-yellow)]">
-              New submission received
-            </span>
-          ) : null}
-        </div>
-        <p className="text-sm text-[var(--ll-text-muted)]">{student?.email}</p>
+      <div className="staff-stack">
+        <section className="home-panel" aria-labelledby="submissions">
+          <div className="staff-top">
+            <div><h2 id="submissions">Assignment submissions</h2><small>Last checked: {formatCheckedAt()}</small></div>
+            <InteractiveButton onClick={refreshSubmissions} disabled={refreshingSubmissions}>{refreshingSubmissions ? "Refreshing..." : "Refresh submissions"}</InteractiveButton>
+          </div>
+          {submissions.length === 0 ? <p>No assignment submissions yet.</p>
+            : <ul className="staff-list">{submissions.map((submission) => <li key={submission.id} className="home-row staff-row">
+              <span><b>{submission.assignmentTitle}</b><small>{subjectLabel(submission.subject)} · {submission.submittedAt ? `Handed in ${new Date(submission.submittedAt).toLocaleString("en-LR")}` : "Not submitted yet"}</small></span>
+              {isNewSubmission(submission.submittedAt) && <span className="staff-tag">New</span>}
+              <span className="staff-tag">{completedScoreLabel(submission) ?? "To mark"}</span>
+              <InteractiveButton onClick={() => reviewSubmission(submission.assignmentId)}>Review</InteractiveButton>
+            </li>)}</ul>}
+        </section>
+
+        <section className="home-panel" aria-labelledby="quizzes">
+          <h2 id="quizzes">Quiz scores</h2>
+          {!trends || (trends.recentScores.length === 0 && trends.subjectAvg.length === 0) ? <p>No quiz data available yet.</p> : <>
+            {trends.recentScores.length > 0 && <p>Recent scores: {trends.recentScores.map((score) => `${score}%`).join(", ")} · <b>{trends.scoreTrend === "improving" ? "Improving" : trends.scoreTrend === "declining" ? "Going down" : "Steady"}</b></p>}
+            {trends.subjectAvg.length > 0 && <ul className="staff-list">{trends.subjectAvg.map(({ subject, avg }) => <li key={subject} className="home-row staff-row"><span>{subjectLabel(subject)}</span><span className="staff-end"><b>{avg}%</b><small>Average</small></span></li>)}</ul>}
+          </>}
+        </section>
+
+        <section className="home-panel" aria-labelledby="work">
+          <h2 id="work">Lessons</h2>
+          {records.length === 0 ? <p>No work assigned yet.</p> : <>
+            <ul className="staff-list">{Object.entries(bySubject).map(([subject, { completed, total }]) => <li key={subject} className="staff-item">
+              <span className="staff-top"><b>{subjectLabel(subject)}</b><small>{completed} of {total} finished</small></span>
+              <progress className="staff-bar" value={completed} max={total} aria-label={`${subjectLabel(subject)}, lessons finished`} />
+            </li>)}</ul>
+            <ul className="staff-list">{records.map((r) => <li key={r.id} className="home-row staff-row">
+              <span><b>{r.title}</b><small>{subjectLabel(r.subject)} · {new Date(r.scheduledDate).toLocaleDateString("en-LR")}{r.quizScore !== null && ` · Quiz: ${r.quizScore}%`}</small></span>
+              <span className="staff-tag">{r.completedAt ? "Finished" : r.startedAt ? "In progress" : "Not started"}</span>
+              {r.completedAt && <InteractiveButton href={`/teacher/lesson/${r.contentId}?studentId=${studentId}`}>Review</InteractiveButton>}
+            </li>)}</ul>
+          </>}
+        </section>
       </div>
-
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--ll-text)]">Assignment Submissions</h2>
-            <p className="mt-1 max-w-full truncate text-xs text-[var(--ll-text-muted)]">
-              Last checked: {formatCheckedAt()}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={refreshSubmissions}
-            disabled={refreshingSubmissions}
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--ll-border)] px-4 text-sm font-semibold text-[var(--ll-text)] disabled:opacity-60"
-          >
-            {refreshingSubmissions ? "Refreshing..." : "Refresh submissions"}
-          </button>
-        </div>
-        {submissions.length === 0 ? (
-          <p className="mt-4 text-xs text-[var(--ll-text-faint)]">No assignment submissions yet.</p>
-        ) : (
-          <div className="mt-4 space-y-2">
-            {submissions.map((submission) => {
-              const submittedAt = submission.submittedAt ? new Date(submission.submittedAt) : null;
-              const isRecent = isNewSubmission(submission.submittedAt);
-              const scoreLabel = completedScoreLabel(submission);
-              return (
-                <div
-                  key={submission.id}
-                  className="flex flex-col gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className={`text-sm ${isRecent ? "font-bold" : "font-medium"} text-[var(--ll-text)]`}>
-                        {student?.name ?? "Student"}
-                      </p>
-                      {isRecent ? (
-                        <span className="rounded-full bg-[var(--ll-yellow-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ll-yellow)]">
-                          New
-                        </span>
-                      ) : null}
-                      {scoreLabel ? (
-                        <span className="rounded-full bg-[var(--ll-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ll-accent)]">
-                          {scoreLabel}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-                      {submission.assignmentTitle} &middot; {submission.subject.replace(/_/g, " ")}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--ll-text-faint)]">
-                      Submitted {submittedAt ? submittedAt.toLocaleString("en-LR") : "not submitted"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => reviewSubmission(submission.assignmentId)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--ll-yellow-soft)] px-4 text-sm font-semibold text-[var(--ll-text-faint)]"
-                  >
-                    Review
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Learning Trends */}
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-        <h2 className="text-sm font-semibold text-[var(--ll-text)] mb-3">Learning Trends</h2>
-        {trends ? (
-          <div className="space-y-4">
-            {/* Activity stats */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface)] p-3 text-center">
-                <p className="text-lg font-semibold text-[var(--ll-text)]">{trends.lessonsThisWeek}</p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Lessons this week</p>
-              </div>
-              <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface)] p-3 text-center">
-                <p className="text-lg font-semibold text-[var(--ll-text)]">{trends.lessonsThisMonth}</p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Lessons this month</p>
-              </div>
-              <div className="rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface)] p-3 text-center">
-                <p className="text-lg font-semibold text-[var(--ll-text)]">
-                  {trends.lastActiveDaysAgo == null ? "—" : trends.lastActiveDaysAgo === 0 ? "Today" : `${trends.lastActiveDaysAgo}d ago`}
-                </p>
-                <p className="text-xs text-[var(--ll-text-faint)]">Last active</p>
-              </div>
-            </div>
-
-            {/* Quiz score trend */}
-            {trends.recentScores.length > 0 && (
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <p className="text-xs font-medium text-[var(--ll-text)]">Recent quiz scores</p>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    trends.scoreTrend === "improving" ? "bg-emerald-500/20 text-emerald-400" :
-                    trends.scoreTrend === "declining" ? "bg-red-500/20 text-red-400" :
-                    "bg-[var(--ll-surface)] text-[var(--ll-text-muted)]"
-                  }`}>
-                    {trends.scoreTrend === "improving" ? "↑ Improving" : trends.scoreTrend === "declining" ? "↓ Declining" : "→ Stable"}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  {trends.recentScores.map((score, i) => (
-                    <span
-                      key={i}
-                      className={`rounded-full px-2.5 py-0.5 font-medium ${
-                        score >= 80 ? "bg-emerald-500/20 text-emerald-400" :
-                        score >= 60 ? "bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)]" :
-                        "bg-red-500/20 text-red-400"
-                      }`}
-                    >
-                      {score}%
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Subject averages */}
-            {trends.subjectAvg.length > 0 && (
-              <div>
-                <p className="text-xs font-medium text-[var(--ll-text)] mb-2">Subject averages</p>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {trends.subjectAvg.map(({ subject, avg }) => (
-                    <span key={subject} className="rounded-full border border-[var(--ll-border)] bg-[var(--ll-surface)] px-3 py-1 text-[var(--ll-text-muted)]">
-                      {subject}: <span className="font-semibold text-[var(--ll-text)]">{avg}%</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-[var(--ll-text-faint)]">No quiz data available yet.</p>
-        )}
-      </section>
-
-      {/* Subject breakdown */}
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-        <h2 className="text-sm font-semibold text-[var(--ll-text)] mb-3">Progress by Subject</h2>
-        <div className="space-y-3">
-          {Object.entries(bySubject).map(([subject, data]) => {
-            const pct = data.total > 0 ? Math.round((data.completed / data.total) * 100) : 0;
-            return (
-              <div key={subject}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-[var(--ll-text)]">{subject}</span>
-                  <span className="text-[var(--ll-text-muted)]">
-                    {data.completed}/{data.total} ({pct}%)
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-[var(--ll-surface)]">
-                  <div
-                    className="h-2 rounded-full bg-[var(--ll-yellow)]"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* All assigned work */}
-      <section className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-        <h2 className="text-sm font-semibold text-[var(--ll-text)] mb-3">All Assigned Work</h2>
-        {records.length === 0 ? (
-          <p className="text-xs text-[var(--ll-text-faint)]">No work assigned yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {records.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/50 px-4 py-2"
-              >
-                <div>
-                  <p className="text-sm text-[var(--ll-text)]">{r.title}</p>
-                  <p className="text-xs text-[var(--ll-text-faint)]">
-                    {r.subject} &middot; {new Date(r.scheduledDate).toLocaleDateString()}
-                    {r.quizScore !== null && (
-                      <span className="ml-2 font-medium text-[var(--ll-yellow)]">
-                        Quiz: {r.quizScore}%
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {r.completedAt ? (
-                    <>
-                      <Link
-                        href={`/teacher/lesson/${r.contentId}?studentId=${studentId}`}
-                        className="rounded-full border border-[var(--ll-border)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)] hover:border-[var(--ll-yellow)]/40"
-                      >
-                        Review
-                      </Link>
-                      <span className="rounded-full bg-[var(--ll-yellow)]/20 text-[var(--ll-yellow)] px-2.5 py-0.5 text-[10px]">
-                        Completed
-                      </span>
-                    </>
-                  ) : r.startedAt ? (
-                    <span className="rounded-full bg-[var(--ll-yellow-soft)] text-[var(--ll-yellow)] px-2.5 py-0.5 text-[10px]">
-                      In Progress
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-[var(--ll-surface-muted)] text-[var(--ll-text)] px-2.5 py-0.5 text-[10px]">
-                      Not Started
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
     </div>
   );
 }

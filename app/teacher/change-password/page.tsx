@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 export default function TeacherChangePasswordPage() {
   const router = useRouter();
@@ -46,79 +49,21 @@ export default function TeacherChangePasswordPage() {
     }
   }
 
+  const box = (label: string, value: string, set: (value: string) => void, fresh: boolean) => (
+    <label className="staff-field w-full">{label}<input type="password" value={value} onChange={(e) => set(e.target.value)} required minLength={fresh ? 8 : undefined} autoComplete={fresh ? "new-password" : "current-password"} /></label>
+  );
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--ll-bg)] px-4 py-12 text-[var(--ll-text)]">
-      <div className="w-full max-w-sm space-y-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ll-yellow)]">
-            Account Security
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-[var(--ll-text)]">Set your password</h1>
-          <p className="mt-2 text-sm text-[var(--ll-text-muted)]">
-            Your account was created with a temporary password. Choose a new password to continue.
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">
-              Temporary password
-            </span>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-              className="min-h-12 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3 text-base text-[var(--ll-text)] outline-none focus:border-[var(--ll-yellow)] focus:ring-1 focus:ring-[var(--ll-yellow)]/40"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">
-              New password
-            </span>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="min-h-12 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3 text-base text-[var(--ll-text)] outline-none focus:border-[var(--ll-yellow)] focus:ring-1 focus:ring-[var(--ll-yellow)]/40"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ll-text-muted)]">
-              Confirm new password
-            </span>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="min-h-12 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-4 py-3 text-base text-[var(--ll-text)] outline-none focus:border-[var(--ll-yellow)] focus:ring-1 focus:ring-[var(--ll-yellow)]/40"
-            />
-          </label>
-
-          {error ? (
-            <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-              {error}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-12 w-full rounded-full bg-[var(--ll-yellow)] px-6 py-3 text-sm font-bold text-[var(--ll-bg)] transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {submitting ? "Saving..." : "Set new password"}
-          </button>
-        </form>
-      </div>
-    </main>
+    <div className="home">
+      <header className="home-top"><h1>Change your password</h1></header>
+      <form onSubmit={handleSubmit} className="home-panel staff-narrow staff-form">
+        <p>If the school gave you a temporary password, type it first. Then choose your own, with 8 letters or numbers or more.</p>
+        {box("The password you use now", currentPassword, setCurrentPassword, false)}
+        {box("New password", newPassword, setNewPassword, true)}
+        {box("Type the new password again", confirmPassword, setConfirmPassword, true)}
+        {error && <p className="home-late" role="alert">{error}</p>}
+        <InteractiveButton primary type="submit" disabled={submitting}>{submitting ? "Saving…" : "Save my new password"}</InteractiveButton>
+      </form>
+    </div>
   );
 }

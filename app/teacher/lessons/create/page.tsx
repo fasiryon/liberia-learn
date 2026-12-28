@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { ObjectiveFields } from "@/components/staff/ObjectiveFields";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { LessonEditor } from "@/components/editor/LessonEditor";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 const SUBJECTS = [
   "MATH", "SCIENCE", "LITERACY", "SOCIAL_STUDIES",
@@ -22,7 +26,7 @@ export default function LessonCreatePage() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const [forkQuery, setForkQuery] = useState("");
-  const [forkResults, setForkResults] = useState<{ id: string; contentId: string; title: string; grade: number; subject: string }[]>([]);
+  const [forkResults, setForkResults] = useState<{ id: string; contentId: string; title: string; grade: number; subject: string }[] | null>(null);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [classId, setClassId] = useState("");
   const hasBody = Boolean(bodyHtml.trim()) && bodyHtml !== "<p></p>";
@@ -45,16 +49,21 @@ export default function LessonCreatePage() {
 
   async function searchForkable() {
     if (!forkQuery.trim()) return;
-    const r = await fetch(`/api/teacher/lessons/forkable?q=${encodeURIComponent(forkQuery)}`);
-    const data = await r.json();
-    setForkResults(data.lessons ?? []);
+    setError(null);
+    try {
+      const r = await fetch(`/api/teacher/lessons/forkable?q=${encodeURIComponent(forkQuery)}`);
+      if (!r.ok) throw new Error();
+      setForkResults((await r.json()).lessons ?? []);
+    } catch { setForkResults(null); setError("The search did not work. Please try again."); }
   }
 
   async function selectFork(contentId: string) {
-    const r = await fetch(`/api/teacher/lessons/${contentId}/fork`, { method: "POST" });
-    const data = await r.json();
-    if (!r.ok) { setError(data.error ?? "Fork failed"); return; }
-    router.push(`/teacher/lessons/${data.id}/edit`);
+    setError(null);
+    try {
+      const r = await fetch(`/api/teacher/lessons/${contentId}/fork`, { method: "POST" });
+      if (!r.ok) throw new Error();
+      router.push(`/teacher/lessons/${(await r.json()).id}/edit`);
+    } catch { setError("The copy could not be made. Please try again."); }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -86,126 +95,57 @@ export default function LessonCreatePage() {
   }
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-5">
-        <div>
-          <Link href="/teacher/lessons" className="text-sm text-[var(--ll-yellow)]">Back to my lessons</Link>
-          <h1 className="mt-2 text-2xl font-bold">Create Lesson</h1>
-        </div>
-
-        <div className="flex gap-1 rounded-xl border border-[var(--ll-border)] p-1 w-fit">
-          {(["scratch", "fork"] as Tab[]).map((t) => (
-            <button key={t} type="button" onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-1.5 text-sm transition-colors ${tab === t ? "bg-[var(--ll-border)] font-medium" : "text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]"}`}>
-              {t === "scratch" ? "From scratch" : "Fork AI lesson"}
-            </button>
-          ))}
-        </div>
-
-        {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</div>}
-
-        {tab === "fork" ? (
-          <div className="space-y-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5">
-            <p className="text-sm text-[var(--ll-text-muted)]">Search approved AI-generated lessons to use as a starting point.</p>
-            <div className="flex gap-2">
-              <input value={forkQuery} onChange={(e) => setForkQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && searchForkable()}
-                placeholder="Search by title…"
-                className="flex-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm" />
-              <button type="button" onClick={searchForkable}
-                className="rounded-xl bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)]">Search</button>
-            </div>
-            <div className="space-y-2">
-              {forkResults.map((l) => (
-                <div key={l.contentId} className="flex items-center justify-between rounded-xl border border-[var(--ll-border)] px-4 py-2">
-                  <div>
-                    <p className="text-sm font-medium">{l.title}</p>
-                    <p className="text-xs text-[var(--ll-text-muted)]">G{l.grade} · {l.subject.replace(/_/g, " ")}</p>
-                  </div>
-                  <button type="button" onClick={() => selectFork(l.contentId)}
-                    className="rounded-lg bg-[var(--ll-yellow-soft)] px-3 py-1 text-xs font-semibold text-[var(--ll-text-faint)]">Fork</button>
-                </div>
-              ))}
-              {forkQuery && forkResults.length === 0 && (
-                <p className="text-sm text-[var(--ll-text-muted)]">No lessons found. Try a different search term.</p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5 space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="md:col-span-2">
-                  <label className="block text-xs text-[var(--ll-text-muted)]">Title *</label>
-                  <input required value={form.title}
-                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                    placeholder="e.g. Introduction to Fractions"
-                    className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs text-[var(--ll-text-muted)]">Subject</label>
-                  <select value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
-                    className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
-                    {SUBJECTS.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[var(--ll-text-muted)]">Grade</label>
-                  <select value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: Number(e.target.value) }))}
-                    className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
-                    {GRADES.map((g) => <option key={g} value={g}>Grade {g}</option>)}
-                  </select>
-                </div>
-                {classes.length > 0 && (
-                  <div>
-                    <label className="block text-xs text-[var(--ll-text-muted)]">Class</label>
-                    <select value={classId} onChange={(e) => setClassId(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
-                      {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Learning objectives (max 8)</label>
-                <div className="mt-1 space-y-2">
-                  {objectives.map((obj, i) => (
-                    <div key={i} className="flex gap-2">
-                      <input value={obj}
-                        onChange={(e) => setObjectives((prev) => prev.map((o, j) => j === i ? e.target.value : o))}
-                        placeholder={`Objective ${i + 1}`}
-                        className="flex-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm" />
-                      {objectives.length > 1 && (
-                        <button type="button" onClick={() => setObjectives((prev) => prev.filter((_, j) => j !== i))}
-                          className="text-xs text-red-400 hover:text-red-300">Remove</button>
-                      )}
-                    </div>
-                  ))}
-                  {objectives.length < 8 && (
-                    <button type="button" onClick={() => setObjectives((prev) => [...prev, ""])}
-                      className="text-xs text-[var(--ll-yellow)]">+ Add objective</button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Lesson body *</label>
-                <div className="mt-1"><LessonEditor onChange={setBodyHtml} /></div>
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <button type="submit" disabled={saving || !form.title.trim()}
-                className="rounded-xl bg-[var(--ll-yellow-soft)] px-5 py-3 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50">
-                {saving ? "Saving…" : "Create Lesson"}
-              </button>
-              <Link href="/teacher/lessons" className="rounded-xl border border-[var(--ll-border)] px-5 py-3 text-sm">Cancel</Link>
-            </div>
-            <p className="text-xs text-[var(--ll-text-muted)]">Your lesson is saved when you choose Create Lesson.</p>
-          </form>
-        )}
+    <div className="home">
+      <header className="home-top"><div><h1>Write a lesson</h1></div></header>
+      <div className="staff-tools" role="group" aria-label="How to start">
+        {(["scratch", "fork"] as Tab[]).map((t) => (
+          <InteractiveButton key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t === "scratch" ? "From scratch" : "Copy a lesson"}</InteractiveButton>
+        ))}
       </div>
-    </main>
+      {error && <div className="home-unsent" data-problem role="alert"><p>{error}</p></div>}
+
+      {tab === "fork" ? (
+        <section className="home-panel staff-narrow">
+          <p>Search approved AI-generated lessons to use as a starting point. You get your own copy to change.</p>
+          <form className="staff-line staff-field" role="search" onSubmit={(e) => { e.preventDefault(); void searchForkable(); }}>
+            <input value={forkQuery} onChange={(e) => setForkQuery(e.target.value)} placeholder="Search by title…" aria-label="Lesson title" />
+            <InteractiveButton primary type="submit">Search</InteractiveButton>
+          </form>
+          <ul className="staff-list">{(forkResults ?? []).map((l) => <li key={l.contentId} className="home-row staff-row">
+            <span><b>{l.title}</b><small>Grade {l.grade} · {subjectLabel(l.subject)}</small></span>
+            <InteractiveButton onClick={() => selectFork(l.contentId)} aria-label={`Make my own copy of ${l.title}`}>Make my own copy</InteractiveButton>
+          </li>)}</ul>
+          {forkResults?.length === 0 && <p role="status">No lessons found. Try a different search term.</p>}
+        </section>
+      ) : (
+        <form onSubmit={handleSubmit} className="home-panel staff-narrow">
+          <div className="staff-form">
+            <label className="staff-field">Title<input required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="e.g. Introduction to Fractions" /></label>
+            <label className="staff-field">Subject
+              <select value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}>
+                {SUBJECTS.map((s) => <option key={s} value={s}>{subjectLabel(s)}</option>)}
+              </select>
+            </label>
+            <label className="staff-field">Grade
+              <select value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: Number(e.target.value) }))}>
+                {GRADES.map((g) => <option key={g} value={g}>Grade {g}</option>)}
+              </select>
+            </label>
+            {classes.length > 0 && <label className="staff-field">Class
+              <select value={classId || classes[0].id} onChange={(e) => setClassId(e.target.value)}>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>}
+            <ObjectiveFields value={objectives} onChange={setObjectives} />
+            <div className="staff-field"><span>Lesson</span><LessonEditor onChange={setBodyHtml} /></div>
+            <div className="staff-buttons">
+              <InteractiveButton primary type="submit" disabled={saving || !form.title.trim()}>{saving ? "Saving…" : "Create Lesson"}</InteractiveButton>
+              <InteractiveButton href="/teacher/lessons">Cancel</InteractiveButton>
+            </div>
+            <small>Your lesson is saved when you choose Create Lesson.</small>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
