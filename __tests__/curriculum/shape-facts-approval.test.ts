@@ -44,6 +44,9 @@ const IN_WORDS = [
   ["two legs that cannot meet the bases", "A trapezoid has bases 6 cm and 10 cm and legs 3 cm and 9 cm. Find the area.", false],
   ["legs shorter than the height", "A trapezoid has bases 6 cm and 10 cm, legs of 3 cm each and a height of 5 cm. Find the area.", false],
   ["bases and legs that close", "A trapezoid has bases 6 cm and 10 cm and legs 5 cm and 5 cm. Find the area.", true],
+  ["one base angle, which leaves the area and perimeter open", "A trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.", false],
+  ["one angle, which leaves the area open", "A trapezoid has bases 6 cm and 10 cm. An angle measures 60 degrees. Find the area.", false],
+  ["an isosceles trapezoid with one base angle", "An isosceles trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.", true],
 ] as const;
 it.each(IN_WORDS)("%s: approval decides on its own merits", async (_name, studentPrompt, right) => {
   m.payload = { assessment: { problemSets: [{ studentPrompt }] } };

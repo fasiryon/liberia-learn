@@ -90,6 +90,28 @@ function legsOf(text: string, parallel: readonly Length[], sides: readonly Lengt
   const second = new RegExp(String.raw`\b(?:another|other|second) ${LEG}${IS}\d`, "i"), both = new RegExp(String.raw`\b(?:isosceles|(?:each|both|every)(?: of the)?(?: two)? ${LEG}|equal ${LEG}|(?:legs|slant(?:ed|ing)? sides|non-parallel sides)\b.{0,30}\b(?:each|equal|both))\b`, "i");
   return second.test(text) || both.test(text) ? [named[0], named[0]] : named;
 }
+/**
+ * Which questions the given measures settle. Two different parallel sides leave two things open: how high the shape is and
+ * how far one end leans. One angle settles neither, so it counts only with something that ties it to the rest of the shape.
+ */
+function settled(text: string, parallel: readonly Length[], legs: readonly Length[], sides: readonly Length[], hasHeight: boolean): { area: boolean; perimeter: boolean } {
+  const sentences = text.split(/(?<=[.!?;])\s+/), given = (word: string) => new RegExp(String.raw`\b${word}\b${IS}\d`, "i").test(text);
+  const degrees = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:-\s*)?(?:°|degrees?)/gi)].map((m) => Number(m[1])), angle = degrees.some((value) => value > 0 && value < 180 && value !== 90);
+  const unequal = /\bnot (?:an? )?(?:isosceles|equal)|\bunequal\b/i.test(text);
+  const isosceles = !unequal && /isosceles|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant|base angles?)/i.test(text);
+  // The height also stands at a right angle to the bases. That says nothing about the sides.
+  const right = /right[- ]angled|\bright trapez/i.test(text) || sentences.some((one) => /right angles?|\b90\s*(?:°|degrees?)/i.test(one) && !/height|altitude|perpendicular/i.test(one));
+  // Two angles at the ends of one parallel side. Two that make 180 can stand at one leg and then say the same thing twice.
+  const pair = /base angles?\b[^.]*?(\d+(?:\.\d+)?)\s*(?:°|degrees?)?\s*(?:,|and)\s*(\d+(?:\.\d+)?)\s*(?:°|degrees?)/i.exec(text), ends = !!pair && Number(pair[1]) + Number(pair[2]) !== 180;
+  const joined = legs.length > 0 && sentences.some((one) => new RegExp(LEG, "i").test(one) && /\d\s*(?:°|degrees?)/i.test(one) && /\b(?:makes?|meets?|forms?|inclined|between)\b/i.test(one));
+  const two = parallel.length === 2, different = two && parallel[0].value !== parallel[1].value, slanted = legs.length === 1 && /slant/i.test(text);
+  const height = hasHeight || (two && given("area")), around = given("perimeter");
+  const shape = different && (legs.length === 2 || (isosceles && (angle || height || around)) || (right && (angle || height || slanted || around)) || ends);
+  return {
+    area: height || shape || (joined && angle),
+    perimeter: sides.length === 4 || (two && legs.length === 2) || shape || (two && !different && height && (isosceles || right || angle)),
+  };
+}
 function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
   const named = listAfter(text, "(?:parallel sides|bases)(?: (?:that|which))?", 2);
@@ -107,14 +129,12 @@ function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
     }
   }
   if (every && !PICTURE.test(whole)) {
-    const asked = askedFor(text), four = legs.length === 2 || sides.length === 4, angle = /\d\s*(?:°|degrees?)/i.test(text);
+    const asked = askedFor(text), enough = settled(text, parallel, legs, sides, height.length > 0);
     if (asked.area) {
       if (parallel.length < 2) faults.push({ code: "trapezoid_parallel_sides_missing", why: "The area needs the two parallel sides, and the text does not say which they are." });
-      // Two different parallel sides and both slanted sides fix the height, so it need not be given.
-      if (!height.length && !angle && !(parallel.length === 2 && legs.length === 2 && parallel[0].value !== parallel[1].value)) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
+      if (!enough.area) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it or enough to work it out." });
     }
-    if (asked.perimeter && !four && !angle && !/isosceles|right[- ]angled|\bright trapez|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant)/i.test(text))
-      faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides." });
+    if (asked.perimeter && !enough.perimeter) faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides, and the text does not give them or enough to work them out." });
   }
   if (!faults.some((fault) => fault.code === "trapezoid_cannot_exist") && sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
     const v = sides.map((one) => one.value), h = height[0].value;
