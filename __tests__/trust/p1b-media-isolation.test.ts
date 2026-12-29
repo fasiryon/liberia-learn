@@ -26,6 +26,7 @@ vi.mock("@/lib/content-availability-manifest.server", () => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mockTransaction,
+    student: { findUnique: vi.fn(async () => ({ currentGrade: 7, enrollments: [] })) },
     curriculumContent: { findFirst: mockFindContent },
     curriculumGovernanceEvent: { findFirst: mockFindGovernance },
     lessonVideo: {
