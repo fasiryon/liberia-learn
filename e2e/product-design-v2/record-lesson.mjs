@@ -13,6 +13,8 @@ const loader = await createServer({ ...config, optimizeDeps: { noDiscovery: true
 const legacy = await loader.ssrLoadModule("/legacyLessonFixtures.ts"); await loader.close();
 const browser = await chromium.launch({ headless: true });
 const url = `http://127.0.0.1:${port}/student/lessons/${legacy.LEGACY_WORK_ID}?grade=7&mode=`;
+// The first load builds the page and its styles. It happens off camera, so that no film opens with a blank screen.
+{ const first = await browser.newPage(); await first.goto(url + "light", { timeout: 150000 }); await first.locator("main, #root > *").first().waitFor({ timeout: 150000 }); await first.close(); }
 const film = async (name, size, mode) => {
   const context = await browser.newContext({ viewport: size, recordVideo: { dir: out, size } });
   await context.route("**/api/**", (route) => {
