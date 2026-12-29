@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { subjectLabel } from "@/components/student/classes/classesPresentation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type MessageRole = "guardian" | "teacher";
 
@@ -90,12 +94,14 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  // A failed load and a failed send are kept apart: a message that could not be sent never hides the conversation.
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError(null);
+    setLoadFailed(null);
 
     fetch("/api/guardian/messages", { cache: "no-store" })
       .then(async (res) => {
@@ -108,7 +114,7 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
       })
       .catch((err: Error) => {
         if (!active) return;
-        setError(err.message);
+        setLoadFailed(err.message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -187,6 +193,7 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
           };
 
     setSending(true);
+    setError(null);
     setDraft("");
     setMessages((current) => [...current, optimisticMessage]);
 
@@ -217,152 +224,37 @@ export function MessagingCenter({ role, emptyState }: MessagingCenterProps) {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className="h-20 animate-pulse rounded-xl bg-[var(--ll-surface)]/60" />
-          ))}
-        </div>
-        <div className="h-[420px] animate-pulse rounded-xl bg-[var(--ll-surface)]/50" />
-      </div>
-    );
-  }
+  if (loading) return <section className="home-panel" role="status"><p>Loading messages…</p></section>;
+  if (loadFailed) return <div className="home-unsent" data-problem role="alert"><p>{loadFailed}</p></div>;
+  if (threads.length === 0) return <section className="home-panel"><p>{emptyState}</p></section>;
 
-  if (error) {
-    return (
-      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
-        {error}
-      </div>
-    );
-  }
-
-  if (threads.length === 0) {
-    return (
-      <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 text-center text-sm text-[var(--ll-text-muted)]">
-        {emptyState}
-      </div>
-    );
-  }
+  const title = (thread: ThreadRecord) => (role === "teacher" ? thread.guardianName : thread.teacherName);
+  const about = (thread: ThreadRecord) => (role === "teacher" ? `About ${thread.studentName}` : thread.subject ? subjectLabel(thread.subject) : thread.studentName);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-      <aside className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-3">
-        <div className="space-y-2">
-          {threads.map((thread) => {
-            const lastMessage = thread.messages[thread.messages.length - 1];
-            const unreadCount = thread.messages.filter(
-              (message) => !message.read && message.fromRole !== role
-            ).length;
+    <div className="staff-two">
+      <nav className="home-panel" aria-label="Conversations">
+        <ul className="staff-people">{threads.map((thread) => {
+          const last = thread.messages[thread.messages.length - 1];
+          const unread = thread.messages.filter((message) => !message.read && message.fromRole !== role).length;
+          return <li key={thread.id}><button type="button" aria-current={activeThread?.id === thread.id} onClick={() => { setActiveThreadId(thread.id); setError(null); }}>
+            <b>{title(thread)}{unread > 0 && ` (${unread} new)`}</b><small>{about(thread)}</small><small className="staff-short">{last.body}</small><small>{formatTimestamp(last.sentAt)}</small>
+          </button></li>;
+        })}</ul>
+      </nav>
 
-            return (
-              <button
-                key={thread.id}
-                type="button"
-                onClick={() => setActiveThreadId(thread.id)}
-                className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${
-                  activeThread?.id === thread.id
-                    ? "border-emerald-500/40 bg-[var(--ll-yellow)]/10"
-                    : "border-white/5 bg-[var(--ll-bg)]/40 hover:border-[var(--ll-border)]"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[var(--ll-text)]">
-                      {role === "teacher"
-                        ? `${thread.guardianName} - ${thread.studentName}`
-                        : thread.teacherName}
-                    </p>
-                    <p className="text-xs text-[var(--ll-text-faint)]">
-                      {role === "guardian"
-                        ? thread.subject?.replace(/_/g, " ") ?? thread.studentName
-                        : thread.studentName}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {unreadCount > 0 ? (
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--ll-yellow-soft)]" aria-hidden="true" />
-                    ) : null}
-                    <span className="text-[11px] text-[var(--ll-text-faint)]">
-                      {formatTimestamp(lastMessage.sentAt)}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <p className="truncate text-xs text-[var(--ll-text-muted)]">
-                    {lastMessage.body.slice(0, 60)}
-                  </p>
-                  {unreadCount > 0 ? (
-                    <span className="rounded-full bg-[var(--ll-yellow)]/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--ll-yellow)]">
-                      {unreadCount}
-                    </span>
-                  ) : null}
-                </div>
-              </button>
-            );
-          })}
+      <section className="home-panel" aria-labelledby="talk-heading">
+        <div><h2 id="talk-heading">{activeThread && title(activeThread)}</h2><small>{activeThread && about(activeThread)}</small></div>
+        <div role="log" aria-live="polite" aria-label="Message feed" className="staff-talk" tabIndex={0}>
+          {activeThread?.messages.map((message) => <div key={message.messageId} data-mine={message.fromRole === role || undefined}>
+            <small>{message.fromRole === role ? "You" : message.fromName} · {formatTimestamp(message.sentAt)}</small><p>{message.body}</p>
+          </div>)}
         </div>
-      </aside>
-
-      <section className="flex min-h-[460px] flex-col rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70">
-        <div className="border-b border-[var(--ll-border)] px-5 py-4">
-          <h2 className="text-lg font-semibold text-[var(--ll-text)]">
-            {role === "teacher"
-              ? `${activeThread?.guardianName} - ${activeThread?.studentName}`
-              : activeThread?.teacherName}
-          </h2>
-          <p className="text-xs text-[var(--ll-text-faint)]">
-            {role === "guardian"
-              ? activeThread?.subject?.replace(/_/g, " ") ?? activeThread?.studentName
-              : activeThread?.subject?.replace(/_/g, " ") ?? "Conversation"}
-          </p>
-        </div>
-
-        <div role="log" aria-live="polite" aria-label="Message feed" className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-          {activeThread?.messages.map((message) => {
-            const ownMessage = message.fromRole === role;
-            return (
-              <div
-                key={message.messageId}
-                className={`flex ${ownMessage ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-xl px-4 py-3 text-sm ${
-                    ownMessage
-                      ? "bg-[var(--ll-yellow)] text-[var(--ll-bg)]"
-                      : "bg-[var(--ll-surface-muted)] text-[var(--ll-text-faint)]"
-                  }`}
-                >
-                  <p className="text-[11px] font-semibold opacity-80">
-                    {message.fromName} - {formatTimestamp(message.sentAt)}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap break-words">{message.body}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="border-t border-[var(--ll-border)] px-5 py-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              rows={3}
-              placeholder="Write a message..."
-              className="min-h-11 flex-1 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-4 py-3 text-sm text-[var(--ll-text)] outline-none focus:border-emerald-500"
-            />
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={sending || !draft.trim()}
-              className="min-h-11 rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-60"
-            >
-              {sending ? "Sending..." : "Send"}
-            </button>
-          </div>
-        </div>
+        <form className="staff-form" onSubmit={(event) => { event.preventDefault(); void handleSend(); }}>
+          <label className="staff-field">Your message<textarea rows={3} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Write a message..." /></label>
+          {error && <div className="home-unsent" data-problem role="alert"><p>{error} Your words are still here.</p></div>}
+          <div className="staff-buttons"><InteractiveButton primary type="submit" disabled={sending || !draft.trim()}>{sending ? "Sending..." : "Send"}</InteractiveButton></div>
+        </form>
       </section>
     </div>
   );

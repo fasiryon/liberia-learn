@@ -156,6 +156,8 @@ describe("governance writer enforces the native rule in both flag modes", () => 
   });
 
   it("canonical mode refuses AUTOMATED_RISK_POLICY for native content even with VERIFIED provenance", async () => {
+    // A real lesson: approval now also needs a lesson that pupils can open.
+    const nativePayload: { curriculumV2: any } = { curriculumV2: fractionsLesson() };
     process.env.P2A_PROVENANCE_WRITERS_DISABLED = "false";
     const { appendCurriculumGovernanceEventInTransaction } = await import("@/lib/curriculum/mutations/governanceWriter");
     ensure.mockResolvedValue({ provenance: { id: "p-1" } });
@@ -171,6 +173,10 @@ describe("governance writer enforces the native rule in both flag modes", () => 
     };
     await expect(appendCurriculumGovernanceEventInTransaction(tx as any, approval("AUTOMATED_RISK_POLICY", { actorType: "SYSTEM", actorLabel: "risk-policy", reviewAuthority: "SYSTEM" }) as any)).rejects.toThrow("NATIVE_CURRICULUM_V2_REQUIRES_HUMAN_REVIEW");
     await expect(appendCurriculumGovernanceEventInTransaction(tx as any, approval("HUMAN_REVIEW") as any)).rejects.toThrow("REACHED_EVENT_WRITE");
+    // A lesson pupils could not open is refused before anything is written, and the reviewer reads where to look.
+    const step = nativePayload.curriculumV2.scenes.find((scene: any) => scene.type !== "MASTERY_CHECK");
+    step.teaching = { phase: "SOLVE_WITH_SUPPORT", blocks: [{ type: "NEW_BLOCK", id: "n1" }] };
+    await expect(appendCurriculumGovernanceEventInTransaction(tx as any, approval("HUMAN_REVIEW") as any)).rejects.toMatchObject({ status: 422, message: expect.stringContaining(`step ${step.id}, block NEW_BLOCK n1`) });
   });
 });
 

@@ -3,7 +3,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { markRefusalMessage } from "@/lib/gam/markMessages";
+import "@/components/staff/StaffPages.css";
 
 type Props = {
   submissionId: string;
@@ -71,50 +73,15 @@ export function GradeSubmissionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="flex items-center gap-3">
-        <div>
-          <label className="block text-xs text-[var(--ll-text-muted)] mb-1">Score (%)</label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={score}
-            onChange={(e) => setScore(e.target.value)}
-            className="w-24 rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-2 py-1 text-sm text-[var(--ll-text)] focus:outline-none focus:border-emerald-500"
-            required
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="mt-5 rounded-lg bg-[var(--ll-yellow)] px-4 py-2 text-xs font-semibold text-[var(--ll-bg)] hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {saving
-            ? "Saving..."
-            : initialScore !== null
-            ? "Update grade"
-            : "Save grade"}
-        </button>
-      </div>
-
-      <div>
-        <label className="block text-xs text-[var(--ll-text-muted)] mb-1">
-          Teacher notes (optional)
-        </label>
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          className="w-full rounded-lg bg-[var(--ll-bg)] border border-[var(--ll-border)] px-3 py-2 text-xs text-[var(--ll-text)] focus:outline-none focus:border-emerald-500 min-h-[70px]"
-          placeholder="Short feedback for the student..."
-        />
-      </div>
-
-      {error && (
-        <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
-          {error}
-        </p>
-      )}
+    <form onSubmit={handleSubmit} className="staff-form">
+      <label className="staff-field staff-mark">Score (%)
+        <input type="number" min={0} max={100} value={score} onChange={(e) => setScore(e.target.value)} required />
+      </label>
+      <label className="staff-field">Teacher notes (optional)
+        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Short feedback for the student..." />
+      </label>
+      {error && <div role="alert" className="home-unsent" data-problem><p>{error}</p></div>}
+      <div className="staff-buttons"><InteractiveButton primary type="submit" disabled={saving}>{saving ? "Saving..." : initialScore !== null ? "Update grade" : "Save grade"}</InteractiveButton></div>
     </form>
   );
 }

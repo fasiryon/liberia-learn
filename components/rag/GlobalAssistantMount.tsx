@@ -1,20 +1,12 @@
 import { getOptionalUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { isRagTutorEnabled } from "@/lib/serverFlags";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 import { getAssistantRoleConfig } from "@/lib/ai/rag/assistantAccess";
 import GlobalAssistantShell from "@/components/rag/GlobalAssistantShell";
-
-type LearnerScope = {
-  id: string;
-  label: string;
-  grade: number | null;
-  subjects: string[];
-};
 
 type LearningContext = {
   grade: number | null;
   subjects: string[];
-  learners?: LearnerScope[];
 };
 
 async function getUserLearningContext(
@@ -50,62 +42,6 @@ async function getUserLearningContext(
     };
   }
 
-  if (role === "GUARDIAN") {
-    const guardian = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        guardianOf: {
-          select: {
-            student: {
-              select: {
-                id: true,
-                currentGrade: true,
-                user: {
-                  select: {
-                    name: true,
-                  },
-                },
-                enrollments: {
-                  select: {
-                    Class: {
-                      select: {
-                        subject: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const learners = (guardian?.guardianOf ?? []).map((link, index) => ({
-      id: link.student.id,
-      label:
-        link.student.user.name?.trim() || `Child ${index + 1}`,
-      grade:
-        typeof link.student.currentGrade === "number"
-          ? link.student.currentGrade
-          : null,
-      subjects: Array.from(
-        new Set(
-          link.student.enrollments
-            .map((enrollment) => String(enrollment.Class.subject))
-            .filter(Boolean)
-        )
-      ).sort(),
-    })).filter((learner) => learner.subjects.length > 0 || learner.grade != null);
-    const firstLearner = learners[0] ?? null;
-
-    return {
-      grade: firstLearner?.grade ?? null,
-      subjects: firstLearner?.subjects ?? [],
-      learners,
-    };
-  }
-
   return {
     grade: null,
     subjects: [] as string[],
@@ -117,12 +53,13 @@ type Props = {
 };
 
 export default async function GlobalAssistantMount({ positionClassName }: Props) {
-  if (!isRagTutorEnabled()) {
+  if (!(await isAiHelperOpen())) {
     return null;
   }
 
   const user = await getOptionalUser();
-  if (!user) {
+  // Families have no lesson source of their own yet, so the box would never answer them.
+  if (!user || user.role === "GUARDIAN") {
     return null;
   }
 
@@ -138,7 +75,6 @@ export default async function GlobalAssistantMount({ positionClassName }: Props)
       roleConfig={roleConfig}
       initialGrade={learningContext.grade}
       suggestedSubjects={learningContext.subjects}
-      guardianLearners={learningContext.learners}
       positionClassName={positionClassName}
       contextStorageKey="liberialearn:assistant-context"
     />

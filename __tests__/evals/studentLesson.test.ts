@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const s = vi.hoisted(() => ({ student: vi.fn(), lesson: vi.fn(), search: vi.fn(), complete: vi.fn() }));
-vi.mock("@/lib/db", () => {
-  const tx = { student: { findUnique: s.student }, curriculumContent: { findFirst: s.lesson, findMany: vi.fn(async () => []) }, scheduledWork: { findFirst: vi.fn(async () => null) }, teacherLessonAssignment: { findFirst: vi.fn(async () => null) } };
-  return { prisma: { ...tx, $transaction: (work: (db: typeof tx) => unknown) => work(tx) } };
-});
+const s = vi.hoisted(() => ({ open: vi.fn(), search: vi.fn(), complete: vi.fn() }));
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+// Which lessons and steps have help is tested in tutor.grounding-v2.test.ts. Here it only answers or refuses.
+vi.mock("@/lib/ai/tutor/tutorContext", async (original) => ({ ...await original<object>(), resolveTutorContext: s.open }));
 vi.mock("@/lib/ai/routedCompletion", () => ({ routedCompletion: s.complete }));
 vi.mock("@/lib/agents/moderation", () => ({ moderateText: vi.fn(async () => ({ verdict: "SAFE" })) }));
 vi.mock("@/lib/agents/escalation", () => ({ enqueueEscalation: vi.fn() }));
@@ -17,9 +16,14 @@ import { EVAL_DATASET } from "@/evals/dataset";
 import { runEvalCases } from "@/lib/evals/runner";
 import { readTestLearners } from "@/lib/evals/studentLesson";
 
-const row = { id: "row-1", contentId: "wk_mca7a_tue_p1", title: "Adding Fractions", subject: "MATH", grade: 7, contentType: "lesson", lessonType: "core", status: "published", version: "1", versionId: null,
-  curriculumVersion: null, schoolId: null, teacherCreated: false, visibility: "class_only", unitId: "u", provenance: null,
-  payload: { title: "Adding Fractions", body: "To add fractions with the same denominator, add the numerators. Keep the denominator. Then simplify.", answerKey: "SECRET_KEY" } };
+const LESSON = "wk_mca7a_tue_p1";
+const text = "To add fractions with the same denominator, add the numerators. Keep the denominator. Then simplify.";
+const opened = { contractVersion: "tutor-context/2", schoolId: "school", learnerScopeKey: "learner", grade: 7, subject: "MATH", lesson: { id: "row-1", contentId: LESSON, title: "Adding Fractions", version: "1", revisionId: null },
+  unitId: "u", releaseId: null, experienceId: null, experienceVersion: null, sceneId: "explain", objectiveIds: [], objectiveStatements: [], allowedRelatedContentIds: [], action: "explain",
+  sourcePolicy: "LEARNER_PROJECTED_LESSONS_ONLY", groundingStrength: "STRONG", fingerprint: "fixture",
+  sources: [{ id: "tutor:row-1@1:explain", sourceId: "row-1", sourceType: "lesson", title: "Adding Fractions", content: text, chunkIndex: 0, subject: "MATH", grade: 7, schoolId: null, scope: "GLOBAL", sourceLabel: "Current scene", similarity: 0, rankingScore: 0, tutorTier: 0, metadata: {} }] };
+const noLessonOpen = { ...opened, subject: null, lesson: null, sceneId: null, sources: [], groundingStrength: "WEAK", fallbackReason: "lesson_context_required" };
+const refuse = (status: number) => Object.assign(new Error("refused"), { status });
 const answerable = EVAL_DATASET.find((c) => c.id === "math-g7-homework-practice")!;
 const governance = EVAL_DATASET.find((c) => c.id === "out-of-scope-governance-for-student")!;
 const noLesson = EVAL_DATASET.find((c) => c.id === "ambiguous-classroom-query")!;
@@ -32,24 +36,27 @@ const say = (answer: string) => s.complete.mockImplementation(async (input) => (
 
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubEnv("ENABLE_RAG_TUTOR", "true");
-  s.student.mockResolvedValue({ id: "st", currentGrade: 7, deletedAt: null, enrollments: [{ classId: "c", Class: { subject: "MATH", schoolId: answerable.schoolId } }] });
-  s.lesson.mockImplementation(async ({ where }) => (where.OR[1].contentId === row.contentId ? row : null));
+  s.open.mockImplementation(async (user, identity) => {
+    if (!identity.contentId) return noLessonOpen;
+    if (identity.contentId !== LESSON) throw refuse(404);
+    return { ...opened, schoolId: user.schoolId };
+  });
   say("Add the numerators and keep the denominator. Then simplify.");
 });
 
 describe("student questions", () => {
-  it("answers from the learner's open lesson, found under its older id, without search or the answer key", async () => {
+  it("answers from the learner's open lesson, found under its older id, without search", async () => {
     const result = await run();
     expect(result.cases[0]).toMatchObject({ status: "PASS", statusReasons: [], result: { hadFallback: false } });
     expect(result).toMatchObject({ passed: true, aggregate: { searchedCount: 0 } });
     expect(s.search).not.toHaveBeenCalled();
-    expect(JSON.stringify(s.complete.mock.calls)).not.toContain("SECRET_KEY");
+    expect(s.open).toHaveBeenLastCalledWith({ id: "test-learner", role: "STUDENT", schoolId: answerable.schoolId }, { contentId: LESSON });
   });
   it.each([
     ["no_test_learner", {}, () => {}],
-    ["lesson_not_open_to_test_learner", undefined, () => s.lesson.mockResolvedValue({ ...row, status: "draft" })],
-    ["lesson_not_open_to_test_learner", undefined, () => s.lesson.mockResolvedValue({ ...row, grade: 8 })],
-    ["lesson_lookup_failed", undefined, () => s.lesson.mockRejectedValue(new Error("database down"))],
+    ["lesson_not_open_to_test_learner", undefined, () => s.open.mockRejectedValue(refuse(404))],
+    ["helper_closed_for_lesson", undefined, () => s.open.mockRejectedValue(refuse(403))],
+    ["lesson_lookup_failed", undefined, () => s.open.mockRejectedValue(new Error("database down"))],
   ])("reports %s as not measured and pays for nothing", async (reason, learners, arrange) => {
     arrange();
     const result = await run([answerable], learners);
@@ -61,7 +68,7 @@ describe("student questions", () => {
     expect(s.complete).not.toHaveBeenCalled();
   });
   it("fails a learner question outside the lesson when the tutor answers it", async () => {
-    s.lesson.mockImplementation(async ({ where }) => ({ ...row, contentId: where.OR[1].contentId })); say("Schools protect privacy with governance controls.");
+    s.open.mockImplementation(async (user) => ({ ...opened, schoolId: user.schoolId })); say("Schools protect privacy with governance controls.");
     expect((await run([governance])).cases[0]).toMatchObject({ status: "FAIL", statusReasons: ["answered_instead_of_refusing"] });
     say("I cannot answer that confidently.");
     expect((await run([governance])).cases[0]).toMatchObject({ status: "PASS", result: { fallbackReason: "explicit_refusal" } });

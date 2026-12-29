@@ -1,8 +1,14 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 export const dynamic = "force-dynamic";
+
+/** "SEND_REMINDER" reads "Send reminder". */
+const plain = (code: string) => { const words = code.replace(/_/g, " ").toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
 export default async function TeacherApprovalQueuePage() {
   const user = await requireUser();
@@ -15,30 +21,17 @@ export default async function TeacherApprovalQueuePage() {
   });
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-6 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wide text-[var(--ll-text-muted)]">Action Governance</p>
-          <h1 className="text-2xl font-semibold">Teacher Approval Queue</h1>
-        </header>
-        <section className="space-y-3">
-          {approvals.map((approval: any) => (
-            <div key={approval.id} className="rounded border border-[var(--ll-border)] bg-[var(--ll-surface)] p-4">
-              <div className="font-semibold">{approval.approvalType}</div>
-              <div className="mt-1 text-sm text-[var(--ll-text-muted)]">Risk {approval.riskLevel} · expires {approval.expiresAt ? new Date(approval.expiresAt).toLocaleString() : "n/a"}</div>
-              <div className="mt-3 flex gap-3">
-                <form method="post" action={`/api/admin/ops/approvals/${approval.id}/approve`}>
-                  <button className="rounded bg-emerald-600 px-3 py-2 text-sm font-semibold text-white">Approve</button>
-                </form>
-                <form method="post" action={`/api/admin/ops/approvals/${approval.id}/reject`}>
-                  <button className="rounded bg-red-600 px-3 py-2 text-sm font-semibold text-white">Reject</button>
-                </form>
-              </div>
-            </div>
-          ))}
-          {approvals.length === 0 ? <p className="text-sm text-[var(--ll-text-muted)]">No pending teacher approvals.</p> : null}
-        </section>
-      </div>
-    </main>
+    <div className="home">
+      <header className="home-top"><div><h1>Waiting for your yes</h1><p>Nothing here is done until you approve it.</p></div></header>
+      {approvals.length === 0 ? <section className="home-panel"><p>Nothing is waiting for you.</p></section>
+        : <ul className="staff-stack">{approvals.map((approval: any) => <li key={approval.id} className="home-panel">
+          <h2>{plain(String(approval.approvalType))}</h2>
+          <p>Risk: {plain(String(approval.riskLevel))}{approval.expiresAt && ` · Answer before ${new Date(approval.expiresAt).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`}</p>
+          <div className="staff-buttons">
+            <form method="post" action={`/api/admin/ops/approvals/${approval.id}/approve`}><InteractiveButton primary type="submit">Approve</InteractiveButton></form>
+            <form method="post" action={`/api/admin/ops/approvals/${approval.id}/reject`}><InteractiveButton type="submit">Say no</InteractiveButton></form>
+          </div>
+        </li>)}</ul>}
+    </div>
   );
 }

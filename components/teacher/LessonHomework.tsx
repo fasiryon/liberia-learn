@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type Given = { id: string; title: string; dueAt: string | null };
 type Lesson = { title: string; className: string; scheduledDate: string; startTime: string | null; endTime: string | null };
@@ -41,30 +41,30 @@ export function LessonHomework({ scheduledWorkId }: { scheduledWorkId: string })
   }
 
   return (
-    <div className="space-y-4 text-sm">
-      {problem && <p role="alert" className="text-[var(--ll-yellow)]">{problem}</p>}
+    <div className="staff-form">
+      {problem && <div className="home-unsent" data-problem role="alert"><p>{problem}</p></div>}
       {!loaded && (problem
-        ? <button type="button" className="rounded-lg border border-[var(--ll-border-strong)] px-4 py-2" onClick={() => void load()}>Try again</button>
+        ? <InteractiveButton onClick={() => void load()}>Try again</InteractiveButton>
         : <p role="status">Loading...</p>)}
       {loaded && (
         <div>
-          <h2 className="text-lg font-semibold">{loaded.lesson.title}</h2>
-          <p className="text-[var(--ll-text-muted)]">{lessonLine(loaded.lesson)}</p>
+          <h2>{loaded.lesson.title}</h2>
+          <p>{lessonLine(loaded.lesson)}</p>
         </div>
       )}
       {loaded?.homework ? (
         <p role="status">
           Homework given{loaded.homework.dueAt && <>, due {day(loaded.homework.dueAt)}</>}.{" "}
-          <Link className="underline" href={`/teacher/homework/${loaded.homework.id}`}>Open the homework</Link>
+          <InteractiveButton href={`/teacher/homework/${loaded.homework.id}`}>Open the homework</InteractiveButton>
         </p>
       ) : loaded?.refusal ? <p>{loaded.refusal}</p> : loaded && (
         <>
-          <ol className="list-decimal space-y-2 pl-5">{loaded.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
-          <label className="block max-w-xs">
+          <ol className="staff-questions">{loaded.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
+          <label className="staff-field">
             Due day
-            <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 [color-scheme:dark]" />
+            <input type="date" required value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
           </label>
-          <button type="button" className="rounded-lg bg-[var(--ll-yellow)] px-4 py-2 font-semibold text-[var(--ll-bg)] disabled:opacity-60" disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</button>
+          <div><InteractiveButton primary disabled={saving || !dueOn} onClick={() => void give()}>{saving ? "Saving..." : "Give homework"}</InteractiveButton></div>
         </>
       )}
     </div>

@@ -1,11 +1,13 @@
 /** Server read seam. No client assertion, approval mutation, scoring or mastery write. */
 import type { Prisma } from "@prisma/client";
 import { learnerMetadataAllowed, learnerLifecycleAllowed, learnerScopeAllows, loadLearnerScope } from "@/lib/curriculum/learnerEligibility";
+import { lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { isNativeCurriculumV2Payload, CURRICULUM_V2_PAYLOAD_KEY, type CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
 import { formativeFeedbackFor } from "@/lib/curriculum/v2/compat";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
 import { buildCurriculumContentSnapshot, CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/provenance/snapshot";
+import { logger } from "@/lib/logger";
 import { hashCurriculumSnapshot } from "@/lib/curriculum/provenance/hash";
 import { publishedRelease } from "@/lib/learning-authority/publishedReleases";
 import { deterministicReleaseIdentity, type CurriculumOntologyRelease } from "@/lib/learning-authority/governedGrade4Math";
@@ -44,6 +46,8 @@ export type LessonExperienceDelivery = DeliveryIdentity & Readonly<{
   title: string; subject: string; grade: number; ageBand: LessonExperience["ageBand"] | null;
   objectives: LessonExperience["objectives"]; objectiveIds: readonly string[];
   scenes: readonly LearnerScene[]; sceneIds: readonly string[];
+  /** The versions the lesson's blocks were made under, when they were stored with it. */
+  teachingVersions?: LessonExperience["teachingVersions"];
   authorizedLabLinks: readonly AuthorizedLabLink[]; assessmentRefs: readonly AssessmentHandoff[];
   legacyPayload: ReturnType<typeof projectStudentLessonPayload> | null;
   evidenceDisposition: Readonly<{ status: EvidenceDisposition; authoritativeSubmission: false; masteryMutation: false; nextActionAuthority: "LEARNING_ORCHESTRATOR"; handoff: "EXISTING_GOVERNED_EVIDENCE_ADAPTER"; submissionEndpoint: null }>;
@@ -99,6 +103,17 @@ export async function resolveLessonDelivery(
   return (await resolveDelivery(tx, user, lessonRef, requestedVersion, routeKind)).delivery;
 }
 
+/**
+ * For the AI helper, on the server only: the lesson the pupil can open, and why each step was written. The pupil's copy has
+ * no purposes, so a step whose purpose says "work alone" cannot be recognised there. Never send `purposes` to a browser.
+ */
+export async function resolveLessonForHelp(
+  tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string,
+): Promise<{ delivery: LessonExperienceDelivery; purposes: ReadonlyMap<string, string> }> {
+  const { delivery, artifact } = await resolveDelivery(tx, user, lessonRef, requestedVersion);
+  return { delivery, purposes: new Map((artifact?.scenes ?? []).map((scene) => [scene.id, scene.purpose])) };
+}
+
 /** The authorized delivery plus, for a native lesson, its server-side V2 artifact (keys stay here, never in `delivery`). */
 async function resolveDelivery(
   tx: Prisma.TransactionClient, user: { id: string; role: string; schoolId?: string | null }, lessonRef: string, requestedVersion?: string, routeKind?: LessonRouteTarget["kind"],
@@ -138,7 +153,11 @@ async function resolveDelivery(
   if (requestedVersion !== undefined && requestedVersion !== row.version) throw new LessonDeliveryError(409, "INCOMPATIBLE_VERSION", native ? "NATIVE_V2" : undefined);
   const projected = projectStudentLessonPayload(row.payload);
   if (projected.studentReady !== true) {
-    if (native) denyNative("NOT_STUDENT_READY");
+    if (native) {
+      // Names the step and the block, never what they say.
+      logger.warn("A released lesson was refused for pupils", { contentId: row.contentId, version: row.version, reason: lessonRefusalReason(row.payload) });
+      denyNative("NOT_STUDENT_READY");
+    }
     unavailable();
   }
   let experience: LessonExperience | null = null;
@@ -206,7 +225,7 @@ async function resolveDelivery(
     lessonId: row.contentId, lessonVersion: row.version, releaseId: experience?.authority.releaseId ?? null, releaseIdentity: experience?.authority.releaseIdentity ?? null,
     revisionId: row.provenance?.currentRevisionId ?? null, title: experience?.title ?? (typeof projected.title === "string" ? projected.title : row.contentId), subject: String(row.subject), grade: row.grade,
     ageBand: experience?.ageBand ?? null, objectives: experience?.objectives ?? [], objectiveIds: experience?.objectives.map((objective) => objective.id) ?? [],
-    scenes, sceneIds: scenes.map((scene) => scene.id), authorizedLabLinks, assessmentRefs, legacyPayload: native ? null : projected,
+    scenes, sceneIds: scenes.map((scene) => scene.id), ...(experience?.teachingVersions ? { teachingVersions: experience.teachingVersions } : {}), authorizedLabLinks, assessmentRefs, legacyPayload: native ? null : projected,
     evidenceDisposition: { status: "OBSERVATION_ONLY", authoritativeSubmission: false, masteryMutation: false, nextActionAuthority: "LEARNING_ORCHESTRATOR", handoff: "EXISTING_GOVERNED_EVIDENCE_ADAPTER", submissionEndpoint: null },
     offlinePolicy: { presentation: "READ_ONLY_AFTER_AUTHORIZED_CACHE", authoritativeSubmission: false, reauthorizeOnReconnect: true, purgeOnAccessLoss: true, versionMismatch: "INCOMPATIBLE_VERSION", trust: "ONLINE_SERVER_RESOLUTION_REQUIRED" },
     provenance: { provenanceId: row.provenance?.id ?? null, revisionId: row.provenance?.currentRevisionId ?? null, approvalId, releaseSourceRef },

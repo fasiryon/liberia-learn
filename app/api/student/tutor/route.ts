@@ -39,8 +39,7 @@ export async function POST(req: NextRequest) {
     if (!isAiTutorEnabled()) {
       return NextResponse.json({ error: "ai_tutor_disabled" }, { status: 404 });
     }
-    // Edge Config kill-switch: can disable instantly without redeploy
-    // Defaults ON when Edge Config is unavailable (env var already guards)
+    // The off switch works without a redeploy. A switch that cannot be read means closed.
     if (!(await isAiTutorFlagEnabled())) {
       return NextResponse.json({ error: "ai_tutor_disabled" }, { status: 404 });
     }
@@ -71,7 +70,7 @@ export async function POST(req: NextRequest) {
       route: "/api/student/tutor", userId: user.id,
     });
 
-    await logAudit({
+    const recorded = await logAudit({
       userId: user.id,
       action: "ai.tutor.requested",
       resourceType: "ai_tutor",
@@ -92,6 +91,8 @@ export async function POST(req: NextRequest) {
         hadFallback: result.hadFallback,
       },
     });
+    // Work with help that nobody recorded would later read as work done alone, so no record means no answer.
+    if (!recorded) return NextResponse.json({ error: "The AI helper is not available right now. Please try again later." }, { status: 503 });
 
     recordMetricEvent(
       result.hadFallback ? "ai_tutor_fallback" : "ai_tutor_request",

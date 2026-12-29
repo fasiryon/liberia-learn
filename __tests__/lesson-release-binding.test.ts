@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const canonicalCompletion = vi.hoisted(() => vi.fn().mockResolvedValue({ completedAt: new Date("2026-09-01T00:00:00Z"), exitTicketScore: 50, replayed: false }));
-vi.mock("@/lib/student/completeScheduledLesson", () => ({ completeScheduledLesson: canonicalCompletion }));
+vi.mock("@/lib/student/completeScheduledLesson", async (original) => ({ ...(await original<object>()), completeScheduledLesson: canonicalCompletion }));
 
 vi.mock("@/lib/auth", () => ({
   requireRole: vi.fn().mockResolvedValue({ id: "student-1", role: "STUDENT", schoolId: "school-1" }),

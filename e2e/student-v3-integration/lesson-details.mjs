@@ -63,7 +63,7 @@ try {
   await page.getByRole('group',{name:'How to use this lesson'}).getByRole('button',{name:/^slides$/i}).click(); await page.getByRole('group',{name:'How to use this lesson'}).getByRole('button',{name:/^read$/i}).click();
   if(width>=1440) await page.locator('.ll4-read-rail button').last().click();else{await page.locator('.ll4-read-drawer .ll4-drawer-trigger').click();await page.getByRole('dialog',{name:'Contents'}).getByRole('button').filter({hasText:'Key takeaways'}).click();}
   await page.locator('[data-read-final]:visible').getByRole('button',{name:'Go to assessment'}).click();assert.equal(await input.inputValue(),'An unfinished learner response');
-  assert.equal(await page.locator('[data-assistant-presentation]').count(),0,'assigned route owns its tutor');await page.screenshot({path:`${out}/assigned-response-${width}.png`});
+  assert.equal(await page.locator('[data-assistant-presentation]').count(),0,'an older-format lesson has no tutor');await page.screenshot({path:`${out}/assigned-response-${width}.png`});
   await go('/student/lesson/fixture-levers-g6','[data-lesson-player-v2]');
   const nextScene=page.locator('footer').getByRole('button',{name:/^Continue/});while(await page.locator('[data-diagram-reveal]').count()===0) await nextScene.click();for(const label of ['Effort','Fulcrum','Load'])await page.locator('button[aria-expanded]',{hasText:label}).click();assert.equal(await page.locator('.ll4-diagram-steps > li[data-state=open]').count(),3);
   await page.screenshot({path:`${out}/native-diagram-${width}.png`});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type AlertPrefs = {
   alertLowGrade: boolean;
@@ -12,37 +14,12 @@ type AlertPrefs = {
   digestHour: number;
 };
 
-const TOGGLES: Array<{ key: keyof AlertPrefs; label: string; help: string; isBoolean: true }> = [
-  {
-    key: "alertLowGrade",
-    label: "Low Grade Alert",
-    help: "Notify me when a student's rolling average drops below 60%.",
-    isBoolean: true,
-  },
-  {
-    key: "alertInactive",
-    label: "Inactive Student Alert",
-    help: "Notify me when a student hasn't logged in for 5+ days.",
-    isBoolean: true,
-  },
-  {
-    key: "alertNewSubmission",
-    label: "New Submission Alert",
-    help: "Notify me when a student submits a homework assignment.",
-    isBoolean: true,
-  },
-  {
-    key: "alertGuardianMessage",
-    label: "Guardian Message Alert",
-    help: "Notify me when a guardian sends a new message.",
-    isBoolean: true,
-  },
-  {
-    key: "dailyDigest",
-    label: "Daily Digest",
-    help: "Receive a single daily summary push instead of individual alerts.",
-    isBoolean: true,
-  },
+const TOGGLES: Array<{ key: keyof AlertPrefs; label: string; help: string }> = [
+  { key: "alertLowGrade", label: "Low marks", help: "When a student's average goes below 60%." },
+  { key: "alertInactive", label: "Student away from the app", help: "When a student has not signed in for 5 days or more." },
+  { key: "alertNewSubmission", label: "Homework handed in", help: "When a student hands in homework." },
+  { key: "alertGuardianMessage", label: "Message from a guardian", help: "When a guardian sends you a new message." },
+  { key: "dailyDigest", label: "One summary a day", help: "One message each day, in place of one for each alert." },
 ];
 
 export default function TeacherAlertPrefsPage() {
@@ -57,13 +34,14 @@ export default function TeacherAlertPrefsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     fetch("/api/teacher/alert-prefs")
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data.error) setPrefs(data);
-      })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
+      .then((data) => { setPrefs(data); setLoaded(true); })
+      .catch(() => setProblem("Your choices could not load. Check the connection and open this page again."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -72,6 +50,7 @@ export default function TeacherAlertPrefsPage() {
     setPrefs(next);
     setSaving(true);
     setMessage(null);
+    setProblem(null);
     try {
       const res = await fetch("/api/teacher/alert-prefs", {
         method: "PATCH",
@@ -79,90 +58,34 @@ export default function TeacherAlertPrefsPage() {
         body: JSON.stringify({ [key]: value }),
       });
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Save failed");
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "That was not saved. Try again.");
       }
       setMessage("Saved.");
     } catch (err: any) {
-      setMessage(err.message);
+      setProblem(err instanceof TypeError ? "That was not saved. Check the connection and try again." : err.message);
       setPrefs(prefs); // revert
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)] flex items-center justify-center">
-        <p className="text-sm text-[var(--ll-text-muted)]">Loading…</p>
-      </main>
-    );
-  }
-
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] text-[var(--ll-text)]">
-      <div className="mx-auto max-w-2xl px-4 py-6 space-y-8">
-        <div>
-          <Link href="/teacher" className="text-xs text-[var(--ll-yellow)] hover:text-[var(--ll-yellow)]">
-            &larr; Back to Dashboard
-          </Link>
-          <h1 className="text-2xl font-bold mt-2">Alert Preferences</h1>
-          <p className="text-sm text-[var(--ll-text-muted)] mt-1">
-            Choose which push notifications you receive.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 space-y-6">
-          {TOGGLES.map(({ key, label, help }) => (
-            <div key={key} className="flex items-start justify-between gap-4">
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-[var(--ll-text)]">{label}</p>
-                <p className="text-xs text-[var(--ll-text-muted)] mt-0.5">{help}</p>
-              </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleToggle(key, !prefs[key])}
-                className={`relative h-7 w-12 rounded-full transition-colors shrink-0 disabled:opacity-60 ${
-                  prefs[key] ? "bg-[var(--ll-yellow)]" : "bg-[var(--ll-surface-muted)]"
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                    prefs[key] ? "translate-x-5" : "translate-x-0.5"
-                  }`}
-                />
-              </button>
-            </div>
-          ))}
-
-          {prefs.dailyDigest && (
-            <div className="pt-4 border-t border-[var(--ll-border)]">
-              <label className="block text-sm font-semibold text-[var(--ll-text)] mb-2">
-                Digest time (UTC hour)
-              </label>
-              <select
-                value={prefs.digestHour}
-                onChange={(e) => handleToggle("digestHour", parseInt(e.target.value, 10))}
-                disabled={saving}
-                className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 px-3 py-2 text-sm text-[var(--ll-text)] focus:outline-none focus:ring-1 focus:ring-emerald-400 disabled:opacity-60"
-              >
-                {Array.from({ length: 24 }, (_, h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, "0")}:00 UTC
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {message && (
-            <p className={`text-sm ${message === "Saved." ? "text-[var(--ll-yellow)]" : "text-red-400"}`}>
-              {message}
-            </p>
-          )}
-        </div>
-      </div>
-    </main>
+    <div className="home staff-narrow">
+      <header className="home-top"><div><h1>Alert settings</h1><p>Choose what the app tells you about on your phone or computer.</p></div></header>
+      {problem && <div className="home-unsent" data-problem role="alert"><p>{problem}</p></div>}
+      {loading ? <p role="status">Loading…</p> : loaded && <section className="home-panel" aria-label="Your alerts">
+        <ul className="staff-list w-full">{TOGGLES.map(({ key, label, help }) => <li key={key} className="home-row staff-row">
+          <span><b id={`alert-${key}`}>{label}</b><small id={`help-${key}`}>{help}</small></span>
+          <InteractiveButton className="staff-end" role="switch" aria-checked={Boolean(prefs[key])} aria-labelledby={`alert-${key}`} aria-describedby={`help-${key}`} primary={Boolean(prefs[key])} disabled={saving} onClick={() => handleToggle(key, !prefs[key])}>{prefs[key] ? "On" : "Off"}</InteractiveButton>
+        </li>)}</ul>
+        {prefs.dailyDigest && <label className="staff-field">Time of the summary (Liberia time)
+          <select value={prefs.digestHour} onChange={(e) => handleToggle("digestHour", parseInt(e.target.value, 10))} disabled={saving}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
+          </select>
+        </label>}
+        {message && <p role="status">{message}</p>}
+      </section>}
+    </div>
   );
 }

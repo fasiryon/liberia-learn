@@ -25,7 +25,10 @@ export async function openStudentLesson(
     try {
       return { context: await resolveTutorContext({ id, role: "STUDENT", schoolId: evalCase.schoolId }, { contentId }) };
     } catch (error) {
-      if ((error as { status?: number }).status !== 404) return { notMeasured: "lesson_lookup_failed" };
+      const status = (error as { status?: number }).status;
+      // Older-format lessons and question steps have no helper, so there is no answer to measure.
+      if (status === 403) return { notMeasured: "helper_closed_for_lesson" };
+      if (status !== 404) return { notMeasured: "lesson_lookup_failed" };
     }
   }
   return { notMeasured: "lesson_not_open_to_test_learner" };

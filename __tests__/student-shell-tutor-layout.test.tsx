@@ -18,6 +18,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); pageHost.remove(); container.remove(); });
 const render = async () => { await act(async () => root.render(<GlobalAssistantShell roleConfig={getAssistantRoleConfig("STUDENT")!} initialGrade={7} suggestedSubjects={["MATH"]} positionClassName="bottom-40 right-4" />)); };
+/** What the lesson player says when a learning step opens. */
+const openStep = async (blocked = false) => { await act(async () => { window.dispatchEvent(new CustomEvent("liberialearn:tutor-context", { detail: { pathname: route.path, identity: { contentId: "fixture", sceneId: "explain" }, blocked } })); }); };
 describe("student Help respects its page instead of covering navigation", () => {
   it("does not turn visiting Help into an open floating panel on the next destination", async () => {
     localStorage.setItem("liberialearn-global-assistant-open", "false");
@@ -31,6 +33,8 @@ describe("student Help respects its page instead of covering navigation", () => 
     route.path = "/student/lesson/fixture-place-value";
     await render();
     const detail = { handled: false };
+    expect(container.querySelector("button, textarea")).toBeNull();
+    await openStep();
     await act(async () => { window.dispatchEvent(new CustomEvent("liberialearn:open-tutor", { detail })); });
     expect(detail.handled).toBe(true);
     expect(container.querySelectorAll("textarea")).toHaveLength(1);
@@ -59,6 +63,7 @@ describe("student Help respects its page instead of covering navigation", () => 
       await render();
       expect(container.querySelector("textarea")).toBeNull();
       const detail = { handled: false };
+      await openStep();
       await act(async () => { window.dispatchEvent(new CustomEvent("liberialearn:open-tutor", { detail })); });
       expect(detail.handled).toBe(true);
       expect(container.querySelectorAll("textarea")).toHaveLength(1);

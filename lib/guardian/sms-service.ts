@@ -22,6 +22,7 @@ import { logAudit } from "@/lib/audit";
 import { renderGuardianTemplate, getDefaultTemplateKey, type GuardianMessageType, type GuardianTemplateKey } from "@/lib/guardian/sms-templates";
 import type { SMSProvider } from "@/lib/sms/provider";
 import { selectSmsProvider } from "@/lib/sms";
+import { isLiveSmsEnabled } from "@/lib/serverFlags";
 
 type SendGuardianSMSInput = {
   schoolId: string;
@@ -87,6 +88,8 @@ function toIdempotencyKey(input: SendGuardianSMSInput) {
 
 export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: ServiceDeps) {
   const provider = deps?.provider ?? selectSmsProvider();
+  // Same switch as sendSMS in lib/sms.ts. While it is off the message is kept as "blocked", never as "sent".
+  const switchedOff = !deps?.provider && !isLiveSmsEnabled();
   const retryPolicy: RetryPolicy = {
     maxAttempts: deps?.retryPolicy?.maxAttempts ?? defaultRetryPolicy.maxAttempts,
     baseBackoffMs: deps?.retryPolicy?.baseBackoffMs ?? defaultRetryPolicy.baseBackoffMs,
@@ -103,7 +106,8 @@ export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: Servic
   // --- Idempotency: return existing log if already processed ---
   const existing = await smsDeliveryLog.findUnique({
     where: {
-      guardianId_messageType_idempotencyKey: {
+      // The unique index has its own name in prisma/schema.prisma; the default name is refused.
+      SMSDeliveryLog_guardianId_messageType_idempotencyKey_key: {
         guardianId: input.guardianId,
         messageType: input.messageType,
         idempotencyKey,
@@ -162,7 +166,7 @@ export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: Servic
 
   // --- Rate-limit throttle check (tenant-scoped; only when not already opt-out blocked) ---
   let throttled = false;
-  if (!optOutBlocked && throttlePolicy.enabled) {
+  if (!optOutBlocked && !switchedOff && throttlePolicy.enabled) {
     const windowStart = new Date(Date.now() - throttlePolicy.windowHours * 60 * 60 * 1000);
     // Count recent sent/queued messages for this guardian within this school
     const recentCount = await smsDeliveryLog.count({
@@ -175,8 +179,6 @@ export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: Servic
     });
     throttled = recentCount >= throttlePolicy.maxPerWindow;
   }
-
-  const blocked = optOutBlocked || throttled;
 
   // --- Message rendering (validated before log creation) ---
   const templateKey = input.templateKey ?? getDefaultTemplateKey(input.messageType);
@@ -208,7 +210,9 @@ export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: Servic
           ? explicitOptOut || fallbackOptOut
             ? "opted_out"
             : "blocked"
-          : "queued",
+          : switchedOff
+            ? "blocked"
+            : "queued",
       attempts: 0,
       idempotencyKey,
       pilotOnly: true,
@@ -255,6 +259,8 @@ export async function sendGuardianSMS(input: SendGuardianSMSInput, deps?: Servic
       deliveryLogId: deliveryLog.id,
     };
   }
+
+  if (switchedOff) return { status: "blocked" as const, deliveryLogId: deliveryLog.id };
 
   // --- Retry send loop ---
   for (let attempt = 1; attempt <= retryPolicy.maxAttempts; attempt++) {

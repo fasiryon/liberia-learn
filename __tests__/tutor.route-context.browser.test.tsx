@@ -13,6 +13,10 @@ const fetchMock = vi.fn();
 const render = async () => {
   await act(async () => { root.render(<GlobalAssistantShell roleConfig={getAssistantRoleConfig("STUDENT")!} initialGrade={7} suggestedSubjects={["MATH"]} initialOpen />); });
 };
+/** What the lesson player says when it shows a step. */
+const showStep = async (contentId: string, sceneId = "explain", pathname = navigation.pathname) => {
+  await act(async () => { window.dispatchEvent(new CustomEvent("liberialearn:tutor-context", { detail: { pathname, identity: { contentId, sceneId }, blocked: false } })); });
+};
 const ask = async (text = "Explain this topic") => {
   const button = [...container.querySelectorAll("button")].find((item) => item.textContent === text);
   expect(button).toBeDefined();
@@ -56,31 +60,39 @@ describe("catalog lesson tutor browser requests", () => {
     await act(async () => window.dispatchEvent(new CustomEvent("liberialearn:open-tutor", { detail: { identity, handled: false } })));
     expect((await ask()).tutorContext).toEqual(identity);
   });
-  it("sends content identity on direct navigation and after reload without page markers", async () => {
+  it.each(["/student/lesson/g7-addition", "/student/lessons/scheduled-a"])("shows nothing beside a lesson whose step is not known: %s", async (pathname) => {
+    navigation.pathname = pathname;
     await render();
-    expect((await ask()).tutorContext).toEqual({ contentId: "g7-addition" });
-    await act(async () => root.unmount()); root = createRoot(container);
-    await render();
-    expect((await ask()).tutorContext).toEqual({ contentId: "g7-addition" });
+    expect(container.textContent).toBe("");
+    await act(async () => window.dispatchEvent(new CustomEvent("liberialearn:open-tutor", { detail: { handled: false } })));
+    expect(container.textContent).toBe("");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("sends catalog identity on link entry and replaces it across route transitions", async () => {
+  it("sends the open step after direct navigation and after a reload", async () => {
+    const step = { contentId: "g7-addition", sceneId: "explain" };
+    await render(); await showStep("g7-addition");
+    expect((await ask()).tutorContext).toEqual(step);
+    await act(async () => root.unmount()); root = createRoot(container);
+    await render(); await showStep("g7-addition");
+    expect((await ask()).tutorContext).toEqual(step);
+  });
+  it("follows the pupil from lesson to lesson and never carries a step over", async () => {
     navigation.pathname = "/student/lessons";
     await render();
     navigation.pathname = "/student/lesson/g7-addition"; // Catalog Link navigation.
-    await render();
-    expect((await ask()).tutorContext).toEqual({ contentId: "g7-addition" });
+    await render(); await showStep("g7-addition");
+    expect((await ask()).tutorContext).toEqual({ contentId: "g7-addition", sceneId: "explain" });
     expect(container.textContent).toContain("Current addition explanation");
     // A delayed page context from the previous route cannot pin the next lesson.
     navigation.pathname = "/student/lesson/g7-subtraction";
     await render();
-    await act(async () => window.dispatchEvent(new CustomEvent("liberialearn:tutor-context", { detail: { pathname: "/student/lesson/g7-addition", identity: { contentId: "g7-addition", sceneId: "old-scene" } } })));
+    await showStep("g7-addition", "old-scene", "/student/lesson/g7-addition");
+    expect(container.textContent).toBe("");
+    await showStep("g7-subtraction");
     expect(container.textContent).not.toContain("Current addition explanation");
-    expect((await ask()).tutorContext).toEqual({ contentId: "g7-subtraction" });
+    expect((await ask()).tutorContext).toEqual({ contentId: "g7-subtraction", sceneId: "explain" });
     navigation.pathname = "/student/lessons/scheduled-a";
     await render();
-    expect(container.textContent).toBe(""); // Scheduled delivery owns its existing lesson helper.
-    navigation.pathname = "/student/lesson/g7-addition";
-    await render();
-    expect((await ask()).tutorContext).toEqual({ contentId: "g7-addition" });
+    expect(container.textContent).toBe("");
   });
 });
