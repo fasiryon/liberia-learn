@@ -41,7 +41,7 @@ export function FrontPage({ initialMode = "light" }: { initialMode?: StudentMode
       <div className="fp-hero">
         <div className="fp-words">
           <h1>Liberia learns by doing.</h1>
-          <p>Students move, test and try ideas in hands-on labs. Teachers lead every class, and families see how it is going.</p>
+          <p>Students move, test and try ideas in <span>hands-on</span> labs. Teachers lead every class, and families see how it is going.</p>
           <div className="fp-row"><Link href="/login" className="fp-button fp-main">Sign in</Link><Link href="/enroll" className="fp-button">Bring it to my school</Link></div>
         </div>
         <LiberiaVisionMap />
