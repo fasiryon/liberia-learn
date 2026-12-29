@@ -164,7 +164,7 @@ function project(lesson: LessonProjectionSource, keys: FormativeKeys): LessonExp
     scenes,
     // Not packageable while any scene needs an asset that has no governed source yet.
     offline: { packageable: lesson.scenes.every((scene) => (scene.offline.mode === "FULL_OFFLINE" || !!scene.fallback) && scene.offline.mode !== "CACHED_ASSET_REQUIRED" && !(scene.media ?? []).some((media) => media.requirement === "MEDIA_REQUIRED")), requiredAssets: [] },
-    ...(lesson.teachingVersions ? { teachingVersions: lesson.teachingVersions } : {}),
+    ...(lesson.teachingVersions !== undefined ? { teachingVersions: lesson.teachingVersions } : {}),
   };
 }
 
