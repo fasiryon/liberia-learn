@@ -151,6 +151,10 @@ const NUMBERS_NOT_GIVEN = [
   "Each leg is 5 cm or longer. One base angle is 60 degrees.",
   "The legs are 5 cm and 6 cm or longer.",
   "It is isosceles. The area is 24 square m.",
+  "Its legs are 5 cm and 5 cm. One base angle is about 60 degrees.",
+  "Both legs are 5 cm. The base angles are nearly 60 degrees.",
+  "Both legs are 5 cm. The angle at the left is 30 degrees.",
+  "The legs are 5 cm and 5 cm. The perimeter is about 40 cm.",
   "The height is 4 cm or 5 cm. It is isosceles.",
   "The height of the box is 4 cm. It is isosceles.",
   "The height is 4 cm less than the longer base. It is isosceles.",
@@ -170,6 +174,15 @@ const DOES_NOT_FIT = [
   "The angles at the ends of the longer base are 110 and 130 degrees.",
   "The angles at the ends of the shorter base are 45 and 60 degrees.",
   "Its base angles are 45 and 180 degrees.",
+  "The height is 3 cm. The area is 50 square cm.",
+  "The height is 3 cm. One base angle is 60 degrees. The area is 30 square cm.",
+  "The height is 3 cm. The perimeter is 8 cm.",
+  "The height is 4 cm. The perimeter is 20 cm.",
+  "The height is 3 cm. One leg is 5 cm. The perimeter is 40 cm.",
+  "The height is 3 cm. One leg is 5 cm. One base angle is 80 degrees. The perimeter is 24 cm.",
+  "The angles at the ends of the longer base are 60 and 120 degrees. The height is 3 cm.",
+  "The angles at the ends of the shorter base are 80 and 100 degrees. The height is 3 cm.",
+  "The height is 3 cm. One base angle is 50 degrees. One base angle is 60 degrees. One base angle is 70 degrees.",
   "Its base angles are 45 and 60 degrees. The height is 4 cm.",
   "It is isosceles. The height is 4 cm. One base angle is 45 degrees.",
   "It is isosceles. It has a right angle.",
@@ -191,6 +204,9 @@ const FITS = [
   "It is isosceles. The area is 24 square cm.",
 ];
 const WHOLE = [
+  "The parallel sides of a trapezoid are 6 cm and 10 cm. The height of the trapezoid is 4 cm. What is the area?",
+  "A trapezoid has bases 6 cm and 10 cm. The height is 3 cm. The perimeter is 24 cm. Find the area.",
+  "A trapezoid has bases 6 cm and 10 cm. The base angles are 60 and 120 degrees. The height is 3 cm. Find the area.",
   "An isosceles trapezoid has a shorter base of 6 cm, a longer base of 10 cm and a height of 4 cm. Find the area and perimeter.",
 ];
 describe("a trapezoid question is judged by what its text states", () => {

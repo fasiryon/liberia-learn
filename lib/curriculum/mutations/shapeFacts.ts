@@ -78,13 +78,14 @@ const LEG = "(?:legs?|slant(?:ed|ing)? sides?|non-parallel sides?)";
 const OPEN_ENDED = /\bor (?:more|less|longer|shorter|greater|smaller|larger|higher|lower)\b|\bat (?:least|most)\b/i;
 
 /** What a text gives about one trapezoid. p and q are the parallel sides, l and r the other two. */
-type Given = { p?: number; q?: number; l?: number; r?: number; height?: number; area?: number; perimeter?: number; ends?: readonly [number, number]; angles: number[]; equal: boolean; right: boolean; slant: boolean; lean?: number; clash: boolean; units: Length[] };
+type Given = { p?: number; q?: number; l?: number; r?: number; height?: number; area?: number; perimeter?: number; ends?: readonly [number, number]; across?: boolean; angles: number[]; equal: boolean; right: boolean; slant: boolean; lean?: number; clash: boolean; units: Length[] };
 const NUM = String.raw`(\d+(?:\.\d+)?)`, UNITS = "(?:mm|cm|km|m|millimet(?:er|re)s?|centimet(?:er|re)s?|kilomet(?:er|re)s?|met(?:er|re)s?|feet|ft|inch(?:es)?|units?)", LONG = `${NUM}(?:[ -]?(${UNITS}))?(?: long)?`, DEG = `${NUM}(?: |-)?(?:°|degrees?)`;
 const NAME = "trapez(?:oid|ium)(?: [a-z]{4}(?= (?:has|with|is)\\b))?", SIDES = "(?:legs|slant(?:ed|ing) sides|non-parallel sides|other (?:two )?sides)", SIDE = "(?:leg|slant(?:ed|ing) side|non-parallel side)", BE = "(?: is| are| of| measures?| that are)?(?: lengths?)?";
 /**
  * Every phrase that may tie a trapezoid down. A sentence counts only when it is made of these phrases from its first word to
  * its last. Nothing is searched for inside other words, so a denial, a doubt, a limit or a condition is simply not on the list.
  */
+const OF = "(?: of (?:a|an|the|this) (?:isosceles |right )?trapezoid)?";
 const PHRASES: readonly [RegExp, (g: Given, m: RegExpExecArray) => void][] = ([
   [`(?:find|calculate|compute|determine|work out|what (?:is|are)) (?:the |its )?(?:area|perimeter)(?: and (?:the |its )?(?:area|perimeter))?(?: of)?(?: in (?:square )?${UNITS})?`, () => {}],
   ["(?:show your work(?:ing)?|(?:round|give) (?:your )?answers? to (?:the nearest (?:tenth|hundredth|whole number)|(?:one|two|\\d) decimal places?))", () => {}],
@@ -94,10 +95,10 @@ const PHRASES: readonly [RegExp, (g: Given, m: RegExpExecArray) => void][] = ([
   ["trapezoid (?:plot|field|garden|roof|table)", () => {}],
   ["(?:plot|field|garden|roof|table) (?:is|is shaped like|has the shape of)(?= an? (?:trapez|isosceles|right))", () => {}],
   [`sides${BE} ${LONG}, ${LONG}, ${LONG},? and ${LONG}`, () => {}],
-  [`(?:parallel sides|bases)${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "p", m[1], m[2]); set(g, "q", m[3], m[4]); }],
+  [`(?:parallel sides|bases)${OF}${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "p", m[1], m[2]); set(g, "q", m[3], m[4]); }],
   [`(?:(?:shorter|top|upper) (?:base|parallel side)|top)${BE} ${LONG}`, (g, m) => set(g, "p", m[1], m[2])],
   [`(?:(?:longer|bottom|lower) (?:base|parallel side)|bottom)${BE} ${LONG}`, (g, m) => set(g, "q", m[1], m[2])],
-  [`(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))(?: of (?:the|this) trapezoid)?${BE} ${LONG}`, (g, m) => set(g, "height", m[1], m[2])],
+  [`(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))${OF}${BE} ${LONG}`, (g, m) => set(g, "height", m[1], m[2])],
   [`perimeter${BE} ${LONG}`, (g, m) => set(g, "perimeter", m[1], m[2])],
   [`area${BE} ${NUM} (?:square (${UNITS})|(${UNITS})(?:²|2|\\^2))`, (g, m) => set(g, "area", m[1], m[2] ?? m[3])],
   [`${SIDES}${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "l", m[1], m[2]); set(g, "r", m[3], m[4]); }],
@@ -122,6 +123,7 @@ function set(g: Given, slot: Slot, value: string, unit?: string) {
 function corners(g: Given, a: number, b: number, side?: string) {
   if (side === "shorter" || (!side && a + b > 180)) [a, b] = [180 - a, 180 - b];
   if (a <= 0 || b <= 0 || a + b > 180 || (g.ends && Math.max(Math.abs(Math.min(...g.ends) - Math.min(a, b)), Math.abs(Math.max(...g.ends) - Math.max(a, b))) > 0.05)) g.clash = true;
+  if (side && a + b === 180) g.across = true;
   g.ends = [a, b];
 }
 function both(g: Given, m: RegExpExecArray) { set(g, "l", m[1], m[2]); set(g, "r", m[1], m[2]); g.equal = true; }
@@ -149,30 +151,45 @@ function given(text: string): Given | null {
 function solved(g: Given): { h?: number; x?: number; wrong: boolean } {
   const rad = Math.PI / 180, cot = (angle: number) => 1 / Math.tan(angle * rad);
   if (g.clash || g.angles.some((one) => one <= 0 || one >= 180)) return { wrong: true };
-  if (g.p === undefined || g.q === undefined || g.p === g.q) return { wrong: false };
-  const sum = g.p + g.q, gap = Math.abs(g.p - g.q), { l, r } = g, around = g.perimeter === undefined ? undefined : g.perimeter - sum;
+  if (g.p === undefined || g.q === undefined) return { wrong: false };
+  const near = (value: number | undefined, real: number) => value === undefined || Math.abs(value - real) <= Math.max(0.06, real * 0.01, slack(value, false)), turned = (value: number, real: number) => Math.abs(value - real) <= 0.55;
+  const sum = g.p + g.q, gap = Math.abs(g.p - g.q), around = g.perimeter === undefined ? undefined : g.perimeter - sum;
+  if (g.height !== undefined && !near(g.area, sum * g.height / 2)) return { wrong: true };
+  // The two slanted sides together are longer than the gap they close.
+  if (around !== undefined && around <= gap) return { wrong: true };
+  if (gap === 0) return { wrong: false };
+  let { l, r } = g;
+  if (around !== undefined && l !== undefined && r === undefined) { r = around - l; if (r <= 0) return { wrong: true }; }
   const right = g.right || g.angles.includes(90);
   if (g.equal && right) return { wrong: true };
-  const ends = g.ends;
-  if (ends && ends[0] + ends[1] === 180) return { wrong: false }; // the two angles at one leg say the same thing twice
+  // Two angles of 180 together stand at one leg and say one thing twice. At the two ends of one base they need equal bases.
+  if (g.across) return { wrong: true };
+  const twice = !!g.ends && g.ends[0] + g.ends[1] === 180, ends = twice ? undefined : g.ends, angles = twice ? [...g.angles, g.ends![0]] : g.angles;
+  // Each leg makes one angle and its rest to 180, so there are never three kinds.
+  if (angles.filter((one, at) => angles.findIndex((other) => turned(Math.min(one, 180 - one), Math.min(other, 180 - other))) === at).length > 2) return { wrong: true };
   let h = g.height ?? (g.area === undefined ? undefined : 2 * g.area / sum) ?? (g.lean === undefined ? undefined : l! * Math.sin(g.lean * rad)), x = g.equal ? gap / 2 : right ? 0 : undefined;
   if (l !== undefined && r !== undefined) { x ??= (gap * gap + l * l - r * r) / (2 * gap); h ??= Math.sqrt(l * l - ((gap * gap + l * l - r * r) / (2 * gap)) ** 2); }
   else if (ends) { h ??= gap / (cot(ends[0]) + cot(ends[1])); x ??= h * cot(ends[0]); }
   else if (x !== undefined && h === undefined) {
-    const lean = g.angles.find((one) => one !== 90), run = gap - x, slanting = g.equal || g.slant ? l ?? r : undefined;
+    const lean = angles.find((one) => one !== 90), run = gap - x, slanting = g.equal || g.slant ? l ?? r : undefined;
     if (slanting !== undefined) h = Math.sqrt(slanting * slanting - run * run);
     else if (lean !== undefined) h = run * Math.tan(Math.min(lean, 180 - lean) * rad);
     else if (around !== undefined) h = g.equal ? Math.sqrt(around * around / 4 - run * run) : (around * around - gap * gap) / (2 * around);
   }
   if (h === undefined) return { wrong: false };
   if (!(h > 0) || !Number.isFinite(h)) return { wrong: true };
-  if (x === undefined) return { h, wrong: false };
-  const near = (value: number | undefined, real: number) => value === undefined || Math.abs(value - real) <= Math.max(0.06, real * 0.01, slack(value, false)), turned = (value: number, real: number) => Math.abs(value - real) <= 0.55;
-  const a = Math.hypot(h, x), b = Math.hypot(h, gap - x), at = [Math.atan2(h, x) / rad, Math.atan2(h, gap - x) / rad], corners = [...at, ...at.map((one) => 180 - one)];
-  const fits = ((near(l, a) && near(r, b)) || (near(l, b) && near(r, a))) && near(g.height, h) && near(g.area, sum * h / 2) && near(g.perimeter, sum + a + b)
-    && (!g.equal || near(a, b)) && (!right || near(h, a) || near(h, b)) && g.angles.every((one) => corners.some((corner) => turned(one, corner)))
-    && (!ends || (turned(ends[0], at[0]) && turned(ends[1], at[1])) || (turned(ends[0], at[1]) && turned(ends[1], at[0])));
-  return { h, x, wrong: !fits };
+  const high = h, fits = (x: number) => {
+    const a = Math.hypot(high, x), b = Math.hypot(high, gap - x), at = [Math.atan2(high, x) / rad, Math.atan2(high, gap - x) / rad], corners = [...at, ...at.map((one) => 180 - one)];
+    return ((near(l, a) && near(r, b)) || (near(l, b) && near(r, a))) && near(g.height, high) && near(g.area, sum * high / 2) && near(g.perimeter, sum + a + b)
+      && (g.lean === undefined || near(high, l! * Math.sin(g.lean * rad))) && (!g.equal || near(a, b)) && (!right || near(high, a) || near(high, b)) && angles.every((one) => corners.some((corner) => turned(one, corner)))
+      && (!ends || (turned(ends[0], at[0]) && turned(ends[1], at[1])) || (turned(ends[0], at[1]) && turned(ends[1], at[0])));
+  };
+  if (x !== undefined) return { h, x, wrong: !fits(x) };
+  // The place of the shorter side is open. Each other given allows a few places; one of them must agree with everything given.
+  const foot = (leg: number) => near(leg, high) ? 0 : Math.sqrt(leg * leg - high * high);
+  const places = [...[l, r].flatMap((leg) => leg === undefined ? [] : [foot(leg), -foot(leg)]), ...angles.map((one) => high * cot(one)),
+    ...(around === undefined ? [] : [gap / 2 + (around / 2) * Math.sqrt(Math.max(0, 1 - 4 * high * high / (around * around - gap * gap)))])];
+  return { h, wrong: places.length > 0 && !places.some(fits) };
 }
 /** The slanted sides, only when the text names them as sides of the shape. Other lengths in the text are not sides. */
 function legsOf(text: string, parallel: readonly Length[], sides: readonly Length[], equal: boolean): Length[] {
@@ -196,9 +213,10 @@ function legsOf(text: string, parallel: readonly Length[], sides: readonly Lengt
  * in any wording. Equal legs, right angles and angles count only through the listed phrases, and only when the shape works out.
  */
 function settled(text: string, parallel: readonly Length[], legs: readonly Length[], sides: readonly Length[], hasHeight: boolean, facts: Given | null): { area: boolean; perimeter: boolean } {
-  if (OPEN_ENDED.test(text)) return { area: false, perimeter: false };
   // A height or two leg lengths count only when each sentence that names a height or a leg is made of the listed phrases.
   const listed = (words: RegExp) => text.split(/(?<=[.!?;])\s+/).filter((one) => words.test(one)).every((one) => given(one));
+  // An extra angle, area or perimeter that is not listed could not be compared, so it settles nothing and hides nothing.
+  if (OPEN_ENDED.test(text) || !listed(/\bangles?\b|\bdegrees?\b|°|\b(?:area|perimeter)\b.*\d/i)) return { area: false, perimeter: false };
   const four = legs.length === 2 && listed(/\blegs?\b|\bslant|non-parallel|\b(?:left|right) side|\bother (?:two )?sides/i), high = hasHeight && listed(/\bheight|altitude|\bdistance/i);
   const shape = facts && solved(facts), two = parallel.length === 2, same = two && parallel[0].value === parallel[1].value;
   return {
@@ -208,7 +226,7 @@ function settled(text: string, parallel: readonly Length[], legs: readonly Lengt
 }
 function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
-  const named = listAfter(text, "(?:parallel sides|bases)(?: (?:that|which))?", 2);
+  const named = listAfter(text, `(?:parallel sides|bases)${OF}(?: (?:that|which))?`, 2);
   const pair = named.length === 2 ? named : [...after(text, "(?:top|shorter|smaller|upper|first|one)(?: (?:parallel )?(?:side|base))?"), ...after(text, "(?:bottom|longer|larger|lower|second|other)(?: (?:parallel )?(?:side|base))?")];
   const parallel = pair.length === 2 ? pair : [];
   const every = [...text.matchAll(new RegExp(LENGTH.replace(")?(?!", ")(?!"), "gi"))].length, faults: Omit<ShapeFault, "text">[] = [];
