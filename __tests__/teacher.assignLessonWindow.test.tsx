@@ -3,18 +3,19 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { create, findClass, findLesson } = vi.hoisted(() => ({ create: vi.fn(), findClass: vi.fn(), findLesson: vi.fn() }));
+const { create, findClass, findClasses, findLesson } = vi.hoisted(() => ({ create: vi.fn(), findClass: vi.fn(), findClasses: vi.fn(), findLesson: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireRole: vi.fn(async () => ({ id: "teacher-1", schoolId: "school-1", role: "TEACHER" })) }));
-vi.mock("@/lib/db", () => ({ prisma: { curriculumContent: { findUnique: findLesson }, class: { findFirst: findClass }, teacherLessonAssignment: { create } } }));
+vi.mock("@/lib/db", () => ({ prisma: { curriculumContent: { findUnique: findLesson }, class: { findFirst: findClass, findMany: findClasses }, teacherLessonAssignment: { create } } }));
 
 import TeacherLessonsPage from "@/app/teacher/lessons/page";
 import { POST } from "@/app/api/teacher/lessons/[contentId]/assign/route";
+import { GET as gradebook } from "@/app/api/teacher/gradebook/route";
 
 const lesson = { id: "l1", contentId: "c1", title: "Fractions", grade: 4, subject: "MATH", status: "PUBLISHED", editReviewStatus: "APPROVED", createdAt: "2026-12-01T00:00:00.000Z" };
 let root: Root, box: HTMLElement, offline = false, hold: Promise<void> | null = null;
-/** The page talks to the real assign route. Only sign-in and the database are pretend. */
+/** The page talks to the real assign and gradebook routes. Only sign-in and the database are pretend. */
 const pageFetch = vi.fn(async (url: string, init?: RequestInit) => {
-  if (url === "/api/teacher/gradebook") return Response.json({ classes: [{ id: "class-1", name: "Grade 4", subject: "MATH" }] });
+  if (url === "/api/teacher/gradebook") return gradebook(new Request(`http://localhost${url}`) as never);
   if (!url.endsWith("/assign")) return Response.json({ lessons: [lesson] });
   if (offline) throw new TypeError("Failed to fetch");
   if (hold) { const wait = hold; hold = null; await wait; }
@@ -34,7 +35,7 @@ async function assign(date: string) {
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("fetch", pageFetch); vi.stubGlobal("alert", vi.fn()); offline = false; hold = null;
-  findLesson.mockResolvedValue({ contentId: "c1", editedById: "teacher-1", editReviewStatus: "APPROVED", schoolId: "school-1" }); findClass.mockResolvedValue({ id: "class-1" });
+  findLesson.mockResolvedValue({ contentId: "c1", editedById: "teacher-1", editReviewStatus: "APPROVED", schoolId: "school-1" }); findClass.mockResolvedValue({ id: "class-1" }); findClasses.mockReset().mockResolvedValue([{ id: "class-1", name: "Grade 4", subject: "MATH" }]);
   create.mockReset().mockImplementation(async ({ data }) => data);
   box = document.body.appendChild(document.createElement("div")); root = createRoot(box);
   await act(async () => { root.render(<TeacherLessonsPage />); }); await settle();
@@ -46,6 +47,13 @@ describe("assigning a lesson to a class", () => {
     vi.stubEnv("TZ", zone); await assign("2027-01-15");
     expect(create).toHaveBeenCalledTimes(1); expect(create.mock.calls[0][0].data).toMatchObject({ contentId: "c1", classId: "class-1", assignedById: "teacher-1" });
     expect(create.mock.calls[0][0].data.scheduledFor.toISOString()).toBe("2027-01-15T00:00:00.000Z"); expect(form()).toBeNull();
+  });
+  // The pretend database holds classes only: no marks, no homework and no pupils. Any question about those would fail here.
+  it("offers every class the teacher has, also one with nothing in its gradebook", async () => {
+    findClasses.mockResolvedValue([{ id: "class-1", name: "Grade 4", subject: "MATH" }, { id: "class-2", name: "New class", subject: "SCIENCE" }]);
+    await act(async () => { button("Assign")!.click(); }); await settle();
+    expect([...form()!.querySelectorAll<HTMLOptionElement>('[name="classId"] option')].map((o) => o.value).filter(Boolean)).toEqual(["class-1", "class-2"]);
+    expect(findClasses.mock.calls.at(-1)![0].where).toEqual({ schoolId: "school-1", teacherId: "teacher-1" });
   });
   it("still assigns without a date", async () => {
     await assign(""); expect(create.mock.calls[0][0].data.scheduledFor).toBeNull(); expect(form()).toBeNull();
