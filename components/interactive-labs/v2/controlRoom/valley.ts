@@ -140,12 +140,26 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
   sun.shadow.bias = -6e-4;
   sun.shadow.normalBias = 0.9;
   S.add(sun, sun.target);
+  const onlyInMirror: T.Object3D[] = [], notInMirror: T.Object3D[] = [];
   const haze = S.fog = new T.FogExp2("#8794a0", 85e-5);
   {
-    const N = small ? 220 : 340, g = new T.PlaneGeometry(1900, 1500, N, Math.round(N * 0.8));
-    g.rotateX(-Math.PI / 2);
-    g.translate(140, 0, -80);
-    const p = g.attributes.position, m = new Float32Array(p.count * 3);
+    /**
+     * Ground points stand close together where pupils look (dam, river, city) and further apart on the far hills. `near` and `far`
+     * are counted in steps of one even grid, so the points that stay are exactly the points of that grid.
+     */
+    const land = (N: number, near: number, far: number) => {
+    const M = Math.round(N * 0.8), line = (n: number, start: number, length: number, from: number, to: number) => {
+      const o = [];
+      for (let i = 0; i < n;) { const at = start + i / n * length; o.push(at); i += at >= from && at <= to ? near : far; }
+      return [...o, start + length];
+    };
+    const xs = line(N, -810, 1900, -330, 600), zs = line(M, -830, 1500, -40, 330), W = xs.length - 1, H = zs.length - 1;
+    const g = new T.PlaneGeometry(1, 1, W, H), p = g.attributes.position, m = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const x = xs[i % (W + 1)], z = zs[Math.floor(i / (W + 1))];
+      p.setXYZ(i, x, 0, z);
+      g.attributes.uv.setXY(i, (x + 810) / 1900, 1 - (z + 830) / 1500);
+    }
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = ground(x, z);
       p.setY(i, y);
@@ -156,6 +170,8 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     }
     g.setAttribute("m", new T.BufferAttribute(m, 3));
     g.computeVertexNormals();
+    return g;
+    };
     const mat = pbr("land", 1, { color: "#c2cda0" });
     for (const k of ["map", "normalMap", "roughnessMap"]) mat[k].repeat.set(62, 49);
     const dirt = tx("dirt_c", 1, true), rock = tx("rock_c", 1, true), leaf = tx("leaf_c", 1, true);
@@ -164,9 +180,14 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 m;varying vec3 vm;varying vec3 wp;varying float sl;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvm=m;wp=position;sl=normal.y;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D dirt,rock,leaf;varying vec3 vm;varying vec3 wp;varying float sl;").replace("#include <map_fragment>", "vec3 g1=texture2D(map,vMapUv).rgb,g2=texture2D(leaf,wp.xz/17.).rgb,d1=texture2D(dirt,wp.xz/38.).rgb*texture2D(dirt,wp.xz/9.).rgb*2.6,r1=texture2D(rock,vec2(wp.x+wp.z,wp.y*1.6)/30.).rgb;vec3 c=mix(g1,g2*vec3(.75,.85,.5),smoothstep(.35,.75,vm.z)*.7);c=mix(c,d1*vec3(1.12,.86,.62),smoothstep(.3,.75,vm.x));c=mix(c,r1*.8,max(smoothstep(.72,.55,sl)*.8,vm.y*.85));c*=mix(1.,.5,smoothstep(3.,-1.,wp.y));diffuseColor.rgb*=c*1.25;");
     };
-    const land = new T.Mesh(g, mat);
-    land.receiveShadow = true;
-    S.add(land);
+    const seen = new T.Mesh(land(small ? 220 : 340, 1, small ? 4 : 3), mat);
+    // The river shows the land small, blurred and moving. Its mirror therefore draws a much lighter copy.
+    const mirrored = new T.Mesh(land(small ? 110 : 170, 1, 5), mat);
+    seen.receiveShadow = mirrored.receiveShadow = true;
+    mirrored.visible = false;
+    S.add(seen, mirrored);
+    onlyInMirror.push(mirrored);
+    notInMirror.push(seen);
   }
   const trees = (k, list, tint, lift = 0) => {
     const tex = tx(k, 1, true);
@@ -259,6 +280,18 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
   low.position.set(420, 0, 300);
   low.material.uniforms.size.value = 5.5;
   S.add(low);
+  {
+    const draw = low.onBeforeRender;
+    low.onBeforeRender = function (...a) {
+      const hidden = notInMirror.filter((o) => o.visible);
+      hidden.forEach((o) => o.visible = false);
+      onlyInMirror.forEach((o) => o.visible = true);
+      try { draw.apply(this, a); } finally {
+        hidden.forEach((o) => o.visible = true);
+        onlyInMirror.forEach((o) => o.visible = false);
+      }
+    };
+  }
   const wn2 = wn.clone();
   wn2.repeat.set(26, 20);
   wn2.needsUpdate = true;
@@ -562,7 +595,7 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     return l;
   });
   const beam = (a, b, r, gs) => {
-    const d = b.clone().sub(a), g = new T.CylinderGeometry(r, r, d.length(), 5, 1);
+    const d = b.clone().sub(a), g = new T.CylinderGeometry(r, r, d.length(), 5, 1, true);
     g.translate(0, d.length() / 2, 0);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
     g.translate(a.x, a.y, a.z);
@@ -595,8 +628,8 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     const w = [];
     const sag = (a, b, d) => {
       let q = a;
-      for (let i = 1; i <= 18; i++) {
-        const t = i / 18, p = a.clone().lerp(b, t);
+      for (let i = 1; i <= 12; i++) {
+        const t = i / 12, p = a.clone().lerp(b, t);
         p.y -= 4 * d * t * (1 - t);
         beam(q, p, 0.075, w);
         q = p;
@@ -604,7 +637,10 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     };
     for (let i = 0; i < tops.length - 1; i++) for (let k = 0; k < 6; k++) sag(tops[i][k], tops[i + 1][k], 6);
     for (let k = 0; k < 4; k++) sag(V(60 - k * 6, 24, 40), tops[0][k], 3);
-    S.add(new T.Mesh(mergeGeometries(w), new T.MeshStandardMaterial({ color: "#23292b", roughness: 0.6, metalness: 0.5 })));
+    const wires = new T.Mesh(mergeGeometries(w), new T.MeshStandardMaterial({ color: "#23292b", roughness: 0.6, metalness: 0.5 }));
+    wires.userData.alone = true;
+    notInMirror.push(wires);
+    S.add(wires);
   }
   for (let i = 0; i < 3; i++) {
     const x = 86 + i * 9, z = 74, y = ground(x, z);
@@ -690,7 +726,7 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
       S.add(c);
       box(5, 1, 1.8, x, y + 0.6, z + 1.2, new T.MeshStandardMaterial({ color: "#6d4d33", roughness: 0.8 }));
       for (let k = 0; k < 7; k++) {
-        const m = new T.Mesh(new T.SphereGeometry(0.34, 8, 6), new T.MeshStandardMaterial({ color: ["#d8842b", "#b7342a", "#6f9a35", "#d9c33e"][(k + a) % 4], roughness: 0.6 }));
+        const m = new T.Mesh(new T.SphereGeometry(0.34, 6, 4), new T.MeshStandardMaterial({ color: ["#d8842b", "#b7342a", "#6f9a35", "#d9c33e"][(k + a) % 4], roughness: 0.6 }));
         m.position.set(x - 2 + k * 0.66, y + 1.35, z + 1.2 + rnd() * 0.5);
         S.add(m);
       }
@@ -1031,7 +1067,7 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     }
   }
   {
-    const plain = (o: any) => o.isMesh && o.visible && o.material.type === "MeshStandardMaterial" && !o.material.map && !o.material.vertexColors && !o.material.emissive.getHex() && !o.material.clippingPlanes && !o.material.onBeforeCompile.toString().includes("uniforms"), by: Record<string, any[]> = {};
+    const plain = (o: any) => o.isMesh && o.visible && !o.userData.alone && o.material.type === "MeshStandardMaterial" && !o.material.map && !o.material.vertexColors && !o.material.emissive.getHex() && !o.material.clippingPlanes && !o.material.onBeforeCompile.toString().includes("uniforms"), by: Record<string, any[]> = {};
     for (const o of S.children.filter(plain) as any[]) (by[Math.round(o.material.roughness * 3) + "|" + Math.round(o.material.metalness * 2)] ||= []).push(o);
     for (const l of Object.values(by)) if (l.length > 1) {
       const g = mergeGeometries(l.map((o) => {
