@@ -17,6 +17,7 @@ import { CURRICULUM_SNAPSHOT_SCHEMA_VERSION_NATIVE } from "@/lib/curriculum/prov
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 import { assertNativeCurriculumV2Approval, NATIVE_APPROVAL_EVENTS } from "@/lib/curriculum/v2/governance";
 import { assertApproverDidNotWriteIt } from "@/lib/curriculum/mutations/lessonAuthorship";
+import { assertShapesHold } from "./shapeFacts";
 import {
   assertExistingNativeRowFrozenWithoutRevisions,
   assertNativeWriteHasRevisionAuthority,
@@ -185,6 +186,9 @@ function needsAnotherApprover(input: GovernanceInput): boolean {
   return !(input.schoolSettingPublishesOwn && input.approvalBasis === "SCHOOL_POLICY");
 }
 
+/** Every kind of approval, by a person, a program or a school setting: the result is a lesson that pupils can open. */
+const opensALesson = (input: GovernanceInput): boolean => LIFECYCLE_BY_EVENT[input.eventType] === "APPROVED";
+
 function nativeApprovalInput(input: GovernanceInput) {
   return {
     eventType: input.eventType,
@@ -221,6 +225,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
     const target = await lockAndReadCurriculumContent(tx, compatibilityWhere);
     const native = isNativeCurriculumV2Payload(target.payload);
     if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, target, null);
+    if (opensALesson(input)) assertShapesHold(target);
     if ((NATIVE_APPROVAL_EVENTS as readonly string[]).includes(input.eventType)) {
       // Native Curriculum V2 approval needs an exact revision, which compatibility mode cannot provide.
       assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native, writersEnabled: false, revisionSnapshotSchemaVersion: null });
@@ -308,6 +313,7 @@ export async function appendCurriculumGovernanceEventInTransaction(
     });
     if (!revision) throw new Error("Governance revision does not belong to the content root");
     if (needsAnotherApprover(input)) await assertApproverDidNotWriteIt(tx, input.actorUserId!, content, revision);
+    if (opensALesson(input)) assertShapesHold(content);
     assertNativeCurriculumV2Approval({ ...nativeApprovalInput(input), native: isNativeCurriculumV2Payload(content.payload), writersEnabled: true, revisionSnapshotSchemaVersion: revision.snapshotSchemaVersion });
     const lifecycleResult = LIFECYCLE_BY_EVENT[input.eventType] ?? null;
     if (lifecycleResult && revisionId !== root.currentRevisionId) {

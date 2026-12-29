@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     await resetDemoSchools({
       prisma,
       schoolIds,
+      actorId: actor.id, // founder gate-3 R2: the DB deletes D-RET records only with this platform admin's audit row
     });
 
     return NextResponse.json({

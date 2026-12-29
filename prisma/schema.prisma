@@ -17,6 +17,8 @@ model User {
   hashedPwd                         String?
   name                              String?
   role                              Role
+  retentionItemsExcused             RetentionScheduleItem[]           @relation("RetentionItemExcusedBy")
+  schoolClosuresCreated             SchoolClosure[]                   @relation("SchoolClosureCreatedBy")
   createdAt                         DateTime                          @default(now())
   updatedAt                         DateTime                          @updatedAt
   passwordChangedAt                 DateTime?
@@ -173,6 +175,8 @@ model School {
   approvedAt                  DateTime?
   rejectedAt                  DateTime?
   rejectionReason             String?
+  retentionScheduleItems      RetentionScheduleItem[]
+  schoolClosures              SchoolClosure[]
   // Sprint 6.1 Spec 5 (safeguarding): the school contact who receives HIGH
   // safeguarding escalations alongside ADMIN-role users at the school.
   // Nullable during migration; required for pilot schools during onboarding
@@ -251,6 +255,7 @@ model Class {
   attendanceEntries        Attendance[]
   messages                 Message[]
   scheduledWork            ScheduledWork[]
+  retentionScheduleItems   RetentionScheduleItem[]
   timetableEntries         Timetable[]
   teacherAssignments       TeacherAssignment[]
   exams                    Exam[]
@@ -290,6 +295,7 @@ model Student {
   placementSessions           PlacementSession[]
   portfolioItems              PortfolioItem[]
   reviews                     ReviewSchedule[]
+  retentionScheduleItems      RetentionScheduleItem[]
   user                        User                         @relation(fields: [userId], references: [id])
   guardians                   StudentGuardian[]
   guardianConsents            GuardianConsent[]            @relation("GuardianConsentStudent")
@@ -4324,6 +4330,7 @@ model ScheduledWork {
   class          Class             @relation(fields: [classId], references: [id])
   content        CurriculumContent @relation(fields: [contentId], references: [contentId])
   progress       StudentProgress[]
+  retentionScheduleItems RetentionScheduleItem[]
 
   @@index([classId, scheduledDate])
   @@index([bundleId, bundleVersion])
@@ -5983,4 +5990,85 @@ model TeacherMorningBrief {
 
   @@unique([teacherUserId, briefDate])
   @@index([schoolId, briefDate])
+}
+
+/// D-RET (spec T1-D-RET-SPEC-20261113, policy liberialearn-retention-schedule/1.0.0). One timed task per learner x
+/// package task x objective, created by the server in the lesson-completion transaction. State (SCHEDULED, DUE,
+/// MISSED, DONE, EXCUSED, CALENDAR_MISSING) is computed on read from these facts and the school calendar; it is
+/// never stored. Completion and excuse are mutually exclusive (DB CHECKs in the migration).
+enum RetentionComponent {
+  RETENTION_REVIEW
+  TRANSFER_TASK
+  HOMEWORK
+  EXTENSION
+}
+
+/// Founder 2026-11-13: ON_TIME = completed on or before the last grace day; LATE = completed after it (the item was
+/// MISSED first). Frozen at completion (CoS Q2). Only ON_TIME earns the retention probe (CoS Q1).
+enum RetentionTimeliness {
+  ON_TIME
+  LATE
+}
+
+model RetentionScheduleItem {
+  id                  String             @id @default(cuid())
+  schoolId            String
+  studentId           String
+  classId             String
+  /// The completed lesson (StudentProgress anchor) that created this item.
+  scheduledWorkId     String
+  contentId           String
+  packageId           String
+  packageVersion      String
+  packageHash         String
+  taskId              String
+  objectiveId         String
+  component           RetentionComponent
+  required            Boolean
+  policyId            String
+  delayDays           Int
+  /// The governed lesson-completion time.
+  anchorAt            DateTime
+  /// Local school date (YYYY-MM-DD, school timezone): completion date + delayDays calendar days.
+  minDueDate          String             @db.VarChar(10)
+  completedEvidenceId String?            @unique
+  completedAt         DateTime?
+  excusedAt           DateTime?
+  excusedById         String?
+  excuseReason        String?
+  createdAt           DateTime           @default(now())
+  /// Founder 2026-11-13: the due day as first computed at creation (school-local YYYY-MM-DD); null when the calendar
+  /// could not place it then. Never overwritten (DB trigger); kept for audit.
+  firstDueOn               String?             @db.VarChar(10)
+  /// CoS Q2: frozen in the completion transaction and never overwritten (DB trigger). A closure added later never
+  /// flips LATE <-> ON_TIME. All three are set together with completedAt (DB CHECK).
+  dueOnAtCompletion        String?             @db.VarChar(10)
+  lastGraceDayAtCompletion String?             @db.VarChar(10)
+  timeliness               RetentionTimeliness?
+  school              School             @relation(fields: [schoolId], references: [id], onUpdate: Restrict)
+  student             Student            @relation(fields: [studentId], references: [id], onUpdate: Restrict)
+  class               Class              @relation(fields: [classId], references: [id], onUpdate: Restrict)
+  scheduledWork       ScheduledWork      @relation(fields: [scheduledWorkId], references: [id], onUpdate: Restrict)
+  excusedBy           User?              @relation("RetentionItemExcusedBy", fields: [excusedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([studentId, packageHash, taskId, objectiveId])
+  @@index([schoolId, classId, objectiveId])
+  @@index([studentId, objectiveId])
+  @@index([classId])
+  @@index([scheduledWorkId])
+}
+
+/// D-RET: a school-specific non-school day (local date, school timezone). Demo-school seed only for now; the admin
+/// form is DEFERRED (ledger pilot prerequisite).
+model SchoolClosure {
+  id          String   @id @default(cuid())
+  schoolId    String
+  date        String   @db.VarChar(10)
+  reason      String
+  createdById String?
+  createdAt   DateTime @default(now())
+  school      School   @relation(fields: [schoolId], references: [id], onUpdate: Restrict)
+  createdBy   User?    @relation("SchoolClosureCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([schoolId, date])
 }

@@ -94,5 +94,7 @@ export type LabSessionCheckpoint = {
   retries: number;
   hints: number;
   state: LabState;
+  /** The save that wrote this, so a repeated save is recognised. */
+  batchId?: string;
   updatedAt: string;
 };

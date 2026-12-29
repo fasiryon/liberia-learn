@@ -2,6 +2,9 @@ import { cookies } from "next/headers";
 import { getSchoolColour } from "@/lib/branding";
 import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
 import SyncManager from "./SyncManager";
+import RetentionOfflineManager from "./RetentionOfflineManager";
+import { isDretEnabled } from "@/lib/retention/scheduleItems";
+import { RetentionOfflineProvider } from "@/lib/retention/offlineContext";
 import OfflineBanner from "./OfflineBanner";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
 import { LegalFooter } from "@/components/LegalFooter";
@@ -51,13 +54,16 @@ export default async function StudentLayout({
       <LegalFooter variant="portal" />
       <StudentOptionalPrompts><GlobalAssistantMount positionClassName="bottom-40 right-4" /></StudentOptionalPrompts>
       <SyncManager isPlatformAdmin={isPlatformAdmin} />
+      <RetentionOfflineManager enabled={user?.role === "STUDENT" && isDretEnabled()} />
       <StudentOptionalPrompts><PushPermissionPrompt /><PwaInstallPrompt /></StudentOptionalPrompts>
       <PrivacyGateMount showGate={showPrivacyGate} />
       <StudentOptionalPrompts><StudentTourMount showTour={showTour} /></StudentOptionalPrompts>
       {A11Y_ENABLED && <StudentAccessibilityControl />}
     </>}>
       <OfflineBanner />
-      {children}
+      <RetentionOfflineProvider enabled={user?.role === "STUDENT" && isDretEnabled()} userId={user?.id ?? null} schoolId={user?.schoolId ?? null}>
+        {children}
+      </RetentionOfflineProvider>
     </StudentShellV2>
   );
 }

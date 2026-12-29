@@ -94,6 +94,16 @@ describe("create lesson page", () => {
     expect(leave()).toBe(false);
   });
 
+  it("sends only what the teacher wrote, with no made-up question or length", async () => {
+    await write();
+    await create();
+    const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/teacher/lessons")! as [string, RequestInit];
+    const sent = JSON.parse(String(init.body));
+    expect(sent).toMatchObject({ title: "Fractions", content: "<p>Halves</p>" });
+    expect(sent).not.toHaveProperty("assessmentQuestions");
+    expect(sent).not.toHaveProperty("estimatedMinutes");
+  });
+
   it("says when the lesson is saved", () => {
     expect(box.textContent).toContain("Your lesson is saved when you choose Create Lesson.");
   });

@@ -15,7 +15,8 @@ const saved = (extra: object = {}) => ({ ...checkpointSession({
   sessionId: "run-1", labId: solidsDefinition.id, labVersion: solidsDefinition.version, learnerId: "user-1", tenantId: "s-1", mode: "GUIDED",
   completedChecks: [first.id], retries: 2, hints: 0, state: { ...initializeLab(solidsDefinition), completedChecks: [first.id], retries: 2 },
 }), updatedAt: "2027-01-12T09:00:00.000Z", ...extra });
-const run = (extra: object = {}) => ({ id: "run-1", labId: solidsDefinition.id, studentId: "user-1", scheduledWorkId: "lesson-1", schoolId: "s-1", observations: saved(), ...extra });
+const run = (extra: object = {}) => ({ id: "run-1", labId: solidsDefinition.id, studentId: "user-1", scheduledWorkId: "lesson-1", schoolId: "s-1", observations: saved(), aiAnalysis: null, ...extra });
+const right = (checkId: string, extra: object = {}) => ({ attemptId: `run-1:${checkId}`, schoolId: "s-1", learner: { studentUserId: "user-1" }, activity: { activityId: solidsDefinition.id, activityVersion: solidsDefinition.version }, performance: { correct: true, score: 1 }, ...extra });
 const handedIn = { submissionId: "h-1", classId: "c-1", scheduledWorkId: "lesson-1" as string | null, pupilUserId: "user-1" };
 
 const lesson = (extra: object = {}) => ({ id: "lesson-1", classId: "c-1", suggestedLabs: [{ labId: solidsDefinition.id }, { labId: "old-lab" }], ...extra });
@@ -86,6 +87,24 @@ describe("the pupil's lab work beside their homework", () => {
     sessions = [run(), run({ id: "run-2", studentId: "user-2", observations: null })];
     const runs = await loadLabRuns(db as any, "s-1", [handedIn, { ...handedIn, submissionId: "h-2", pupilUserId: "user-2" }]);
     expect([runs.get("h-1")!.map((one) => one.state), runs.get("h-2")!.map((one) => one.state)]).toEqual([["started"], ["not_started"]]);
+  });
+});
+
+describe("a lab that the pupil started again", () => {
+  const [, second, third] = solidsDefinition.checks;
+  const again = (...items: object[]) => { sessions = [run({ aiAnalysis: { interactiveLabEvidence: items } })]; };
+  it("still shows what was done before, apart from what is done now, and without a score", async () => {
+    again(right(first.id), right(second.id), right(third.id, { performance: { correct: false, score: 0 } }));
+    const runs = await read(), page = renderToStaticMarkup(<LabRuns runs={runs} />);
+    expect(runs![0].checks.slice(0, 3)).toEqual([{ prompt: first.prompt, done: true }, { prompt: second.prompt, done: false, before: true }, { prompt: third.prompt, done: false }]);
+    expect(page).toContain("The pupil started this lab again. 1 task was done before that."); expect(page).toContain("Done before starting again: ");
+    expect(page).toContain(`1 of ${solidsDefinition.checks.length} tasks done`); expect(JSON.stringify(runs)).not.toMatch(/score/i);
+  });
+  it.each([["pupil", { learner: { studentUserId: "user-2" } }], ["school", { schoolId: "s-2" }], ["session", { attemptId: `run-2:${second.id}` }], ["lab", { activity: { activityId: "other", activityVersion: solidsDefinition.version } }], ["lab version", { activity: { activityId: solidsDefinition.id, activityVersion: "0.0.1" } }]])("does not use a record of another %s", async (_what, extra) => {
+    again(right(second.id, extra)); expect((await read())![0].checks.some((check) => check.before)).toBe(false);
+  });
+  it.each([[null], ["text"], [{ interactiveLabEvidence: "x" }], [{ interactiveLabEvidence: [null, 1, {}] }]])("shows the run when the record is %j", async (aiAnalysis) => {
+    sessions = [run({ aiAnalysis })]; expect((await read())![0].state).toBe("started");
   });
 });
 

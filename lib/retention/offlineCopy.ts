@@ -1,0 +1,16 @@
+export const RETENTION_OFFLINE_COPY = Object.freeze({
+  pending: "Pending verification",
+  pendingBody: "Your review has been received. Its completion time is waiting for verification.",
+  waiting: "Waiting to send",
+  kept: "Saved on this device.",
+  notSent: "Not sent yet",
+  retryBody: "Your review is still saved on this device.",
+  retry: "Try again",
+  retrying: "Trying again…",
+  verified: "Retention credit confirmed",
+  checking: "Checking saved reviews…",
+  unavailable: "Saved reviews could not be checked.",
+  name: "Review work",
+  offlineReady: "This review can be saved on this device. Its completion time may need verification when it is sent.",
+  saveUnavailable: "Your review could not be saved on this device. Keep this page open and try again.",
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
 
@@ -9,14 +9,6 @@ type SearchResults = {
   events: Array<{ id: string; title: string; eventDate: string; description: string | null }>;
   assignments: Array<{ id: string; title: string; subject: string; dueAt: string | null }>;
 };
-
-function debounce<T extends (...args: any[]) => void>(fn: T, delay: number): T {
-  let timer: ReturnType<typeof setTimeout>;
-  return ((...args: any[]) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  }) as T;
-}
 
 type SearchAudience = "student" | "teacher";
 
@@ -61,43 +53,46 @@ export function GlobalSearch({ audience = "student" }: { audience?: SearchAudien
       ]
     : [];
 
-  const doSearch = useCallback(
-    debounce(async (q: string) => {
-      if (!q || q.length < 2) {
+  useEffect(() => {
+    if (open) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
+    }
+    setQuery("");
+    setResults(null);
+    setActiveIdx(-1);
+  }, [open]);
+
+  useEffect(() => {
+    setActiveIdx(-1);
+    // Newer words, or leaving the page, stop the wait and the request, so a late answer changes nothing.
+    const request = new AbortController();
+    const timer = setTimeout(async () => {
+      if (query.length < 2) {
         setResults(null);
         setLoading(false);
         return;
       }
       setLoading(true);
+      let found: SearchResults | null = null;
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&types=lessons,events,assignments`, {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&types=lessons,events,assignments`, {
           cache: "no-store",
+          signal: request.signal,
         });
-        const data = await res.json();
-        setResults(data);
+        found = await res.json();
       } catch {
-        setResults(null);
-      } finally {
-        setLoading(false);
+        found = null;
       }
-    }, 300),
-    []
-  );
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
-      setQuery("");
-      setResults(null);
-      setActiveIdx(-1);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    doSearch(query);
-    setActiveIdx(-1);
-  }, [query, doSearch]);
+      if (request.signal.aborted) return;
+      setResults(found);
+      setLoading(false);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [query]);
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {

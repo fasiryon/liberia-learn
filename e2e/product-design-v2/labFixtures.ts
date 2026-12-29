@@ -6,7 +6,7 @@
 import { findLabExperience, listLabExperiences, type LabExperience } from "../../lib/learner-experience/labExperience";
 import { buildLabsTab } from "../../lib/learner-experience/labsTab";
 
-const AUTHORIZED_DEMO_RESPONSE = ["g4-solid-figures", "fixture-lever", "fixture-simple-circuit", "mount-coffee-hydropower"];
+const AUTHORIZED_DEMO_RESPONSE = ["g4-solid-figures", "fixture-simple-circuit", "mount-coffee-hydropower"];
 
 /** "all" = authorized demo student, "none" = ordinary learner (server returns no labs), else a comma list. */
 export function showcaseFixture(mode: string | null) {

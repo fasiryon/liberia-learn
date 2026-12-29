@@ -7,6 +7,7 @@ import { recallPerformanceDowngrade, recallProfile, readDeviceHints, rememberPer
 import { downgradeProfile } from "@/lib/interactive-labs/v2/fidelity/profiles";
 import { loadChunkWithRetry } from "@/lib/interactive-labs/v2/loadChunk";
 import type { CapabilityProfile, InteractiveLabDefinition, LabAction, LabState } from "@/lib/interactive-labs/v2/types";
+import { labCourseUnits } from "@/lib/learner-experience/labCourseUnits";
 import { Fallback2D } from "./Fallback2D";
 import { LabControlPanel } from "./LabControlPanel";
 import { SceneControlBar } from "./SceneControlBar";
@@ -77,8 +78,9 @@ export type LabReviewPreview = {
  * unapproved lab with normal learner behaviour (intro, auto profile, downgrades); it records no evidence.
  * The student Labs server host also reuses it after the explicit showcase-student authorization check.
  * `onStateChange` lets a host observe presentation state (e.g. to return to a lesson); it cannot change it.
+ * `initialState` carries on from the pupil's saved work, and `onAction` tells a host each action the lab accepted, in order.
  */
-export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: LabState, profile: CapabilityProfile) => void };
+export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: LabState, profile: CapabilityProfile) => void; initialState?: LabState; onAction?: (action: LabAction) => void };
 
 /** The job of the picked part, above the object it belongs to. Its height is reserved, so a tap never moves the scene. Questions hide it: it would answer them. */
 function PartJob({ definition, state }: { definition: InteractiveLabDefinition<LabState>; state: LabState }) {
@@ -87,9 +89,9 @@ function PartJob({ definition, state }: { definition: InteractiveLabDefinition<L
   return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] items-center border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
 }
 
-export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, reviewPreview, internalPreview, onStateChange }: { labId?: string; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks) {
+export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, reviewPreview, internalPreview, onStateChange, initialState, onAction }: { labId?: string; override?: CapabilityProfile; reviewPreview?: LabReviewPreview } & LabHostHooks) {
   const definition = getInteractiveLabDefinition(labId);
-  const [state, setState] = useState<LabState>(() => reviewPreview ? structuredClone(reviewPreview.initialState) : initializeLab(definition ?? getInteractiveLabDefinition("g4-solid-figures")!));
+  const [state, setState] = useState<LabState>(() => reviewPreview ? structuredClone(reviewPreview.initialState) : initialState ? structuredClone(initialState) : initializeLab(definition ?? getInteractiveLabDefinition("g4-solid-figures")!));
   const [profile, setProfile] = useState<CapabilityProfile>(() => override ?? "LOW");
   const manualProfileChoice = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,34 +116,36 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   // A performance downgrade in this session, or remembered from an earlier one, blocks every later auto-upgrade.
   const performanceDowngraded = useRef(false);
   const canUpgrade = !reviewPreview && override === undefined && !manualProfileChoice.current && !performanceDowngraded.current && profile === "LOW" && upgradeEligibility(deviceHints) && !recallPerformanceDowngrade(getProfileStorage());
-  const [intro, setIntro] = useState(!reviewPreview);
+  const [intro, setIntro] = useState(!reviewPreview && !initialState);
   // R3 interaction P1: restarting wipes progress, so it asks once inline (no browser dialog) and never reads as "Reset plant".
   const [confirmRestart, setConfirmRestart] = useState(false);
   const checks = useMemo(() => definition?.checks ?? [], [definition]);
+  // The newest state, ahead of the next render. Only `commit` changes it, so two quick actions build on each other.
   const latest = useRef(state);
   useEffect(() => {
-    latest.current = state;
     if (reviewPreview && typeof window !== "undefined") {
       const reviewWindow = window as Window & { __labReviewStateRevision?: number };
       reviewWindow.__labReviewStateRevision = (reviewWindow.__labReviewStateRevision ?? 0) + 1;
     }
   }, [state, reviewPreview]);
-  const reviewDispatch = useCallback((action: LabAction) => {
+  const commit = useCallback((action: LabAction) => {
     if (!definition) return { ok: false, reason: "Unknown lab." };
     const result = acceptLabAction(definition, latest.current, action);
     if ("reason" in result) return { ok: false, reason: result.reason };
+    if (result.state === latest.current) return { ok: true };
     latest.current = result.state;
     setState(result.state);
+    onAction?.(action);
     return { ok: true };
-  }, [definition]);
+  }, [definition, onAction]);
   useEffect(() => { onStateChange?.(state, profile); }, [onStateChange, state, profile]);
   const onReviewReady = reviewPreview?.onReady;
-  useLayoutEffect(() => { onReviewReady?.({ dispatch: reviewDispatch }); }, [onReviewReady, reviewDispatch]);
+  useLayoutEffect(() => { onReviewReady?.({ dispatch: commit }); }, [onReviewReady, commit]);
   useEffect(() => {
     const next = resolveInitialProfile({ supportsWebGL: !!window.WebGLRenderingContext, requested: override, remembered: override ? null : recallProfile(getProfileStorage()) });
     setProfile(next);
   }, [override]);
-  const dispatch = (action: LabAction) => setState((current) => { const result = acceptLabAction(definition, current, action); return result.ok ? result.state : current; });
+  const dispatch = (action: LabAction) => { commit(action); };
   // A14 pending confirm: presentation only. It lives here, never in LabState, so it never reaches acceptLabAction
   // or the events route (IGNORED). Escape, blur or Cancel clears it; there is no timer.
   const [pendingControl, setPendingControl] = useState<PendingControl | null>(null);
@@ -157,12 +161,8 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   const onDragControl = (componentId: string, t: number) => {
     const control = definition?.fidelity?.components.find((candidate) => candidate.id === componentId)?.control;
     if (!control || !definition?.fidelity) return;
-    setState((current) => {
-      const action = current.fidelity ? dragAction(definition.fidelity!, current.fidelity, control, t) : null;
-      if (!action) return current;
-      const result = acceptLabAction(definition, current, action);
-      return result.ok ? result.state : current;
-    });
+    const action = latest.current.fidelity ? dragAction(definition.fidelity, latest.current.fidelity, control, t) : null;
+    if (action) commit(action);
   };
   // RX-005d camera rails and Recentre (presentation only; each rail stop is an ordinary camera-preset action).
   const [rail, setRail] = useState<RailPosition | null>(null);
@@ -272,11 +272,11 @@ export function InteractiveLabPlayer({ labId = "g4-solid-figures", override, rev
   return (
     <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-        <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {labCourseUnits(definition.id)[0]?.grade ?? definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
         <div className="flex items-center gap-2 text-sm">
           <span>{progress}% complete</span>
           <label className="sr-only" htmlFor="profile">Visual quality</label>
-          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option>HIGH</option><option>STANDARD</option><option>LOW</option><option>FALLBACK_2D</option></select>
+          <select id="profile" value={profile} onChange={(event) => { const next = event.target.value as CapabilityProfile; manualProfileChoice.current = true; setNotice(null); rememberProfile(getProfileStorage(), next); setProfile(next); }} className="min-h-11 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-white"><option value="HIGH">Best picture</option><option value="STANDARD">Good picture</option><option value="LOW">Simple picture</option><option value="FALLBACK_2D">Flat picture</option></select>
         </div>
       </div>
       {notice && <p role="status" className="border-b border-white/10 bg-amber-300/10 px-5 py-2 text-xs text-amber-100">{notice}</p>}

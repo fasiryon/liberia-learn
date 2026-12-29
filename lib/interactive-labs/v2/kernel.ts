@@ -11,8 +11,10 @@ export function acceptLabAction<S>(definition: InteractiveLabDefinition<S>, stat
   return { ok: true, state: definition.transition(state, action) };
 }
 
-export function checkpointSession(input: Omit<LabSessionCheckpoint, "updatedAt">): LabSessionCheckpoint {
-  return { ...input, updatedAt: new Date().toISOString() };
+/** `updatedAt` is also the revision the next save must name, so it always moves on from the save before it, even when the clock does not. */
+export function checkpointSession(input: Omit<LabSessionCheckpoint, "updatedAt">, previous: string | null = null): LabSessionCheckpoint {
+  const before = previous === null ? NaN : Date.parse(previous), now = Date.now();
+  return { ...input, updatedAt: new Date(before >= now ? before + 1 : now).toISOString() };
 }
 
 export function restoreSession(raw: unknown, definition: InteractiveLabDefinition): LabSessionCheckpoint | null {
@@ -21,4 +23,10 @@ export function restoreSession(raw: unknown, definition: InteractiveLabDefinitio
   if (value.labId !== definition.id || value.labVersion !== definition.version || !value.state || !Array.isArray(value.completedChecks)) return null;
   if (definition.fidelity && !isValidFidelityState(definition.fidelity, value.state.fidelity)) return null;
   return value as LabSessionCheckpoint;
+}
+
+/** The saved work of one session row. It names its own pupil, school and session, and is not read when any of them differs from the row. */
+export function restoreOwnSession(row: Readonly<{ id: string; studentId: string; schoolId: string; observations: unknown }>, definition: InteractiveLabDefinition): LabSessionCheckpoint | null {
+  const saved = restoreSession(row.observations, definition);
+  return saved && saved.sessionId === row.id && saved.learnerId === row.studentId && saved.tenantId === row.schoolId ? saved : null;
 }

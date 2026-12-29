@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({ requireRole: auth }));
 vi.mock("@/lib/student/labEligibility", () => ({ loadAuthorizedPracticalSessions: vi.fn(async () => []) }));
-vi.mock("@/lib/serverFlags", () => ({ isAiLabsEnabled: () => false }));
+vi.mock("@/lib/serverFlags", () => ({ isAiLabsEnabled: () => false, isVirtualLabsEnabled: () => true }));
 vi.mock("@/components/interactive-labs/v2/InteractiveLabPlayer", () => ({
   InteractiveLabPlayer: ({ labId, internalPreview }: { labId: string; internalPreview?: boolean }) =>
     <div data-showcase={String(internalPreview)}>{labId}</div>,
@@ -21,7 +21,7 @@ import StudentLabDetailPage from "@/app/student/labs/[labId]/page";
 import StudentLabsPage from "@/app/student/labs/page";
 import { POST } from "@/app/api/student/interactive-labs/[labId]/events/route";
 
-const ids = ["g4-solid-figures", "fixture-lever", "fixture-simple-circuit", "mount-coffee-hydropower"];
+const ids = ["g4-solid-figures", "fixture-simple-circuit", "mount-coffee-hydropower"];
 const user = { id: "seeded-user", role: "STUDENT", schoolId: "school-cha" };
 const account = { ...user, email: process.env.E2E_DEMO_STUDENT_EMAIL ?? "student1@cha.edu.lr", loginId: "CHA-2026-0001" };
 const student = { id: "seeded-student", userId: user.id, currentGrade: 9, user: account };
@@ -47,7 +47,7 @@ describe("explicit demo student showcase authority", () => {
   it("denies every legacy lab and unknown ids", () => {
     const legacy = listLabExperiences().filter((lab) => lab.runtime.kind === "LEGACY_SIMULATION");
     expect(legacy).toHaveLength(12);
-    for (const labId of [...legacy.map((lab) => lab.labId), "unknown-unreleased", "fixture-other"]) {
+    for (const labId of [...legacy.map((lab) => lab.labId), "unknown-unreleased", "fixture-other", "fixture-lever"]) {
       expect(canAccessShowcaseLab({ user, student, labId })).toBe(false);
     }
   });
@@ -62,7 +62,7 @@ describe("explicit demo student showcase authority", () => {
       expect(canAccessShowcaseLab({ user, student: { ...student, user: { ...account, email: "" } }, labId: ids[0] })).toBe(false);
     } finally { vi.unstubAllEnvs(); }
   });
-  it("adds exactly four library entries without inventing releases or governed For You links", () => {
+  it("adds exactly three library entries without inventing releases or governed For You links", () => {
     const input = { labs: listLabExperiences(), sessions: [], pathLinks: [], grade: 9 };
     const demo = buildStudentLabsTab(input, { user, student });
     expect(demo.library.map((entry) => entry.lab.labId).sort()).toEqual([...ids].sort());
@@ -70,20 +70,20 @@ describe("explicit demo student showcase authority", () => {
     expect(demo.library.every((entry) => entry.lab.release.status === "DRAFT_UNRELEASED")).toBe(true);
     expect(buildStudentLabsTab(input, { user, student: null }).library).toEqual([]);
     expect(listLabExperiences().filter((lab) => classifyLabExperience(lab) === "CERTIFIED_RELEASED")).toEqual([]);
-    expect(classifyLabExperience(listLabExperiences().find((lab) => lab.labId === ids[3])!)).toBe("UNRELEASED");
+    expect(classifyLabExperience(listLabExperiences().find((lab) => lab.labId === ids[2])!)).toBe("UNRELEASED");
   });
 });
 
 describe("server discovery and direct routes", () => {
   it.each(["TEACHER", "ADMIN"])("does not grant a %s the student showcase bypass", async (role) => {
     auth.mockResolvedValue({ ...user, role });
-    expect(renderToStaticMarkup(await StudentLabDetailPage({ params: { labId: ids[3] } }))).toContain("This lab is not available.");
+    expect(renderToStaticMarkup(await StudentLabDetailPage({ params: { labId: ids[2] } }))).toContain("This lab is not available.");
     expect(db.student.findUnique).not.toHaveBeenCalled();
   });
   it("blocks anonymous requests and unknown direct URLs", async () => {
     expect(renderToStaticMarkup(await StudentLabDetailPage({ params: { labId: "unknown-unreleased" } }))).toContain("No lab session was found");
     auth.mockRejectedValue(Object.assign(new Error("Unauthorized"), { status: 401 }));
-    expect(renderToStaticMarkup(await StudentLabDetailPage({ params: { labId: ids[3] } }))).toContain("Unable to load the lab.");
+    expect(renderToStaticMarkup(await StudentLabDetailPage({ params: { labId: ids[2] } }))).toContain("Unable to load the lab.");
   });
   it.each(ids)("opens %s with the observation-only runtime for demo, blocks normal students", async (labId) => {
     const markup = renderToStaticMarkup(await StudentLabDetailPage({ params: { labId } }));
@@ -96,7 +96,7 @@ describe("server discovery and direct routes", () => {
   it("shows demo discovery once, in the showcase section rather than the Library tab", async () => {
     const markup = renderToStaticMarkup(await StudentLabsPage({ searchParams: { tab: "library" } }));
     for (const id of ids) expect(markup).toContain(`/student/labs/${id}`);
-    expect((markup.match(/data-lab-runtime=/g) ?? [])).toHaveLength(4);
+    expect((markup.match(/data-lab-runtime=/g) ?? [])).toHaveLength(3);
     db.student.findUnique.mockResolvedValue(null);
     const normal = renderToStaticMarkup(await StudentLabsPage({ searchParams: { tab: "library" } }));
     for (const id of ids) expect(normal).not.toContain(`/student/labs/${id}`);

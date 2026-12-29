@@ -9,7 +9,7 @@ const out = "artifacts/demo-student-labs-ui";
 await fs.mkdir(out, { recursive: true });
 const base = "http://127.0.0.1:3191";
 const WIDTHS = [320, 360, 390, 768, 1280, 1440];
-const LABS = [["g4-solid-figures", "Solid figures"], ["fixture-lever", "Lever"], ["fixture-simple-circuit", "Simple circuit"], ["mount-coffee-hydropower", "Mount Coffee hydropower"]];
+const LABS = [["g4-solid-figures", "Solid figures"], ["fixture-simple-circuit", "Simple circuit"], ["mount-coffee-hydropower", "Mount Coffee hydropower"]];
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ reducedMotion: "reduce" });
 await context.route("**/api/**", (route) => route.fulfill({ json: {} }));
@@ -20,15 +20,15 @@ const overflow = () => page.evaluate(() => document.documentElement.scrollWidth 
 const showcaseCards = page.locator("section[aria-labelledby=showcase-labs-title] article");
 const evidence = { hub: [], routes: [], states: [], keyboard: null };
 
-// A. Authorized demo response: four cards, readable titles, obvious Open actions, both age bands, every width.
+// A. Authorized demo response: three cards, readable titles, obvious Open actions, both age bands, every width.
 for (const grade of [2, 6]) for (const width of WIDTHS) {
   await page.setViewportSize({ width, height: width >= 1280 ? 900 : 844 });
   await page.goto(`${base}/student/labs?showcase=all&grade=${grade}`);
   await showcaseCards.first().waitFor();
-  assert.equal(await showcaseCards.count(), 4, `hub ${grade}/${width} card count`);
+  assert.equal(await showcaseCards.count(), 3, `hub ${grade}/${width} card count`);
   assert.deepEqual(await showcaseCards.locator("h3").allTextContents(), LABS.map(([, title]) => title), `hub ${grade}/${width} titles`);
   assert.equal(await overflow(), false, `hub ${grade}/${width} overflows`);
-  // Convergence: the showcase section owns the four labs; the ordinary Library tab never repeats them.
+  // Convergence: the showcase section owns the three labs; the ordinary Library tab never repeats them.
   assert.equal(await page.locator("nav[aria-label='Lab sections'] a[aria-current=page]").textContent().then((t) => t.startsWith("Library")), true, `hub ${grade}/${width} default tab`);
   assert.equal(await page.locator("section[aria-labelledby=labs-section-title] a[href^='/student/labs/']").count(), 0, `hub ${grade}/${width} Library duplicates showcase`);
   const metrics = await page.evaluate(() => [...document.querySelectorAll("section[aria-labelledby=showcase-labs-title] article")].map((card) => {
@@ -98,12 +98,12 @@ await page.setViewportSize({ width: 1280, height: 900 });
 await page.goto(`${base}/student/labs?showcase=all&grade=6`);
 await showcaseCards.first().waitFor();
 const focused = [];
-for (let i = 0; i < 80 && focused.length < 4; i++) {
+for (let i = 0; i < 80 && focused.length < 3; i++) {
   await page.keyboard.press("Tab");
   const info = await page.evaluate(() => { const el = document.activeElement; const style = getComputedStyle(el); return { text: el.textContent, inShowcase: !!el.closest("section[aria-labelledby=showcase-labs-title]"), outline: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 }; });
   if (info.inShowcase) { assert(info.outline, `no visible focus on ${info.text}`); focused.push(info.text); }
 }
-assert.equal(focused.length, 4, "keyboard did not reach all four Open actions");
+assert.equal(focused.length, 3, "keyboard did not reach all three Open actions");
 await page.keyboard.press("Enter");
 await page.waitForURL("**/student/labs/mount-coffee-hydropower");
 evidence.keyboard = { reached: focused, enterOpens: true };
