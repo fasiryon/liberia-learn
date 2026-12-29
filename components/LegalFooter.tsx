@@ -11,9 +11,12 @@ export const legalFooterLinks = [
 
 export function LegalFooter({
   className = "",
+  innerClassName = "max-w-7xl px-4",
   variant = "public",
 }: {
   className?: string;
+  /** The width and side space of the content, for a page with its own grid. */
+  innerClassName?: string;
   variant?: "public" | "portal";
 }) {
   const isPortal = variant === "portal";
@@ -25,7 +28,7 @@ export function LegalFooter({
           : "mt-0 border-t border-[var(--ll-border)] bg-[var(--ll-bg)]"
       } ${className}`}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-3 px-4 text-center sm:flex-row sm:justify-between sm:text-left">
+      <div className={`mx-auto flex w-full flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left ${innerClassName}`}>
         <p className={`text-xs ${isPortal ? "text-[var(--ll-text-faint)]" : "text-[var(--ll-text-muted)]"}`}>
           &copy; {new Date().getFullYear()} LiberiaLearn - Republic of Liberia
         </p>
