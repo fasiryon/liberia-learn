@@ -8,7 +8,7 @@ import { ModeSwitch } from "@/components/frame/ModeSwitch";
 import { StudentPrimaryNav } from "@/components/learner-experience/StudentPrimaryNav";
 import { activeDestination, type PrimaryDestination } from "@/lib/learner-experience/studentNavigation";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
-import { setActiveSessionPartition, usePupilTurn } from "@/lib/offline-session";
+import { claimSessionPartition, setActiveSessionPartition, usePupilTurn } from "@/lib/offline-session";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { WAEC_MIN_GRADE } from "@/lib/waec/eligibility";
 import { themeStyle, type StudentMode } from "@/lib/student/schoolTheme";
@@ -59,10 +59,10 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
   // The server says who is signed in. It is set before any page inside reads or saves a pupil's work, so a shared tablet
   // never starts with the last pupil's.
   const { userId, schoolId } = identity;
-  const claim = () => { if (typeof window !== "undefined" && userId) setActiveSessionPartition({ userId, schoolId }); };
-  useState(claim);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only another pupil or school claims the device again
-  useEffect(claim, [userId, schoolId]);
+  const signedIn = `${userId ?? ""}|${schoolId ?? ""}`;
+  const [claimed, setClaimed] = useState(() => { if (typeof window !== "undefined" && userId) claimSessionPartition({ userId, schoolId }); return signedIn; });
+  // Another pupil in the same open page: the page inside waits, unseen, until the device is theirs.
+  useEffect(() => { if (userId) setActiveSessionPartition({ userId, schoolId }); setClaimed(`${userId ?? ""}|${schoolId ?? ""}`); }, [userId, schoolId]);
   const turn = usePupilTurn();
   const path = usePathname() ?? "";
   const active = activeDestination(path);
@@ -88,7 +88,7 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
         </aside>
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
-        <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}><Fragment key={turn}>{children}</Fragment></FrameMode.Provider>
+        <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}><Fragment key={`${turn}|${signedIn}`}>{claimed === signedIn ? children : null}</Fragment></FrameMode.Provider>
         {!focused && !inExam && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
           <div>{LINKS[active].filter(([, href]) => href !== path && !identity.closed?.includes(href) && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}

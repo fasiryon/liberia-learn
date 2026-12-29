@@ -190,6 +190,20 @@ describe("GET /api/guardian/dashboard", () => {
     expect(data.lastUpdated).toBeDefined();
   });
 
+  // The class, the school and the coming work all come from this one enrolment query.
+  it.each([
+    ["a child who changed school", { currentGrade: 6, user: { name: "Alice Smith", schoolId: "school-2" } }, { schoolId: "school-2" }],
+    ["a child without a school", { currentGrade: 6, user: { name: "Alice Smith", schoolId: null } }, { schoolId: "" }],
+    ["a showcase child", { currentGrade: 4, user: { name: "Alice Smith", schoolId: "demo-world-school-a" } }, { schoolId: "demo-world-school-a", gradeLevel: 4 }],
+  ])("reads only the present classes of %s", async (_who, child, wanted) => {
+    mockStudentFindUnique.mockResolvedValue({ ...STUDENT_RECORD, ...child, enrollments: [] });
+    const data = await (await dashboardGET()).json();
+    const query = mockStudentFindUnique.mock.calls.map(([call]) => call.include?.enrollments?.where).find(Boolean);
+    expect(query).toEqual({ Class: wanted });
+    expect([data.children[0].school, data.children[0].className]).toEqual([null, null]);
+    expect(mockHomeworkFindMany).not.toHaveBeenCalled(); expect(mockAssignmentFindMany).not.toHaveBeenCalled();
+  });
+
   it("includes attendance summary in dashboard response", async () => {
     mockAttendanceRecordFindMany.mockResolvedValue([
       { status: "PRESENT" },
@@ -280,10 +294,8 @@ describe("GET /api/guardian/dashboard", () => {
     expect(data.children).toHaveLength(1);
     expect(data.children[0].studentName).toBe("Alice Smith");
     // Confirm student-2 data was never fetched
-    expect(mockStudentFindUnique).toHaveBeenCalledTimes(1);
-    expect(mockStudentFindUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "student-1" } })
-    );
+    expect(mockStudentFindUnique).toHaveBeenCalled();
+    for (const [query] of mockStudentFindUnique.mock.calls) expect(query.where).toEqual({ id: "student-1" });
   });
 
   it("includes unreadMessages count in dashboard response", async () => {

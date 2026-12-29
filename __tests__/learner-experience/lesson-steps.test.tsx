@@ -90,6 +90,14 @@ describe("an assigned lesson", () => {
     expect(sent.find((call) => call.url.endsWith("/complete"))?.body).toEqual({ exitTicketAnswers: [{ questionIndex: 0, answer: "1" }, { questionIndex: 2, answer: null }] });
     expect(host.textContent).toContain("Your answers are with your teacher."); expect(stages()).toEqual([true, true, true, true]);
   });
+  it("clears the saved place of the pupil who handed in, also when another pupil signs in before the answer comes", async () => {
+    setActiveSessionPartition({ userId: "pupil-a", schoolId: "s1" });
+    answerWith["/complete"] = () => { setActiveSessionPartition({ userId: "pupil-b", schoolId: "s1" }); return { status: 200, body: {} }; };
+    await assigned(); await walk("question-1");
+    await act(async () => (host.querySelector(".ll6-choices input") as HTMLInputElement).click());
+    await walk("hand-in"); await press("Hand in my answers");
+    expect(store.remove.mock.calls.map(([lesson, pupil]) => [lesson, pupil?.userId])).toEqual([["w1", "pupil-a"]]);
+  });
   it("does not say finished when the server refuses", async () => {
     answerWith["/complete"] = () => ({ status: 422, body: { error: "Answer the questions first." } });
     await assigned(); await walk("question-1");

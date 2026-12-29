@@ -15,7 +15,7 @@ import { LessonFullscreenButton } from "@/components/lesson/LessonFullscreenButt
 import { exitLessonFullscreen } from "@/lib/lesson/fullscreen";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
 import { enqueueOfflineRequest } from "@/lib/offline-queue";
-import { confirmedPupil, useConfirmedPupil } from "@/lib/offline-session";
+import { confirmedPupil, resolveSessionPartition, useConfirmedPupil } from "@/lib/offline-session";
 import { RECOVERY_COPY } from "@/lib/offline/recoveryCopy";
 import { loadLessonProgress, removeLessonProgress, saveLessonProgress } from "@/lib/offline/lessonProgress";
 import { cacheLessonSession, loadCachedLessonSession } from "@/lib/offline/lessonSession";
@@ -851,6 +851,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
         setHandedIn("device");
         return;
       }
+      // The pupil who hands in. On a shared tablet another pupil can sign in before the answer comes back.
+      const pupil = resolveSessionPartition();
       const response = await fetch(`/api/student/lessons/${lesson.id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -859,7 +861,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error ?? "Failed to complete lesson.");
       try { if (lessonProgressKey) clearLessonProgressState(window.sessionStorage, lessonProgressKey); } catch { /* storage unavailable */ }
-      void removeLessonProgress(lessonId).catch(() => {});
+      void removeLessonProgress(lessonId, pupil).catch(() => {});
       setLesson((current) => (current ? { ...current, status: "completed", completedAt: data?.completedAt ?? new Date().toISOString() } : current));
       setHandedIn("online");
     } catch (submitError: any) {

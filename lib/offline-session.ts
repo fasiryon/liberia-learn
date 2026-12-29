@@ -63,7 +63,24 @@ function getStoredIdentity(): SessionPartitionInput {
   };
 }
 
+/**
+ * Who took the device last. A session request can answer late, after another pupil signed in or after a sign-out. Each
+ * request takes a number when it starts, and its answer counts only if nothing newer was installed meanwhile.
+ */
+let identityClock = 0, installedAt = 0;
+
 export function setActiveSessionPartition(partition: SessionPartitionInput): void {
+  claimSessionPartition(partition);
+  announce();
+}
+
+/** The same without telling the open page: for a first render, when nothing may be updated yet. */
+export function claimSessionPartition(partition: SessionPartitionInput): void {
+  installedAt = ++identityClock;
+  install(partition);
+}
+
+function install(partition: SessionPartitionInput): void {
   activeSessionPartition = {
     userId: clean(partition.userId),
     kioskStudentId: clean(partition.kioskStudentId),
@@ -92,10 +109,11 @@ export function setActiveSessionPartition(partition: SessionPartitionInput): voi
   }
 
   stored.set(DEVICE_ID_KEY, activeSessionPartition.deviceId ?? getOrCreateDeviceId());
-  announce();
+  countTurn();
 }
 
 export function clearActiveSessionPartition(): void {
+  installedAt = ++identityClock;
   activeSessionPartition = null;
   announce();
 }
@@ -108,15 +126,17 @@ export function clearStoredSessionIdentity(): void {
 }
 
 export async function detectAndSetActiveSessionPartition(): Promise<SessionPartition> {
+  const asked = ++identityClock;
   try {
     const res = await fetch("/api/auth/session", { cache: "no-store" });
     if (res.ok) {
       const session = await res.json();
       const user = session?.user ?? null;
-      setActiveSessionPartition({
-        userId: clean(user?.id),
-        schoolId: clean(user?.schoolId),
-      });
+      if (asked > installedAt) {
+        installedAt = asked;
+        install({ userId: clean(user?.id), schoolId: clean(user?.schoolId) });
+        announce();
+      }
     }
   } catch {
     // Keep existing/stored identity if session lookup fails.
@@ -158,11 +178,13 @@ export function confirmedPupil(): string | null {
 
 const listeners = new Set<() => void>();
 let lastPupil: string | null = null, pupilTurn = 0;
-function announce(): void {
+function countTurn(): void {
   const pupil = confirmedPupil();
   // One pupil after another starts a new turn. Learning who the first one is does not.
   if (pupil && lastPupil && pupil !== lastPupil) pupilTurn += 1;
   if (pupil) lastPupil = pupil;
+}
+function announce(): void {
   for (const listener of [...listeners]) listener();
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
