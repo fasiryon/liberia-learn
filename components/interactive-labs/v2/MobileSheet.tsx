@@ -22,12 +22,12 @@ export function dragSnap(snap: SheetSnap, dy: number): SheetSnap {
   return dy <= -DRAG_PX ? ORDER[Math.min(ORDER.length - 1, index + 1)] : dy >= DRAG_PX ? ORDER[Math.max(0, index - 1)] : snap;
 }
 
-/** What the model reads now, in one line that wraps. The same numbers as the strip under the picture. */
+/** What the model reads now, in one line that wraps. The same numbers as the strip under the picture. Large text leaves room at the right for the floating accessibility button, which grows with it; at the usual size the room is nothing. */
 export function LabReadings({ definition, state }: { definition: InteractiveLabDefinition<LabState>; state: LabState }) {
   const spec = definition.fidelity, fidelity = state.fidelity;
   if (!spec?.hud?.length) return null;
   const quantities = fidelity ? deriveSimulation(spec, fidelity).quantities : {};
-  return <p data-lab-readings className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-300">{spec.hud.map((chip) => quantities[chip.quantityId] === undefined ? null : <span key={chip.quantityId}>{chip.label} <b className="tabular-nums text-white">{quantities[chip.quantityId].toFixed(chip.digits ?? 0)}{chip.unit ? ` ${chip.unit}` : ""}</b></span>)}</p>;
+  return <p data-lab-readings className="flex flex-wrap gap-x-3 gap-y-0.5 pr-[max(0px,calc((1rem-16px)*6))] text-xs text-slate-300">{spec.hud.map((chip) => quantities[chip.quantityId] === undefined ? null : <span key={chip.quantityId}>{chip.label} <b className="tabular-nums text-white">{quantities[chip.quantityId].toFixed(chip.digits ?? 0)}{chip.unit ? ` ${chip.unit}` : ""}</b></span>)}</p>;
 }
 
 type Props = { definition: InteractiveLabDefinition<LabState>; state: LabState; activeCheck: LearningCheck | undefined; snap: SheetSnap; onSnap: (snap: SheetSnap) => void; onPeekHeight?: (px: number) => void; children: ReactNode };

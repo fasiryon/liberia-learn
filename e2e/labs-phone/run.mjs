@@ -63,6 +63,8 @@ try {
           // The floating accessibility button lies over no part of the scene and none of its buttons, and can itself be reached.
           const aid = document.querySelector("[aria-label='Student accessibility controls'] button"), a = aid.getBoundingClientRect();
           for (const el of document.querySelectorAll("[data-lab-hit-proxy], [data-lab-scene-button] button")) { const r = el.getBoundingClientRect(); if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top) covered.push(`${el.textContent} (accessibility button)`); }
+          // Nor over a reading that is in sight in the panel, even in part.
+          for (const el of document.querySelectorAll("[data-lab-readings] > span")) { const area = el.closest("[data-lab-sheet-peek]")?.getBoundingClientRect(); for (const r of el.getClientRects()) if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top && (!area || (r.bottom > area.top && r.top < area.bottom && area.bottom > a.top))) { covered.push(`${el.textContent} (accessibility button)`); break; } }
           const aidSeen = aid.contains(document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2));
           const targets = document.querySelectorAll("[data-lab-hit-proxy]").length;
           return { covered, targets, aidSeen, shown: Math.round(shown / points * 100), stage: Math.round(stage.height), panel: Math.round(panel.height), body: Math.round(body.clientHeight), lost, wide: document.documentElement.scrollWidth > innerWidth };
