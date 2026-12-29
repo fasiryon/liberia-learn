@@ -318,7 +318,7 @@ function rhombus(text: string): Omit<ShapeFault, "text">[] {
   return fits ? [] : [{ code: "rhombus_cannot_exist", why: `No rhombus has side ${s} and diagonal${e === undefined ? "" : "s"} ${diagonals.map((one) => one.value).join(" and ")}.` }];
 }
 
-type Stretch = { shape: string; text: string; name?: string };
+type Stretch = { shape: string; text: string; name?: string; unclear?: boolean };
 const ORDER = ["first", "second", "third", "fourth"];
 const measuresOf = (text: string) => listAfter(text, "(?:sides?|bases|diagonals|parallel sides)", 2).length > 0;
 /**
@@ -338,29 +338,68 @@ function which(sentence: string, word: RegExp, known: Stretch[]): { at: number; 
   const opens = new RegExp(`^(?:\\W*)(?:an?|one)\\s+(?:[\\w-]+\\s+){0,2}?${noun}`, "i").test(sentence) || (new RegExp(`\\ban?\\s+(?:[\\w-]+\\s+){0,2}?${noun}\\b[^.]*\\b(?:with|whose|having|that has)\\b`, "i").test(sentence) && measuresOf(sentence));
   return { at: opens ? -1 : known.length - 1 };
 }
-/** One stretch of text for each shape, in groups: a new group starts where a sentence names another kind of shape. */
+/** Something is said about the shape itself: a number, a side, a height. "It is next to a square" says nothing about the square. */
+const described = (one: Stretch) => MEASURED.test(SHAPES.reduce((text, [, word]) => text.replace(new RegExp(word.source, "gi"), " "), one.text));
+/**
+ * One stretch of text for each shape, in groups: a new group starts where a sentence names another kind of shape.
+ * A question belongs to the shape it names, or else to the last shape that was described; a shape that is only mentioned
+ * never takes it. Where more than one described shape is still without a question, nobody can tell: `unclear`.
+ */
 function stretches(text: string): Stretch[][] {
-  const out: Stretch[][] = [];
+  const out: Stretch[][] = [], asked = new Set<Stretch>();
+  let group: Stretch[] | undefined, waiting = "";
   const kinds = SHAPES.map(([, word]) => word.source).slice(0, 3).join("|");
+  const ask = (one: Stretch, sentence: string) => { one.text += ` ${sentence}`; asked.add(one); };
   for (const sentence of text.split(new RegExp(`(?<=[.!?])\\s+(?=[A-Z0-9*(])|,?\\s+(?:and|while|but)\\s+(?=(?:another|(?:a|the)\\s+(?:second|third|other))\\s+(?:[\\w-]+\\s+){0,2}?(?:${kinds}))`))) {
-    const group = out.at(-1), named = SHAPES.map(([shape, word]) => ({ shape, word, at: sentence.search(word) })).filter((one) => one.at >= 0).sort((a, b) => a.at - b.at)[0];
+    const wanted = askedFor(sentence), asks = wanted.area || wanted.perimeter, all = out.flat(), known = all.filter(described);
+    const named = SHAPES.map(([shape, word]) => ({ shape, word, at: sentence.search(word) })).filter((one) => one.at >= 0).sort((x, y) => x.at - y.at)[0];
     // "Its area is double that of a square with side 1 cm" still speaks about the shape before it.
-    const kind = group && named && named.shape !== group[0].shape && /^\W*its\b/i.test(sentence) ? undefined : named, about = kind?.shape ?? group?.[0].shape; if (!about) continue;
-    if (!group || group[0].shape !== about) { out.push([{ shape: about, text: sentence, name: kind && which(sentence, kind.word, []).name }]); continue; }
-    if (ASKS.test(sentence) && /\b(?:of|for) (?:each|both|all|every)\b/i.test(sentence)) { for (const one of group) one.text += ` ${sentence}`; continue; }
-    const { at, name } = kind ? which(sentence, kind.word, group) : { at: group.length - 1, name: undefined };
-    if (at < 0) group.push({ shape: about, text: sentence, name }); else { group[at].text += ` ${sentence}`; group[at].name ??= name; }
+    const kind = group && named && named.shape !== group[0].shape && /^\W*its\b/i.test(sentence) ? undefined : named, about = kind?.shape ?? group?.[0].shape;
+    if (!about) { if (asks) waiting += ` ${sentence}`; continue; }
+    if (asks && !kind && known.length) {
+      if (/\b(?:each|both|all|every)\b/i.test(sentence)) { for (const one of known) ask(one, sentence); continue; }
+      const last = all.at(-1)!, target = known.includes(last) && group === out.at(-1) ? last : known.filter((one) => group!.includes(one)).at(-1) ?? known.at(-1)!;
+      if (known.some((one) => one !== target && !asked.has(one)) && known.some((one) => CHECKS[one.shape])) target.unclear = true;
+      ask(target, sentence); group = out.find((one) => one.includes(target)); continue;
+    }
+    if (group?.[0].shape !== about) {
+      // "The trapezoid" after a circle goes back to the trapezoid; "a trapezoid", or new sides for it, is a new one.
+      const before = out.filter((one) => one[0].shape === about).at(-1), back = before && which(sentence, kind!.word, before).at;
+      if (before && back! >= 0 && !(measuresOf(sentence) && measuresOf(before[back!].text))) group = before;
+      else {
+        const one: Stretch = { shape: about, text: `${sentence}${waiting}`, name: kind && which(sentence, kind.word, []).name }; group = [one]; out.push(group);
+        if (asks || waiting) asked.add(one); waiting = "";
+        // A question about a circle of which nothing is known, beside a trapezoid with measures.
+        if (asks && !CHECKS[about] && !described(one) && known.some((other) => CHECKS[other.shape])) one.unclear = true;
+        continue;
+      }
+    }
+    if (ASKS.test(sentence) && /\b(?:of|for) (?:each|both|all|every)\b/i.test(sentence)) { for (const one of group!) ask(one, sentence); continue; }
+    const { at, name } = kind ? which(sentence, kind.word, group!) : { at: group!.length - 1, name: undefined };
+    if (at < 0) { const one: Stretch = { shape: about, text: sentence, name }; group!.push(one); if (asks) asked.add(one); continue; }
+    // "The trapezoid" is the one that was described, not another one that was only mentioned.
+    const one = asks && !name && !described(group![at]) ? known.filter((other) => other.shape === about).at(-1) ?? group![at] : group![at];
+    if (asks && !CHECKS[about] && !described(one) && known.some((other) => CHECKS[other.shape])) one.unclear = true;
+    if (asks) ask(one, sentence); else one.text += ` ${sentence}`;
+    one.name ??= name;
   }
   return out;
 }
 const CHECKS: Readonly<Record<string, (text: string, whole: string) => Omit<ShapeFault, "text">[]>> = { triangle, trapezoid, rhombus };
+const UNCLEAR = { code: "shape_question_unclear", why: "The question about area or perimeter does not say clearly which shape it means. Name the shape, and give its measures." };
 
 export function shapeFaultsInText(text: string): ShapeFault[] {
-  return text.split(/\n+|(?<=[.!?:;]\s+)(?=\(?\d{1,2}[.)]\s+[A-Z])/).flatMap((part) => stretches(part.replace(/[*_`$\\]/g, "").replace(/\s+/g, " ").trim()))
+  // A new line goes on with the same task; a numbered line that says more than a question starts another one.
+  const parts: string[] = [];
+  for (const line of text.split(/\n+|(?<=[.!?:;]\s+)(?=\(?\d{1,2}[.)]\s+[A-Z])/).map((one) => one.trim()).filter(Boolean)) {
+    const own = /^\W*\d{1,2}[.)]\s/.test(line), says = line.replace(/^\W*\d{1,2}[.)]\s+/, "").split(/(?<=[.!?])\s+/).some((one) => { const asked = askedFor(one); return !(asked.area || asked.perimeter) || SHAPES.some(([, word]) => word.test(one)); });
+    if (!parts.length || (own && says)) parts.push(line); else parts[parts.length - 1] += `${/[.!?:;,]$/.test(parts.at(-1)!) ? "" : "."} ${line}`;
+  }
+  return parts.flatMap((part) => stretches(part.replace(/[*_`$\\]/g, "").replace(/\s+/g, " ").trim()))
     .flatMap((group) => {
       // "Which one is impossible?" speaks about every shape before it.
       const whole = group.map((one) => one.text).join(" ");
-      return NOT_A_CLAIM.test(whole) ? [] : group.flatMap((one) => (CHECKS[one.shape]?.(one.text, whole) ?? []).map((fault) => ({ ...fault, text: one.text.slice(0, 200) })));
+      return NOT_A_CLAIM.test(whole) ? [] : group.flatMap((one) => [...(CHECKS[one.shape]?.(one.text, whole) ?? []), ...(one.unclear ? [UNCLEAR] : [])].map((fault) => ({ ...fault, text: one.text.slice(0, 200) })));
     });
 }
 

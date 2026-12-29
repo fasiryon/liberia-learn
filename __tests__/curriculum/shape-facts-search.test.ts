@@ -86,3 +86,24 @@ describe("the cases of the review, one by one", () => {
   it.each([`${T} Its height is 3 cm. Find the area.`, `${E} Find the area.`, `${E} Both legs are 5 cm. Its perimeter is 22 cm. Find the area.`, `${E} One angle is 60 degrees. Find the area.`, `The farmer is happy. ${T} Its height is 3 cm. Find the area.`,
     `${T} Its height is 3 cm. A square has a side of 1 cm. Find the area of the trapezoid.`, "A trapezoid has bases 6 and 10 cm. Its height is 3 cm. Find the area.", "A triangle has sides 3 cm, 4 cm and 50 mm. Find the perimeter.", "A rhombus has side 5 cm. Its diagonals are 80 mm and 60 mm. Find the area."])("still accepts: %s", (text) => { expect(refused(text)).toBe(false); });
 });
+
+describe("whose question it is", () => {
+  const MENTIONS = ["It is drawn on a rectangular card.", "It is next to a circle.", "It is beside a square.", "It is next to a triangle.", "It is next to another trapezoid.", "A circle touches it.", "The square beside it is red."];
+  const T = "A trapezoid has bases 6 cm and 10 cm.", H = `${T} Its height is 3 cm.`, codes = (text: string) => shapeFaultsInText(text).map((fault) => fault.code);
+  it("a shape that is only mentioned never changes the answer, wherever it stands", () => {
+    const rnd = random(41), missed: string[] = [], wrongly: string[] = [];
+    for (let i = 0; i < 2500; i++) {
+      const shape = ways(rnd, rnd() < 0.2), all = chosen(rnd), keys = rnd() < 0.3 ? all.filter((key) => key === "l") : all, bad = rnd() < 0.4 ? { ...shape, h: shape.h * 9 } : shape;
+      const parts = say(bad, keys, ["Find the area.", "Find its area.", "Find the area of the trapezoid."][Math.floor(rnd() * 3)]).split(/(?<=\.) (?=[A-Z])/), ask = parts.pop()!, clean = refused([...parts, ask].join(" "));
+      // After the last measure: before it, "its height" could be the height of either shape.
+      const mention = MENTIONS[Math.floor(rnd() * MENTIONS.length)], text = [...parts, mention, ...(rnd() < 0.3 ? [MENTIONS[Math.floor(rnd() * MENTIONS.length)]] : []), ask].join(rnd() < 0.3 ? "\n" : " ");
+      if (clean && !refused(text)) missed.push(text); if (!clean && refused(text)) wrongly.push(text);
+    }
+    expect(missed).toEqual([]); expect(wrongly).toEqual([]);
+  });
+  it.each([...MENTIONS.flatMap((mention) => [`${T} ${mention} Find the area.`, `${T}\n${mention}\nFind the area.`, `${T} ${mention} Find the area of the trapezoid.`]), `${T}\nFind the area.`, `Find the area. ${T}`, `${T} It is beside a square. It is next to another trapezoid. Find the area of the trapezoid.`,
+    `${T} A rectangle is 6 cm long and 4 cm wide. Find the area of each shape.`, `${H} Find the area. It is next to a circle. Find the perimeter.`])("the missing measure is still missing: %s", (text) => { expect(refused(text)).toBe(true); });
+  it.each([`${T} A rectangle is 6 cm long and 4 cm wide. Find the area.`, `${H} A rectangle is 6 cm long and 4 cm wide. Find the area.`, `${H} It is next to a circle with a radius of 2 cm. Find the area.`, `${H} A circle is drawn inside it. Find the area of the circle.`])("an editor decides which shape is meant: %s", (text) => { expect(codes(text)).toContain("shape_question_unclear"); });
+  it.each([`${H} Find the area. A rectangle is 6 cm long and 4 cm wide. Find the area.`, `${T} A rectangle is 6 cm long and 4 cm wide. Find the area of the rectangle.`, `1. ${H} Find the area.\n2. A circle has a radius of 7 cm. Find the area.`,
+    `${T} It is next to a circle. The height of the trapezoid is 3 cm. Find its area.`, `${T}\nIts height is 3 cm.\nFind the area.`, "A rectangle is 6 cm long and 4 cm wide. It is next to a triangle. Find the area.", "A circle has a radius of 2 cm. Find the area."])("separate and complete questions stay separate: %s", (text) => { expect(refused(text)).toBe(false); });
+});
