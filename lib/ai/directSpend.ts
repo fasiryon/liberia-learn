@@ -49,8 +49,8 @@ export async function reserveAiLimit(context: SpendContext, totalUsd: number): P
   const { id } = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('ai-spend-booking', 0))`;
     const budget = await checkBudget(feature, context.schoolId, tx);
-    // A hair of tolerance, because sums of small prices are not exact. Written this way round, a price that is no number is refused.
-    if (!budget.allowed || !(budget.remaining + 1e-9 >= totalUsd)) throw new AiLimitError();
+    // A hair of tolerance, because sums of small prices are not exact. A price that is no number, or below nothing, books nothing.
+    if (!budget.allowed || !(totalUsd >= 0 && budget.remaining + 1e-9 >= totalUsd)) throw new AiLimitError();
     return tx.aiInteractionLog.create({ data: { schoolId: context.schoolId ?? null, userId: context.userId ?? null, feature, subject: "general", strandKey: "general", requestType: "spend_booking", estimatedCostUSD: totalUsd }, select: { id: true } });
   });
   let booked = totalUsd, unsaved = 0;

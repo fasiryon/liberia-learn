@@ -26,7 +26,7 @@ const part = (costUsd: number) => ({ route: "r", requestType: "tts_section", pro
 beforeEach(() => { h.rows.clear(); h.spent = 0; h.cap = 1; h.down = false; h.locks = 0; h.log.mockReset().mockImplementation(async (row: { estimatedCostUSD: number }) => { h.spent += row.estimatedCostUSD; return {}; }); vi.stubEnv("ELEVENLABS_API_KEY", "synthetic"); });
 
 it("an order that is larger than what is left is refused before anything is asked", async () => {
-  h.spent = 0.8; for (const total of [0.3, NaN]) await expect(reserveAiLimit({}, total)).rejects.toMatchObject({ code: "ai_limit_reached" }); expect(h.rows.size).toBe(0);
+  h.spent = 0.8; for (const total of [0.3, NaN, -0.1, -Infinity, Infinity]) await expect(reserveAiLimit({}, total)).rejects.toMatchObject({ code: "ai_limit_reached" }); expect(h.rows.size).toBe(0);
 });
 it("two orders at the same time cannot both have the same remainder", async () => {
   const both = await Promise.allSettled([reserveAiLimit({}, 0.6), reserveAiLimit({}, 0.6)]);
