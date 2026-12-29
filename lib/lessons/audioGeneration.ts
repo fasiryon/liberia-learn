@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { isAiLimitError, recordDirectCall, requireAiLimit } from "@/lib/ai/directSpend";
+import { isAiLimitError, reserveAiLimit, type SpendBooking } from "@/lib/ai/directSpend";
 import { logAIInteraction } from "@/lib/ai/interactionLog";
 import { enqueueJob, isQueueConfigured, JobType } from "@/lib/queue";
 import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
@@ -167,7 +167,7 @@ async function createProvider(voice: string): Promise<LessonAudioProvider> {
   return (await import("@/lib/audio/voiceAProvider")).createVoiceAProvider();
 }
 
-export async function generateLessonAudioNow(input: {
+type NarrationOrder = {
   lessonId: string;
   contentVersion: string;
   voice?: string;
@@ -177,7 +177,18 @@ export async function generateLessonAudioNow(input: {
   schoolId?: string | null;
   userId?: string | null;
   provider?: LessonAudioProvider;
-}) {
+};
+
+export async function generateLessonAudioNow(input: NarrationOrder) {
+  let booking: SpendBooking | null = null;
+  try {
+    return await narrateLesson(input, async (totalUsd) => (booking = await reserveAiLimit({ schoolId: input.schoolId, userId: input.userId }, totalUsd)));
+  } finally {
+    await (booking as SpendBooking | null)?.release();
+  }
+}
+
+async function narrateLesson(input: NarrationOrder, book: (totalUsd: number) => Promise<SpendBooking>) {
   const voice = input.voice ?? newRecordingVoice();
   const estimatedCostUsd = estimateTtsCostUsd(input.text, voice);
   const sourceText = input.text.trim();
@@ -204,7 +215,9 @@ export async function generateLessonAudioNow(input: {
     ? parseAudioParts(existing?.audioParts)
     : [];
 
-  if (chunks.some((chunk, index) => !isKept(existingParts.find((part) => part.partNumber === index + 1), chunk))) await requireAiLimit({ schoolId: input.schoolId });
+  const toBuy = chunks.filter((chunk, index) => !isKept(existingParts.find((part) => part.partNumber === index + 1), chunk));
+  // Booked whole before the first section, so one lesson, or two at once, cannot go past the limit.
+  const booking = toBuy.length ? await book(toBuy.reduce((sum, chunk) => sum + estimateTtsCostUsd(applyPronunciations(chunk).spoken, voice), 0)) : null;
 
   // Finished audio is replaced only by new audio that is ready, so a failure or a held clip leaves it playing.
   const keepsPrior = existing?.status === "GENERATED" && Boolean(existing.storageUrl);
@@ -246,8 +259,12 @@ export async function generateLessonAudioNow(input: {
 
     try {
       const { spoken } = applyPronunciations(chunks[index]);
-      const audioBuffer = await provider.generateMp3({ text: spoken, voice });
-      await recordDirectCall({ route: "/worker/lesson-audio", requestType: "tts_section", schoolId: input.schoolId, userId: input.userId, contentId: input.lessonId, lessonId: input.lessonId, provider: "openai", model: narrationModel(voice), contentVersion: input.contentVersion, costUsd: estimateTtsCostUsd(spoken, voice), metadata: { voice, partNumber } });
+      const audioBuffer = await provider.generateMp3({ text: spoken, voice }).catch((error) => {
+        // A plain refusal costs nothing. After a broken connection nobody knows, so its price stays booked.
+        if (!(error?.status >= 400 && error.status < 500)) booking!.keep(estimateTtsCostUsd(spoken, voice));
+        throw error;
+      });
+      await booking!.record({ route: "/worker/lesson-audio", requestType: "tts_section", contentId: input.lessonId, lessonId: input.lessonId, provider: "openai", model: narrationModel(voice), contentVersion: input.contentVersion, costUsd: estimateTtsCostUsd(spoken, voice), metadata: { voice, partNumber } });
       const check = provider.transcribe ? { ...checkNarration(chunks[index], await provider.transcribe(audioBuffer).catch(() => null)), assetSha256: sha256Bytes(audioBuffer) } : undefined;
       totalBytes += audioBuffer.byteLength;
       const path = lessonAudioObjectPath({

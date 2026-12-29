@@ -36,6 +36,11 @@ describe("the switches in the settings store", () => {
     read.mockRejectedValue(new Error("no store")); expect(await isOn()).toBe(usual);
   });
 
+  it.each(switches)("%s is off, and says so, while something other than true or false is stored", async (name, isOn) => {
+    for (const stored of ["false", "true", "", 0, 1, null, {}, []]) { read.mockResolvedValue(stored); expect(await isOn()).toBe(false); }
+    if (name !== flags.AI_TUTOR_FLAG) expect(vi.mocked(console.error).mock.calls).toEqual([[`[flags] ${name} holds something other than true or false; it is off until that is corrected`]]);
+  });
+
   it("reports a switch it cannot read once, by name and without values", async () => {
     read.mockRejectedValue(new TypeError("secret detail"));
     await flags.getFlag("feature_example", true); await flags.getFlag("feature_example", true);

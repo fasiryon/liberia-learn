@@ -1,10 +1,10 @@
 /** Paid calls that do not go through routedCompletion: each has a limit check before it and one record after it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), embed: vi.fn(), film: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
+const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), booking: vi.fn(async () => ({})), release: vi.fn(async () => ({})), embed: vi.fn(), film: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
 vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: h.check }));
 vi.mock("@/lib/ai/interactionLog", async (original) => ({ ...(await original<object>()), logAIInteraction: h.log }));
-vi.mock("@/lib/db", () => ({ prisma: { lessonAudio: h.audio } }));
+vi.mock("@/lib/db", () => ({ prisma: { $transaction: async (work: (tx: unknown) => unknown) => work({ $executeRaw: vi.fn(), aiInteractionLog: { create: async () => ({ id: "booking" }) } }), aiInteractionLog: { update: h.booking, deleteMany: h.release }, lessonAudio: h.audio } }));
 vi.mock("@/lib/ai/openaiClient", () => ({ getOpenAIClientOrThrow: () => ({ embeddings: { create: h.embed } }) }));
 vi.mock("@anthropic-ai/sdk", () => ({ default: class { beta = { messages: { create: h.canva } }; } }));
 vi.mock("@/lib/canva/config", () => ({ CANVA_MCP_URL: "https://canva.test", hasAnthropicApiKey: () => true }));
@@ -29,7 +29,7 @@ const stopped = () => h.check.mockResolvedValue({ allowed: false, fallbackReason
 const rows = () => h.log.mock.calls.map(([row]) => row), paid = () => rows().reduce((sum, row) => sum + row.estimatedCostUSD, 0);
 const picture = { subjectFocus: "a leaf", subject: "SCIENCE", band: "4-8" as const };
 beforeEach(() => {
-  vi.resetAllMocks(); h.check.mockResolvedValue({ allowed: true }); vi.stubEnv("FAL_KEY", "synthetic"); vi.stubEnv("OPENAI_API_KEY", "synthetic"); vi.stubEnv("ANTHROPIC_CANVA_MODEL", undefined as never); vi.stubEnv("MEDIA_VISION_QA", "0"); vi.stubEnv("NARRATION_VOICE_A_ENABLED", "false");
+  vi.resetAllMocks(); h.check.mockResolvedValue({ allowed: true, remaining: 100 }); h.booking.mockResolvedValue({}); h.release.mockResolvedValue({}); vi.stubEnv("FAL_KEY", "synthetic"); vi.stubEnv("OPENAI_API_KEY", "synthetic"); vi.stubEnv("ANTHROPIC_CANVA_MODEL", undefined as never); vi.stubEnv("MEDIA_VISION_QA", "0"); vi.stubEnv("NARRATION_VOICE_A_ENABLED", "false");
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-27T00:00:00Z"));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -91,6 +91,11 @@ describe("narration", () => {
   it("records each section once, so a lesson that stops part-way still counts what was paid", async () => {
     let made = 0; const provider = { readsExactly: true, generateMp3: async () => { if (++made === 3) throw new Error("provider down"); return Buffer.from("audio"); } };
     await expect(generateLessonAudioNow({ ...request, provider } as never)).rejects.toThrow("Audio part 3 failed"); expect(rows().filter((row) => row.requestType === "tts_section")).toHaveLength(2); expect(paid()).toBeGreaterThan(0);
+    // Nobody knows whether the third part was charged, so its price stays booked.
+    expect(h.release).not.toHaveBeenCalled(); expect(h.booking.mock.calls.at(-1)).toEqual([{ where: { id: "booking" }, data: { estimatedCostUSD: expect.closeTo(paid() / 2, 2) } }]);
+  });
+  it("gives the rest of the booking back when the vendor plainly refuses", async () => {
+    const provider = { readsExactly: true, generateMp3: async () => { throw Object.assign(new Error("quota"), { status: 429 }); } }; await expect(generateLessonAudioNow({ ...request, provider } as never)).rejects.toThrow("quota"); expect(h.release).toHaveBeenCalledTimes(1); expect(paid()).toBe(0);
   });
   it("counts a finished lesson once", async () => {
     const provider = { readsExactly: true, generateMp3: async () => Buffer.from("audio") }; await generateLessonAudioNow({ ...request, provider } as never);
@@ -98,7 +103,7 @@ describe("narration", () => {
   });
   it("writes nothing and records nothing when the limit is reached", async () => {
     stopped(); const generateMp3 = vi.fn(); await expect(generateLessonAudioNow({ ...request, provider: { readsExactly: true, generateMp3 } } as never)).rejects.toMatchObject({ code: "ai_limit_reached" });
-    expect(h.check).toHaveBeenCalledWith("curriculum", "s-1"); for (const mock of [generateMp3, h.audio.upsert, h.log]) expect(mock).not.toHaveBeenCalled();
+    expect(h.check).toHaveBeenCalledWith("curriculum", "s-1", expect.anything()); for (const mock of [generateMp3, h.audio.upsert, h.log]) expect(mock).not.toHaveBeenCalled();
   });
   it("puts a waiting lesson back in the queue when the limit is reached", async () => {
     stopped(); h.audio.findMany.mockResolvedValue([waiting, { ...waiting, id: "a-2" }]); h.audio.updateMany.mockResolvedValue({ count: 1 }); h.audio.update.mockResolvedValue({});
@@ -114,7 +119,7 @@ describe("the teacher's narration button", () => {
   beforeEach(() => vi.stubEnv("ELEVENLABS_API_KEY", "synthetic"));
   it("asks nothing when the limit is reached", async () => {
     stopped(); const fetchMock = web(() => new Response("mp3")); await expect(make()).rejects.toMatchObject({ code: "ai_limit_reached", status: 429 });
-    expect(h.check).toHaveBeenCalledWith("curriculum", "s-1"); expect(fetchMock).not.toHaveBeenCalled(); expect(h.log).not.toHaveBeenCalled();
+    expect(h.check).toHaveBeenCalledWith("curriculum", "s-1", expect.anything()); expect(fetchMock).not.toHaveBeenCalled(); expect(h.log).not.toHaveBeenCalled();
   });
   it("records each part once, under the teacher's school", async () => {
     const fetchMock = web(() => new Response("mp3")); const { audioParts } = await make(); expect(audioParts.length).toBeGreaterThan(1); expect(fetchMock).toHaveBeenCalledTimes(audioParts.length);

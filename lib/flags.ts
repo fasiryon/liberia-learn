@@ -6,7 +6,7 @@
  *
  * Graceful fallback: when Edge Config is unavailable (missing env var,
  * network error) the `defaultValue` is returned, so the platform never
- * fails hard on a missing flag.
+ * fails hard on a missing flag. Only a real true or false counts; any other stored value means off.
  *
  * Key convention: "feature_<name>". Vercel accepts only letters, digits, "_" and "-" in a key, so a key
  * with ":" is refused on every read (https://vercel.com/docs/global-config/global-config-limits).
@@ -21,8 +21,15 @@ const reported = new Set<string>();
 
 export async function getFlag(key: string, defaultValue = true): Promise<boolean> {
   try {
-    const val = await get<boolean>(key);
-    return val ?? defaultValue;
+    const val: unknown = await get(key);
+    if (val === undefined || typeof val === "boolean") return val ?? defaultValue;
+    // "false" is a text, and a text counts as true in code. Somebody set this switch by hand and got it wrong: off is the safe side.
+    const wrong = `${key}:wrong`;
+    if (!reported.has(wrong)) {
+      reported.add(wrong);
+      console.error(`[flags] ${key} holds something other than true or false; it is off until that is corrected`);
+    }
+    return false;
   } catch (error) {
     // Once per switch and process, without values: a switch nobody can read must not stay unnoticed.
     if (!reported.has(key)) {
