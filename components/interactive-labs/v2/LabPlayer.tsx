@@ -295,9 +295,11 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
         <div onKeyDownCapture={onSceneKeyDownCapture}
           onKeyDown={(event) => { if (event.key === "Escape" && pendingControl) { event.preventDefault(); setPendingControl(null); } }}
           onBlur={(event) => {
-            // A redraw of the scene takes a focused part away and gives it back at once. Only a focus that is still elsewhere afterwards cancels.
-            const scene = event.currentTarget;
-            if (pendingControl && !scene.contains(event.relatedTarget as Node | null)) setTimeout(() => { if (!scene.contains(document.activeElement)) setPendingControl(null); });
+            const scene = event.currentTarget, next = event.relatedTarget as Node | null;
+            if (!pendingControl || scene.contains(next)) return;
+            // A redraw of the scene takes a focused part away, to nowhere, and gives the focus back at once. So look again before it cancels.
+            if (next) setPendingControl(null);
+            else setTimeout(() => { if (!scene.contains(document.activeElement)) setPendingControl(null); });
           }}
           style={room ? { "--lab-sheet": room } as CSSProperties : undefined} data-lab-held={room ? "" : undefined}
           className={`${room ? "fixed inset-x-0 top-0 z-40 h-[calc(100dvh-var(--lab-sheet))] flex flex-col overflow-hidden [&_[data-lab-part-job]]:h-[60px] [&_[data-lab-part-job]]:min-h-0" : "relative"} min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "[@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-180px)] bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
