@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=compliance-audit-read; rationale=Audit rows of the signed-in administrator's own school; an account without a school is refused; platform administrators may choose a school.
 /**
  * GET /api/admin/compliance/audit-log
  *
@@ -46,6 +47,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     assertPermission(user, PERMISSIONS.COMPLIANCE_AUDIT_READ);
+    if (!user.isPlatformAdmin && !user.schoolId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(req.url);
     const action = searchParams.get("action") ?? undefined;

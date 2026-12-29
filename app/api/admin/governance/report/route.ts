@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=compliance-audit-read; rationale=The report covers the school of the signed-in administrator; national Ministry roles and platform administrators receive the national report.
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
@@ -26,7 +27,12 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const period = parsePeriod(searchParams.get("period"));
     const requestedSchoolId = searchParams.get("schoolId");
-    const schoolId = user.isPlatformAdmin ? requestedSchoolId ?? null : null;
+    // The whole country is for the Ministry and platform administrators. Everyone else gets the own school.
+    const national = user.role === "MOE_OFFICIAL" || user.role === "MOE_SUPER_ADMIN";
+    const schoolId = user.isPlatformAdmin ? requestedSchoolId ?? null : national ? null : user.schoolId ?? null;
+    if (!schoolId && !user.isPlatformAdmin && !national) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const report = await buildGovernanceReport({
       viewer: user,
