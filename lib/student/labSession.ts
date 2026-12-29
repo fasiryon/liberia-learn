@@ -9,8 +9,8 @@ import { isVirtualLabsEnabled } from "@/lib/serverFlags";
 import { loadStudentEnrollmentScope } from "./enrollmentReadModel";
 
 type Pupil = { id: string; schoolId?: string | null };
-/** What the lab page needs to carry on: the saved state, the revision that the next save must name, and whether the work is closed to changes. */
-export type SavedLab = Readonly<{ sessionId: string; revision: string | null; state: LabState; locked: boolean }>;
+/** What the lab page needs to carry on: the saved state, the version of the lab and the revision that the next save must name, and whether the work is closed to changes. */
+export type SavedLab = Readonly<{ sessionId: string; labVersion: string; revision: string | null; state: LabState; locked: boolean }>;
 
 /** What the pupil did in a version of the lab that has since been replaced, to read only. */
 export type EarlierWork = Readonly<{ sessionId: string; title: string; lastWorkedAt: string | null; checks: readonly { prompt: string; done: boolean }[]; teacherFeedback: string | null }>;
@@ -61,7 +61,7 @@ export async function loadSavedLab(user: Pupil, definition: InteractiveLabDefini
     const saved = session.observations === null ? null : restoreOwnSession(session, definition);
     // Work saved with another version of the lab, or that names another pupil or session, is kept as it is. It is never opened, and never written over.
     if (session.observations !== null && !saved) continue;
-    return { sessionId: session.id, revision: saved?.updatedAt ?? null, state: saved?.state ?? initializeLab(definition), locked: isLockedForStudent(session) };
+    return { sessionId: session.id, labVersion: definition.version, revision: saved?.updatedAt ?? null, state: saved?.state ?? initializeLab(definition), locked: isLockedForStudent(session) };
   }
   return null;
 }

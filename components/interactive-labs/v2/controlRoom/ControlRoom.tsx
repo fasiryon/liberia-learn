@@ -162,7 +162,7 @@ function Working({ open, value, onChange }: { open: boolean; value: number; onCh
 
 function LastTurn({ row }: { row: YearRow }) {
   return <div className="cr-note"><h3>Before you plan</h3>
-    <p>In {row.months} the river gave {row.riverMW} MW. You burned {tanks(row.fuel)} and served {row.neededMW} MW.</p>
+    <p>In {row.months} the river gave {row.riverMW} MW. You burned {tanks(row.fuelBurned)} and served {row.neededMW} MW.</p>
     <p><b>Another source: solar panels.</b> {SOLAR_CARD}</p></div>;
 }
 

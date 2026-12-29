@@ -36,7 +36,7 @@ const post = (body: unknown) => new NextRequest("http://localhost/x", { method: 
 const linkLab = async () => { h.user = { id: "ann", role: "TEACHER", schoolId: "school-1" }; const res = await link(post({ labId: LAB }), { params: { id: "work-1" } }); return { status: res.status, body: await res.json() }; };
 const definition = getInteractiveLabDefinition(LAB)!;
 const answer = async (sessionId = "s-1", more: object = {}) => { h.user = { id: "user-1", role: "STUDENT", schoolId: "school-1" };
-  const res = await event(post({ sessionId, batchId: "batch-0001", revision: null, actions: [{ type: "check", checkId: definition.checks[0].id, response: {} }], ...more }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
+  const res = await event(post({ sessionId, labVersion: definition.version, batchId: "batch-0001", revision: null, actions: [{ type: "check", checkId: definition.checks[0].id, response: {} }], ...more }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
 const db = () => ({ ...(prisma as any), homework: { findFirst: async () => null }, assignment: { findFirst: async () => null } });
 beforeEach(() => { Object.assign(h, { open: true, enrolled: true, deleted: false, sessions: [], order: [], saved: [],
   work: { id: "work-1", classId: "class-1", contentId: "lesson-1", isDelivered: true, bundleId: null, itemId: null, suggestedLabs: null, content: { title: "Rivers", payload: { homework: ["Name one river."] }, moeAlignments: null } } }); });

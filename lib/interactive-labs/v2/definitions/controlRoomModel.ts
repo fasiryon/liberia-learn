@@ -82,7 +82,8 @@ function rowFor(played: readonly Variables[], turn: number, plan: Variables) {
   return {
     turn, months: p.period.months, riverMW: round1(p.river), availableMW: round1(p.available), neededMW: p.needed, asked, tripped,
     served: tripped ? { hospital: false, homes: 0, markets: 0, factory: false } : asked, deliveredMW: tripped ? 0 : p.needed, notServedMW: tripped ? p.needed : 0, leftOffMW: WHOLE_CITY_MW - p.needed,
-    fuel: plan.fuel, repaired: plan.repair === 1, machine3Broken: machine3 === "broken", prediction: plan.prediction ?? 0, estimate: plan.estimate ?? null,
+    // What the plan asked of the station, and what happened. Months that never ran burn nothing and repair nothing.
+    planned: { fuel: plan.fuel, repair: plan.repair === 1 }, fuelBurned: tripped ? 0 : plan.fuel, repairMade: !tripped && plan.repair === 1, machine3Broken: machine3 === "broken", prediction: plan.prediction ?? 0, estimate: plan.estimate ?? null,
   };
 }
 export type YearRow = ReturnType<typeof rowFor>;

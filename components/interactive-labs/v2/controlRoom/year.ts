@@ -49,7 +49,7 @@ export function worked(row: { river: number; units: number; usedFlow: number; pe
 
 /** A plan that asked too much: nothing was delivered. */
 export function stopStory(played: readonly Plan[], stop: StoppedTurn): { bad: boolean; title: string; text: string } {
-  const row = stopReport(played, [stop])[0], fuel = row.fuel || row.repaired ? " No fuel was burned and no repair was made." : "";
+  const row = stopReport(played, [stop])[0], fuel = row.planned.fuel || row.planned.repair ? " No fuel was burned and no repair was made." : "";
   return { bad: true, title: "Everything went dark", text: `The city asked for ${row.neededMW} MW and the station could give ${row.availableMW} MW, so it shut down to protect its machines. Nobody got power${row.asked.hospital ? ", not even the hospital" : ""}.${fuel} Your plan is still here: change it and run these months again.` };
 }
 
@@ -61,8 +61,8 @@ export function whatHappened(played: readonly Plan[], turn: number): { bad: bool
   const dark = [homes < 4 && several(4 - homes, "neighbourhood"), markets < 4 && several(4 - markets, "market")].filter(Boolean).join(" and ");
   if (dark) notes.push(`${dark} stayed dark${factory ? "" : ", and the factory was shut"}.`); else if (!factory) notes.push("Every home and market had light. The factory was shut."); else if (hospital) notes.push("Everyone had light.");
   if (spare >= 4) notes.push(`${spare} MW of power went unused. It cannot be kept for later.`);
-  if (row.repaired) notes.push("Machine 3 is repaired.");
-  if (row.fuel && turn < 3) notes.push(`You burned ${several(row.fuel, "tank")} of fuel while the river was high.`);
+  if (row.repairMade) notes.push("Machine 3 is repaired.");
+  if (row.fuelBurned && turn < 3) notes.push(`You burned ${several(row.fuelBurned, "tank")} of fuel while the river was high.`);
   return { bad: !hospital, title: row.months, text: notes.join(" ") };
 }
 
@@ -87,7 +87,7 @@ export function floodNumbers(played: readonly Plan[]): string | null {
 
 /** The year in a few plain sentences. No score. */
 export function yearFacts(played: readonly Plan[], stops: number): string[] {
-  const rows = yearReport(played), darkMonths = rows.filter((row) => !row.served.hospital).length * 2, repaired = rows.findIndex((row) => row.repaired), fuel = (from: number, to: number) => rows.slice(from, to).reduce((sum, row) => sum + row.fuel, 0);
+  const rows = yearReport(played), darkMonths = rows.filter((row) => !row.served.hospital).length * 2, repaired = rows.findIndex((row) => row.repairMade), fuel = (from: number, to: number) => rows.slice(from, to).reduce((sum, row) => sum + row.fuelBurned, 0);
   return [
     darkMonths ? `You left the hospital off for ${darkMonths} months.` : "In every pair of months you finished, the hospital had power.",
     stops ? `The station shut down ${stops === 1 ? "once" : `${stops} times`} because the city asked for too much. Each time nobody got power, the hospital too.` : "The station never shut down.",

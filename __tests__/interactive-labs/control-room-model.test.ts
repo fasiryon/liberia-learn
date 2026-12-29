@@ -36,6 +36,7 @@ describe("a year at Mount Coffee", () => {
   it("burns no fuel and repairs nothing in months that never ran", () => {
     const state = turn(start(), { homes: 4, markets: 4, factory: 1, fuel: 4, repair: 1 }); expect(state.turns!.stops).toBe(1);
     expect(now(state)).toMatchObject({ fuelLeft: 8, machine3Worn: 1 });
+    expect(stopReport(state.turns!.played, state.turns!.stopped)[0]).toMatchObject({ planned: { fuel: 4, repair: true }, fuelBurned: 0, repairMade: false });
   });
   it("runs a plan that asks for exactly what there is, and stops on any more", () => {
     expect([asksTooMuch(66, 66), asksTooMuch(66, 22 * 3), asksTooMuch(66.01, 66), asksTooMuch(10.05, 22 * 49 / 107.5)]).toEqual([false, false, true, true]);
@@ -47,7 +48,7 @@ describe("a year at Mount Coffee", () => {
   });
   it("lets the repair in May cost no power, because three machines can still use the whole river", () => {
     const state = turn(start(), { homes: 4, markets: 2, repair: 1 });
-    expect(yearReport(state.turns!.played)[0]).toMatchObject({ availableMW: 62, repaired: true }); expect(now(state)).toMatchObject({ machine3Worn: 0, machine3Broken: 0, unitsReady: 4 }); expect(state.variables).toMatchObject({ repair: 0, homes: 4 });
+    expect(yearReport(state.turns!.played)[0]).toMatchObject({ availableMW: 62, planned: { fuel: 0, repair: true }, repairMade: true }); expect(now(state)).toMatchObject({ machine3Worn: 0, machine3Broken: 0, unitsReady: 4 }); expect(state.variables).toMatchObject({ repair: 0, homes: 4 });
   });
   it("breaks the worn machine in September without a repair, takes four tanks, and gives it back in January", () => {
     let state = turn(turn(start(), { homes: 4, markets: 2 }), { homes: 4, markets: 4, factory: 1 });
