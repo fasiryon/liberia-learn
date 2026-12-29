@@ -1,14 +1,18 @@
 /** A lesson keeps the versions its teaching blocks were made under, and every later check uses exactly those. */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { assertLessonReadyForPupils, lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { assembleCurriculumLessonV2 } from "@/lib/curriculum/v2/assemble";
 import { G4_PROOF_CANDIDATE_DIR, G4_PROOF_GENERATED_AT, g4ProofContext, runG4Proof } from "@/lib/curriculum/v2/g4Proof";
 import { parseCandidateLessonV2 } from "@/lib/curriculum/v2/parse";
 import { resolveLessonDelivery } from "@/lib/learner-experience/lessonRuntime";
+import { resolveLessonDelivery as serverDelivery, resolveLessonForHelp } from "@/lib/lessons/lessonExperienceDelivery";
 import { teachingBlockProblems } from "@/lib/learner-experience/teaching/teachingDelivery";
 import { runtimeLessonDelivery } from "../../e2e/product-design-v2/lessonFixtures";
+
+// Who may open the lesson is another matter. Here everybody may, so that only the version can refuse it.
+vi.mock("@/lib/curriculum/learnerEligibility", async (original) => ({ ...(await original<object>()), loadLearnerScope: async () => ({ classIds: ["class-1"] }), learnerMetadataAllowed: () => true, learnerScopeAllows: async () => true, learnerLifecycleAllowed: () => true }));
 
 const OBJECTIVE = "moe-math-g4-s1-p3-number-theory-and-fraction-obj5";
 const first = { registryVersion: "teaching-blocks/1.1.0", instructionStandard: "liberialearn-v4-instruction/1.0.0" };
@@ -78,6 +82,33 @@ describe("the live lesson on the pupil's device", () => {
   it("opens the later block with its version and refuses it without", () => {
     expect(open(later)).toMatchObject({ kind: "NATIVE", experience: { teachingVersions: later } });
     for (const versions of [undefined, first, { ...later, registryVersion: "teaching-blocks/9.0.0" }]) expect(open(versions)).toEqual({ kind: "UNAVAILABLE", reason: "NOT_STUDENT_READY" });
+  });
+});
+
+/** Atlas, 29 December: unknown and partial pairs fail on every way to a pupil. The block itself is fine under every version. */
+describe.each<[string, unknown]>([
+  ["an unknown registry", { ...later, registryVersion: "teaching-blocks/9.0.0" }], ["an unknown standard", { ...later, instructionStandard: "liberialearn-v4-instruction/9.0.0" }],
+  ["a registry without a standard", { registryVersion: later.registryVersion }], ["a standard without a registry", { instructionStandard: later.instructionStandard }], ["an empty registry", { ...later, registryVersion: "" }],
+  ["nothing in the pair", {}], ["null", null], ["a word instead of a pair", "teaching-blocks/1.2.0"],
+])("a stored pair with %s", (_name, pair) => {
+  const stored = (versions: unknown) => { const made = lesson(tip) as any; made.curriculumV2.teachingVersions = versions; return made; };
+  const user = { id: "pupil-1", role: "STUDENT", schoolId: "school-1" };
+  const row = (versions: unknown) => { const payload = stored(versions), { identity } = payload.curriculumV2; return { contentId: identity.lessonId ?? "lesson-1", version: "1", contentType: "LESSON", status: "published", grade: 4, subject: "MATH", payload, provenance: { id: "p", lifecycleState: "APPROVED", currentRevisionId: "r", currentRevision: null } }; };
+  const direct = (versions: unknown) => ({ curriculumContent: { findUnique: async () => row(versions) } }) as never;
+  const work = { id: "work-1", classId: "class-1", class: { schoolId: "school-1" } };
+  const scheduled = (versions: unknown) => ({ curriculumContent: { findUnique: async () => null }, scheduledWork: { findUnique: async (query: any) => query.include ? { ...work, content: row(versions), progress: [] } : work } }) as never;
+  const refused = { status: 404, reason: "NOT_STUDENT_READY" };
+
+  it("is not released", () => expect(() => assertLessonReadyForPupils(stored(pair))).toThrow());
+  it("is not projected: pages, work, textbooks, listening and saved copies use this", () => { const shown = projectStudentLessonPayload(stored(pair)) as any; expect(shown.studentReady).toBe(false); expect(JSON.stringify(shown)).not.toContain(tip.text); });
+  it("is refused by its own address, from the schedule and for the helper", async () => {
+    await expect(serverDelivery(direct(pair), user, "lesson-1")).rejects.toMatchObject(refused); await expect(serverDelivery(scheduled(pair), user, "work-1", undefined, "SCHEDULED_WORK")).rejects.toMatchObject(refused); await expect(resolveLessonForHelp(direct(pair), user, "lesson-1")).rejects.toMatchObject(refused);
+    // The same lesson with a known pair passes this gate and stops only at the next one, the release.
+    for (const ask of [serverDelivery(direct(later), user, "lesson-1"), serverDelivery(scheduled(later), user, "work-1", undefined, "SCHEDULED_WORK")]) await expect(ask).rejects.toMatchObject({ reason: "NOT_RELEASED" });
+  });
+  it("is refused on the pupil's device, also from a saved delivery", () => {
+    const delivery = JSON.parse(JSON.stringify(runtimeLessonDelivery(6))); delivery.scenes.find((scene: any) => scene.type !== "MASTERY_CHECK").teaching = { phase: "SOLVE_WITH_SUPPORT", blocks: [tip] };
+    expect(resolveLessonDelivery({ ...delivery, teachingVersions: later })).toMatchObject({ kind: "NATIVE" }); expect(resolveLessonDelivery({ ...delivery, teachingVersions: pair })).toEqual({ kind: "UNAVAILABLE", reason: "NOT_STUDENT_READY" });
   });
 });
 
