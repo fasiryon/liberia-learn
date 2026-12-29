@@ -181,7 +181,7 @@ a.ll4-version:hover { border-color: var(--ll-accent); }
 
 /* ── Contents drawer (phones and tablets) ──────────────────────────────── */
 .ll4-drawer-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--pdv2-target, 48px); padding: 8px 14px; border-radius: 12px; border: 1px solid var(--ll-border-strong); background: var(--ll-surface); color: var(--ll-text); font-weight: 700; text-align: left; }
-.ll4-drawer-label { flex-shrink: 0; }
+.ll4-drawer-label, .ll4-drawer-trigger > svg { flex-shrink: 0; }
 .ll4-drawer-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ll-text-muted); font-weight: 600; font-size: 15px; }
 .ll4-drawer-layer { position: fixed; inset: 0; z-index: 60; }
 .ll4-drawer-backdrop { position: absolute; inset: 0; width: 100%; background: rgba(0, 0, 0, .62); cursor: default; }
@@ -578,7 +578,8 @@ button.ll5-fpart:focus-visible { outline: 3px solid var(--st-info, #8fb8ff); out
 .ll6-check button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ll-border); text-align: left; color: var(--ll-text-muted); }
 .ll6-check button[data-answered] { color: var(--ll-text); }
 .ll6-end { min-width: 48px; }
-@media (max-width: 639px) { .ll6-go { display: none; } .ll6-question legend, .ll6-choices label { font-size: 17px; } }
+.ll6-next { display: none; }
+@media (max-width: 639px) { .ll6-go { display: none; } .ll6-next { display: inline; } .ll6-question legend, .ll6-choices label { font-size: 17px; } }
 /* On a phone, contents and help share one row, so the lesson starts higher. */
 @media (max-width: 639px) {
   .ll5-stage-bar { flex-wrap: nowrap; }

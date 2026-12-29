@@ -61,6 +61,11 @@ type Passport = {
 const LEVEL: Record<string, string> = { ready: "Ready to explore", developing: "Getting there", emerging: "Just starting" };
 const STATE = (state: string) => { const words = state.replace(/_/g, " ").toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
+/** A score is stored from 0 to 1. */
+const PERCENT = (score: number) => `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
+/** Growth is the last score less the first one. Less than one point is no change. */
+const GROWTH = (delta: number) => (Math.abs(delta) < 0.01 ? "About the same as" : delta > 0 ? "Higher than" : "Lower than") + " when you started";
+
 function formatDate(iso: string | null): string {
   if (!iso) return "Not yet";
   return new Date(iso).toLocaleDateString("en-LR", { year: "numeric", month: "short", day: "numeric" });
@@ -100,7 +105,7 @@ export default function StudentPassportPage() {
             <div><b>{subjectLabel(s.subject)}</b>
               <small>{s.masteredStrandCount} of {s.strandCount} topics mastered{s.dominantMasteryState ? ` · Most topics: ${STATE(s.dominantMasteryState)}` : ""}</small>
               <progress value={s.masteredStrandCount} max={Math.max(1, s.strandCount)} aria-label={`${subjectLabel(s.subject)}: topics mastered`} /></div>
-            <small className="pages-marked">{[s.avgCurrentScore != null && `Average ${s.avgCurrentScore.toFixed(1)}`, s.avgGrowthDelta != null && `Change ${s.avgGrowthDelta >= 0 ? "+" : ""}${s.avgGrowthDelta.toFixed(2)}`, s.openInterventionChainCount > 0 && `Extra help: ${s.openInterventionChainCount}`, s.lastAssessedAt && `Last checked ${formatDate(s.lastAssessedAt)}`].filter(Boolean).join(" · ")}</small>
+            <small className="pages-marked">{[s.avgCurrentScore != null && `Average ${PERCENT(s.avgCurrentScore)}`, s.avgGrowthDelta != null && GROWTH(s.avgGrowthDelta), s.openInterventionChainCount > 0 && `Extra help: ${s.openInterventionChainCount}`, s.lastAssessedAt && `Last checked ${formatDate(s.lastAssessedAt)}`].filter(Boolean).join(" · ")}</small>
           </li>)}</ul>}
       </section>
 
@@ -109,7 +114,7 @@ export default function StudentPassportPage() {
           <dl className="pages-facts">
             <div><dt>Topics mastered</dt><dd>{passport.masteredStrands} of {passport.totalStrands}</dd></div>
             <div><dt>Share mastered</dt><dd>{passport.overallMasteryPct != null ? `${passport.overallMasteryPct}%` : "Not known yet"}</dd></div>
-            <div><dt>Average score</dt><dd>{passport.avgCurrentScore != null ? passport.avgCurrentScore.toFixed(1) : "Not known yet"}</dd></div>
+            <div><dt>Average score</dt><dd>{passport.avgCurrentScore != null ? PERCENT(passport.avgCurrentScore) : "Not known yet"}</dd></div>
             {support.total > 0 && <div><dt>Extra help</dt><dd>{[support.open > 0 && `${support.open} open`, support.inProgress > 0 && `${support.inProgress} going on`, support.closed > 0 && `${support.closed} finished`].filter(Boolean).join(", ") || support.total}</dd></div>}
           </dl></section>
         <section className="home-panel" aria-labelledby="passport-badges"><h2 id="passport-badges">Skill badges</h2>

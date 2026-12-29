@@ -155,7 +155,7 @@ export function LessonSteps({ steps, position, support, supportLabel = "Lesson h
       states={step.extra || inStage.length < 2 ? undefined : inStage.map((item, i) => (i === here ? "current" : seen.has(item.id) ? "done" : "todo"))}
       onPrevious={() => back && go(back.id)} previousDisabled={!back} hint={step.hint} hintId="lesson-step-hint"
       next={step.next ?? (next
-        ? <button type="button" className="ll3-btn" data-primary="" onClick={() => go(next.id)}>{next.stage === step.stage ? "Next" : <><span className="ll6-go">Go to&nbsp;</span>{label(next.stage)}</>} <ChevronRight size={18} aria-hidden="true" /></button>
+        ? <button type="button" className="ll3-btn" data-primary="" onClick={() => go(next.id)}>{next.stage === step.stage ? "Next" : <><span className="ll6-go">Go to {label(next.stage)}</span><span className="ll6-next">Next</span></>} <ChevronRight size={18} aria-hidden="true" /></button>
         : <span className="ll6-end" aria-hidden="true" />)} />
   </>;
 }

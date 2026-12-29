@@ -54,6 +54,10 @@
 .pdv2-shell[data-mode] .schedule-page li[data-state=current] :is(.pdv2-period-state,.pdv2-action) { background: transparent; color: inherit; border-color: currentColor; }
 .schedule-page .pdv2-row-title { font-size: 18px; } .schedule-page .pdv2-row-title a { display: inline-flex; align-items: center; min-height: 44px; }
 .schedule-page .pdv2-week { align-items: start; }
+/* The days stand below each other up to 1023 px. From 1024 px the whole week is in view. */
+.schedule-page .schedule-to-today { justify-self: start; margin-bottom: 14px; }
+.schedule-page .pdv2-schedule-day > h2 { scroll-margin-top: 84px; }
+@media (min-width: 1024px) { .schedule-page .schedule-to-today { display: none; } }
 .pdv2-shell[data-mode] .schedule-page .pdv2-week .pdv2-period-list > li { grid-template-columns: minmax(0,1fr); padding: 10px 12px; }
 .schedule-page .pdv2-week .pdv2-period-list > li > svg { display: none; }
 .schedule-page .pdv2-week .pdv2-period-state { justify-self: start; }
