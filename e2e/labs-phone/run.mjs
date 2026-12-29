@@ -15,6 +15,8 @@ const sizes = (process.env.SIZES ?? "320x640,390x844,768x1024,640x320,844x390").
 const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const faults = [];
 try {
+  // The first page waits while the server prepares the changed files. It is opened here, so that wait is not counted as a fault of a lab.
+  { const first = await browser.newPage(); await first.goto(`${base}/student/labs/${labs[0]}?showcase=${labs[0]}&grade=9`, { waitUntil: "commit", timeout: 180_000 }); await first.getByRole("button", { name: "Start exploring" }).waitFor({ timeout: 180_000 }); await first.close(); }
   for (const lab of labs) for (const size of sizes) for (const text of process.env.TEXT ? process.env.TEXT.split(",").map(Number) : [1]) {
     const [width, height] = size.split("x").map(Number), at = `${lab} ${size}${text > 1 ? ` text ${text * 100}%` : ""}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, reducedMotion: "reduce" });
