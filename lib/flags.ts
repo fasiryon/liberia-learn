@@ -22,7 +22,8 @@ const reported = new Set<string>();
 export async function getFlag(key: string, defaultValue = true): Promise<boolean> {
   try {
     const val: unknown = await get(key);
-    if (val === undefined || typeof val === "boolean") return val ?? defaultValue;
+    if (typeof val === "boolean") return val;
+    if (val === undefined) return defaultValue;
     // "false" is a text, and a text counts as true in code. Somebody set this switch by hand and got it wrong: off is the safe side.
     const wrong = `${key}:wrong`;
     if (!reported.has(wrong)) {
