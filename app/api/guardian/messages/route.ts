@@ -6,7 +6,7 @@ import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 import { logAudit } from "@/lib/audit";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { getTeacherAlertPref } from "@/lib/alert-prefs";
-import { demoGradeClasses } from "@/lib/demo/gradeRule";
+import { presentClasses } from "@/lib/guardian/childClasses";
 
 export const dynamic = "force-dynamic";
 
@@ -160,11 +160,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const childSchoolId = guardianLink.student.user.schoolId ?? "";
       const enrollment = await prisma.enrollment.findFirst({
         where: {
           studentId,
           // The same teachers that the parent's own list shows.
-          Class: { ...demoGradeClasses(guardianLink.student.user.schoolId, guardianLink.student.currentGrade), teacherId },
+          Class: { ...presentClasses(childSchoolId, guardianLink.student.currentGrade), teacherId, Teacher: { schoolId: childSchoolId } },
         },
         include: { Class: { select: { schoolId: true } } },
       });
@@ -186,7 +187,9 @@ export async function POST(req: NextRequest) {
       const enrollment = await prisma.enrollment.findFirst({
         where: {
           studentId,
-          Class: { teacherId: user.id },
+          // Only while the pupil and the teacher are both at the school of the class.
+          Student: { user: { schoolId: user.schoolId ?? "" } },
+          Class: { teacherId: user.id, schoolId: user.schoolId ?? "" },
         },
         include: { Class: { select: { schoolId: true } } },
       });

@@ -70,7 +70,7 @@ describe("a family message", () => {
 
     expect(sentToProvider()).not.toMatch(SECRETS);
     expect(sentToProvider()).toContain("who teaches Student 1? code Student 1. Student 2 is fine.");
-    expect(db.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { studentId: "st-secret-1" } }));
+    expect(db.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ studentId: "st-secret-1" }) }));
     expect(result.response).toBe("Finda's teacher is Musa Kollie, musa@example.org. Greetings to the Pewu family.");
     expect(sendSms).toHaveBeenCalledWith("+231770000111", result.response);
   });

@@ -524,9 +524,18 @@ describe("POST /api/guardian/messages", () => {
       await messagesPOST(makeReq("/api/guardian/messages", { method: "POST", body: { teacherId: "teacher-1", studentId: "student-1", body: "Hello", schoolId: "school-1", currentGrade: 9 } }));
       return mockEnrollmentFindFirst.mock.calls.at(-1)?.[0].where.Class;
     };
-    expect(await send("demo-world-school-a", 4)).toEqual({ teacherId: "teacher-1", gradeLevel: 4 });
-    expect(await send("demo-world-school-a", null)).toEqual({ teacherId: "teacher-1", gradeLevel: -1 });
-    expect(await send("school-1", 4)).toEqual({ teacherId: "teacher-1" });
+    const at = (schoolId: string) => ({ teacherId: "teacher-1", schoolId, Teacher: { schoolId } });
+    expect(await send("demo-world-school-a", 4)).toEqual({ ...at("demo-world-school-a"), gradeLevel: 4 });
+    expect(await send("demo-world-school-a", null)).toEqual({ ...at("demo-world-school-a"), gradeLevel: -1 });
+    expect(await send("school-1", 4)).toEqual(at("school-1"));
+  });
+
+  it("a teacher writes only to the parents of a pupil who is at the school of the class now", async () => {
+    mockRequireRole.mockResolvedValue(TEACHER_USER); mockEnrollmentFindFirst.mockResolvedValue(null);
+    const res = await messagesPOST(makeReq("/api/guardian/messages", { method: "POST", body: { guardianId: "guardian-1", studentId: "student-1", body: "Hello" } }));
+    expect(res.status).toBe(403);
+    expect(mockEnrollmentFindFirst.mock.calls.at(-1)?.[0].where).toEqual({ studentId: "student-1", Student: { user: { schoolId: "school-1" } }, Class: { teacherId: "teacher-1", schoolId: "school-1" } });
+    expect(mockGuardianMessageCreate).not.toHaveBeenCalled();
   });
 
   it("returns 403 if studentId is not linked to this guardian", async () => {

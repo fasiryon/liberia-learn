@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { childPresentClasses } from "@/lib/guardian/childClasses";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,9 @@ export async function GET(req: NextRequest) {
   });
   if (!link) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  // Get the student's enrollments to find their classes
+  // The classes the child has now, not those of a school they have left
   const enrollments = await prisma.enrollment.findMany({
-    where: { studentId },
+    where: { studentId, Class: await childPresentClasses(studentId) },
     select: { classId: true },
   });
   const classIds = enrollments.map((e) => e.classId);
