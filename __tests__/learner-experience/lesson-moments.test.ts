@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isEquation, lessonMoments, sceneStages, tidyBlocks } from "@/lib/learner-experience/lessonMoments";
 import { parseLessonBlocks, plainText } from "@/lib/learner-experience/lessonText";
 import { ar1ReferenceLessonCandidate } from "../fixtures/factory/reference/ar1ReferenceLesson";
+import type { SceneType } from "@/lib/learner-experience/types";
 
 const shape = (markdown: string) => tidyBlocks(parseLessonBlocks(markdown)).map((block) => block.kind === "list" ? `${block.ordered ? "steps" : "points"}:${block.items.length}` : block.kind === "heading" ? `# ${block.text}` : block.kind);
 const long = (n: number, word = "word") => Array.from({ length: n }, () => word).join(" ") + ".";
@@ -53,7 +54,7 @@ describe("one sequence of learning moments", () => {
 
 describe("a Content Factory lesson has the same four stages", () => {
   it("puts every scene of our reference lesson in one stage, in the authored order", () => {
-    const scenes = ar1ReferenceLessonCandidate().scenes, stages = sceneStages(scenes.map((scene) => scene.type as never));
+    const scenes = ar1ReferenceLessonCandidate().scenes, stages = sceneStages(scenes.map((scene) => (scene as unknown as { type: SceneType }).type));
     expect(stages).toHaveLength(scenes.length);
     expect([...new Set(stages)]).toEqual(["DISCOVER", "LEARN", "PRACTICE", "SHOW"]);
     expect(stages[scenes.findIndex((scene) => scene.purpose === "INDEPENDENT_PRACTICE")]).toBe("PRACTICE");
