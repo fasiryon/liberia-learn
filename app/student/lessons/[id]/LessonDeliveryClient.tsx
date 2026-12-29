@@ -15,6 +15,7 @@ import { LessonFullscreenButton } from "@/components/lesson/LessonFullscreenButt
 import { exitLessonFullscreen } from "@/lib/lesson/fullscreen";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
 import { enqueueOfflineRequest } from "@/lib/offline-queue";
+import { resolveSessionPartition } from "@/lib/offline-session";
 import { RECOVERY_COPY } from "@/lib/offline/recoveryCopy";
 import { loadLessonProgress, removeLessonProgress, saveLessonProgress } from "@/lib/offline/lessonProgress";
 import { cacheLessonSession, loadCachedLessonSession } from "@/lib/offline/lessonSession";
@@ -52,6 +53,8 @@ type ExitTicketQuestion = {
 
 type LessonResponse = {
   id: string;
+  /** A saved copy whose final questions are not on this device: it can be read, not handed in. */
+  questionsMissing?: boolean;
   curriculumContentId?: string;
   contentId: string;
   contentVersion?: string | null;
@@ -572,13 +575,14 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
         if (!cancelled) {
           setLesson(data);
           setError(null);
-          void cacheLessonSession(lessonId, data).catch(() => {});
+          void cacheLessonSession(lessonId, { ...data, finalQuestions: data.deliveryProfile?.exitTicket?.questions?.length ?? 0 }).catch(() => {});
         }
       } catch (loadError: any) {
         const cachedReference = await loadCachedLessonSession<{
           contentId: string;
           contentVersion: string | null;
           contentHash: string | null;
+          finalQuestions?: number | null;
         }>(lessonId).catch(() => null);
         if (cachedReference?.contentId) {
           // A saved native lesson opens read-only in the player; a legacy copy keeps the delivery below.
@@ -606,6 +610,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
               bodyBlock: typeof payload.body_block === "string" ? payload.body_block : typeof payload.body === "string" ? payload.body : null,
               body: typeof payload.body === "string" ? payload.body : typeof payload.lessons === "string" ? payload.lessons : JSON.stringify(payload),
               deliveryProfile: null,
+              questionsMissing: cachedReference.finalQuestions !== 0,
               objectives: Array.isArray(payload.objectives) ? payload.objectives.map(String) : [],
               pseudoLabs: Array.isArray(payload.pseudoLabs) ? payload.pseudoLabs as PseudoLab[] : [],
               simulationDefinitions: Array.isArray(payload.simulationDefinitions) ? payload.simulationDefinitions as SimulationDefinition[] : [],
@@ -653,7 +658,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
 
   const exitTicketQuestions = useMemo(() => lesson?.deliveryProfile?.exitTicket?.questions ?? [], [lesson]);
   const look = mode === "video" || (mode === "slides" && (isHtml || !sequence.steps.length)) ? "read" : mode;
-  const lessonProgressKey = useMemo(() => `lesson_progress_${lessonId}`, [lessonId]);
+  const lessonProgressKey = useMemo(() => `lesson_progress_${lessonId}:${resolveSessionPartition().key}`, [lessonId]);
   const availableLabs = useMemo(() => {
     if (!lesson) return [] as Array<{ labId: LabId; label: string }>;
     return getLessonLabLinks({ subject: lesson.subject, grade: lesson.grade });
@@ -810,7 +815,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }
 
   async function handleSubmitExitTicket() {
-    if (!lesson || submitting || (questions.length > 0 && !answeredCount)) return;
+    if (!lesson || submitting || lesson.questionsMissing || (questions.length > 0 && !answeredCount)) return;
     setSubmitting(true);
     setSubmitMessage(null);
 
@@ -1062,11 +1067,14 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
  }] : []),
     ...questions.map((question, at): LessonStep => ({ id: `question-${question.index + 1}`, stage: "SHOW", title: `Question ${at + 1}`,
       content: <ExitQuestionField question={question} answer={answers[question.index]} disabled={done} onAnswer={(answer) => setAnswers((current) => ({ ...current, [question.index]: answer }))} /> })),
-    { id: "hand-in", stage: "SHOW", title: done ? (handedIn === "device" ? "Saved on this device" : "Lesson finished") : questions.length ? "Check and hand in" : "Finish the lesson",
+    { id: "hand-in", stage: "SHOW", title: done ? (handedIn === "device" ? "Saved on this device" : "Lesson finished") : lesson.questionsMissing ? "Connect to finish" : questions.length ? "Check and hand in" : "Finish the lesson",
       content: <div className="ll6-hand-in">
         {done ? <>
           <p role="status">{handedIn === "device" ? RECOVERY_COPY.saved : questions.length ? "Your answers are with your teacher." : "Your teacher can see that you finished it."}</p>
           <div className="flex flex-wrap gap-3"><a href="/student/today" className="ll3-btn" data-primary="">Back to Today</a><button type="button" className="ll3-btn" onClick={() => position.go("lesson-quiz")}>Extra practice (optional)</button></div>
+        </> : lesson.questionsMissing ? <>
+          <p>This is a saved copy, without the questions at the end. To answer them and hand in, connect to the internet and open the lesson again.</p>
+          <div><button type="button" onClick={() => window.location.reload()} className="ll3-btn" data-primary="">Open the lesson again</button></div>
         </> : <>
           {questions.length > 0 ? <>
             <p>You answered {answeredCount} of {questions.length}. {answeredCount < questions.length ? "Questions you leave out count as wrong." : "You can still change an answer."}</p>

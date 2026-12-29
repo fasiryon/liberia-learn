@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 import { shouldFlag } from "@/lib/messaging/keywordFilter";
 
 export const dynamic = "force-dynamic";
@@ -221,14 +222,14 @@ export async function POST(req: NextRequest) {
 
     const studentRecord = await prisma.student.findFirst({
       where: { userId: user.id, user: { schoolId: user.schoolId } },
-      select: { id: true },
+      select: { id: true, currentGrade: true },
     });
     if (!studentRecord) {
       return NextResponse.json({ error: "Student record not found" }, { status: 403 });
     }
 
     const enrollment = await prisma.enrollment.findFirst({
-      where: { studentId: studentRecord.id, Class: { teacherId, schoolId: user.schoolId, Teacher: { schoolId: user.schoolId } } },
+      where: { studentId: studentRecord.id, Class: { ...demoGradeClasses(user.schoolId, studentRecord.currentGrade), teacherId, schoolId: user.schoolId, Teacher: { schoolId: user.schoolId } } },
       include: { Class: { select: { schoolId: true } } },
     });
     if (!enrollment) {

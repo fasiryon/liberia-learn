@@ -57,6 +57,11 @@ describe("schoolwork", () => {
     expect(db.homeworkSubmission.findMany.mock.calls[0][0].where).toEqual({ studentId: "s1", homeworkId: { in: ["marked"] }, teacherScore: { not: null } });
   });
   it("a child with no school is unknown, not a child with nothing to do", async () => { expect(await childSchoolwork({ ...child, schoolId: null }, now)).toBeNull(); });
+  it.each([["demo-world-school-a", { gradeLevel: 7 }], ["school", {}]])("in %s, reads only the classes the child may see", async (schoolId, classes) => {
+    const own = { ...child, schoolId }; await childSchoolwork(own, now); await childSubjects(own); await childTeachers(own);
+    const where = db.assignment.findMany.mock.calls[0][0].where.Class; expect({ ...("gradeLevel" in where ? { gradeLevel: where.gradeLevel } : {}) }).toEqual(classes); expect(where.schoolId).toBe(schoolId);
+    expect(db.enrollment.findMany.mock.calls.map(([query]) => query.where.Class)).toEqual([classes, classes]);
+  });
   it("leaves out work given to other pupils only", async () => { db.assignment.findMany.mockResolvedValue([work("x", null)]); page.targets = new Map([["x", ["someone"]]]); expect((await childSchoolwork(child, now))!.toDo).toEqual([]); });
   it("says how a subject is going only from an assessed result in that subject", async () => {
     db.enrollment.findMany.mockResolvedValue(["MATH", "LITERACY", "SCIENCE"].map((subject) => ({ Class: { subject } })));

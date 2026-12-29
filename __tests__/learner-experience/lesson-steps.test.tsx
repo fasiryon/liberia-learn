@@ -5,12 +5,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), remove: vi.fn(), queue: vi.fn() }));
+const store = vi.hoisted(() => ({ online: true, reference: null as object | null, sessions: [] as any[], load: vi.fn(), save: vi.fn(), remove: vi.fn(), queue: vi.fn() }));
 vi.mock("next/navigation", () => { const router = { push: vi.fn() }; return { useRouter: () => router, useParams: () => ({ contentId: "c1" }) }; });
 vi.mock("@/lib/trackEvent", () => ({ trackEvent: vi.fn(), EVENTS: {} }));
-vi.mock("@/lib/learner-experience/lessonRuntimeClient", () => ({ loadLessonDelivery: async () => ({ kind: "NO_DELIVERY", status: 404 }), loadCachedNativeLesson: vi.fn() }));
-vi.mock("@/lib/lesson-offline-cache", () => ({ cacheLessonContent: vi.fn(), loadCachedLesson: async () => null, removeCachedLesson: async () => {}, refreshLessonAvailability: async () => true }));
-vi.mock("@/lib/offline/lessonSession", () => ({ cacheLessonSession: async () => {}, loadCachedLessonSession: async () => null }));
+vi.mock("@/lib/learner-experience/lessonRuntimeClient", () => ({ loadLessonDelivery: async () => ({ kind: "NO_DELIVERY", status: store.online ? 404 : "OFFLINE" }), loadCachedNativeLesson: async () => ({ kind: "UNAVAILABLE", reason: "OFFLINE_NOT_CACHED" }) }));
+vi.mock("@/lib/lesson-offline-cache", () => ({ cacheLessonContent: vi.fn(), loadCachedLesson: async () => (store.online ? null : { metadata: { subject: "MATHEMATICS", grade: 4 }, payload: { title: "Large numbers", body: "## Introduction\n\nWhy numbers matter to a market seller.\n\n## Reading large numbers\n\nGroup the digits in threes.", studentReady: true } }), removeCachedLesson: async () => {}, refreshLessonAvailability: async () => true }));
+vi.mock("@/lib/offline/lessonSession", () => ({ cacheLessonSession: async (_id: string, lesson: any) => { store.sessions.push(lesson); }, loadCachedLessonSession: async () => store.reference }));
 vi.mock("@/lib/offline/lessonProgress", () => ({ loadLessonProgress: store.load, saveLessonProgress: store.save, removeLessonProgress: store.remove }));
 vi.mock("@/lib/offline-queue", () => ({ enqueueOfflineRequest: store.queue }));
 vi.mock("@/components/student/UnitSequenceSidebar", () => ({ UnitSequenceSidebar: () => null }));
@@ -33,7 +33,7 @@ const sent: { url: string; body: any }[] = [];
 let answerWith: Record<string, () => { status: number; body: unknown }> = {};
 beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn(); });
 beforeEach(() => {
-  sessionStorage.clear(); localStorage.clear(); sent.length = 0; answerWith = {}; vi.clearAllMocks(); store.load.mockResolvedValue(null); store.save.mockResolvedValue(undefined); store.remove.mockResolvedValue(undefined);
+  sessionStorage.clear(); localStorage.clear(); sent.length = 0; answerWith = {}; store.online = true; store.reference = null; store.sessions.length = 0; vi.clearAllMocks(); store.load.mockResolvedValue(null); store.save.mockResolvedValue(undefined); store.remove.mockResolvedValue(undefined);
   window.history.replaceState(null, "", "/student/lessons/w1");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     sent.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
@@ -107,6 +107,26 @@ describe("an assigned lesson", () => {
     await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
     expect(store.save.mock.calls.at(-1)?.[1].draft).toEqual({ version: "1", answers: { 2: "my private words" } });
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("my private words");
+  });
+  it.each([["with questions", 2], ["kept before the count was", undefined]])("does not let a saved copy %s be handed in empty", async (_what, finalQuestions) => {
+    store.online = false; store.reference = { contentId: "c1", contentVersion: "1", contentHash: null, finalQuestions };
+    await open(<LessonDeliveryClient lessonId="w1" />); await walk("hand-in");
+    expect(host.textContent).toContain("saved copy, without the questions"); expect(host.textContent).not.toContain("This lesson has no questions");
+    expect(button("Finish lesson")).toBeUndefined(); expect(button("Open the lesson again")).toBeTruthy(); expect(store.queue).not.toHaveBeenCalled();
+  });
+  it("lets a saved copy be finished when the lesson really has no questions", async () => {
+    store.online = false; store.reference = { contentId: "c1", contentVersion: "1", contentHash: null, finalQuestions: 0 };
+    await open(<LessonDeliveryClient lessonId="w1" />); await walk("hand-in");
+    expect(host.textContent).toContain("This lesson has no questions"); expect(button("Finish lesson")).toBeTruthy();
+  });
+  it("keeps only the number of questions with the saved lesson", async () => {
+    await assigned(); expect(store.sessions).toMatchObject([{ finalQuestions: 2 }]);
+  });
+  it("does not open the next pupil on a shared tablet at the last pupil's step", async () => {
+    localStorage.setItem("liberialearn_user_id", "pupil-a"); await assigned(); await next(); await next(); expect(step()).toBe("reading-large-numbers");
+    const again = async (pupil: string) => { act(() => root?.unmount()); window.history.replaceState(null, "", "/student/lessons/w1"); localStorage.setItem("liberialearn_user_id", pupil); await assigned(); };
+    await again("pupil-b"); expect(step()).toBe("overview");
+    await again("pupil-a"); expect(step()).toBe("reading-large-numbers");
   });
   it("offers no AI helper in an older-format lesson, before or during the final questions", async () => {
     await assigned(); expect(button(/tutor/i)).toBeUndefined(); await walk("question-1"); expect(button(/tutor/i)).toBeUndefined();

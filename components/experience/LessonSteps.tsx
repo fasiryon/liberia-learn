@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { STAGE_LABEL, type LessonStage } from "@/lib/learner-experience/lessonMoments";
+import { resolveSessionPartition } from "@/lib/offline-session";
 import { InlineText } from "./LessonText";
 import { LearningStage, StageFooter } from "./FocusedLearning";
 import "./lesson.css";
@@ -30,9 +31,11 @@ export type LessonStep = {
 /** Where the step is kept in the address, so a refresh, a shared link and Back/Forward reopen it. */
 export const STEP_PARAM = "section";
 const fromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(STEP_PARAM));
+// The place is kept for each pupil: on a shared tablet the next one starts at the beginning, not at the last one's step.
+const own = (key: string) => `${key}:${resolveSessionPartition().key}`;
 const memory = {
-  read: (key: string) => { try { return window.sessionStorage.getItem(key); } catch { return null; } },
-  write: (key: string, value: string) => { try { window.sessionStorage.setItem(key, value); } catch { /* storage unavailable */ } },
+  read: (key: string) => { try { return window.sessionStorage.getItem(own(key)); } catch { return null; } },
+  write: (key: string, value: string) => { try { window.sessionStorage.setItem(own(key), value); } catch { /* storage unavailable */ } },
 };
 
 /** `seen` are the steps opened in this tab. It only marks the outline: it is never evidence or completion. */
