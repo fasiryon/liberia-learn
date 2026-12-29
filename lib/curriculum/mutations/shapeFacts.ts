@@ -91,12 +91,15 @@ const PHRASES: readonly [RegExp, (g: Given, m: RegExpExecArray) => void][] = ([
   [`isosceles(?: ${NAME})?`, (g) => { g.equal = true; }],
   [`(?:right-angled(?: ${NAME})?|right ${NAME})`, (g) => { g.right = true; }],
   [NAME, () => {}],
+  ["trapezoid (?:plot|field|garden|roof|table)", () => {}],
+  ["(?:plot|field|garden|roof|table) (?:is|is shaped like|has the shape of)(?= an? (?:trapez|isosceles|right))", () => {}],
+  [`sides${BE} ${LONG}, ${LONG}, ${LONG},? and ${LONG}`, () => {}],
   [`(?:parallel sides|bases)${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "p", m[1], m[2]); set(g, "q", m[3], m[4]); }],
   [`(?:(?:shorter|top|upper) (?:base|parallel side)|top)${BE} ${LONG}`, (g, m) => set(g, "p", m[1], m[2])],
   [`(?:(?:longer|bottom|lower) (?:base|parallel side)|bottom)${BE} ${LONG}`, (g, m) => set(g, "q", m[1], m[2])],
-  [`height${BE} ${LONG}`, (g, m) => set(g, "height", m[1], m[2])],
+  [`(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))(?: of (?:the|this) trapezoid)?${BE} ${LONG}`, (g, m) => set(g, "height", m[1], m[2])],
   [`perimeter${BE} ${LONG}`, (g, m) => set(g, "perimeter", m[1], m[2])],
-  [`area${BE} ${NUM} (?:square ${UNITS}|${UNITS}(?:²|2|\\^2))`, (g, m) => set(g, "area", m[1])],
+  [`area${BE} ${NUM} (?:square (${UNITS})|(${UNITS})(?:²|2|\\^2))`, (g, m) => set(g, "area", m[1], m[2] ?? m[3])],
   [`${SIDES}${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "l", m[1], m[2]); set(g, "r", m[3], m[4]); }],
   [`(?:both (?:of the )?${SIDES}${BE}|each ${SIDE}${BE}|${SIDES} (?:are )?(?:both|each)(?: measure)?) ${LONG}`, both],
   [`${SIDES}${BE} ${LONG}(?: each)?`, both],
@@ -107,13 +110,19 @@ const PHRASES: readonly [RegExp, (g: Given, m: RegExpExecArray) => void][] = ([
   [`(?:(?:one )?right angle|right angles|one angle(?: is| of) 90 ?(?:°|degrees))`, (g) => { g.right = true; }],
   [`(?:one )?(?:base )?angle(?: is| of| measures) ${DEG}`, (g, m) => { g.angles.push(Number(m[1])); }],
   [`(?:both base angles are|each base angle(?: is| measures)|base angles are both) ${DEG}`, (g, m) => { g.angles.push(Number(m[1])); g.equal = true; }],
-  [`(?:base angles|angles at the (?:two )?ends of the (?:longer|shorter) base)(?: are| of) ${NUM}(?: ?(?:°|degrees))? and ${DEG}`, (g, m) => { if (g.ends) g.clash = true; g.ends = [Number(m[1]), Number(m[2])]; }],
+  [`(?:base angles|angles at the (?:two )?ends of the (longer|shorter) base)(?: are| of) ${NUM}(?: ?(?:°|degrees))? and ${DEG}`, (g, m) => corners(g, Number(m[2]), Number(m[3]), m[1]?.toLowerCase())],
 ] as [string, (g: Given, m: RegExpExecArray) => void][]).map(([source, take]) => [new RegExp(source + "(?![\\w°.]\\w|\\w)", "iy"), take]);
 const LEAD = /(?:(?:it is|it has|an?|the|this|its|has|is|with|two) )*/iy, JOIN = /(?:,? and |, | )/iy;
 type Slot = "p" | "q" | "l" | "r" | "height" | "area" | "perimeter";
 function set(g: Given, slot: Slot, value: string, unit?: string) {
   if (g[slot] !== undefined && g[slot] !== Number(value)) g.clash = true;
-  g[slot] = Number(value); if (slot !== "area") g.units.push(length(value, unit));
+  g[slot] = Number(value); g.units.push(length(value, unit));
+}
+/** Two angles at one parallel side, kept as the two at the longer side. Those make less than 180 together; the two at the shorter side make more. */
+function corners(g: Given, a: number, b: number, side?: string) {
+  if (side === "shorter" || (!side && a + b > 180)) [a, b] = [180 - a, 180 - b];
+  if (a <= 0 || b <= 0 || a + b > 180 || (g.ends && Math.max(Math.abs(Math.min(...g.ends) - Math.min(a, b)), Math.abs(Math.max(...g.ends) - Math.max(a, b))) > 0.05)) g.clash = true;
+  g.ends = [a, b];
 }
 function both(g: Given, m: RegExpExecArray) { set(g, "l", m[1], m[2]); set(g, "r", m[1], m[2]); g.equal = true; }
 /** Everything the text gives, or null as soon as one sentence is not made of the listed phrases: it might say anything. */
@@ -139,20 +148,20 @@ function given(text: string): Given | null {
  */
 function solved(g: Given): { h?: number; x?: number; wrong: boolean } {
   const rad = Math.PI / 180, cot = (angle: number) => 1 / Math.tan(angle * rad);
-  if (g.clash || [...g.angles, ...(g.ends ?? [])].some((one) => one <= 0 || one >= 180)) return { wrong: true };
+  if (g.clash || g.angles.some((one) => one <= 0 || one >= 180)) return { wrong: true };
   if (g.p === undefined || g.q === undefined || g.p === g.q) return { wrong: false };
   const sum = g.p + g.q, gap = Math.abs(g.p - g.q), { l, r } = g, around = g.perimeter === undefined ? undefined : g.perimeter - sum;
-  if (g.equal && g.right) return { wrong: true };
-  // Two angles that make more than 180 stand at the shorter side; the two at the longer side are what is missing to 180.
-  const turn = g.ends && g.ends[0] + g.ends[1] > 180, ends = g.ends?.map((one) => turn ? 180 - one : one);
+  const right = g.right || g.angles.includes(90);
+  if (g.equal && right) return { wrong: true };
+  const ends = g.ends;
   if (ends && ends[0] + ends[1] === 180) return { wrong: false }; // the two angles at one leg say the same thing twice
-  let h = g.height ?? (g.area === undefined ? undefined : 2 * g.area / sum) ?? (g.lean === undefined ? undefined : l! * Math.sin(g.lean * rad)), x = g.equal ? gap / 2 : g.right ? 0 : undefined;
+  let h = g.height ?? (g.area === undefined ? undefined : 2 * g.area / sum) ?? (g.lean === undefined ? undefined : l! * Math.sin(g.lean * rad)), x = g.equal ? gap / 2 : right ? 0 : undefined;
   if (l !== undefined && r !== undefined) { x ??= (gap * gap + l * l - r * r) / (2 * gap); h ??= Math.sqrt(l * l - ((gap * gap + l * l - r * r) / (2 * gap)) ** 2); }
   else if (ends) { h ??= gap / (cot(ends[0]) + cot(ends[1])); x ??= h * cot(ends[0]); }
   else if (x !== undefined && h === undefined) {
-    const run = gap - x, slanting = g.equal || g.slant ? l ?? r : undefined;
+    const lean = g.angles.find((one) => one !== 90), run = gap - x, slanting = g.equal || g.slant ? l ?? r : undefined;
     if (slanting !== undefined) h = Math.sqrt(slanting * slanting - run * run);
-    else if (g.angles.length) h = run * Math.tan(Math.min(g.angles[0], 180 - g.angles[0]) * rad);
+    else if (lean !== undefined) h = run * Math.tan(Math.min(lean, 180 - lean) * rad);
     else if (around !== undefined) h = g.equal ? Math.sqrt(around * around / 4 - run * run) : (around * around - gap * gap) / (2 * around);
   }
   if (h === undefined) return { wrong: false };
@@ -161,7 +170,7 @@ function solved(g: Given): { h?: number; x?: number; wrong: boolean } {
   const near = (value: number | undefined, real: number) => value === undefined || Math.abs(value - real) <= Math.max(0.06, real * 0.01, slack(value, false)), turned = (value: number, real: number) => Math.abs(value - real) <= 0.55;
   const a = Math.hypot(h, x), b = Math.hypot(h, gap - x), at = [Math.atan2(h, x) / rad, Math.atan2(h, gap - x) / rad], corners = [...at, ...at.map((one) => 180 - one)];
   const fits = ((near(l, a) && near(r, b)) || (near(l, b) && near(r, a))) && near(g.height, h) && near(g.area, sum * h / 2) && near(g.perimeter, sum + a + b)
-    && (!g.equal || near(a, b)) && (!g.right || near(h, a) || near(h, b)) && g.angles.every((one) => corners.some((corner) => turned(one, corner)))
+    && (!g.equal || near(a, b)) && (!right || near(h, a) || near(h, b)) && g.angles.every((one) => corners.some((corner) => turned(one, corner)))
     && (!ends || (turned(ends[0], at[0]) && turned(ends[1], at[1])) || (turned(ends[0], at[1]) && turned(ends[1], at[0])));
   return { h, x, wrong: !fits };
 }
@@ -188,12 +197,13 @@ function legsOf(text: string, parallel: readonly Length[], sides: readonly Lengt
  */
 function settled(text: string, parallel: readonly Length[], legs: readonly Length[], sides: readonly Length[], hasHeight: boolean, facts: Given | null): { area: boolean; perimeter: boolean } {
   if (OPEN_ENDED.test(text)) return { area: false, perimeter: false };
-  // Two written lengths count as the legs only when each sentence that names a leg is made of the listed phrases.
-  const four = legs.length === 2 && text.split(/(?<=[.!?;])\s+/).filter((one) => /\blegs?\b|\bslant|non-parallel|\b(?:left|right) side|\bother (?:two )?sides/i.test(one)).every((one) => given(one));
+  // A height or two leg lengths count only when each sentence that names a height or a leg is made of the listed phrases.
+  const listed = (words: RegExp) => text.split(/(?<=[.!?;])\s+/).filter((one) => words.test(one)).every((one) => given(one));
+  const four = legs.length === 2 && listed(/\blegs?\b|\bslant|non-parallel|\b(?:left|right) side|\bother (?:two )?sides/i), high = hasHeight && listed(/\bheight|altitude|\bdistance/i);
   const shape = facts && solved(facts), two = parallel.length === 2, same = two && parallel[0].value === parallel[1].value;
   return {
-    area: hasHeight || (two && !same && four) || shape?.h !== undefined,
-    perimeter: sides.length === 4 || (two && four) || shape?.x !== undefined || (same && hasHeight && !!facts?.right),
+    area: high || (two && !same && four) || shape?.h !== undefined,
+    perimeter: sides.length === 4 || (two && four) || shape?.x !== undefined || (same && high && !!facts?.right),
   };
 }
 function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
