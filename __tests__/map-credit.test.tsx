@@ -14,7 +14,7 @@ import { heartG9Definition } from "@/lib/interactive-labs/v2/definitions/heart";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn() }) }));
 const text = (html: string) => { const box = document.createElement("div"); box.innerHTML = html; return box; };
 const needed = [MAP_CREDIT.title, "UNMIL", "ROWCA", "geoBoundaries", MAP_CREDIT.changes, MAP_CREDIT.licence.name];
-const addresses = ["https://data.humdata.org/dataset/cod-ab-lbr", "https://www.geoboundaries.org", "https://creativecommons.org/licenses/by/3.0/igo/"];
+const addresses = ["https://data.humdata.org/dataset/liberia-admin-level-2-boundaries", "https://www.geoboundaries.org", "https://creativecommons.org/licenses/by/3.0/igo/"];
 
 describe("what the licence asks for", () => {
   it.each([["the map, before any script runs", () => renderToStaticMarkup(<LiberiaVisionMap />)], ["the Credits page", () => renderToStaticMarkup(<CreditsPage />)]])("%s names the makers, the source, the change and the licence", (_, html) => {
@@ -22,6 +22,13 @@ describe("what the licence asks for", () => {
     for (const words of needed) expect(box.textContent).toContain(words);
     const links = [...box.querySelectorAll("a")].map((link) => link.getAttribute("href"));
     for (const address of addresses) expect(links).toContain(address);
+  });
+  it("names the exact dataset, and calls the newer catalog entry only related", () => {
+    const geography = JSON.parse(readFileSync("lib/learner-experience/geography/liberia-adm1-2021.json", "utf8")).source;
+    expect([geography.dataset, geography.representedYear]).toEqual(["geoBoundaries gbOpen LBR ADM1 (simplified)", 2021]);
+    expect(MAP_CREDIT.makers).toContain("gbOpen Liberia ADM1, 2021, simplified");
+    expect(renderToStaticMarkup(<LiberiaVisionMap />)).not.toContain("cod-ab-lbr");
+    expect(text(renderToStaticMarkup(<CreditsPage />)).querySelector('a[href$="cod-ab-lbr"]')!.textContent).toMatch(/^Related catalog entry/);
   });
   it("the Credits page shows every credit alike, with a licence, and claims no endorsement", () => {
     const box = text(renderToStaticMarkup(<CreditsPage />));

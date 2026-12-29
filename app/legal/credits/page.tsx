@@ -22,7 +22,7 @@ export default function CreditsPage() {
             <dt className="font-semibold">Where we use it</dt><dd>{credit.where}</dd>
             <dt className="font-semibold">Made by</dt><dd>{credit.makers}</dd>
             <dt className="font-semibold">Source</dt>
-            <dd><ul>{credit.sources.map((source) => <li key={source.href}><a className={LINK} href={source.href}>{source.label}</a></li>)}</ul></dd>
+            <dd><ul>{[...credit.sources, ...(credit.more ?? [])].map((source) => <li key={source.href}><a className={LINK} href={source.href}>{source.label}</a></li>)}</ul></dd>
             <dt className="font-semibold">Changes</dt><dd>{credit.changes}</dd>
             <dt className="font-semibold">License</dt><dd><a className={LINK} href={credit.licence.href} rel="license">{credit.licence.name}</a></dd>
           </dl>
