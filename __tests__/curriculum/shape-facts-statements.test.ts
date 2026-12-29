@@ -90,7 +90,6 @@ const SETTLED = [
   "The legs each measure 5 cm.",
   "The slanted sides are both 5 cm.",
   "The two legs are each 5 cm long.",
-  "The legs, which are equal, are drawn in blue. One base angle is 60 degrees.",
   "The legs have the same length. One base angle is 60 degrees.",
   "The base angles are equal. One base angle is 60 degrees.",
   "Both base angles are 60 degrees.",
@@ -99,40 +98,101 @@ const SETTLED = [
   "It is right-angled. One base angle is 60 degrees.",
   "It has two right angles. One base angle is 60 degrees.",
   "One angle is 90 degrees. One base angle is 60 degrees.",
-  "It is not isosceles. It has a right angle. One base angle is 60 degrees.",
-  "It is not right-angled, but its legs are equal. One base angle is 60 degrees.",
-  "The legs are equal. The bases are not equal. One base angle is 60 degrees.",
   "The non-parallel sides are equal. One base angle is 60 degrees.",
   "The base angles are 50 degrees and 60 degrees.",
   "The non-parallel sides are congruent. One base angle is 60 degrees.",
-  "It has no right angles and the legs are equal. One base angle is 60 degrees.",
   "The legs are 5 cm and 5 cm.",
   "It is isosceles. The height is 4 cm.",
   "The left leg is 5 cm. The right leg is 5 cm.",
-  "It is isosceles, so its legs are equal. One base angle is 60 degrees.",
   "Its two legs are equal in length. One base angle is 60 degrees.",
   "Both of the legs are 5 cm long.",
-  "It has two right angles, one at each end of the left side. One base angle is 60 degrees.",
   "It has a right angle and a base angle of 60°.",
   "The two base angles are both 60°.",
   "The left leg is 5 cm and the right leg is 5 cm.",
   "It is isosceles and its height is 4 cm.",
-  "It is symmetrical and isosceles. One base angle is 60 degrees.",
   "Its legs are equal and each base angle is 60 degrees.",
   "The slanted sides are equal, and one base angle is 60 degrees.",
-  "It is a right-angled trapezoid with a 60 degree angle.",
   "The legs measure 5 cm each.",
   "The legs are both 5 cm long.",
+];
+/** Right, but not in a listed form: back to the editor, who can say it in short sentences. Never a claim that the text is wrong. */
+const SENT_BACK = [
+  "The legs, which are equal, are drawn in blue. One base angle is 60 degrees.",
+  "It is not isosceles. It has a right angle. One base angle is 60 degrees.",
+  "It is not right-angled, but its legs are equal. One base angle is 60 degrees.",
+  "The legs are equal. The bases are not equal. One base angle is 60 degrees.",
+  "It has no right angles and the legs are equal. One base angle is 60 degrees.",
+  "It is isosceles, so its legs are equal. One base angle is 60 degrees.",
+  "It has two right angles, one at each end of the left side. One base angle is 60 degrees.",
+  "It is symmetrical and isosceles. One base angle is 60 degrees.",
+  "It is a right-angled trapezoid with a 60 degree angle.",
   "Its angles are 60°, 60°, 120° and 120°. It is isosceles.",
 ];
-const WHOLE = [
+const WHOLE_SENT_BACK = [
   "An isosceles trapezoid with no right angles has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.",
   "Without a calculator, find the area and perimeter of an isosceles trapezoid with bases 6 cm and 10 cm and a base angle of 60 degrees.",
   "Find the area and perimeter of a trapezoid with bases 6 cm and 10 cm if it is isosceles and one base angle is 60 degrees.",
+];
+/** Atlas and T2 on 4ce0ce94, and more of the same kind: numbers that are near the right words and give nothing. */
+const NUMBERS_NOT_GIVEN = [
+  "Its base angles are between 45 and 60 degrees.",
+  "Its base angles are not 45 and 60 degrees.",
+  "Its base angles are at least 45 and 60 degrees.",
+  "Its base angles are 45 or 60 degrees.",
+  "Its base angles could be 45 and 60 degrees.",
+  "Its base angles are about 45 and 60 degrees.",
+  "Are its base angles 45 and 60 degrees?",
+  "If its base angles are 45 and 60 degrees, it leans.",
+  "Its base angles are 45 and 60 degrees in the drawing only.",
+  "Ben hopes that its base angles are 45 and 60 degrees.",
+  "Its base angles are 60 and 120 degrees.",
+  "The legs are equal in the drawing only. One base angle is 60 degrees.",
+  "Its legs are equal. That is not true. One base angle is 60 degrees.",
+  "Each leg is 5 cm or longer. One base angle is 60 degrees.",
+  "The legs are 5 cm and 6 cm or longer.",
+  "If the legs are 5 cm and 5 cm, it is symmetrical.",
+  "The legs could be 5 cm and 5 cm.",
+  "Perhaps the left leg is 5 cm. The right leg is 5 cm.",
+  "It is isosceles or right-angled. One base angle is 60 degrees.",
+  "It is isosceles. One base angle is 60 degrees or more.",
+  "It is isosceles. One outside angle is 60 degrees.",
+];
+/** Given measures that no one trapezoid with bases 6 cm and 10 cm has. */
+const DOES_NOT_FIT = [
+  "Both legs are 5 cm. One base angle is 60 degrees.",
+  "The legs are 5 cm and 5 cm. The base angles are 60 degrees and 60 degrees.",
+  "Its base angles are 0 and 60 degrees.",
+  "Its base angles are 45 and 180 degrees.",
+  "Its base angles are 45 and 60 degrees. The height is 4 cm.",
+  "It is isosceles. The height is 4 cm. One base angle is 45 degrees.",
+  "It is isosceles. It has a right angle.",
+  "It has a right angle. The legs are 5 cm and 5 cm.",
+  "It is isosceles. The legs are 3 cm and 4 cm.",
+  "Each leg is 1 cm.",
+  "It is isosceles. The height is 4 cm. The perimeter is 40 cm.",
+];
+const FITS = [
+  "Its base angles are 45 and 60 degrees.",
+  "The angles at the ends of the longer base are 45 and 60 degrees.",
+  "The angles at the two ends of the shorter base are 135 and 120 degrees.",
+  "Its base angles are 45 and 60 degrees. The height is 2.54 cm.",
+  "Both legs are 4 cm. One base angle is 60 degrees.",
+  "Both legs are 4 cm. One base angle is 120 degrees.",
+  "It has a right angle. The legs are 3 cm and 5 cm.",
+  "It has a right angle. The height is 3 cm. One leg is 5 cm.",
+  "It is isosceles. The perimeter is 24 cm.",
+  "It is isosceles. The area is 24 square cm.",
+];
+const WHOLE = [
   "An isosceles trapezoid has a shorter base of 6 cm, a longer base of 10 cm and a height of 4 cm. Find the area and perimeter.",
 ];
 describe("a trapezoid question is judged by what its text states", () => {
   it.each(OPEN)("refuses: %s", (statement) => expect(ask(statement)).toContain("trapezoid_side_missing"));
   it.each(SETTLED)("accepts: %s", (statement) => expect(ask(statement)).toEqual([]));
+  it.each(SENT_BACK)("sends back: %s", (statement) => expect(ask(statement)).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]));
+  it.each(WHOLE_SENT_BACK)("sends back: %s", (text) => expect(shapeFaultsInText(text).map((one) => one.code)).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]));
+  it.each(NUMBERS_NOT_GIVEN)("reads no measure in: %s", (statement) => expect(ask(statement)).toEqual(expect.arrayContaining(["trapezoid_height_missing", "trapezoid_side_missing"])));
+  it.each(DOES_NOT_FIT)("finds that it does not fit: %s", (statement) => expect(ask(statement)).toContain("trapezoid_cannot_exist"));
+  it.each(FITS)("accepts: %s", (statement) => expect(ask(statement)).toEqual([]));
   it.each(WHOLE)("accepts: %s", (text) => expect(shapeFaultsInText(text)).toEqual([]));
 });

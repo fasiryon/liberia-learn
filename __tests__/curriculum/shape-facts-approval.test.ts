@@ -48,6 +48,10 @@ const IN_WORDS = [
   ["one angle, which leaves the area open", "A trapezoid has bases 6 cm and 10 cm. An angle measures 60 degrees. Find the area.", false],
   ["a denied right angle", "A trapezoid has bases 6 cm and 10 cm. It has no right angles. One base angle is 60 degrees. Find the area and perimeter.", false],
   ["two legs without lengths", "A trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Both legs are unknown. Find the area and perimeter.", false],
+  ["a range of base angles", "A trapezoid has bases 6 cm and 10 cm. Its base angles are between 45 and 60 degrees. Find the area and perimeter.", false],
+  ["denied base angles", "A trapezoid has bases 6 cm and 10 cm. Its base angles are not 45 and 60 degrees. Find the area and perimeter.", false],
+  ["legs that do not fit the base angle", "A trapezoid has bases 6 cm and 10 cm. Both legs are 5 cm. One base angle is 60 degrees. Find the area and perimeter.", false],
+  ["two base angles", "A trapezoid has bases 6 cm and 10 cm. Its base angles are 45 and 60 degrees. Find the area and perimeter.", true],
   ["an isosceles trapezoid with one base angle", "An isosceles trapezoid has bases 6 cm and 10 cm. One base angle is 60 degrees. Find the area and perimeter.", true],
 ] as const;
 it.each(IN_WORDS)("%s: approval decides on its own merits", async (_name, studentPrompt, right) => {
