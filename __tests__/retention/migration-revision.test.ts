@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync("prisma/migrations/20261113_000001_dret_retention_schedule/migration.sql", "utf8");
+const sql = readFileSync("prisma/canonical/migrations/20261228_000001_dret_retention_schedule/migration.sql", "utf8");
 const schema = readFileSync("prisma/schema.prisma", "utf8");
 const fn = (name: string) => {
   const start = sql.indexOf(`CREATE FUNCTION "${name}"`);
@@ -94,6 +94,8 @@ describe("D-RET migration revision (founder REVISE 2026-11-15)", () => {
   it("founder gate-3 R2 finding 3: a class cannot move school, nor scheduled work class, while review records reference them", () => {
     expect(sql).toMatch(/CREATE TRIGGER "Class_retention_reparent_guard" BEFORE UPDATE OF "schoolId" ON "Class"/);
     expect(sql).toMatch(/CREATE TRIGGER "ScheduledWork_retention_reparent_guard" BEFORE UPDATE OF "classId" ON "ScheduledWork"/);
+    // Both run on ordinary saves by any role, so they look with the owner's rights and a fixed search path.
+    for (const name of ["retention_class_reparent_guard", "retention_work_reparent_guard"]) expect(fn(name), name).toContain("SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp");
   });
 
   it("validator R3 P2: indexes lead with classId and scheduledWorkId (re-parent guards and parent FK checks do not scan)", () => {

@@ -207,4 +207,28 @@ describe.skipIf(!admitted)("D-RET migration guards (native)", () => {
     expect(await state(`UPDATE "ScheduledWork" SET "classId"='${A2.cls}' WHERE id='${A.work}'`)).toBe("23514");
     expect(await state(`UPDATE "Class" SET name='renamed is fine' WHERE id='${A.cls}'`), "other class edits stay allowed").toBe("OK");
   });
+
+  it("a role without access to the review records can still save classes and scheduled lessons, and is still stopped from moving linked ones", async () => {
+    const it1 = insertItem(); await db.$executeRawUnsafe(it1.sql);
+    const role = `${p}-limited`, tables = ["Class", "ScheduledWork"];
+    await db.$executeRawUnsafe(`CREATE ROLE "${role}" NOLOGIN NOBYPASSRLS`);
+    try {
+      await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO "${role}"`);
+      for (const table of tables) {
+        await db.$executeRawUnsafe(`GRANT SELECT, UPDATE ON "${table}" TO "${role}"`);
+        await db.$executeRawUnsafe(`CREATE POLICY "${role}-${table}" ON "${table}" TO "${role}" USING (true)`);
+      }
+      const asLimited = (stmt: string) => db.$transaction(async (tx) => { await tx.$executeRawUnsafe(`SET LOCAL ROLE "${role}"`); return tx.$executeRawUnsafe(stmt); });
+      // More than five: PostgreSQL then plans the guard once for all later saves, and reads the review table's rights with it.
+      for (let save = 1; save <= 12; save += 1) {
+        expect(await asLimited(`UPDATE "Class" SET "schoolId"="schoolId" WHERE id='${A.cls}'`), `class save ${save}`).toBe(1);
+        expect(await asLimited(`UPDATE "ScheduledWork" SET "classId"="classId" WHERE id='${A.work}'`), `lesson save ${save}`).toBe(1);
+      }
+      await expect(asLimited(`UPDATE "Class" SET "schoolId"='${B.school}' WHERE id='${A.cls}'`)).rejects.toThrow(/retention_class_reparent_refused/);
+      await expect(asLimited(`UPDATE "ScheduledWork" SET "classId"='${A2.cls}' WHERE id='${A.work}'`)).rejects.toThrow(/retention_work_reparent_refused/);
+      await expect(asLimited('SELECT 1 FROM "RetentionScheduleItem"')).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.$executeRawUnsafe(`DROP OWNED BY "${role}"`); await db.$executeRawUnsafe(`DROP ROLE "${role}"`);
+    }
+  });
 });

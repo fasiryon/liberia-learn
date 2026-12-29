@@ -1,16 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Flag, MessageCircleQuestion } from "lucide-react";
+import { Flag } from "lucide-react";
 
 import { LessonQuizPanel } from "@/components/student/LessonQuizPanel";
 import { ProblemReveal } from "@/components/student/ProblemRevealSection";
 import { UnitSequenceSidebar } from "@/components/student/UnitSequenceSidebar";
-import { StudentLessonHelpPanel } from "@/components/student/StudentLessonHelpPanel";
 import LessonLabPanel from "@/components/labs/LessonLabPanel";
 import { PencilButtonFloat } from "@/components/ui/PencilButton";
 import { gradeToTutorBand } from "@/lib/ai/studentLessonSupport";
-import { tutorActionForQuestion, type TutorIdentity } from "@/lib/ai/tutor/contextContract";
 import { lessonDurationLabel, renderSimpleMarkdown, selectLessonBody } from "@/lib/lessons";
 import { LessonHero, LessonInlineImage, type HeroImageMetaLike, type InlineIllustrationLike } from "@/components/lesson/LessonImage";
 import { LessonFullscreenButton } from "@/components/lesson/LessonFullscreenButton";
@@ -128,14 +126,6 @@ type LessonResponse = {
     studentPrompt: string;
     workingSpace: string | null;
   }>;
-};
-
-type TutorMessage = {
-  role: "student" | "assistant";
-  text: string;
-  sources?: Array<{ id: string; title: string; sourceLabel: string | null }>;
-  context?: TutorIdentity;
-  generatedPractice?: boolean;
 };
 
 type SimulationValue = number | string | boolean | string[];
@@ -539,14 +529,9 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
-  const [helpPanelOpen, setHelpPanelOpen] = useState(false);
-  const tutorFocusRef = useRef<{ lessonId: string; question: string } | null>(null);
   const [openLabId, setOpenLabId] = useState<LabId | null>(null);
   const [toolkitOpen, setToolkitOpen] = useState(false);
   const [mode, setMode] = useState<LessonMode>("read");
-  const [tutorQuestion, setTutorQuestion] = useState("");
-  const [tutorMessages, setTutorMessages] = useState<TutorMessage[]>([]);
-  const [tutorLoading, setTutorLoading] = useState(false);
   const [handedIn, setHandedIn] = useState<"online" | "device" | null>(null);
   const [flagPanelOpen, setFlagPanelOpen] = useState(false);
   const [flagNote, setFlagNote] = useState("");
@@ -667,7 +652,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
 
   const exitTicketQuestions = useMemo(() => lesson?.deliveryProfile?.exitTicket?.questions ?? [], [lesson]);
   const look = mode === "video" || (mode === "slides" && (isHtml || !sequence.steps.length)) ? "read" : mode;
-  const aiTutorEnabled = process.env.NEXT_PUBLIC_ENABLE_AI_TUTOR !== "false";
   const lessonProgressKey = useMemo(() => `lesson_progress_${lessonId}`, [lessonId]);
   const availableLabs = useMemo(() => {
     if (!lesson) return [] as Array<{ labId: LabId; label: string }>;
@@ -805,58 +789,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
     };
   }, [lesson, persistLessonProgress]);
 
-  useEffect(() => {
-    tutorFocusRef.current = null;
-    setTutorMessages([]);
-    setTutorQuestion("");
-  }, [lesson?.id]);
-
-  async function submitTutorQuestion(questionOverride?: string) {
-    if (!lesson || tutorLoading) return;
-
-    const prompt = (questionOverride ?? tutorQuestion).trim();
-    if (!prompt) return;
-
-    const action = tutorActionForQuestion(prompt);
-    const priorFocus = tutorFocusRef.current?.lessonId === lesson.id ? tutorFocusRef.current.question : undefined;
-    if (action === "explain" || !priorFocus) tutorFocusRef.current = { lessonId: lesson.id, question: prompt };
-    setTutorMessages((current) => [...current, { role: "student", text: prompt }]);
-    setTutorQuestion("");
-    setTutorLoading(true);
-
-    try {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setTutorMessages((current) => [
-          ...current,
-          { role: "assistant", text: "Tutor help is unavailable offline. Reconnect to ask this question." },
-        ]);
-        return;
-      }
-
-      const response = await fetch("/api/student/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tutorContext: tutorMessages.filter((message) => message.role === "assistant" && message.context).at(-1)?.context ?? {
-            lessonId: lesson.id,
-            contentId: lesson.contentId,
-            ...(lesson.contentVersion ? { lessonVersion: lesson.contentVersion } : {}),
-          },
-          tutorAction: action,
-          ...(action !== "explain" && priorFocus ? { focusQuestion: priorFocus } : {}),
-          question: prompt,
-        }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error ?? "Tutor unavailable.");
-      setTutorMessages((current) => [...current, { role: "assistant", text: data.explanation ?? "No response available.", sources: data.sources, context: data.tutorContext, generatedPractice: tutorActionForQuestion(prompt) === "practice" && !data.hadFallback }]);
-    } catch (tutorError: any) {
-      setTutorMessages((current) => [...current, { role: "assistant", text: tutorError?.message ?? "Tutor unavailable right now." }]);
-    } finally {
-      setTutorLoading(false);
-    }
-  }
-
   async function submitLessonFlag() {
     if (!lesson || flagSubmitting) return;
     setFlagSubmitting(true);
@@ -937,11 +869,8 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }
 
   const subjectLabel = lesson.subject.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-  // During the final questions the pupil works alone: the tutor comes back once the answers are in.
-  const answering = (position.id === "hand-in" || questionIds.includes(position.id)) && questions.length > 0;
   const finished = lesson.status === "completed";
   const done = finished || handedIn !== null;
-  const tutorOpen = aiTutorEnabled && !(answering && !done);
   const minutes = Math.ceil(body.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 200);
   const flagControl = <>
           <button type="button" aria-expanded={flagPanelOpen} disabled={flagDone} onClick={() => setFlagPanelOpen((open) => !open)} className="ll3-btn w-full">
@@ -971,7 +900,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const support = <>
     <section aria-labelledby="assigned-help"><h2 id="assigned-help">Get help</h2>
       <div className="mt-2 grid gap-2">
-        {tutorOpen ? <button type="button" aria-label="Ask the tutor" aria-expanded={helpPanelOpen} onClick={() => setHelpPanelOpen(true)} className="ll3-btn w-full"><MessageCircleQuestion size={18} aria-hidden="true" /> Ask the tutor</button> : null}
         {availableLabs.map((lab) => (
           <button key={lab.labId} type="button" onClick={() => openLessonLab(lab.labId)} className="ll3-btn w-full">{lab.label}</button>
         ))}
@@ -1173,7 +1101,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
             grade={lesson.grade}
             gradeBand={gradeToTutorBand(lesson.grade) === "lower" ? "lower" : "upper"}
             lessonBody={lesson.body ?? ""}
-            onAiTutor={aiTutorEnabled ? () => setHelpPanelOpen(true) : undefined}
           />
     </div> },
   ];
@@ -1184,18 +1111,6 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       extra={finished ? <Chip tone="success">Completed</Chip> : undefined}
       progress={{ value: (Math.min(position.index + 1, steps.length - 1) / (steps.length - 1)) * 100, label: "Position in this lesson" }} />
     <LessonSteps steps={steps} position={position} support={support} tools={tools} finished={finished} stageLabels={questions.length ? undefined : { SHOW: "Finish" }} />
-      <StudentLessonHelpPanel
-        open={tutorOpen && helpPanelOpen}
-        onClose={() => setHelpPanelOpen(false)}
-        lessonTitle={lesson.title}
-        subject={lesson.subject}
-        grade={lesson.grade}
-        question={tutorQuestion}
-        onQuestionChange={setTutorQuestion}
-        onQuestionSubmit={submitTutorQuestion}
-        messages={tutorMessages}
-        loading={tutorLoading}
-      />
       <LessonLabPanel
         open={openLabId !== null}
         onClose={() => {

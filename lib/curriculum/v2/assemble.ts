@@ -11,10 +11,11 @@ import { findLabExperience } from "@/lib/learner-experience/labExperience";
 import { canonicalizeJson } from "@/lib/curriculum/provenance/hash";
 import type { AuthoringContext } from "./authoringContext";
 import { CURRICULUM_LESSON_V2_CONTRACT, type CandidateLessonV2, type CurriculumLessonV2, type ResolvedAssessmentHandoff, type ResolvedLabLink, type ReviewGap } from "./contract";
+import { TEACHING_BLOCK_REGISTRY_VERSION } from "@/lib/learner-experience/teaching/registry";
 import { deliverabilityGaps, sceneDeliverability, type LabRuntime, type SceneDeliverability } from "./deliverability";
 import { LabProposalError, resolveLabProposal } from "./labs";
 import { validateCandidateAgainstContext } from "./validate";
-import { scanCandidate } from "./parse";
+import { scanCandidate, type TeachingBlockValidation } from "./parse";
 
 export const CURRICULUM_V2_GENERATOR = Object.freeze({ name: "curriculum-v2-assembler", version: "1.0.0" });
 
@@ -41,9 +42,9 @@ export function lessonIdFor(context: AuthoringContext): string {
   return `cv2-${primary}`.slice(0, 120);
 }
 
-export function assembleCurriculumLessonV2(input: { candidate: CandidateLessonV2; context: AuthoringContext; generation: GenerationMetadata; version?: string }): AssemblyOutcome {
+export function assembleCurriculumLessonV2(input: { candidate: CandidateLessonV2; context: AuthoringContext; generation: GenerationMetadata; version?: string; validation?: TeachingBlockValidation }): AssemblyOutcome {
   const { candidate, context } = input;
-  const validation = validateCandidateAgainstContext(candidate, context);
+  const validation = validateCandidateAgainstContext(candidate, context, input.validation);
   const errors = [...validation.errors];
   const lessonId = lessonIdFor(context);
   const version = input.version ?? "0.1.0";
@@ -103,6 +104,7 @@ export function assembleCurriculumLessonV2(input: { candidate: CandidateLessonV2
     prerequisites: { conceptIds: context.prerequisiteConceptIds, assumptions: candidate.prerequisiteAssumptions },
     misconceptions: candidate.misconceptions,
     scenes: candidate.scenes,
+    ...(candidate.instruction ? { teachingVersions: { registryVersion: input.validation?.teachingRegistryVersion ?? TEACHING_BLOCK_REGISTRY_VERSION, instructionStandard: candidate.instruction.standard } } : {}),
     assessmentHandoffs,
     labLinks,
     provenance: {

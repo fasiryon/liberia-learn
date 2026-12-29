@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { submissionForPupil } from "@/lib/homework/reviewedScore";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
-import { LESSON_ANSWERS_MISSING, completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
+import { LESSON_ANSWERS_MISSING, LESSON_NOT_READY, completeScheduledLesson } from "@/lib/student/completeScheduledLesson";
 import { loadAuthorizedPracticalSessions, studentSessionSummary } from "@/lib/student/labEligibility";
 import { isLockedForStudent, labelStudentScore } from "@/lib/labs/labReview";
 import { logAudit } from "@/lib/audit";
@@ -510,7 +510,15 @@ export async function POST(req: NextRequest) {
             exitTicketAnswers: Array.isArray(payload?.exitTicketAnswers)
               ? payload.exitTicketAnswers as Parameters<typeof completeScheduledLesson>[0]["exitTicketAnswers"]
               : [],
+          }).catch((error) => {
+            if (error?.code === LESSON_NOT_READY) return null;
+            throw error;
           });
+          if (!completion) {
+            // Not done and no credit. The device keeps the work until a person settles it.
+            results.push({ opId: opKey, entity, scheduledWorkId, status: "conflict", clientState: payload, resolutionHint: LESSON_NOT_READY });
+            continue;
+          }
           synced++;
           await logLearningEvent({
             schoolId: user.schoolId ?? null,

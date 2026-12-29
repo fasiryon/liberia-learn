@@ -36,3 +36,13 @@ describe("a lesson with an impossible triangle", () => {
   });
 });
 it("is approved once the height is right", async () => { m.payload = lesson(4.8); await step(); expect(m.written).toHaveLength(1); });
+const IN_WORDS = [
+  ["a height to find from a given area", "A trapezoid has parallel sides 6 cm and 10 cm. Its area is 32 square cm. Find the height.", true],
+  ["a perimeter that cannot be found", "A trapezoid has bases 6 cm and 10 cm and height 4 cm. Find the area and perimeter.", false],
+  ["a second triangle that cannot exist", "A triangle has sides 3 cm, 4 cm and 5 cm. A second triangle has sides 1 cm, 2 cm and 4 cm.", false],
+] as const;
+it.each(IN_WORDS)("%s: approval decides on its own merits", async (_name, studentPrompt, right) => {
+  m.payload = { assessment: { problemSets: [{ studentPrompt }] } };
+  if (right) { await step(); expect(m.written).toHaveLength(1); }
+  else { await expect(step()).rejects.toMatchObject(REFUSED); expect(m.written).toEqual([]); }
+});

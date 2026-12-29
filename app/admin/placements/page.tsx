@@ -26,7 +26,7 @@ type Summary = {
   overrideRate: number;
   calibrationSignal: {
     label: string;
-    level: "green" | "amber" | "red";
+    level: "none" | "green" | "amber" | "red";
   };
 };
 
@@ -81,7 +81,9 @@ export default function AdminPlacementsPage() {
 
   const summary = data?.summary;
   const calibrationClass =
-    summary?.calibrationSignal.level === "green"
+    !summary || summary.calibrationSignal.level === "none"
+      ? "border-[var(--ll-border)] bg-[var(--ll-surface)] text-[var(--ll-text)]"
+      : summary?.calibrationSignal.level === "green"
       ? "border-green-500/30 bg-green-500/10 text-green-200"
       : summary?.calibrationSignal.level === "amber"
       ? "border-amber-500/30 bg-[var(--ll-yellow-soft)] text-[var(--ll-yellow)]"

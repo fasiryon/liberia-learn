@@ -108,8 +108,8 @@ describe("an assigned lesson", () => {
     expect(store.save.mock.calls.at(-1)?.[1].draft).toEqual({ version: "1", answers: { 2: "my private words" } });
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("my private words");
   });
-  it("closes the tutor while the final questions are open", async () => {
-    await assigned(); expect(button(/Ask the tutor/)).toBeTruthy(); await walk("question-1"); expect(button(/Ask the tutor/)).toBeUndefined();
+  it("offers no AI helper in an older-format lesson, before or during the final questions", async () => {
+    await assigned(); expect(button(/tutor/i)).toBeUndefined(); await walk("question-1"); expect(button(/tutor/i)).toBeUndefined();
   });
   it("finishes a lesson without questions, and says that it is not a mark", async () => {
     await assigned({ deliveryProfile: null }); await walk("hand-in"); expect(host.textContent).toContain("It is not a mark."); expect(host.textContent).not.toContain("Show what you know");

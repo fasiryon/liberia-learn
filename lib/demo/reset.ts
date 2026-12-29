@@ -46,6 +46,16 @@ export function validateDemoSchoolIds(schoolIds: string[]): string[] {
   return schoolIds.filter((schoolId) => !validSchoolIds.has(schoolId));
 }
 
+// Switching off practice leaves existing foreign keys in place. Check only
+// PostgreSQL metadata so a reset also works before the migration is installed.
+async function retentionInstalled(prisma: PrismaClient): Promise<boolean> {
+  const [row] = await prisma.$queryRaw<Array<{ installed: boolean }>>`
+    SELECT pg_catalog.to_regclass('"RetentionScheduleItem"') IS NOT NULL AS installed
+  `.catch(() => []);
+  if (typeof row?.installed !== "boolean") throw new Error("Cannot verify demo reset schema");
+  return row.installed;
+}
+
 export async function resetDemoSchools(params: {
   prisma: PrismaClient;
   schoolIds: string[];
@@ -53,6 +63,7 @@ export async function resetDemoSchools(params: {
   actorId: string;
 }): Promise<void> {
   const { prisma, schoolIds, actorId } = params;
+  const clearRetention = isDretEnabled() || await retentionInstalled(prisma);
 
   const demoStudents = await prisma.student.findMany({
     where: {
@@ -123,7 +134,7 @@ export async function resetDemoSchools(params: {
     // AuditLog is intentionally excluded — immutable by DB trigger (NR-9).
     // Audit records persist through demo resets by design.
     // Before the owner applies the migration, even a delete matching zero rows would fail.
-    ...(isDretEnabled() ? [
+    ...(clearRetention ? [
       // D-RET timed tasks reference ScheduledWork/Student/Class with RESTRICT, so clear them first. The database refuses
       // deleting retention items without an explicit basis (founder REVISE 2026-11-15): this synthetic reset declares
       // DEMO_RESET, transaction-local to this batch.

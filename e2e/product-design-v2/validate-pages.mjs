@@ -75,7 +75,7 @@ await page.goto(`${base}/student/help?help=off`); await page.getByText("The tuto
 assert.deepEqual(await page.locator("main a").evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/student/messages", "/student/offline-lessons", "/student/offline-status"]);
 await page.goto(`${base}/student/homework?homework=1`); await page.getByText("Not marked yet").waitFor(); await page.getByText("Teacher's mark: 0").waitFor();
 assert.equal(await page.locator("section[aria-labelledby=homework-todo] li").count(), 2);
-await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework yet.").waitFor();
+await page.goto(`${base}/student/homework?homework=none`); await page.getByText("No homework here yet.").waitFor();
 // One homework: write, hand in once, and the way back is the Homework page. Marked work cannot be changed.
 await page.goto(`${base}/student/homework/hw-write?h=1`); await page.getByLabel("Answer to question 1").fill("3/4"); await page.getByRole("button", { name: "Hand in" }).click();
 await page.getByText("Handed in", { exact: true }).waitFor(); assert.equal(await page.getByRole("button", { name: "Hand in" }).count(), 0); assert.equal(handedIn.length, 1); assert.deepEqual(handedIn[0].answers, ["3/4", ""]);

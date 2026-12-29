@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-administrator; rationale=lists the notices sent to people of the caller's own school, without technical errors or account ids
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -23,8 +24,16 @@ export async function GET() {
       take: 100,
     });
 
-    return NextResponse.json({ logs });
+    // Technical errors and account ids stay on the server; the page gets plain words.
+    return NextResponse.json({
+      logs: logs.map((log) => ({
+        ...log,
+        recipient: /^\+?[\d\s()-]{6,}$|@/.test(log.recipient) ? log.recipient : null,
+        error: log.error ? "Not sent" : null,
+      })),
+    });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: err?.status || 500 });
+    const status = err?.status || 500;
+    return NextResponse.json({ error: status < 500 ? err.message : "Could not load the notices" }, { status });
   }
 }

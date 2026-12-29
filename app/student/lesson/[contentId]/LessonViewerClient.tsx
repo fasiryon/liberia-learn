@@ -26,7 +26,6 @@ import { FocusedHeader } from "@/components/experience/FocusedLearning";
 import { SubjectPicture } from "@/components/student/SubjectPicture";
 import { LessonSteps, useLessonPosition, type LessonStep } from "@/components/experience/LessonSteps";
 import { LessonNotes, MomentText, MomentView, SlideScreen } from "@/components/experience/LessonMoment";
-import { AskTutorButton } from "@/components/experience/AskTutorButton";
 import { StateNotice } from "@/components/experience/StateNotice";
 import { Chip } from "@/components/experience/Frame";
 
@@ -255,7 +254,6 @@ function LibraryLesson({ contentId, metadata, payload, audio, servedFromCache, c
   const support = <>
     <section aria-labelledby="support-help"><h2 id="support-help">Get help</h2>
       <div className="mt-2 grid gap-2">
-        <AskTutorButton />
         {relatedLab && <a href={`/student/labs/${relatedLab.labId}`} className="ll3-btn w-full">{relatedLab.label}</a>}
         <a href="/student/discussion" className="ll3-btn w-full">Talk about it with your class</a>
       </div>

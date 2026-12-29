@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
-import { isExamSystemEnabled, isRagTutorEnabled, isTrainingCenterEnabled } from "@/lib/serverFlags";
+import { isExamSystemEnabled, isTrainingCenterEnabled } from "@/lib/serverFlags";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 import { LegalFooter } from "@/components/LegalFooter";
 import { AdminTourMount } from "@/components/tours/TourMount";
 import { getOptionalUser } from "@/lib/auth";
@@ -34,7 +35,7 @@ export default async function AdminLayout({
   const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
   const off = [
     ...(isExamSystemEnabled() ? [] : ["/admin/exams"]),
-    ...(isRagTutorEnabled() ? [] : ["/admin/rag"]),
+    ...((await isAiHelperOpen()) ? [] : ["/admin/rag"]),
     ...(isTrainingCenterEnabled() ? [] : ["/admin/training/adoption"]),
   ];
 

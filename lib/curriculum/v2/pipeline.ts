@@ -224,6 +224,7 @@ export async function generateCurriculumLessonV2(input: GenerationOptions & ({ c
     const outcome = assembleCurriculumLessonV2({
       candidate,
       context: input.context,
+      validation: input.validation,
       generation: { origin: "AI_GENERATED", promptKey: prompt.archive.key, promptVersion: prompt.archive.version, promptHash: prompt.hash, model: result.model, generatedAt: (input.now?.() ?? new Date()).toISOString() },
     });
     return outcome.status === "REJECTED" ? { ...outcome, retryCodes: lessonRetryCodes(outcome.errors, candidate.scenes.map((scene) => scene.id)) } : outcome;

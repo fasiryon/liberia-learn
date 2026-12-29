@@ -166,6 +166,12 @@ export type Scene = Readonly<{
   teaching?: LessonSceneTeaching;
 }>;
 
+/**
+ * The teaching-block registry and instruction standard a lesson was made under. Its blocks are checked by exactly these.
+ * Absent on a lesson stored before the versions were kept, and on one made with the first registry: that one applies.
+ */
+export type LessonTeachingVersions = Readonly<{ registryVersion: string; instructionStandard: string }>;
+
 export type LessonExperience = Readonly<{
   contractVersion: typeof LESSON_EXPERIENCE_CONTRACT_VERSION;
   id: string;
@@ -186,6 +192,7 @@ export type LessonExperience = Readonly<{
   objectives: readonly ExperienceObjective[];
   scenes: readonly Scene[];
   offline: Readonly<{ packageable: boolean; requiredAssets: readonly string[] }>;
+  teachingVersions?: LessonTeachingVersions;
 }>;
 
 /** Where the scenes being played came from (the slide/scene migration hierarchy). */

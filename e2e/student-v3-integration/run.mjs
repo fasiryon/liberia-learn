@@ -74,17 +74,9 @@ for (const width of [390,768,1440,1920]) {
   await check('lesson-read',width); await axe('lesson-read',width);
   await page.getByRole('group',{name:'How to use this lesson'}).getByRole('button',{name:'Slides',exact:true}).click();
   await page.locator('[data-legacy-slides]').waitFor(); await check('lesson-slides',width);
-  // Below 1280 px the tutor button is inside the Lesson tools drawer.
-  const tools=page.getByRole('button',{name:'Lesson tools'}); if(await tools.isVisible()) await tools.click();
-  await page.getByRole('button',{name:/Ask the AI tutor about this lesson/}).filter({visible:true}).first().click();
-  await page.getByRole('region',{name:'AI assistant',exact:true}).waitFor();
-  assert.equal(await page.locator('textarea[aria-label="Your question"]').count(),1,'one tutor');
-  await page.getByRole('textbox',{name:'Your question'}).fill('Explain the value of the digit.');
-  await page.getByRole('button',{name:'Ask Assistant',exact:true}).click();
-  await page.getByText('Synthetic grounded-response fixture.').waitFor();
-  assert.equal(tutorRequests.at(-1)?.tutorContext?.contentId,legacy.LEGACY_CONTENT_ID,'lesson context preserved');
-  await screenshot(`lesson-tutor-${width}`); await page.getByRole('textbox',{name:'Your question'}).focus(); await page.keyboard.press('Escape');
-  await page.getByRole('region',{name:'AI assistant',exact:true}).waitFor({state:'detached'});
+  // An older-format lesson has no AI help: no button, and no box beside it.
+  assert.equal(await page.getByRole('button',{name:/Ask the AI tutor/}).count(),0,'no tutor button on an older-format lesson');
+  assert.equal(await page.locator('[data-assistant-presentation]').count(),0,'no assistant box beside an older-format lesson');
   await page.getByRole('link',{name:'Back to Learn',exact:true}).click(); await openNav('Home');
   await openTutor(); await check('help',width,true); await axe('help',width);
   await openNav('Home'); await page.getByRole('heading',{name:/Good|Today|Hello|Your day/i}).first().waitFor(); await openTutor();
@@ -101,7 +93,7 @@ for (const width of [390,768,1440,1920]) {
   assert(await page.getByText('Offline reopening is not supported',{exact:false}).isVisible());
   await page.reload({waitUntil:'domcontentloaded'}); await page.getByRole('combobox',{name:'Layout'}).waitFor(); assert.equal(await page.getByRole('combobox',{name:'Layout'}).inputValue(),'single');
   await openNav('Labs'); await check('labs',width,true); await axe('labs',width); await openNav('Progress'); await page.waitForTimeout(300); await check('progress',width,true); await axe('progress',width); await openNav('Home');
-  results.push({width,flow:'Today > Learn > Lesson Read/Slides > contextual Tutor > Today; Today > Help > Learn > Textbooks > Reader; Labs > Progress > Today',status:'pass'});
+  results.push({width,flow:'Today > Learn > Lesson Read/Slides, no tutor > Today; Today > Help > Learn > Textbooks > Reader; Labs > Progress > Today',status:'pass'});
 }
 assert.deepEqual(writes.filter(p=>!['/api/rag/query','/api/track'].includes(p)),[], 'no completion/evidence/mastery writes');
 assert.deepEqual(errors,[]);

@@ -4,6 +4,7 @@ import { resolveMasteryStrandForLesson } from "@/lib/mastery/resolveStrand";
 import { logAudit } from "@/lib/audit";
 import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
+import { lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { checkAndAwardCertificate } from "@/lib/certificates/autoAwardCertificate";
 import { resolveActionsOnLessonComplete } from "@/lib/intelligence/actionEngine";
 import { notifyLessonCompletion } from "@/lib/lesson-notifications";
@@ -38,6 +39,9 @@ const PROGRESS_SELECT = {
 /** Claim-once markers on StudentProgress, one per consequential side effect. */
 type CompletionEffect = "masteryEffectAt" | "progressionEffectAt" | "streakEffectAt" | "guardianNotifiedAt";
 
+/** Set on the refusal, so a caller can keep the pupil's work for a person to settle. */
+export const LESSON_NOT_READY = "lesson_not_ready_for_students";
+
 type CompleteLessonInput = {
   user: SessionUserLike;
   scheduledWorkId: string;
@@ -70,6 +74,7 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
           subject: true,
           title: true,
           payload: true,
+          publishedAt: true,
           deliveryProfile: true,
           moeAlignments: true,
           waecSyllabusTopics: true,
@@ -145,6 +150,11 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
   let progress = await loadProgress();
   let firstCompletion = false;
   if (!progress?.completedAt) {
+    // A lesson pupils cannot open is never counted as done, online or sent later. Nothing on the server records which
+    // version a pupil was given, so a publication date is no proof. A completion recorded earlier always stays.
+    if (lessonRefusalReason(content.payload)) {
+      throw Object.assign(new Error("This lesson isn't ready for students yet"), { status: 409, code: LESSON_NOT_READY });
+    }
     if (handedInNothing(exitTicketQuestions, normalizedAnswers)) {
       throw Object.assign(new Error("Answer the questions before you hand in this lesson."), { status: 422, code: LESSON_ANSWERS_MISSING });
     }

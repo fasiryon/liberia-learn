@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import GroundedQueryConsole from "@/components/rag/GroundedQueryConsole";
 import { requireUser } from "@/lib/auth";
-import { isRagTutorEnabled } from "@/lib/serverFlags";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 
 export default async function AdminRagPage() {
   const user = await requireUser();
 
-  if (!isRagTutorEnabled()) {
+  if (!(await isAiHelperOpen())) {
     notFound();
   }
 

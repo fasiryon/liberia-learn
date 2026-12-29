@@ -26,6 +26,7 @@ cleanEnv("DATABASE_URL");
 import { prisma } from "@/lib/db";
 import { selectLessonBody } from "@/lib/lessons";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
+import { isAiLimitError } from "@/lib/ai/directSpend";
 import { estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
 import { generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 
@@ -153,8 +154,9 @@ async function main() {
             voice: "elevenlabs-rachel",
           },
         },
-        data: { status: "FAILED" },
+        data: { status: isAiLimitError(err) ? "PENDING" : "FAILED" },
       }).catch(() => {});
+      if (isAiLimitError(err)) break; // Every later lesson would be stopped too.
     }
 
     // 500ms delay between requests to respect rate limits

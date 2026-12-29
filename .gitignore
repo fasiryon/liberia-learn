@@ -154,3 +154,6 @@ scripts/finetune/data/
 
 # Content Factory live runs: lesson drafts, protected quiz forms, answer keys and spend ledgers stay local
 /artifacts/factory-live/
+
+# MergeOps local run records (name local folders)
+/artifacts/mergeops/

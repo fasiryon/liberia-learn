@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
 import { LessonEditor } from "@/components/editor/LessonEditor";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 type TeacherClass = { id: string; name: string; subject: string };
 type TeacherLesson = { id: string; contentId: string; title: string | null };
@@ -25,9 +27,9 @@ export default function CustomAssignmentCreatePage() {
 
   useEffect(() => {
     fetch("/api/teacher/dashboard")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
       .then((data) => setClasses(data.classes ?? []))
-      .catch(() => null);
+      .catch(() => setError("Your classes could not be loaded. Refresh the page to try again."));
 
     fetch("/api/teacher/lessons/mine")
       .then((r) => r.json())
@@ -73,122 +75,33 @@ export default function CustomAssignmentCreatePage() {
   }
 
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] px-4 py-8 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div>
-          <Link href="/teacher/assignments" className="text-sm text-[var(--ll-yellow)]">
-            Back to assignments
-          </Link>
-          <h1 className="mt-2 text-2xl font-bold">Create Custom Assignment</h1>
-          <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-            Custom assignments go live immediately — no admin review required.
-          </p>
+    <div className="home">
+      <header className="home-top"><div><h1>Write your own assignment</h1><p>Your students can see it as soon as you create it.</p></div></header>
+      <form onSubmit={handleSubmit} className="home-panel staff-narrow">
+        <div className="staff-form">
+          <label className="staff-field">Class
+            <select required value={form.classId} onChange={(e) => setForm((f) => ({ ...f, classId: e.target.value }))}>
+              <option value="">Select class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="staff-field">Title<input required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="e.g. Chapter 4 Review" /></label>
+          <div className="staff-field"><span>Instructions</span><LessonEditor onChange={setInstructions} placeholder="Write assignment instructions here..." /></div>
+          <label className="staff-field staff-mark">Points<input type="number" min={1} max={1000} value={form.points} onChange={(e) => setForm((f) => ({ ...f, points: Number(e.target.value) }))} /></label>
+          <label className="staff-field">Due date<input type="date" value={form.dueAt} onChange={(e) => setForm((f) => ({ ...f, dueAt: e.target.value }))} /></label>
+          {lessons.length > 0 && <label className="staff-field">Attach to lesson (optional)
+            <select value={form.contentId} onChange={(e) => setForm((f) => ({ ...f, contentId: e.target.value }))}>
+              <option value="">No lesson</option>
+              {lessons.map((l) => <option key={l.contentId} value={l.contentId}>{l.title ?? l.contentId}</option>)}
+            </select>
+          </label>}
+          {error && <div className="home-unsent" data-problem role="alert"><p>{error}</p></div>}
+          <div className="staff-buttons">
+            <InteractiveButton primary type="submit" disabled={saving || !form.title.trim() || !form.classId}>{saving ? "Creating..." : "Create Assignment"}</InteractiveButton>
+            <InteractiveButton href="/teacher/assignments">Cancel</InteractiveButton>
+          </div>
         </div>
-
-        {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-5 space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <label className="block text-xs text-[var(--ll-text-muted)]">Title *</label>
-                <input
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                  placeholder="e.g. Chapter 4 Review"
-                  className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Class *</label>
-                <select
-                  required
-                  value={form.classId}
-                  onChange={(e) => setForm((f) => ({ ...f, classId: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                >
-                  <option value="">Select class</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Due date</label>
-                <input
-                  type="date"
-                  value={form.dueAt}
-                  onChange={(e) => setForm((f) => ({ ...f, dueAt: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--ll-text-muted)]">Max score</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={form.points}
-                  onChange={(e) => setForm((f) => ({ ...f, points: Number(e.target.value) }))}
-                  className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm md:w-32"
-                />
-              </div>
-
-              {lessons.length > 0 && (
-                <div>
-                  <label className="block text-xs text-[var(--ll-text-muted)]">Attach to lesson (optional)</label>
-                  <select
-                    value={form.contentId}
-                    onChange={(e) => setForm((f) => ({ ...f, contentId: e.target.value }))}
-                    className="mt-1 w-full rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm"
-                  >
-                    <option value="">No lesson</option>
-                    {lessons.map((l) => (
-                      <option key={l.contentId} value={l.contentId}>
-                        {l.title ?? l.contentId}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs text-[var(--ll-text-muted)]">Instructions</label>
-              <div className="mt-1">
-                <LessonEditor
-                  onChange={setInstructions}
-                  placeholder="Write assignment instructions here..."
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={saving || !form.title.trim() || !form.classId}
-              className="rounded-xl bg-[var(--ll-yellow-soft)] px-5 py-3 text-sm font-semibold text-[var(--ll-text-faint)] disabled:opacity-50"
-            >
-              {saving ? "Creating..." : "Create Assignment"}
-            </button>
-            <Link
-              href="/teacher/assignments"
-              className="rounded-xl border border-[var(--ll-border)] px-5 py-3 text-sm"
-            >
-              Cancel
-            </Link>
-          </div>
-        </form>
-      </div>
-    </main>
+      </form>
+    </div>
   );
 }

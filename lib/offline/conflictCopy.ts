@@ -5,6 +5,7 @@
  */
 const COPY: Record<string, string> = {
   // SEC-R02: a student device cannot create or replace official attendance.
+  lesson_not_ready_for_students: "This lesson isn't ready for students right now. Your work is still on this device. Please tell your teacher.",
   attendance_requires_teacher_review: "Your teacher records attendance. Your device kept this note, and it will not be sent again.",
   // AT-LAB-STUDENT-SCORE: a submitted or teacher-reviewed lab cannot be changed from the student side.
   completed_lab_session_requires_review: "This lab is already submitted. Your teacher reviews it now.",

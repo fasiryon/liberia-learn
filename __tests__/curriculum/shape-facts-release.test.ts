@@ -19,3 +19,13 @@ describe("a release of a curriculum version", () => {
     expect(tx.curriculumContent.findMany).not.toHaveBeenCalled();
   });
 });
+const IN_WORDS = [
+  ["a height to find from a given area", "A trapezoid has parallel sides 6 cm and 10 cm. Its area is 32 square cm. Find the height.", true],
+  ["a perimeter that cannot be found", "A trapezoid has bases 6 cm and 10 cm and height 4 cm. Find the area and perimeter.", false],
+  ["a second triangle that cannot exist", "A triangle has sides 3 cm, 4 cm and 5 cm. A second triangle has sides 1 cm, 2 cm and 4 cm.", false],
+] as const;
+it.each(IN_WORDS)("%s: a release decides on its own merits", async (_name, text, right) => {
+  const tx = store([lesson(4.8), { payload: { text } }]), done = release(tx as any, where, { versionId: "v", status: "published" });
+  if (right) expect(await done).toEqual({ count: 2 });
+  else { await expect(done).rejects.toMatchObject({ status: 422, code: "lesson_shape_faults" }); expect(tx.curriculumContent.updateMany).not.toHaveBeenCalled(); }
+});

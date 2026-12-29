@@ -17,7 +17,7 @@ export function HomeworkList({ homework }: { homework: readonly StudentHomework[
   return <main className="home" aria-labelledby="homework-heading">
     <header className="home-top"><h1 id="homework-heading" data-tour="homework-list">Homework</h1><InteractiveButton href="/student/assignments">Assignments</InteractiveButton></header>
     <section aria-labelledby="homework-todo"><h2 id="homework-todo">To do</h2>
-      {todo.length === 0 ? <div className="home-panel mt-3"><p>{homework.length === 0 ? "No homework yet." : "Nothing to do. You handed everything in."}</p></div> : <ul className="pages-list mt-3">{todo.map(row)}</ul>}</section>
+      {todo.length === 0 ? <div className="home-panel mt-3"><p>{homework.length === 0 ? "No homework here yet. Your teacher may also give you work under Assignments." : "Nothing to do. You handed everything in."}</p></div> : <ul className="pages-list mt-3">{todo.map(row)}</ul>}</section>
     {sent.length > 0 && <section className="mt-7" aria-labelledby="homework-sent"><h2 id="homework-sent">Handed in</h2><ul className="pages-list mt-3">{sent.map(row)}</ul></section>}
   </main>;
 }

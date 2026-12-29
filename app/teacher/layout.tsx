@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { TeacherShell } from "@/app/teacher/TeacherShell";
 import GlobalAssistantMount from "@/components/rag/GlobalAssistantMount";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 import { getOptionalUser } from "@/lib/auth";
 import { enforceAdmittedSession } from "@/lib/auth/admittedSession";
 import { prisma } from "@/lib/db";
@@ -9,7 +10,7 @@ import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { TeacherTourMount } from "@/components/tours/TourMount";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
-import { isExamSystemEnabled, isRagTutorEnabled, isTrainingCenterEnabled, isTeacherIntelligenceDashboardEnabled } from "@/lib/serverFlags";
+import { isExamSystemEnabled, isTrainingCenterEnabled, isTeacherIntelligenceDashboardEnabled } from "@/lib/serverFlags";
 
 /**
  * Teacher layout — server component.
@@ -55,7 +56,7 @@ export default async function TeacherLayout({
   const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
   const off = [
     ...(isExamSystemEnabled() ? [] : ["/teacher/exams"]),
-    ...(isRagTutorEnabled() ? [] : ["/teacher/rag"]),
+    ...((await isAiHelperOpen()) ? [] : ["/teacher/rag"]),
     ...(isTrainingCenterEnabled() ? [] : ["/teacher/training", "/teacher/training/completion-record"]),
     ...(isTeacherIntelligenceDashboardEnabled() ? [] : ["/teacher/intelligence"]),
   ];

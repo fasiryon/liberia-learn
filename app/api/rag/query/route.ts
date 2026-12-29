@@ -11,7 +11,7 @@ import { getAssistantRoleConfig, resolveAllowedMode } from "@/lib/ai/rag/assista
 import { resolveAssistantAudienceScope } from "@/lib/ai/rag/audienceScope";
 import { requireUser } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { isRagTutorEnabled } from "@/lib/serverFlags";
+import { isAiHelperOpen } from "@/lib/ai/helperOpen";
 import type {
   RetrievalContext,
   RetrievalContextMode,
@@ -85,11 +85,15 @@ export async function POST(req: NextRequest) {
   const traceId = randomUUID();
 
   try {
-    if (!isRagTutorEnabled()) {
+    if (!(await isAiHelperOpen())) {
       return NextResponse.json({ error: "rag_disabled" }, { status: 404 });
     }
 
     const user = await requireUser();
+    // Families have no helper: the page does not offer it, and nothing is searched, answered or counted for them here.
+    if (user.role === "GUARDIAN") {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
     const rateLimit = await checkAiRateLimit({
       userId: user.id,
       role: user.role,
@@ -169,7 +173,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await logAudit({
+    const recorded = await logAudit({
       userId: user.id,
       action: "ai.rag.query.requested",
       resourceType: "rag_query",
@@ -194,6 +198,8 @@ export async function POST(req: NextRequest) {
         fallbackReason: result.fallbackReason,
       },
     });
+    // Work with help that nobody recorded would later read as work done alone, so no record means no answer.
+    if (user.role === "STUDENT" && !recorded) return NextResponse.json({ error: "The AI helper is not available right now. Please try again later." }, { status: 503 });
     return NextResponse.json(result, { headers: getRateLimitHeaders(rateLimit) });
   } catch (error: any) {
     return NextResponse.json(

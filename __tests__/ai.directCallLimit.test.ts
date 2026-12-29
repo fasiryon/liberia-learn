@@ -1,7 +1,7 @@
 /** Paid calls that do not go through routedCompletion: each has a limit check before it and one record after it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), embed: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
+const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), embed: vi.fn(), film: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
 vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: h.check }));
 vi.mock("@/lib/ai/interactionLog", async (original) => ({ ...(await original<object>()), logAIInteraction: h.log }));
 vi.mock("@/lib/db", () => ({ prisma: { lessonAudio: h.audio } }));
@@ -11,6 +11,11 @@ vi.mock("@/lib/canva/config", () => ({ CANVA_MCP_URL: "https://canva.test", hasA
 vi.mock("@/lib/canva/canvaOAuth", () => ({ resolveCanvaMcpAuthorizationToken: async () => null }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: async () => "https://x/a.mp3" }));
 vi.mock("@/lib/queue", () => ({ JobType: {}, enqueueJob: vi.fn(), isQueueConfigured: () => false }));
+vi.mock("@higgsfield/client/v2", () => ({ higgsfield: { subscribe: h.film }, config: vi.fn() }));
+vi.mock("@/lib/assets/generationTelemetry", () => ({ logAssetGenerationTelemetry: vi.fn() }));
+import { NotEnoughCreditsError } from "@higgsfield/client";
+import { generateHiggsfieldPromoVideo } from "@/lib/certifications/generateCertificationAssets";
+import { generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 import { generateCanvaAsset } from "@/lib/canva/canvaMcp";
 import { embedTextForCacheScope } from "@/lib/ai/rag/embeddingService";
 import { retrieveRelevantChunks } from "@/lib/ai/rag/retrievalService";
@@ -99,5 +104,42 @@ describe("narration", () => {
     stopped(); h.audio.findMany.mockResolvedValue([waiting, { ...waiting, id: "a-2" }]); h.audio.updateMany.mockResolvedValue({ count: 1 }); h.audio.update.mockResolvedValue({});
     expect(await processPendingLessonAudio(2)).toEqual([expect.objectContaining({ status: "PENDING" })]); expect(h.audio.update.mock.calls).toEqual([[{ where: { id: "a-1" }, data: { status: "PENDING" } }]]);
     h.audio.update.mockReset().mockResolvedValue({}); h.audio.findUnique.mockResolvedValueOnce(waiting); await processAudioJob("a-1"); expect(h.audio.update.mock.calls.at(-1)).toEqual([{ where: { id: "a-1" }, data: { status: "PENDING" } }]);
+  });
+});
+
+describe("the teacher's narration button", () => {
+  const text = Array.from({ length: 200 }, (_, i) => `The market in town number ${i} was busy that morning.`).join(" ");
+  const make = () => generateElevenLabsLessonAudio({ lessonId: "l-1", contentVersion: "1", grade: 5, subject: "ENGLISH", text, schoolId: "s-1", userId: "t-1" });
+  const web = (answer: () => unknown) => { const mock = vi.fn(async () => answer()); vi.stubGlobal("fetch", mock); return mock; };
+  beforeEach(() => vi.stubEnv("ELEVENLABS_API_KEY", "synthetic"));
+  it("asks nothing when the limit is reached", async () => {
+    stopped(); const fetchMock = web(() => new Response("mp3")); await expect(make()).rejects.toMatchObject({ code: "ai_limit_reached", status: 429 });
+    expect(h.check).toHaveBeenCalledWith("curriculum", "s-1"); expect(fetchMock).not.toHaveBeenCalled(); expect(h.log).not.toHaveBeenCalled();
+  });
+  it("records each part once, under the teacher's school", async () => {
+    const fetchMock = web(() => new Response("mp3")); const { audioParts } = await make(); expect(audioParts.length).toBeGreaterThan(1); expect(fetchMock).toHaveBeenCalledTimes(audioParts.length);
+    expect(rows()).toHaveLength(audioParts.length); expect(rows()[0]).toMatchObject({ schoolId: "s-1", userId: "t-1", provider: "elevenlabs", model: "eleven_turbo_v2", lessonId: "l-1" });
+    expect(paid()).toBeCloseTo(audioParts.reduce((sum, part) => sum + part.charLength, 0) * 0.04 / 1000, 5);
+  });
+  it.each([
+    ["the vendor refused", () => new Response("quota", { status: 429 }), 0], ["the vendor failed", () => new Response("oops", { status: 500 }), 1],
+    ["the connection broke", () => { throw new Error("reset"); }, 1], ["the audio was cut off", () => ({ ok: true, arrayBuffer: async () => { throw new Error("reset"); } }), 1],
+  ])("counts a failed part only when it may be charged: %s", async (_what, answer, count) => { web(answer); await expect(make()).rejects.toThrow(/ElevenLabs/); expect(rows()).toHaveLength(count); });
+});
+
+describe("the certification film", () => {
+  const make = () => generateHiggsfieldPromoVideo({ title: "Exam", subject: "MATH", grade: 9, schoolId: "s-1", actorUserId: "a-1" });
+  beforeEach(() => vi.stubEnv("HIGGSFIELD_CREDENTIALS", "id:secret"));
+  it("asks nothing when the limit is reached", async () => {
+    stopped(); await expect(make()).rejects.toMatchObject({ code: "ai_limit_reached" }); expect(h.check).toHaveBeenCalledWith("curriculum", "s-1"); expect(h.film).not.toHaveBeenCalled(); expect(h.log).not.toHaveBeenCalled();
+  });
+  it("records a film once, as a high estimate", async () => {
+    h.film.mockResolvedValue({ video: { url: "https://x/v.mp4" } }); expect(await make()).toEqual({ videoUrl: "https://x/v.mp4" });
+    expect(rows()).toHaveLength(1); expect(rows()[0]).toMatchObject({ provider: "higgsfield", schoolId: "s-1", userId: "a-1", estimatedCostUSD: 2, metadata: { priceBasis: "high_estimate" } });
+  });
+  it("records a reply without a film", async () => { h.film.mockResolvedValue({ status: "failed" }); await expect(make()).rejects.toThrow("Higgsfield URL not returned"); expect(rows()).toHaveLength(1); });
+  it("records a broken connection, but not a refusal", async () => {
+    h.film.mockRejectedValueOnce(new NotEnoughCreditsError()); await expect(make()).rejects.toThrow(); expect(rows()).toHaveLength(0);
+    h.film.mockRejectedValueOnce(new Error("timeout")); await expect(make()).rejects.toThrow("timeout"); expect(rows()).toHaveLength(1);
   });
 });

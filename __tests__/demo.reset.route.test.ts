@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mockRequireUser = vi.hoisted(() => vi.fn());
 const mockStudentFindMany = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
+const mockRetentionSchema = vi.hoisted(() => vi.fn());
 const mockDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 const mockRetentionDeleteMany = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 const mockSeedNationalDemo = vi.hoisted(() => vi.fn());
@@ -13,6 +14,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $queryRaw: mockRetentionSchema,
     // The reset batch declares the D-RET delete basis (founder REVISE 2026-11-15); harness stub only.
     $executeRaw: vi.fn(() => ({ mocked: true })),
     student: {
@@ -52,6 +54,7 @@ describe("POST /api/demo/reset", () => {
     ]);
     mockRequireUser.mockResolvedValue({ id: "platform-admin-1", isPlatformAdmin: true });
     mockTransaction.mockResolvedValue(undefined);
+    mockRetentionSchema.mockResolvedValue([{ installed: false }]);
     mockSeedNationalDemo.mockResolvedValue(undefined);
   });
 
@@ -112,10 +115,12 @@ describe("POST /api/demo/reset", () => {
     );
     const { prisma } = await import("@/lib/db");
     if (flag === "true") {
+      expect(mockRetentionSchema).not.toHaveBeenCalled();
       expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(prisma.auditLog.createMany).toHaveBeenCalledTimes(1);
     } else {
+      expect(mockRetentionSchema).toHaveBeenCalledOnce();
       expect(mockRetentionDeleteMany).not.toHaveBeenCalled();
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
       expect(prisma.auditLog.createMany).not.toHaveBeenCalled();
@@ -132,6 +137,34 @@ describe("POST /api/demo/reset", () => {
     expect(payload.message).toBe("Demo data reset");
     expect(typeof payload.resetAt).toBe("string");
   }, 15_000);
+
+  it("cleans up existing demo retention records after the feature is switched off", async () => {
+    vi.stubEnv("DRET_ENABLED", "false");
+    mockRetentionSchema.mockResolvedValue([{ installed: true }]);
+    const { POST } = await import("@/app/api/demo/reset/route");
+    const response = await POST(new Request("http://localhost/api/demo/reset", { method: "POST" }));
+    expect(response.status).toBe(200);
+    expect(mockRetentionDeleteMany).toHaveBeenCalledWith({ where: { schoolId: { in: ["school-cha", "school-mcs"] } } });
+    const { prisma } = await import("@/lib/db");
+    expect(prisma.auditLog.createMany).toHaveBeenCalledWith({
+      data: ["school-cha", "school-mcs"].map(schoolId => expect.objectContaining({
+        schoolId, userId: "platform-admin-1", action: "demo.reset.retention",
+      })),
+    });
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockSeedNationalDemo).toHaveBeenCalledOnce();
+  });
+
+  it("does not reset or reseed when the retention schema check fails", async () => {
+    vi.stubEnv("DRET_ENABLED", "false");
+    mockRetentionSchema.mockRejectedValueOnce(new Error("schema lookup failed"));
+    const { POST } = await import("@/app/api/demo/reset/route");
+    const response = await POST(new Request("http://localhost/api/demo/reset", { method: "POST" }));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Cannot verify demo reset schema" });
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockSeedNationalDemo).not.toHaveBeenCalled();
+  });
 
   it("allows protected production reset when explicitly enabled", async () => {
     Object.assign(process.env, {
