@@ -11,6 +11,7 @@ import { validateControls } from "./controls";
 import { validateSemanticCues } from "./semanticCues";
 import { validateCamera } from "./camera";
 import { validateEmitters } from "./emitters";
+import { placedPartValid } from "./placedPartValid";
 import { buildRenderList, type RenderItem } from "./renderList";
 
 /**
@@ -100,7 +101,7 @@ export function validateHighFidelityDefinition(definition: InteractiveLabDefinit
     // Only the named quantities are passed, so a part that needs another one shows up here and not on screen.
     for (const [id, part] of Object.entries(spec.stateMotion.place(Object.fromEntries(spec.stateMotion.quantityIds.map((key) => [key, quantities[key]]))))) {
       if (!known(id)) errors.push(`state_motion_component_unknown:${id}`);
-      if ([part.position, part.rotation, part.scale].some((vector) => vector?.some((v) => !Number.isFinite(v)))) errors.push(`state_motion_invalid:${id}`);
+      if (!placedPartValid(part)) errors.push(`state_motion_invalid:${id}`);
     }
   }
   const pulsing = new Set<string>();

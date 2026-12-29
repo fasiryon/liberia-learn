@@ -94,6 +94,17 @@ describe("lifting lever lab", () => {
     // The lab reads tilt, so leaving it out of the list is caught too.
     expect(gate({ ...spec.stateMotion!, quantityIds: ["loadArm", "loadKg", "push", "ringPull"] })).toContain("state_motion_invalid:beam");
   });
+  it("places a part only with three numbers in each vector and a size above zero, before release and on screen", () => {
+    const placing = (beam: object) => ({ ...lab, fidelity: { ...spec, stateMotion: { quantityIds: ["tilt"], place: () => ({ beam }) } } }) as typeof lab;
+    const drawn = (beam: object, profile: (typeof PROFILES)[number] = "HIGH") => buildRenderList({ definition: placing(beam), state: initializeLab(lab), profile }).items.find((part) => part.id === "beam")!;
+    for (const beam of [{ scale: [0, 1, 1] }, { scale: [-1, 1, 1] }, { scale: [1, 1] }, { scale: [1, 1, 1, 1] }, { scale: [1, 1, 1001] }, { scale: [1, NaN, 1] }, { scale: [, 1, 1] }, { position: [0, 1] }, { position: [0, 0, -1001] }, { rotation: [0, Infinity, 0] }, { rotation: [] }]) {
+      expect(validateHighFidelityDefinition(placing(beam)), JSON.stringify(beam)).toContain("state_motion_invalid:beam");
+      for (const profile of PROFILES) expect(() => drawn(beam, profile), JSON.stringify(beam)).toThrow("state_motion_invalid");
+    }
+    const small = { position: [-2, -0.5, 0], rotation: [0, 0, -0.4], scale: [0.001, 1000, 1] };
+    expect(validateHighFidelityDefinition(placing(small))).not.toContain("state_motion_invalid:beam");
+    expect(drawn(small).center[0] - drawn({ ...small, position: [0, -0.5, 0] }).center[0]).toBeCloseTo(-2, 6);
+  });
   it("adds nothing to a lab that places no parts", () => {
     const other = getInteractiveLabDefinition("fixture-simple-circuit")!, state = initializeLab(other).fidelity!;
     expect(easeDisplayState(other.fidelity!, state, state, 1 / 60, false)).not.toHaveProperty("shown");

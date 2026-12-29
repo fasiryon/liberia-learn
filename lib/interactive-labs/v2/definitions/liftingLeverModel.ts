@@ -38,12 +38,12 @@ function explain(q: Record<string, number>, pin: boolean): ExplanationLine[] {
     ? { id: "raised", text: `The ring is up ${cm(q.lift)}. Your ${newtons(q.push)} push raised a weight of ${newtons(q.weight)}.` }
     : { id: "not-raised", text: q.push === 0 ? "Nobody is pushing, so the ring rests on the ground." : `The ring has not moved. Your push holds up ${newtons(q.ringPull)} of its ${newtons(q.weight)}, and the ground holds the rest.` }];
   if (q.raised === 1) lines.push(
-    { id: "distance-trade", text: `Your hand moved ${cm(q.handMove)} to raise the ring ${cm(q.lift)}. A lever that needs less push makes your hand move further.` },
-    { id: "efficiency", text: `Work you put in: ${newtons(q.push)} × ${q.handMove.toFixed(2)} m = ${Math.round(q.workIn)} J. Useful work: ${newtons(q.weight)} × ${q.lift.toFixed(2)} m = ${Math.round(q.workOut)} J. Efficiency: ${Math.round(q.efficiency * 100)}%.` },
+    { id: "distance-trade", text: `Your hand moved ${cm(q.handMove)} to raise the ring ${cm(q.lift)}. For the same rise of the ring, a longer effort arm compared with the load arm means your hand travels farther.` },
+    { id: "efficiency", text: `Work you put in: ${newtons(q.push)} × ${q.handMove.toFixed(4)} m ≈ ${Math.round(q.workIn)} J. Useful work: ${newtons(q.weight)} × ${q.lift.toFixed(4)} m ≈ ${Math.round(q.workOut)} J. Efficiency = useful work ÷ work you put in ≈ ${Math.round(q.efficiency * 100)}%. The distances are straight up and down, and the results are rounded.` },
     { id: "lost-work", text: "The rest of the work warms the pivot by rubbing, or only makes the beam swing faster when you push harder than you need to." });
   lines.push(
     { id: "arms", text: `The ring is ${q.loadArm.toFixed(1)} m from the pivot and your hands are ${q.pushArm.toFixed(1)} m from it. That makes your hands ${q.armRatio.toFixed(1)} times as far away.` },
-    { id: "turning-effect", text: "Turning effect = force × distance from the pivot. The ring rises when your turning effect is bigger than the ring's and the rubbing together." },
+    { id: "turning-effect", text: "Turning effect is the force times the perpendicular distance from the pivot to the line of the force. For a straight downward push, use the horizontal distance. The ring rises when your turning effect is bigger than the ring's and the rubbing together." },
     { id: "pivot-kind", text: pin ? "The greased steel pin turns easily, so little work is lost at the pivot." : "The rough log rubs against the beam, so some of your push is lost at the pivot." },
     { id: "model-limits", text: "In this model the beam is light and does not bend, and you push straight down." });
   return lines;

@@ -50,5 +50,16 @@ describe("lifting lever physics", () => {
     expect(text(300)).not.toContain("Efficiency");
     expect(text(0)).toContain("Nobody is pushing");
   });
+  it("shows sums that a pupil gets again from the numbers on the screen, at every setting", () => {
+    let sums = 0; const wrong: string[] = [], number = (text: string) => Number(text.replace(/,/g, ""));
+    for (const load of [80, 120, 160, 200, 240]) for (const pivot of arms) for (let push = 50; push <= 700; push += 10) for (const pin of [0, 1]) {
+      const text = evaluateLever({ load, pivot, push, pin }).explanation.find((line) => line.id === "efficiency")?.text; if (!text) continue;
+      const all = [...text.matchAll(/([\d,]+) N × ([\d.]+) m ≈ ([\d,]+) J/g)], percent = Number(/≈ (\d+)%/.exec(text)![1]); expect(all).toHaveLength(2);
+      for (const [, force, distance, work] of all) { sums++; if (Math.abs(number(force) * number(distance) - number(work)) > 0.5001) wrong.push(text); }
+      if (Math.abs(100 * number(all[1][3]) / number(all[0][3]) - percent) > 1) wrong.push(text);
+    }
+    expect(sums).toBeGreaterThan(1000); expect(wrong).toEqual([]);
+    expect(evaluateLever({ load: 160, pivot: 0.7, push: 600, pin: 1 }).explanation.map((line) => line.text).join(" ")).toContain("600 N × 0.9286 m ≈ 557 J. Useful work: 1,568 N × 0.2826 m ≈ 443 J.");
+  });
   it("sizes the ring from its mass", () => { expect(ringHeight(160)).toBeCloseTo(0.415, 2); expect(ringHeight(240) / ringHeight(80)).toBeCloseTo(3); });
 });

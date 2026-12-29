@@ -2,6 +2,7 @@
 // lab turns them into transforms, so a rigid part stays rigid in every frame. Display only: checks read the model.
 import { extensions, type EngineExtensions } from "./extensions";
 import { approach } from "./presentation";
+import { placedPartValid } from "./placedPartValid";
 import type { FidelityState, HighFidelitySpec } from "./types";
 
 /** The model quantities the placed parts are drawn from, once everything has come to rest. */
@@ -18,7 +19,7 @@ const easeShown: EngineExtensions["easeShown"] = (spec, displayed, target, dt, r
 
 const placeParts: EngineExtensions["placeParts"] = (motion, display, quantities) => {
   const placed = motion.place(display.shown?.values ?? quantities);
-  for (const part of Object.values(placed)) for (const vector of [part.position, part.rotation, part.scale]) if (vector?.some((v) => !Number.isFinite(v) || Math.abs(v) > 1000)) throw new Error("state_motion_invalid");
+  if (!Object.values(placed).every(placedPartValid)) throw new Error("state_motion_invalid");
   return placed;
 };
 
