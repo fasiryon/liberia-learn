@@ -17,9 +17,10 @@ const film = async (name, size, mode) => {
   const context = await browser.newContext({ viewport: size, recordVideo: { dir: out, size } });
   await context.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/experience")) return route.fulfill({ status: 404, json: { error: "not_found" } });
     return route.fulfill({ json: path.startsWith("/api/curriculum/") ? legacy.legacyCurriculumResponse() : path.startsWith("/api/student/work/") ? legacy.legacyWorkResponse() : {} });
   });
-  const page = await context.newPage(); page.setDefaultTimeout(150000); page.setDefaultNavigationTimeout(150000);
+  const page = await context.newPage(); page.setDefaultTimeout(60000); page.setDefaultNavigationTimeout(150000);
   await page.goto(url + mode); await page.locator("[data-lesson-step]").waitFor();
   const here = () => page.locator("[data-lesson-step]").getAttribute("data-lesson-step"), next = page.locator(".ll3-footer button").last(), seen = [];
   for (let i = 0; i < 40; i++) {
