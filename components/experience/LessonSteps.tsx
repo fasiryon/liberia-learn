@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { STAGE_LABEL, type LessonStage } from "@/lib/learner-experience/lessonMoments";
-import { resolveSessionPartition } from "@/lib/offline-session";
+import { useConfirmedPupil } from "@/lib/offline-session";
 import { InlineText } from "./LessonText";
 import { LearningStage, StageFooter } from "./FocusedLearning";
 import "./lesson.css";
@@ -31,11 +31,9 @@ export type LessonStep = {
 /** Where the step is kept in the address, so a refresh, a shared link and Back/Forward reopen it. */
 export const STEP_PARAM = "section";
 const fromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(STEP_PARAM));
-// The place is kept for each pupil: on a shared tablet the next one starts at the beginning, not at the last one's step.
-const own = (key: string) => `${key}:${resolveSessionPartition().key}`;
 const memory = {
-  read: (key: string) => { try { return window.sessionStorage.getItem(own(key)); } catch { return null; } },
-  write: (key: string, value: string) => { try { window.sessionStorage.setItem(own(key), value); } catch { /* storage unavailable */ } },
+  read: (key: string | null) => { try { return key && window.sessionStorage.getItem(key); } catch { return null; } },
+  write: (key: string | null, value: string) => { try { if (key) window.sessionStorage.setItem(key, value); } catch { /* storage unavailable */ } },
 };
 
 /** `seen` are the steps opened in this tab. It only marks the outline: it is never evidence or completion. */
@@ -47,15 +45,17 @@ export type LessonPosition = { id: string; index: number; seen: ReadonlySet<stri
 export function useLessonPosition(ids: readonly string[], storageKey: string | null, oldNames: Readonly<Record<string, string | undefined>> = {}): LessonPosition {
   const [wanted, setWanted] = useState<string | null>(null);
   const moved = useRef(false), named = useRef(false);
-  const memoryKey = storageKey ? `ll-read-section:${storageKey}` : null;
+  // The place is kept for each pupil: on a shared tablet the next one starts at the beginning, not at the last one's step.
+  const pupil = useConfirmedPupil(), own = (kind: string) => (storageKey && pupil ? `${kind}:${storageKey}:${pupil}` : null);
+  const memoryKey = own("ll-read-section"), open = storageKey !== null;
   useEffect(() => {
-    if (!memoryKey) return;
+    if (!open) return;
     const start = fromUrl() ?? (window.location.hash ? window.location.hash.slice(1) : null) ?? memory.read(memoryKey);
     if (start) { named.current = true; setWanted((current) => current ?? start); }
     const onPop = () => { moved.current = true; setWanted(fromUrl()); };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [memoryKey]);
+  }, [open, memoryKey]);
   // A place saved by the older page has another name; an unknown one opens the start.
   const place = wanted && !ids.includes(wanted) ? oldNames[wanted] : wanted;
   const index = Math.max(0, place ? ids.indexOf(place) : 0), id = ids[index] ?? "";
@@ -65,9 +65,9 @@ export function useLessonPosition(ids: readonly string[], storageKey: string | n
     const url = new URL(window.location.href);
     url.searchParams.set(STEP_PARAM, next); url.searchParams.delete("slide"); url.hash = "";
     window.history.pushState(window.history.state, "", url);
-    if (memoryKey) memory.write(memoryKey, next);
+    memory.write(memoryKey, next);
   }, [id, memoryKey]);
-  const show = useCallback((next: string) => { named.current = true; setWanted(next); if (memoryKey) memory.write(memoryKey, next); }, [memoryKey]);
+  const show = useCallback((next: string) => { named.current = true; setWanted(next); memory.write(memoryKey, next); }, [memoryKey]);
   /** A place kept on the device from before: used only when neither the address nor this tab names one. */
   const restore = useCallback((next: string) => { if (!named.current) { named.current = true; setWanted(next); } }, []);
   // The new step's heading takes focus and the page starts at its top, as if a page had been turned.
@@ -78,10 +78,10 @@ export function useLessonPosition(ids: readonly string[], storageKey: string | n
     window.scrollTo({ top: 0 });
   }, [id]);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-  const seenKey = storageKey ? `ll-read-seen:${storageKey}` : null;
+  const seenKey = own("ll-read-seen");
   useEffect(() => { if (seenKey) setSeen(new Set((memory.read(seenKey) ?? "").split(" ").filter(Boolean))); }, [seenKey]);
   useEffect(() => {
-    if (!id || !seenKey) return;
+    if (!id) return;
     setSeen((before) => {
       if (before.has(id)) return before;
       const next = new Set([...before, id]);

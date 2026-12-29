@@ -15,7 +15,7 @@ import { LessonFullscreenButton } from "@/components/lesson/LessonFullscreenButt
 import { exitLessonFullscreen } from "@/lib/lesson/fullscreen";
 import { getLessonLabLinks } from "@/lib/lessons/labLinks";
 import { enqueueOfflineRequest } from "@/lib/offline-queue";
-import { resolveSessionPartition } from "@/lib/offline-session";
+import { confirmedPupil, useConfirmedPupil } from "@/lib/offline-session";
 import { RECOVERY_COPY } from "@/lib/offline/recoveryCopy";
 import { loadLessonProgress, removeLessonProgress, saveLessonProgress } from "@/lib/offline/lessonProgress";
 import { cacheLessonSession, loadCachedLessonSession } from "@/lib/offline/lessonSession";
@@ -543,7 +543,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const [flagDone, setFlagDone] = useState(false);
   const slideFullscreenRef = useRef<HTMLDivElement | null>(null);
   const hasRestoredProgressRef = useRef(false);
-  const restoredRef = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -644,7 +644,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setMode(readPersistedLessonMode(window.localStorage));
+    try { setMode(readPersistedLessonMode(window.localStorage)); } catch { /* storage unavailable */ }
   }, []);
 
   // One body for every way of using the lesson, so Read, Slides and Listen always show the same place.
@@ -658,7 +658,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
 
   const exitTicketQuestions = useMemo(() => lesson?.deliveryProfile?.exitTicket?.questions ?? [], [lesson]);
   const look = mode === "video" || (mode === "slides" && (isHtml || !sequence.steps.length)) ? "read" : mode;
-  const lessonProgressKey = useMemo(() => `lesson_progress_${lessonId}:${resolveSessionPartition().key}`, [lessonId]);
+  const pupil = useConfirmedPupil(), lessonProgressKey = pupil ? `lesson_progress_${lessonId}:${pupil}` : null;
   const availableLabs = useMemo(() => {
     if (!lesson) return [] as Array<{ labId: LabId; label: string }>;
     return getLessonLabLinks({ subject: lesson.subject, grade: lesson.grade });
@@ -683,15 +683,16 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const position = useLessonPosition(ids, lesson ? lesson.id : null, { "lesson-content": readingIds[0], "exit-ticket": questionIds[0] ?? "hand-in" });
 
   const persistLessonProgress = useCallback(() => {
-    if (typeof window === "undefined" || !lesson || lesson.status === "completed") return;
+    // Nothing is kept while the pupil is unknown, or once another pupil has the device.
+    if (typeof window === "undefined" || !lesson || lesson.status === "completed" || !lessonProgressKey || confirmedPupil() !== pupil) return;
     const payload: LessonProgressState = {
       scrollPosition: window.scrollY,
       lastReadSection: position.id,
     };
-    persistLessonProgressState(window.sessionStorage, lessonProgressKey, payload);
+    try { persistLessonProgressState(window.sessionStorage, lessonProgressKey, payload); } catch { /* storage unavailable */ }
     // Answers go only to the learner's own part of the device, never to the tab storage that the next learner could read.
     void saveLessonProgress(lessonId, { ...payload, ...(Object.keys(answers).length ? { draft: { version: lesson.contentVersion ?? null, answers } } : {}) }).catch(() => {});
-  }, [answers, position.id, lesson, lessonId, lessonProgressKey]);
+  }, [answers, position.id, lesson, lessonId, lessonProgressKey, pupil]);
 
   const goToAssessmentFromSlides = async () => {
     try {
@@ -722,7 +723,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const changeMode = useCallback((nextMode: LessonMode) => {
     setMode(nextMode);
     if (typeof window !== "undefined") {
-      persistLessonMode(window.localStorage, nextMode);
+      try { persistLessonMode(window.localStorage, nextMode); } catch { /* storage unavailable */ }
     }
     void trackLessonModeChanged(fetch, {
       contentId: lesson?.contentId ?? null,
@@ -751,28 +752,31 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   }, [audioFor]);
 
   useEffect(() => {
-    if (!lesson || typeof window === "undefined" || hasRestoredProgressRef.current) return;
+    if (!lesson || typeof window === "undefined" || !lessonProgressKey || hasRestoredProgressRef.current) return;
     hasRestoredProgressRef.current = true;
 
-    const saved = window.sessionStorage.getItem(lessonProgressKey);
+    let saved: string | null = null;
+    try { saved = window.sessionStorage.getItem(lessonProgressKey); } catch { /* storage unavailable */ }
     void loadLessonProgress(lessonId).then((durable) => {
+      // Read for the last pupil, and too late for this one.
+      if (confirmedPupil() !== pupil) return;
       const parsed = durable ?? (saved ? parseLessonProgressState(saved) : null);
       if (parsed) {
         position.restore(parsed.lastReadSection);
         const draft = durable?.draft;
         if (draft && draft.version === (lesson.contentVersion ?? null)) setAnswers((typed) => ({ ...draft.answers, ...typed }));
       } else if (saved) {
-      clearLessonProgressState(window.sessionStorage, lessonProgressKey);
+        clearLessonProgressState(window.sessionStorage, lessonProgressKey);
       }
-    }).catch(() => {}).finally(() => { restoredRef.current = true; });
-  }, [lesson, lessonId, lessonProgressKey, position]);
+    }).catch(() => {}).finally(() => setRestored(true));
+  }, [lesson, lessonId, lessonProgressKey, position, pupil]);
 
   // Each new step or answer is saved within a moment, but never before the saved place has been read back.
   useEffect(() => {
-    if (!restoredRef.current) return;
+    if (!restored) return;
     const wait = window.setTimeout(persistLessonProgress, 300);
     return () => window.clearTimeout(wait);
-  }, [persistLessonProgress]);
+  }, [persistLessonProgress, restored]);
 
   useEffect(() => {
     if (!lesson || typeof window === "undefined") return;
@@ -854,9 +858,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error ?? "Failed to complete lesson.");
-      if (typeof window !== "undefined") {
-        clearLessonProgressState(window.sessionStorage, lessonProgressKey);
-      }
+      try { if (lessonProgressKey) clearLessonProgressState(window.sessionStorage, lessonProgressKey); } catch { /* storage unavailable */ }
       void removeLessonProgress(lessonId).catch(() => {});
       setLesson((current) => (current ? { ...current, status: "completed", completedAt: data?.completedAt ?? new Date().toISOString() } : current));
       setHandedIn("online");

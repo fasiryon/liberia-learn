@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = vi.hoisted(() => ({ online: true, reference: null as object | null, sessions: [] as any[], load: vi.fn(), save: vi.fn(), remove: vi.fn(), queue: vi.fn() }));
-vi.mock("next/navigation", () => { const router = { push: vi.fn() }; return { useRouter: () => router, useParams: () => ({ contentId: "c1" }) }; });
+vi.mock("next/navigation", () => { const router = { push: vi.fn() }; return { useRouter: () => router, useParams: () => ({ contentId: "c1" }), usePathname: () => "/student/lessons/w1" }; });
 vi.mock("@/lib/trackEvent", () => ({ trackEvent: vi.fn(), EVENTS: {} }));
 vi.mock("@/lib/learner-experience/lessonRuntimeClient", () => ({ loadLessonDelivery: async () => ({ kind: "NO_DELIVERY", status: store.online ? 404 : "OFFLINE" }), loadCachedNativeLesson: async () => ({ kind: "UNAVAILABLE", reason: "OFFLINE_NOT_CACHED" }) }));
 vi.mock("@/lib/lesson-offline-cache", () => ({ cacheLessonContent: vi.fn(), loadCachedLesson: async () => (store.online ? null : { metadata: { subject: "MATHEMATICS", grade: 4 }, payload: { title: "Large numbers", body: "## Introduction\n\nWhy numbers matter to a market seller.\n\n## Reading large numbers\n\nGroup the digits in threes.", studentReady: true } }), removeCachedLesson: async () => {}, refreshLessonAvailability: async () => true }));
@@ -18,6 +18,8 @@ vi.mock("@/components/student/LessonQuizPanel", () => ({ LessonQuizPanel: () => 
 vi.mock("@/components/adaptive/StuckHelper", () => ({ StuckHelper: () => null }));
 vi.mock("@/components/SaveForOfflineButton", () => ({ SaveForOfflineButton: () => null }));
 
+import { clearActiveSessionPartition, setActiveSessionPartition } from "@/lib/offline-session";
+import { StudentShellV2 } from "@/components/student/StudentShellV2";
 import LessonDeliveryClient from "@/app/student/lessons/[id]/LessonDeliveryClient";
 import LessonViewerClient from "@/app/student/lesson/[contentId]/LessonViewerClient";
 
@@ -34,6 +36,7 @@ let answerWith: Record<string, () => { status: number; body: unknown }> = {};
 beforeAll(() => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn(); });
 beforeEach(() => {
   sessionStorage.clear(); localStorage.clear(); sent.length = 0; answerWith = {}; store.online = true; store.reference = null; store.sessions.length = 0; vi.clearAllMocks(); store.load.mockResolvedValue(null); store.save.mockResolvedValue(undefined); store.remove.mockResolvedValue(undefined);
+  setActiveSessionPartition({ userId: "pupil-a", schoolId: "s1" });
   window.history.replaceState(null, "", "/student/lessons/w1");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     sent.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
@@ -123,10 +126,49 @@ describe("an assigned lesson", () => {
     await assigned(); expect(store.sessions).toMatchObject([{ finalQuestions: 2 }]);
   });
   it("does not open the next pupil on a shared tablet at the last pupil's step", async () => {
-    localStorage.setItem("liberialearn_user_id", "pupil-a"); await assigned(); await next(); await next(); expect(step()).toBe("reading-large-numbers");
-    const again = async (pupil: string) => { act(() => root?.unmount()); window.history.replaceState(null, "", "/student/lessons/w1"); localStorage.setItem("liberialearn_user_id", pupil); await assigned(); };
+    await assigned(); await next(); await next(); expect(step()).toBe("reading-large-numbers");
+    const again = async (pupil: string) => { act(() => root?.unmount()); window.history.replaceState(null, "", "/student/lessons/w1"); setActiveSessionPartition({ userId: pupil, schoolId: "s1" }); await assigned(); };
     await again("pupil-b"); expect(step()).toBe("overview");
     await again("pupil-a"); expect(step()).toBe("reading-large-numbers");
+  });
+  const shell = (userId: string) => <StudentShellV2 identity={{ name: "Pupil", grade: 4, userId, schoolId: "s1" }}><LessonDeliveryClient lessonId="w1" /></StudentShellV2>;
+  const choose = async () => { await act(async () => (host.querySelectorAll(".ll6-choices input")[1] as HTMLInputElement).click()); await act(async () => { await new Promise((done) => setTimeout(done, 400)); }); };
+  it("reads and saves nothing for the last pupil in storage while the session is slow", async () => {
+    clearActiveSessionPartition(); localStorage.setItem("liberialearn_user_id", "pupil-a"); sessionStorage.setItem("probe", "1");
+    await assigned(); await walk("question-1"); await choose();
+    expect(store.load).not.toHaveBeenCalled(); expect(store.save).not.toHaveBeenCalled(); expect(Object.keys({ ...sessionStorage })).toEqual(["probe"]);
+    // The session answers: from now on the work is kept, for this pupil only.
+    await act(async () => setActiveSessionPartition({ userId: "pupil-b", schoolId: "s1" })); await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
+    expect(store.load).toHaveBeenCalledTimes(1); expect(store.save).toHaveBeenCalled(); expect((host.querySelectorAll(".ll6-choices input")[1] as HTMLInputElement).checked).toBe(true);
+    expect(Object.keys({ ...sessionStorage }).filter((key) => key !== "probe" && !key.includes("u:pupil-b"))).toEqual([]);
+  });
+  it("starts with the pupil that the server names, whoever is in storage", async () => {
+    clearActiveSessionPartition(); localStorage.setItem("liberialearn_user_id", "pupil-a"); answerWith["/api/student/work/"] = () => ({ status: 200, body: work() });
+    await open(shell("pupil-b")); await next();
+    const keys = Object.keys({ ...sessionStorage }); expect(keys.length).toBeGreaterThan(0); expect(keys.every((key) => key.includes("u:pupil-b"))).toBe(true); expect(localStorage.getItem("liberialearn_user_id")).toBe("pupil-b");
+  });
+  it.each(["the page", "a late session answer"])("drops the last pupil's answers and place when %s names another", async (who) => {
+    answerWith["/api/student/work/"] = () => ({ status: 200, body: work() });
+    window.history.replaceState(null, "", "/student/lessons/w1?section=question-1"); await open(shell("pupil-a")); await choose(); store.save.mockClear();
+    window.history.replaceState(null, "", "/student/lessons/w1");
+    await act(async () => { if (who === "the page") root!.render(shell("pupil-b")); else setActiveSessionPartition({ userId: "pupil-b", schoolId: "s1" }); }); await settle();
+    expect(step()).toBe("overview"); await walk("hand-in"); expect(host.textContent).toContain("You answered 0 of 2");
+    await act(async () => { await new Promise((done) => setTimeout(done, 400)); }); expect(store.save.mock.calls.every(([, kept]) => !kept.draft)).toBe(true);
+  });
+  it("ignores saved work that arrives after the pupil has changed", async () => {
+    let arrive: (value: unknown) => void = () => {}; store.load.mockImplementationOnce(() => new Promise((done) => { arrive = done; }));
+    await assigned(); await act(async () => { setActiveSessionPartition({ userId: "pupil-b", schoolId: "s1" }); arrive({ lastReadSection: "question-1", scrollPosition: 0, savedAt: "", draft: { version: "1", answers: { 0: "1" } } }); }); await settle();
+    expect(step()).toBe("overview"); await walk("hand-in"); expect(host.textContent).toContain("You answered 0 of 2");
+  });
+  it("opens at the step in a shared link, and brings no answers with it", async () => {
+    window.history.replaceState(null, "", "/student/lessons/w1?section=question-1"); await assigned(); await choose(); act(() => root?.unmount());
+    setActiveSessionPartition({ userId: "pupil-b", schoolId: "s1" }); await assigned(); expect(step()).toBe("question-1");
+    expect([...host.querySelectorAll<HTMLInputElement>(".ll6-choices input")].some((input) => input.checked)).toBe(false);
+  });
+  it("can be read when the browser denies storage", async () => {
+    const denied = () => { throw new DOMException("denied", "SecurityError"); }, spies = ["localStorage", "sessionStorage"].map((name) => vi.spyOn(window, name as "localStorage", "get").mockImplementation(denied));
+    try { clearActiveSessionPartition(); answerWith["/api/student/work/"] = () => ({ status: 200, body: work() }); store.load.mockRejectedValue(new Error("denied")); await open(shell("pupil-b")); expect(await walk("hand-in")).toHaveLength(7); await press("Slides").catch(() => {}); }
+    finally { spies.forEach((spy) => spy.mockRestore()); }
   });
   it("offers no AI helper in an older-format lesson, before or during the final questions", async () => {
     await assigned(); expect(button(/tutor/i)).toBeUndefined(); await walk("question-1"); expect(button(/tutor/i)).toBeUndefined();

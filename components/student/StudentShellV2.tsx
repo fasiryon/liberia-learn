@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FrameMode } from "@/components/frame/FrameMode";
@@ -8,6 +8,7 @@ import { ModeSwitch } from "@/components/frame/ModeSwitch";
 import { StudentPrimaryNav } from "@/components/learner-experience/StudentPrimaryNav";
 import { activeDestination, type PrimaryDestination } from "@/lib/learner-experience/studentNavigation";
 import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import { setActiveSessionPartition, usePupilTurn } from "@/lib/offline-session";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { WAEC_MIN_GRADE } from "@/lib/waec/eligibility";
 import { themeStyle, type StudentMode } from "@/lib/student/schoolTheme";
@@ -55,6 +56,14 @@ export const isLessonRoute = (path: string) => /^\/student\/lessons?\/[^/]+/.tes
 /** `colour` is the signed-in pupil's own school's saved colour, or null. It is checked in themeStyle. */
 export function StudentShellV2({ identity, children, utilities, colour = null, initialMode = "light" }: { identity: StudentIdentity; children: ReactNode; utilities?: ReactNode; colour?: string | null; initialMode?: StudentMode }) {
   const [mode, setMode] = useState<StudentMode>(initialMode);
+  // The server says who is signed in. It is set before any page inside reads or saves a pupil's work, so a shared tablet
+  // never starts with the last pupil's.
+  const { userId, schoolId } = identity;
+  const claim = () => { if (typeof window !== "undefined" && userId) setActiveSessionPartition({ userId, schoolId }); };
+  useState(claim);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only another pupil or school claims the device again
+  useEffect(claim, [userId, schoolId]);
+  const turn = usePupilTurn();
   const path = usePathname() ?? "";
   const active = activeDestination(path);
   const focused = isFocusedStudentRoute(path);
@@ -79,7 +88,7 @@ export function StudentShellV2({ identity, children, utilities, colour = null, i
         </aside>
       </>}
       <div className="pdv2-body" id="student-content" tabIndex={-1}>
-        <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}>{children}</FrameMode.Provider>
+        <FrameMode.Provider value={lesson ? { mode, onChange: setMode } : null}><Fragment key={turn}>{children}</Fragment></FrameMode.Provider>
         {!focused && !inExam && active && LINKS[active].length > 0 && path !== "/student/learn" && path !== "/student/progress" && path !== "/student/schedule" && <nav className="pdv2-secondary" aria-label={`${active.toLowerCase()} resources`}>
           <h2>{active === "SCHEDULE" ? "Classes and dates" : active === "HELP" ? "Support and communication" : active === "PROGRESS" ? "Your records" : "Learning resources"}</h2>
           <div>{LINKS[active].filter(([, href]) => href !== path && !identity.closed?.includes(href) && !ON_PAGE[path]?.includes(href)).map(([label, href]) => <InteractiveButton key={href} href={href}>{label} →</InteractiveButton>)}
