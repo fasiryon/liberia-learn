@@ -94,3 +94,70 @@ describe("shape problems in lesson text", () => {
     expect(() => assertShapesHold({ payload: null })).not.toThrow();
   });
 });
+describe("the legs of a trapezoid", () => {
+  it("counts only measures that are named as sides", () => {
+    expect(codes("A trapezoid has bases 6 cm and 10 cm. A pupil has a 15 cm ruler and a 20 cm ruler. Find the area and perimeter.")).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm. A fence is 5 cm from a 5 cm post. Find the area.")).toEqual(["trapezoid_height_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm and one leg of 5 cm. Find the area and perimeter.")).toEqual(["trapezoid_height_missing", "trapezoid_side_missing"]);
+    expect(codes("A trapezoid has bases 6 cm and 10 cm and height 4 cm. A rope is 15 cm and a stick is 20 cm. Find the perimeter.")).toEqual(["trapezoid_side_missing"]);
+  });
+  it.each([
+    ["too far apart in length", "A trapezoid has bases 6 cm and 10 cm and legs 3 cm and 9 cm. Find the area."],
+    ["too short to reach", "A trapezoid has bases 6 cm and 20 cm and legs 5 cm and 5 cm. Find the area."],
+    ["just touching", "A trapezoid has bases 6 cm and 10 cm and legs 2 cm and 2 cm. Find the area."],
+    ["shorter than the height", "A trapezoid has bases 6 cm and 10 cm, legs of 3 cm each and a height of 5 cm. Find the area."],
+    ["one shorter than the height", "A trapezoid has bases 6 cm and 10 cm, one leg of 3 cm and a height of 5 cm. Find the area."],
+    ["not closing at this height", "A trapezoid has bases 6 cm and 12 cm, legs 5 cm and 5 cm and a height of 3 cm. Find the area."],
+    ["different on equal bases", "A trapezoid has bases 6 cm and 6 cm and legs 4 cm and 5 cm. Find the perimeter."],
+    ["left over from four named sides", "A trapezoid has parallel sides 6 cm and 10 cm. Its sides are 6 cm, 3 cm, 10 cm and 9 cm. Find the area."],
+  ])("refuses legs that are %s", (_why, text) => expect(codes(text)).toEqual(["trapezoid_cannot_exist"]));
+  it.each([
+    "A trapezoid has bases 6 cm and 10 cm and legs 5 cm and 5 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm. Each leg is 5 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm. Both slanted sides are 5 cm. Find the area.",
+    "An isosceles trapezoid has bases 6 cm and 10 cm and legs of 5 cm. Find the area.",
+    "A trapezoid has parallel sides 6 cm and 10 cm. The other two sides are 3 cm and 5 cm. Find the area.",
+    "A trapezoid has parallel sides 6 cm and 10 cm. Its sides are 6 cm, 5 cm, 10 cm and 5 cm. Find the area.",
+    "A trapezoid has bases 6 cm and 10 cm, one leg of 5 cm and another leg of 5 cm. Find the area and perimeter.",
+    "A right trapezoid has bases 6 cm and 9 cm, legs 4 cm and 5 cm and a height of 4 cm. Find the area and perimeter.",
+    "A trapezoid has bases 6 cm and 10 cm, legs 5.4 cm and 5.4 cm and a height of 5 cm. Find the area and perimeter.",
+  ])("accepts %s", (text) => expect(codes(text)).toEqual([]));
+  it("does not take a height from two equal bases, which any height fits", () => {
+    expect(codes("A trapezoid has bases 6 cm and 6 cm and legs 5 cm and 5 cm. Find the area.")).toEqual(["trapezoid_height_missing"]);
+  });
+});
+
+describe("enough measures for the area and for the perimeter, each on its own", () => {
+  const BASES = "bases 6 cm and 10 cm", H = "trapezoid_height_missing", P = "trapezoid_side_missing";
+  // Bases 6 and 10 with one 60 degree angle: offsets of 1 and 2 give areas of 8√3 and 16√3, and perimeters of 21.46 and 24.
+  it.each([
+    ["one base angle", `A trapezoid has ${BASES}. One base angle is 60 degrees. Find the area and perimeter.`, [H, P]],
+    ["one angle, area only", `A trapezoid has ${BASES}. An angle measures 60 degrees. Find the area.`, [H]],
+    ["one angle, perimeter only", `A trapezoid has ${BASES} and an angle of 60°. Find the perimeter.`, [P]],
+    ["one angle and the height", `A trapezoid has ${BASES} and a height of 3 cm. One angle is 60 degrees. Find the area and perimeter.`, [P]],
+    ["one leg and an angle that is not joined to it", `A trapezoid has ${BASES} and one leg of 5 cm. One angle is 60 degrees. Find the area.`, [H]],
+    ["an isosceles trapezoid with bases only", `An isosceles trapezoid has ${BASES}. Find the area and perimeter.`, [H, P]],
+    ["a right trapezoid with bases only", `A right trapezoid has ${BASES}. Find the area and perimeter.`, [H, P]],
+    ["a right angle only", `A trapezoid has ${BASES}. One angle is 90 degrees. Find the area and perimeter.`, [H, P]],
+    ["two angles at one leg, which always make 180", `A trapezoid has ${BASES}. The base angles are 60 and 120 degrees. Find the area.`, [H]],
+    ["two angles without their places", `A trapezoid has ${BASES}. Two angles are 60 degrees and 100 degrees. Find the area.`, [H]],
+    ["the sum of all angles", `An isosceles trapezoid has ${BASES}. Its angles add up to 360 degrees. Find the area.`, [H]],
+    ["a trapezoid that is not isosceles", `A trapezoid that is not isosceles has ${BASES} and an angle of 60 degrees. Find the area.`, [H]],
+    ["equal bases and an angle", "An isosceles trapezoid has bases 6 cm and 6 cm and an angle of 60 degrees. Find the area.", [H]],
+    ["both legs but no bases", "A trapezoid has legs 5 cm and 5 cm. Find the perimeter.", [P]],
+  ])("refuses %s", (_why, text, faults) => expect(codes(text)).toEqual(faults));
+  it.each([
+    `An isosceles trapezoid has ${BASES}. One base angle is 60 degrees. Find the area and perimeter.`,
+    `A trapezoid has ${BASES}. Both base angles are 60 degrees. Find the area and perimeter.`,
+    `A trapezoid has ${BASES}. The base angles are 45 and 60 degrees. Find the area and perimeter.`,
+    `A trapezoid has ${BASES}. Its legs are equal and one angle is 60°. Find the perimeter.`,
+    `A right trapezoid has ${BASES} and an angle of 60 degrees. Find the area and perimeter.`,
+    `A trapezoid has ${BASES} and one right angle. Its height is 3 cm. Find the area and perimeter.`,
+    `A right trapezoid has ${BASES} and a slanted side of 5 cm. Find the area and perimeter.`,
+    `A trapezoid has ${BASES}. One leg of 4 cm makes an angle of 30 degrees with the longer base. Find the area.`,
+    `A trapezoid has ${BASES} and a height of 3 cm. One angle is 60 degrees. Find the area.`,
+    `An isosceles trapezoid has ${BASES} and a height of 3 cm. Find the area and perimeter.`,
+    `An isosceles trapezoid has ${BASES} and an area of 24 square cm. Find the perimeter.`,
+    `An isosceles trapezoid has ${BASES} and a perimeter of 26 cm. Find the area.`,
+  ])("accepts %s", (text) => expect(codes(text)).toEqual([]));
+});
