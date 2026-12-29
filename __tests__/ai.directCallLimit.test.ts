@@ -1,12 +1,12 @@
 /** Paid calls that do not go through routedCompletion: each has a limit check before it and one record after it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), booking: vi.fn(async () => ({})), release: vi.fn(async () => ({})), embed: vi.fn(), film: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
+const h = vi.hoisted(() => ({ check: vi.fn(), log: vi.fn(), canva: vi.fn(), options: vi.fn(), booking: vi.fn(async () => ({})), release: vi.fn(async () => ({})), embed: vi.fn(), film: vi.fn(), audio: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() } }));
 vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: h.check }));
 vi.mock("@/lib/ai/interactionLog", async (original) => ({ ...(await original<object>()), logAIInteraction: h.log }));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: async (work: (tx: unknown) => unknown) => work({ $executeRaw: vi.fn(), aiInteractionLog: { create: async () => ({ id: "booking" }) } }), aiInteractionLog: { update: h.booking, deleteMany: h.release }, lessonAudio: h.audio } }));
 vi.mock("@/lib/ai/openaiClient", () => ({ getOpenAIClientOrThrow: () => ({ embeddings: { create: h.embed } }) }));
-vi.mock("@anthropic-ai/sdk", () => ({ default: class { beta = { messages: { create: h.canva } }; } }));
+vi.mock("@anthropic-ai/sdk", () => ({ default: class { beta = { messages: { create: h.canva } }; constructor(options: unknown) { h.options(options); } } }));
 vi.mock("@/lib/canva/config", () => ({ CANVA_MCP_URL: "https://canva.test", hasAnthropicApiKey: () => true }));
 vi.mock("@/lib/canva/canvaOAuth", () => ({ resolveCanvaMcpAuthorizationToken: async () => null }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: async () => "https://x/a.mp3" }));
@@ -147,4 +147,8 @@ describe("the certification film", () => {
     h.film.mockRejectedValueOnce(new NotEnoughCreditsError()); await expect(make()).rejects.toThrow(); expect(rows()).toHaveLength(0);
     h.film.mockRejectedValueOnce(new Error("timeout")); await expect(make()).rejects.toThrow("timeout"); expect(rows()).toHaveLength(1);
   });
+});
+it("a design that failed is not asked again by the library: it may have been made and charged", async () => {
+  h.check.mockResolvedValue({ allowed: true }); h.canva.mockRejectedValueOnce(new Error("timeout")); await expect(generateCanvaAsset("A cover")).rejects.toThrow("timeout");
+  expect(h.canva).toHaveBeenCalledTimes(1); expect(h.options).toHaveBeenLastCalledWith(expect.objectContaining({ maxRetries: 0 }));
 });

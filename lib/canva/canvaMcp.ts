@@ -30,7 +30,8 @@ function getAnthropicClient() {
       code: "ANTHROPIC_ENV_MISSING",
     });
   }
-  return new Anthropic();
+  // The library repeats by itself after a timeout or a server error. A repeat may be charged again and make a second design.
+  return new Anthropic({ maxRetries: 0 });
 }
 
 function extractDesignId(canvaUrl: string): string {
