@@ -26,18 +26,21 @@ import { FocusedHeader } from "@/components/experience/FocusedLearning";
 import { SubjectPicture } from "@/components/student/SubjectPicture";
 import { LessonSteps, useLessonPosition, type LessonStep } from "@/components/experience/LessonSteps";
 import { LessonNotes, MomentText, MomentView, SlideScreen } from "@/components/experience/LessonMoment";
+import { ExitQuestionField } from "@/components/student/ExitQuestionField";
+import { isAnswered, LESSON_ANSWERS_MISSING, type ExitAnswer, type ExitQuestion } from "@/lib/student/exitTicket";
 import { StateNotice } from "@/components/experience/StateNotice";
 import { Chip } from "@/components/experience/Frame";
 
 type LessonMode = "read" | "slides" | "listen";
 const LOOK_LABEL = { read: "Read", slides: "Slides", listen: "Listen" } as const;
-type CompletionRecord = "RECORDED" | "DEVICE_ONLY" | "SENDING" | "FAILED" | null;
+type CompletionRecord = "RECORDED" | "DEVICE_ONLY" | "SENDING" | "FAILED" | "QUESTIONS" | null;
 
 type LessonMetadata = {
   grade?: number;
   subject?: string;
   moeAlignments?: string[];
   teacherCreated?: boolean;
+  finalQuestions?: ExitQuestion[];
   [key: string]: unknown;
 };
 
@@ -165,7 +168,7 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
     loadLesson().finally(() => setLoading(false));
   }, [contentId, router, target]);
 
-  const handleComplete = async () => {
+  const handleComplete = async (exitTicketAnswers: readonly ExitAnswer[]) => {
     trackEvent(EVENTS.LESSON_COMPLETE, { contentId });
     setCompleted(true);
     // Teacher-created lessons aren't on the timetable, so completion must be
@@ -174,8 +177,10 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
     if (!metadata?.teacherCreated) { setCompletionRecord("DEVICE_ONLY"); return; }
     setCompletionRecord("SENDING");
     try {
-      const response = await fetch(`/api/student/teacher-lessons/${contentId}/complete`, { method: "POST" });
-      setCompletionRecord(response.ok ? "RECORDED" : "FAILED");
+      const response = await fetch(`/api/student/teacher-lessons/${contentId}/complete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ exitTicketAnswers }) });
+      // A saved copy from before the questions were shown: trying again without them can never succeed.
+      const refused = response.ok ? null : await response.json().catch(() => null);
+      setCompletionRecord(response.ok ? "RECORDED" : refused?.code === LESSON_ANSWERS_MISSING ? "QUESTIONS" : "FAILED");
     } catch {
       setCompletionRecord("FAILED");
     }
@@ -204,16 +209,19 @@ export default function LessonViewerClient({ enabledToolIds = [] }: { enabledToo
     );
   }
 
-  return <LibraryLesson contentId={contentId} metadata={metadata} payload={payload} audio={audio} servedFromCache={servedFromCache} completed={completed} completionRecord={completionRecord} onComplete={() => void handleComplete()} />;
+  return <LibraryLesson contentId={contentId} metadata={metadata} payload={payload} audio={audio} servedFromCache={servedFromCache} completed={completed} completionRecord={completionRecord} onComplete={(answers) => void handleComplete(answers)} />;
 }
 
-/** An older library or teacher-made lesson, on the same steps as an assigned one. It has no marked questions. */
+/** An older library or teacher-made lesson, on the same steps as an assigned one. Only a teacher's copy can have final questions. */
 function LibraryLesson({ contentId, metadata, payload, audio, servedFromCache, completed, completionRecord, onComplete }: {
   contentId: string; metadata: LessonMetadata | null; payload: LessonPayload | null; audio: LessonAudio | null; servedFromCache: boolean;
-  completed: boolean; completionRecord: CompletionRecord; onComplete: () => void;
+  completed: boolean; completionRecord: CompletionRecord; onComplete: (answers: readonly ExitAnswer[]) => void;
 }) {
   const [mode, setMode] = useState<LessonMode>("read");
   const [bodyFormat, setBodyFormat] = useState<"standard" | "block">("standard");
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const questions = Array.isArray(metadata?.finalQuestions) ? metadata.finalQuestions : [];
+  const answeredCount = questions.filter(({ index }) => isAnswered(answers[index])).length;
   const slideFullscreenRef = useRef<HTMLDivElement | null>(null);
 
   const title = payload?.title ?? contentId;
@@ -237,7 +245,7 @@ function LibraryLesson({ contentId, metadata, payload, audio, servedFromCache, c
   // A lesson of a few words is read on its opening page, as an assigned one is.
   const short = sequence.steps.length === 1 && sequence.steps[0].blocks.length <= 3 ? sequence.steps[0] : null;
   const moments = short ? [] : sequence.steps;
-  const ids = ["overview", ...(isHtml ? ["lesson-text"] : moments.map((moment) => moment.id)), ...(activities.length ? ["activities"] : []), "finish"];
+  const ids = ["overview", ...(isHtml ? ["lesson-text"] : moments.map((moment) => moment.id)), ...(activities.length ? ["activities"] : []), ...questions.map((question) => `question-${question.index + 1}`), "finish"];
   const position = useLessonPosition(ids, `${contentId}:${bodyFormat}`);
 
   const audioScripts = Array.isArray(payload?.audioScriptSpecs) ? payload.audioScriptSpecs : [];
@@ -293,19 +301,27 @@ function LibraryLesson({ contentId, metadata, payload, audio, servedFromCache, c
       return { id: moment.id, stage: moment.stage, title: moment.title, ownHeading: true, ...(look === "slides" ? { group: "slides" } : {}),
         content: look === "slides"
           ? <SlideScreen rootRef={slideFullscreenRef} moments={moments} position={position} topActions={<LessonFullscreenButton targetRef={slideFullscreenRef} />}
-              lastAction={<button type="button" className="ll3-btn" data-primary="" onClick={async () => { await exitLessonFullscreen().catch(() => {}); position.go(activities.length ? "activities" : "finish"); }}>{activities.length ? "Go to activities" : "Finish"}</button>}>{view}</SlideScreen>
+              lastAction={<button type="button" className="ll3-btn" data-primary="" onClick={async () => { await exitLessonFullscreen().catch(() => {}); position.go(activities.length ? "activities" : questions.length ? `question-${questions[0].index + 1}` : "finish"); }}>{activities.length ? "Go to activities" : questions.length ? "Go to the questions" : "Finish"}</button>}>{view}</SlideScreen>
           : view };
     })),
     ...(activities.length ? [{ id: "activities", stage: "PRACTICE" as const, title: activities.length > 1 ? "Activities" : "Activity", content: <ol className="ll6-goals list-decimal">{activities.map((activity, index) => <li key={index}>{activity}</li>)}</ol> }] : []),
-    { id: "finish", stage: "SHOW", title: completed ? "You reached the end" : "Finish the lesson", content: <div className="ll6-hand-in" data-completion-record={completionRecord ?? undefined}>
+    ...questions.map((question, at): LessonStep => ({ id: `question-${question.index + 1}`, stage: "SHOW", title: `Question ${at + 1}`,
+      content: <ExitQuestionField question={question} answer={answers[question.index]} disabled={completed && completionRecord !== "FAILED" && completionRecord !== "QUESTIONS"}
+        onAnswer={(answer) => setAnswers((current) => ({ ...current, [question.index]: answer }))} /> })),
+    { id: "finish", stage: "SHOW", title: completionRecord === "QUESTIONS" ? "Finish the lesson" : completed ? "You reached the end" : questions.length ? "Check and hand in" : "Finish the lesson", content: <div className="ll6-hand-in" data-completion-record={completionRecord ?? undefined}>
       {completed ? <p role="status">
-        {completionRecord === "SENDING" ? "Recording that you finished…"
-          : completionRecord === "RECORDED" ? "Recorded. Your teacher can see that you finished this lesson."
-          : completionRecord === "FAILED" ? "You finished, but it could not be recorded right now. Try again when you are online."
+        {completionRecord === "SENDING" ? (questions.length ? "Sending your answers…" : "Recording that you finished…")
+          : completionRecord === "RECORDED" ? (questions.length ? "Your answers are with your teacher." : "Recorded. Your teacher can see that you finished this lesson.")
+          : completionRecord === "QUESTIONS" ? "This lesson has questions to answer first. Open it again with a connection to see them."
+          : completionRecord === "FAILED" ? (questions.length ? "Your answers are not sent yet. They stay on this page. Try again when you are online." : "You finished, but it could not be recorded right now. Try again when you are online.")
           : "Marked as finished on this device. Library lessons do not send a completion record; assigned lessons and checks do."}
-      </p> : <p>{metadata?.teacherCreated ? "Let your teacher know you finished this lesson." : "Marking it finished helps you keep your place. It does not change your marks or mastery."}</p>}
+      </p> : questions.length ? <>
+        <p>You answered {answeredCount} of {questions.length}. {answeredCount < questions.length ? "Questions you leave out count as wrong." : "You can still change an answer."}</p>
+        <ul className="ll6-check">{questions.map((question, at) => <li key={question.index}><button type="button" onClick={() => position.go(`question-${question.index + 1}`)} data-answered={isAnswered(answers[question.index]) ? "" : undefined}>
+          <span>Question {at + 1}</span><span>{isAnswered(answers[question.index]) ? "Answered" : "Not answered"}</span></button></li>)}</ul>
+      </> : <p>{metadata?.teacherCreated ? "Let your teacher know you finished this lesson." : "Marking it finished helps you keep your place. It does not change your marks or mastery."}</p>}
       <div className="flex flex-wrap gap-3">
-        {(!completed || completionRecord === "FAILED") && <button type="button" onClick={onComplete} className="ll3-btn" data-primary="">{completionRecord === "FAILED" ? "Try again" : "Mark as finished"}</button>}
+        {(!completed || completionRecord === "FAILED") && <button type="button" disabled={questions.length > 0 && !answeredCount} onClick={() => onComplete(questions.map(({ index }) => ({ questionIndex: index, answer: answers[index] ?? null })))} className="ll3-btn" data-primary="">{completionRecord === "FAILED" ? "Try again" : questions.length ? "Hand in my answers" : "Mark as finished"}</button>}
         {completed && <Link href="/student/learn" className="ll3-btn">Back to Learn</Link>}
       </div>
     </div> },
@@ -316,7 +332,7 @@ function LibraryLesson({ contentId, metadata, payload, audio, servedFromCache, c
       <FocusedHeader backHref="/student/learn" backLabel="Back to Learn" title={title} context={subjectLabel}
         extra={servedFromCache ? <Chip tone="accent">Saved copy, offline</Chip> : undefined}
         progress={{ value: ((position.index + 1) / steps.length) * 100, label: "Position in this lesson" }} />
-      <LessonSteps steps={steps} position={position} support={support} tools={tools} stageLabels={{ SHOW: "Finish" }} finished={completionRecord === "RECORDED"} />
+      <LessonSteps steps={steps} position={position} support={support} tools={tools} stageLabels={questions.length ? undefined : { SHOW: "Finish" }} finished={completionRecord === "RECORDED"} />
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { updateStreak } from "@/lib/gamification/streakService";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 import { productionPlanResolver, type PlanResolver } from "@/lib/retention/planResolver";
 import { buildRetentionItems, isDretEnabled } from "@/lib/retention/scheduleItems";
-import { handedInNothing, scoreExitTicket } from "@/lib/student/exitTicket";
+import { handedInNothing, LESSON_ANSWERS_MISSING, scoreExitTicket, storedExitQuestions } from "@/lib/student/exitTicket";
 
 type SessionUserLike = {
   id: string;
@@ -54,8 +54,7 @@ type CompleteLessonInput = {
  */
 type CompleteLessonDeps = { planResolver?: PlanResolver };
 
-/** Final: sending the same empty hand-in again can never succeed. */
-export const LESSON_ANSWERS_MISSING = "lesson_answers_missing";
+export { LESSON_ANSWERS_MISSING };
 
 export async function completeScheduledLesson(input: CompleteLessonInput, deps: CompleteLessonDeps = {}) {
   const sw = await prisma.scheduledWork.findUnique({
@@ -122,10 +121,7 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
   }
 
   const payload = (content.payload ?? {}) as any;
-  const deliveryProfile = (content.deliveryProfile ?? payload.deliveryProfile ?? {}) as any;
-  const exitTicketQuestions = Array.isArray(deliveryProfile?.exitTicket?.questions)
-    ? deliveryProfile.exitTicket.questions
-    : [];
+  const exitTicketQuestions = storedExitQuestions(content) as any[];
   const normalizedAnswers = Array.isArray(input.exitTicketAnswers)
     ? input.exitTicketAnswers.map((answer) => ({
         questionIndex: Number(answer.questionIndex),

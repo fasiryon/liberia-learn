@@ -32,6 +32,8 @@ type SubmitPayload = {
 };
 
 export type PersistedExamSession = {
+  /** The server's attempt these answers belong to. Another pupil, or a second try, has another one. */
+  attemptId: string | null;
   answers: number[];
   currentIndex: number;
   startedAt: string | null;
@@ -41,6 +43,7 @@ export function parsePersistedExamSession(raw: string): PersistedExamSession | n
   try {
     const parsed = JSON.parse(raw) as Partial<PersistedExamSession>;
     return {
+      attemptId: typeof parsed.attemptId === "string" ? parsed.attemptId : null,
       answers: Array.isArray(parsed.answers)
         ? parsed.answers.filter((value): value is number => typeof value === "number")
         : [],
@@ -100,17 +103,11 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
     const saved = window.sessionStorage.getItem(sessionKey);
     if (!saved) return;
 
+    // Nothing is shown yet: only the server knows whose attempt this is.
     const restored = parsePersistedExamSession(saved);
-    if (restored) {
-      restoredSessionRef.current = restored;
-      setAnswers(restored.answers);
-      setCurrentIndex(restored.currentIndex);
-      setStartedAt(restored.startedAt);
-      appendLog("session_restored");
-    } else {
-      clearExamSession(window.sessionStorage, sessionKey);
-    }
-  }, [appendLog, sessionKey]);
+    if (restored) restoredSessionRef.current = restored;
+    else clearExamSession(window.sessionStorage, sessionKey);
+  }, [sessionKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,14 +118,18 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
         if (!res.ok) throw new Error(data.error ?? "This exam could not be opened.");
         if (cancelled) return;
 
-        const restored = restoredSessionRef.current;
+        // A tablet is shared. Saved answers come back only for the attempt they were given in.
+        const saved = restoredSessionRef.current;
+        const restored = saved?.attemptId && saved.attemptId === data.attemptId ? saved : null;
+        restoredSessionRef.current = null;
+        if (restored) appendLog("session_restored");
+        else if (typeof window !== "undefined") clearExamSession(window.sessionStorage, sessionKey);
         const restoredAnswers =
-          restored?.answers?.length === data.questions.length ? restored.answers : null;
-        const restoredIndex =
-          restoredAnswers && typeof restored.currentIndex === "number"
-            ? Math.min(restored.currentIndex, Math.max(data.questions.length - 1, 0))
-            : 0;
-        const resolvedStartedAt = restored?.startedAt ?? data.startedAt ?? new Date().toISOString();
+          restored?.answers.length === data.questions.length ? restored.answers : null;
+        const restoredIndex = restoredAnswers && restored
+          ? Math.min(restored.currentIndex, Math.max(data.questions.length - 1, 0))
+          : 0;
+        const resolvedStartedAt = data.startedAt ?? restored?.startedAt ?? new Date().toISOString();
         const elapsedSeconds = Math.max(
           0,
           Math.floor((Date.now() - new Date(resolvedStartedAt).getTime()) / 1000)
@@ -153,16 +154,17 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
     return () => {
       cancelled = true;
     };
-  }, [appendLog, examId]);
+  }, [appendLog, examId, sessionKey]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !startedAt || result) return;
+    if (typeof window === "undefined" || !startedAt || !session || result) return;
     persistExamSession(window.sessionStorage, sessionKey, {
+      attemptId: session.attemptId,
       answers,
       currentIndex,
       startedAt,
     });
-  }, [answers, currentIndex, startedAt, result, sessionKey]);
+  }, [answers, currentIndex, startedAt, session, result, sessionKey]);
 
   const clearPersistedSession = useCallback(() => {
     if (typeof window === "undefined") return;

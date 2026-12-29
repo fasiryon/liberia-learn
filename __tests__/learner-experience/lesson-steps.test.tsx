@@ -129,6 +129,20 @@ describe("a library or teacher-made lesson", () => {
     expect(host.textContent).toContain("could not be recorded"); status = 200; await press("Try again");
     expect(host.textContent).toContain("Recorded. Your teacher can see"); expect(stages().at(-1)).toBe(true);
   });
+  const COPY = { teacherCreated: true, finalQuestions: [{ index: 0, question: "How many caps?", type: "mcq", choices: ["2", "3"] }, { index: 2, question: "Say why.", type: "short_answer" }] };
+  it("asks the final questions of a copied teacher lesson, and sends the answers by their stored place", async () => {
+    answerWith["/api/student/teacher-lessons/c1/complete"] = () => ({ status: 200, body: {} });
+    await library({ body: BODY }, COPY); expect((await walk("finish")).slice(-3)).toEqual(["question-1", "question-3", "finish"]);
+    expect(host.textContent).toContain("You answered 0 of 2"); expect(button("Hand in my answers")!.disabled).toBe(true); expect(button("Mark as finished")).toBeUndefined();
+    await press(/^Question 1/); await act(async () => { (host.querySelectorAll(".ll6-choices input")[1] as HTMLInputElement).click(); }); await walk("finish"); await press("Hand in my answers");
+    const call = sent.find((entry) => entry.url.includes("/teacher-lessons/c1/complete"))!;
+    expect(call.body).toEqual({ exitTicketAnswers: [{ questionIndex: 0, answer: "1" }, { questionIndex: 2, answer: null }] }); expect(host.textContent).toContain("Your answers are with your teacher.");
+  });
+  it("does not offer a useless retry when an old saved copy has no questions but the lesson does", async () => {
+    answerWith["/api/student/teacher-lessons/c1/complete"] = () => ({ status: 422, body: { code: "lesson_answers_missing" } });
+    await library({ body: BODY }, { teacherCreated: true }); await walk("finish"); await press("Mark as finished");
+    expect(host.textContent).toContain("questions to answer first"); expect(button("Try again")).toBeUndefined();
+  });
   it("shows an authored deck when there is no text, and both lesson lengths when there are two", async () => {
     await library({ slideDeckSpecs: [{ slides: [{ slideNumber: 1, title: "First idea", bullets: ["One", "Two"] }, { slideNumber: 2, title: "Second idea", bullets: ["Three"] }] }] });
     await next(); expect(host.querySelector("h1[id$='-h']")?.textContent).toContain("First idea"); expect(host.textContent).toContain("Two");

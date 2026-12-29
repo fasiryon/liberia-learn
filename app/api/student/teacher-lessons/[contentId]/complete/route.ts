@@ -1,16 +1,18 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { completeTeacherLesson } from "@/lib/student/completeTeacherLesson";
+import { LESSON_ANSWERS_MISSING } from "@/lib/student/exitTicket";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: { contentId: string } }
 ) {
   try {
     const user = await requireRole("STUDENT");
-    const result = await completeTeacherLesson(user, params.contentId);
+    const body = await req.json().catch(() => null);
+    const result = await completeTeacherLesson(user, params.contentId, Array.isArray(body?.exitTicketAnswers) ? body.exitTicketAnswers : []);
     return NextResponse.json({
       success: true,
       completedAt: result.completedAt,
@@ -18,7 +20,7 @@ export async function POST(
     });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err?.message ?? "Failed to complete lesson" },
+      { error: err?.message ?? "Failed to complete lesson", ...(err?.code === LESSON_ANSWERS_MISSING ? { code: err.code } : {}) },
       { status: err?.status ?? 500 }
     );
   }

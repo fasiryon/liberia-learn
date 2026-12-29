@@ -20,6 +20,13 @@ export function usableExitQuestions(value: unknown): ExitQuestion[] {
   });
 }
 
+/** Where a lesson keeps its final questions: its own column first, then the lesson text. */
+export function storedExitQuestions(content: { deliveryProfile?: unknown; payload?: unknown }): unknown[] {
+  const payload = content.payload as { deliveryProfile?: unknown } | null | undefined;
+  const profile = (content.deliveryProfile ?? payload?.deliveryProfile) as { exitTicket?: { questions?: unknown } } | null | undefined;
+  return Array.isArray(profile?.exitTicket?.questions) ? profile.exitTicket.questions : [];
+}
+
 export const isAnswered = (answer: unknown): boolean => (typeof answer === "number" && Number.isFinite(answer)) || (typeof answer === "string" && answer.trim() !== "");
 
 /** null when nothing has a known answer. A question left out counts as wrong: one right answer of five is 20, not 100. */
@@ -36,6 +43,9 @@ export function scoreExitTicket(stored: unknown, answers: readonly ExitAnswer[])
   }
   return scoreable ? Math.round((correct / scoreable) * 100) : null;
 }
+
+/** Final: sending the same empty hand-in again can never succeed. */
+export const LESSON_ANSWERS_MISSING = "lesson_answers_missing";
 
 /** A lesson that has questions is not finished by handing in nothing. */
 export function handedInNothing(stored: unknown, answers: readonly ExitAnswer[]): boolean {

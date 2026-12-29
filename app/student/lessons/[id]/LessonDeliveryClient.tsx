@@ -32,6 +32,7 @@ import type { LabId } from "@/lib/labs/types";
 import type { PseudoLab, SimulationDefinition } from "@/lib/schemas/labSimulation";
 import { looksLikeHtml } from "@/lib/lessons";
 import { lessonMoments, markPictures, stagedMoments, takePictures } from "@/lib/learner-experience/lessonMoments";
+import { ExitQuestionField } from "@/components/student/ExitQuestionField";
 import { isAnswered } from "@/lib/student/exitTicket";
 import { FocusedHeader } from "@/components/experience/FocusedLearning";
 import { SubjectPicture } from "@/components/student/SubjectPicture";
@@ -1060,14 +1061,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
           </div>
  }] : []),
     ...questions.map((question, at): LessonStep => ({ id: `question-${question.index + 1}`, stage: "SHOW", title: `Question ${at + 1}`,
-      content: <fieldset className="ll6-question" disabled={done}>
-        <legend>{question.question}</legend>
-        {question.type === "mcq" ? <div className="ll6-choices">{(question.choices ?? []).map((choice, choiceIndex) => (
-          <label key={choiceIndex}><input type="radio" name={`exit-ticket-${question.index}`} checked={answers[question.index] === String(choiceIndex)}
-            onChange={() => setAnswers((current) => ({ ...current, [question.index]: String(choiceIndex) }))} /><span>{choice}</span></label>))}</div>
-          : <textarea aria-label="Your answer" rows={6} value={answers[question.index] ?? ""} placeholder="Write your answer here"
-              onChange={(event) => setAnswers((current) => ({ ...current, [question.index]: event.target.value }))} />}
-      </fieldset> })),
+      content: <ExitQuestionField question={question} answer={answers[question.index]} disabled={done} onAnswer={(answer) => setAnswers((current) => ({ ...current, [question.index]: answer }))} /> })),
     { id: "hand-in", stage: "SHOW", title: done ? (handedIn === "device" ? "Saved on this device" : "Lesson finished") : questions.length ? "Check and hand in" : "Finish the lesson",
       content: <div className="ll6-hand-in">
         {done ? <>

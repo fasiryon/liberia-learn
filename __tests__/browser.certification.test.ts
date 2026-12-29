@@ -32,7 +32,7 @@ describe("browser certification", () => {
     };
 
     persistExamSession(storage, "exam-key", {
-      answers: [1, 2, 3],
+      attemptId: "attempt-1", answers: [1, 2, 3],
       currentIndex: 2,
       startedAt: "2026-04-01T10:00:00.000Z",
     });
@@ -40,7 +40,7 @@ describe("browser certification", () => {
     expect(storage.setItem).toHaveBeenCalledWith(
       "exam-key",
       JSON.stringify({
-        answers: [1, 2, 3],
+        attemptId: "attempt-1", answers: [1, 2, 3],
         currentIndex: 2,
         startedAt: "2026-04-01T10:00:00.000Z",
       })
@@ -49,13 +49,13 @@ describe("browser certification", () => {
     expect(
       parsePersistedExamSession(
         JSON.stringify({
-          answers: [1, 2, 3],
+          attemptId: "attempt-1", answers: [1, 2, 3],
           currentIndex: 2,
           startedAt: "2026-04-01T10:00:00.000Z",
         })
       )
     ).toEqual({
-      answers: [1, 2, 3],
+      attemptId: "attempt-1", answers: [1, 2, 3],
       currentIndex: 2,
       startedAt: "2026-04-01T10:00:00.000Z",
     });
