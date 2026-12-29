@@ -9,12 +9,12 @@ vi.mock("@/components/interactive-labs/v2/WebGLScene", () => ({
   WebGLScene: ({ pendingControlId, onPick, onReady }: SceneProps) => {
     const layer = useRef<HTMLDivElement>(null), pick = useRef(onPick); pick.current = onPick;
     useEffect(() => { onReady?.(); }, []);
-    // The same steps as the real scenes: replace the parts, then give the focus back.
+    // The same steps as the real scenes: replace the parts, then give the focus back. Chrome reports a removed part as focus lost; jsdom does not, so blur() says it.
     useEffect(() => {
       const had = document.activeElement?.id === "part", part = document.getElementById("part") ?? document.createElement("button");
       part.id = "part"; part.textContent = pendingControlId ? "Confirm?" : "Switch";
       part.onclick = () => pick.current({ kind: "item", item: { id: "switch-lever", kind: "component", control: {} } });
-      layer.current!.replaceChildren(part); if (had) part.focus();
+      if (had) part.blur(); layer.current!.replaceChildren(part); if (had) part.focus();
     });
     return <div ref={layer} />;
   },
