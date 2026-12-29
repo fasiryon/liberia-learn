@@ -35,7 +35,11 @@ try {
     const axe = await page.evaluate(async () => globalThis.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
     assert.deepEqual(axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" "))]), [], at);
     if (out) await page.screenshot({ path: `${out}/front-${mode}-${width}.png`, fullPage: true });
-    await page.locator(".fp-film button").focus(); await page.keyboard.press("Enter");
+    // The film stands on blue, green and the label: a ring of one colour is lost on one of them.
+    await page.keyboard.press("Tab"); await page.locator(".fp-film button").focus();
+    const ring = await page.locator(".fp-film button").evaluate((el) => [getComputedStyle(el).outlineColor, getComputedStyle(el, "::after").borderTopColor, getComputedStyle(el, "::after").borderTopWidth]);
+    assert.deepEqual(ring, ["rgb(245, 240, 232)", "rgb(26, 26, 24)", "3px"], `${at}: the film needs a light and a dark focus ring`);
+    await page.keyboard.press("Enter");
     await page.waitForSelector("iframe");
     const film = await page.locator("iframe").evaluate((el) => { const r = el.getBoundingClientRect(); return { shape: r.width / r.height, height: r.height, width: r.width, left: r.left, right: innerWidth - r.right, screen: innerHeight }; });
     assert.ok(Math.abs(film.shape - 4 / 3) < 0.02 && film.height <= film.screen && film.left >= 0 && film.right >= 0, `${at}: ${JSON.stringify(film)}`);
