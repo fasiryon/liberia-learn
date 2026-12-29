@@ -22,7 +22,7 @@ try {
     const page = await context.newPage();
     page.on("pageerror", (error) => faults.push(`${at}: ${error.message.slice(0, 200)}`));
     try {
-      await page.goto(`${base}/student/labs/${lab}?showcase=${lab}&grade=9`, { waitUntil: "commit", timeout: 90_000 });
+      await page.goto(`${base}/student/labs/${lab}?showcase=${lab}&grade=9&aids=1`, { waitUntil: "commit", timeout: 90_000 });
       if (text > 1) await page.addStyleTag({ content: `html{font-size:${text * 100}%!important}` });
       await page.getByRole("button", { name: "Start exploring" }).click({ timeout: 60_000 });
       const player = page.locator("[data-lab-active-profile]").first();
@@ -57,10 +57,19 @@ try {
           const names = [...new Set(readings.map((el) => (el.closest("[data-lab-hud-quantity]")?.querySelector("dt") ?? el.parentElement.firstChild).textContent.trim()))];
           const lost = names.filter((name) => !readings.some((el) => (el.closest("[data-lab-hud-quantity]")?.querySelector("dt") ?? el.parentElement.firstChild).textContent.trim() === name && visible(el)));
           const body = document.querySelector("#lab-sheet-body") ?? document.querySelector("#lab-controls");
-          return { shown: Math.round(shown / points * 100), stage: Math.round(stage.height), panel: Math.round(panel.height), body: Math.round(body.clientHeight), lost, wide: document.documentElement.scrollWidth > innerWidth };
+          // Every part of the scene that is touched must be on top at its middle and near its edges, and its name must fit.
+          const covered = [...document.querySelectorAll("[data-lab-hit-proxy]")].filter((el) => { const r = el.getBoundingClientRect(); return [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]].some(([x, y]) => { const hit = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); return !hit || !el.contains(hit); }); }).map((el) => el.getAttribute("aria-label"));
+          for (const ring of document.querySelectorAll(".lab-control-affordance")) { const r = ring.getBoundingClientRect(), hit = r.width && getComputedStyle(ring).opacity !== "0" && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (hit && hit.closest("[data-lab-scene-button]")) covered.push("a ring"); }
+          // The floating accessibility button lies over no part of the scene and none of its buttons, and can itself be reached.
+          const aid = document.querySelector("[aria-label='Student accessibility controls'] button"), a = aid.getBoundingClientRect();
+          for (const el of document.querySelectorAll("[data-lab-hit-proxy], [data-lab-scene-button] button")) { const r = el.getBoundingClientRect(); if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top) covered.push(`${el.textContent} (accessibility button)`); }
+          const aidSeen = aid.contains(document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2));
+          const targets = document.querySelectorAll("[data-lab-hit-proxy]").length;
+          return { covered, targets, aidSeen, shown: Math.round(shown / points * 100), stage: Math.round(stage.height), panel: Math.round(panel.height), body: Math.round(body.clientHeight), lost, wide: document.documentElement.scrollWidth > innerWidth };
         });
         console.log(at, snap, usable ? "" : "(no control)", JSON.stringify(seen));
         if (seen.shown < 90) faults.push(`${at} ${snap}: only ${seen.shown}% of the picture is in sight`);
+        if (seen.covered.length) faults.push(`${at} ${snap}: something lies over ${seen.covered.join(", ")}`);
         if (seen.stage < 120) faults.push(`${at} ${snap}: the picture is ${seen.stage}px high`);
         // With large text the readings may scroll inside their own small area. They must still be reachable.
         if (text > 1) seen.lost = await page.evaluate((names) => names.filter((name) => ![...document.querySelectorAll("[data-lab-readings] b")].some((el) => {
@@ -74,6 +83,17 @@ try {
         const last = page.locator("#lab-controls button").last(); await last.focus(); await last.scrollIntoViewIfNeeded();
         const reached = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
         if (!reached) faults.push(`${at} ${snap}: the last button cannot be reached`);
+        if (!seen.aidSeen) faults.push(`${at} ${snap}: the accessibility button cannot be reached`);
+        // The same parts work by touch and by keyboard while the panel is open.
+        for (const way of ["touch", "keyboard"]) {
+          const free = page.locator("[data-lab-hit-proxy][aria-pressed][aria-disabled=false]"); if (!(await free.count())) break;
+          const part = page.locator(`[data-lab-hit-proxy="${await free.first().getAttribute("data-lab-hit-proxy")}"]`);
+          const before = await part.getAttribute("aria-pressed"), name = await part.getAttribute("aria-label");
+          const press = async () => { if (way === "touch") { const r = await part.boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); } else { await part.focus(); await page.keyboard.press("Enter"); } await page.waitForTimeout(900); };
+          // Some parts ask "Confirm?" first. The second press must then change the lab.
+          await press(); if ((await part.getAttribute("aria-label")).startsWith("Confirm?")) await press();
+          if ((await part.getAttribute("aria-pressed")) === before) faults.push(`${at} ${snap}: ${name} does nothing by ${way}`);
+        }
         if (usable) await control.scrollIntoViewIfNeeded();
         if (out) await page.screenshot({ path: `${out}/${lab}-${size}${text > 1 ? `-text${text}` : ""}-${snap}.png` });
       }

@@ -279,7 +279,7 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
   );
 
   return (
-    <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl [@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-72px)] overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
+    <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl [@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-120px)] overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
         <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {labCourseUnits(definition.id)[0]?.grade ?? definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
         <div className="flex items-center gap-2 text-sm">
@@ -294,9 +294,13 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
       <div ref={grid} style={room ? { minHeight: pageHeight } : undefined} className="grid gap-0 lg:grid-cols-[1fr_340px] [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[60%_40%]">
         <div onKeyDownCapture={onSceneKeyDownCapture}
           onKeyDown={(event) => { if (event.key === "Escape" && pendingControl) { event.preventDefault(); setPendingControl(null); } }}
-          onBlur={(event) => { if (pendingControl && !event.currentTarget.contains(event.relatedTarget as Node | null)) setPendingControl(null); }}
+          onBlur={(event) => {
+            // A redraw of the scene takes a focused part away and gives it back at once. Only a focus that is still elsewhere afterwards cancels.
+            const scene = event.currentTarget;
+            if (pendingControl && !scene.contains(event.relatedTarget as Node | null)) setTimeout(() => { if (!scene.contains(document.activeElement)) setPendingControl(null); });
+          }}
           style={room ? { "--lab-sheet": room } as CSSProperties : undefined} data-lab-held={room ? "" : undefined}
-          className={`${room ? "fixed inset-x-0 top-0 z-40 h-[calc(100dvh-var(--lab-sheet))] flex flex-col overflow-hidden [&_[data-lab-part-job]]:h-[60px] [&_[data-lab-part-job]]:min-h-0" : "relative"} min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "[@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-132px)] bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
+          className={`${room ? "fixed inset-x-0 top-0 z-40 h-[calc(100dvh-var(--lab-sheet))] flex flex-col overflow-hidden [&_[data-lab-part-job]]:h-[60px] [&_[data-lab-part-job]]:min-h-0" : "relative"} min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "[@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-180px)] bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
           {definition.fidelity?.environment === "SPECIMEN" && <PartJob definition={definition} state={state} />}
           <div className={room ? "relative min-h-0 flex-1 [--lab-stage:100%] [&_[data-lab-renderer]]:h-full [&_svg[role=group]]:!aspect-auto [&_svg[role=group]]:!h-full" : "contents"}>
           {profile === "FALLBACK_2D"
@@ -306,15 +310,17 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
                   ? <ThreeScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} cameraLeg={cameraLeg} recenter={recenter} initialPose={cameraPose.current} onPoseChange={onPoseChange} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />
                   : <WebGLScene definition={definition} state={state} profile={profile} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} onDowngrade={onDowngrade} onUpgradeReady={onUpgradeReady} onReady={onSceneReady} allowProfileUpgrade={canUpgrade} allowPerformanceDowngrade={!reviewPreview} review={!!reviewPreview} railActive={!!rail} recenter={recenter} initialPose={cameraPose.current} pendingControlId={pendingControl?.componentId ?? null} onDragControl={onDragControl} />}
               </ScanGate></SceneLoadBoundary>}
-          <div className="absolute right-2 top-2 z-20 flex gap-2">
+          {profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>}
+          </div>
+          {/* On a phone these buttons have a row of their own, so with large text they never lie over a part of the scene. */}
+          <div data-lab-scene-button className="absolute right-2 top-2 z-20 flex gap-2 max-lg:static max-lg:h-[48px] max-lg:shrink-0 max-lg:items-center max-lg:justify-end max-lg:px-2 max-lg:[&>button]:h-[44px] max-lg:[&>button]:min-h-0 max-lg:[&>button]:whitespace-nowrap max-lg:[&>button]:py-0">
+            {room && pendingControl && <button type="button" aria-label={`Confirm: ${pendingControl.label}`} onClick={() => activateControlPart(pendingControl.componentId)} className="mr-auto rounded-full bg-amber-300 px-3 text-xs font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Confirm</button>}
             {labMoves(definition) && !prefersReducedMotion && <button type="button" onClick={() => setPaused((value) => !value)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{paused ? "Play" : "Pause"}</button>}
             {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
           </div>
-          {profile !== "FALLBACK_2D" && !sceneReady && <SceneLoadingVeil label={profile === "LOW" ? "Loading the 3D lab…" : "Loading the high-quality 3D lab…"}><Fallback2D definition={definition} state={state} reducedMotion={reducedMotion} traceFlowId={traceFlowId} dispatch={dispatch} onPick={onPick} /></SceneLoadingVeil>}
-          </div>
           {rail && definition.fidelity && <CameraRailBar spec={definition.fidelity} position={rail} onNext={nextRailStop} onSkip={skipRail} />}
           <div hidden={!!room}><SceneHud definition={definition} state={state} dispatch={dispatch} /></div>
-          {pendingControl && <div data-lab-pending-control={pendingControl.componentId} className="flex flex-wrap items-center gap-2 border-t border-amber-200/40 bg-slate-900 px-3 py-2 text-sm text-white">
+          {pendingControl && !room && <div data-lab-pending-control={pendingControl.componentId} className="flex flex-wrap items-center gap-2 border-t border-amber-200/40 bg-slate-900 px-3 py-2 text-sm text-white">
             <span className="font-bold">Confirm? {pendingControl.label}</span>
             <button type="button" onClick={() => activateControlPart(pendingControl.componentId)} className="min-h-11 rounded-full bg-amber-300 px-4 text-xs font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Confirm</button>
             <button type="button" onClick={() => setPendingControl(null)} className="min-h-11 rounded-full border border-white/30 px-4 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Cancel</button>

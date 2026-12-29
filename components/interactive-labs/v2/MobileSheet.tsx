@@ -12,7 +12,7 @@ import { labTaskPrompt } from "./LabControlPanel";
 export type SheetSnap = "peek" | "half" | "full";
 const ORDER: SheetSnap[] = ["peek", "half", "full"];
 /** Large text needs a taller half; the picture always keeps at least 32% of the screen. */
-export const SHEET_HEIGHT: Record<SheetSnap, string | undefined> = { peek: undefined, half: "clamp(50dvh,20rem,68dvh)", full: "68dvh" };
+export const SHEET_HEIGHT: Record<SheetSnap, string | undefined> = { peek: undefined, half: "clamp(50dvh,20rem,64dvh)", full: "64dvh" };
 /** A drag of at least this many pixels on the handle moves one snap point. */
 const DRAG_PX = 30;
 
