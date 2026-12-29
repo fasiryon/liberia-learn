@@ -30,7 +30,7 @@ const results = [], errors = [], scans = [], flows = [], writes = [];
 try {
   // "wide" widens every glyph (as DejaVu Sans and many device fonts are wider than Arial): status lines that wrap on
   // some pages only must not repaginate the deck mid-navigation (CI regression on GitHub's Ubuntu runner fonts).
-  for (const [width, height, wide] of [[390,844], [390,844,"wide"], [768,900], [1440,720], [1440,900], [1920,720], [1920,900]]) {
+  for (const [width, height, wide] of [[320,844], [390,844], [390,844,"wide"], [768,900], [1280,720], [1440,720], [1440,900], [1920,720], [1920,900]]) {
     if (quick && (width !== 1440 || height !== 720 || wide)) continue;
     const size = `${width}-${height}${wide ? "-wide" : ""}`;
     if (sizes && !sizes.includes(size)) continue;

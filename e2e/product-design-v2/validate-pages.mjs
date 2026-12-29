@@ -54,7 +54,7 @@ await Promise.all(Object.entries(PAGES).filter(([name]) => !only || only.include
   await page.goto(`${base}${path}&grade=7&mode=${mode}${value ? `&colour=${encodeURIComponent(value)}` : ""}`); await page.locator(ready).waitFor();
   if (name === "progress") await row("MATH", page).getByText("Your teacher has marked").waitFor();
   await page.evaluate(axeSource);
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1440, 1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width > 700 ? 800 : 844 }); await page.waitForTimeout(80);
     const bad = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll("main :is(a,button)")].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.textContent) }));
     if (bad.wide || bad.small.length) problems.push({ name, mode, colour, width, ...bad });

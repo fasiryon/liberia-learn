@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Flag } from "lucide-react";
+import { Flag, MessageCircleQuestion } from "lucide-react";
 
 import { LessonQuizPanel } from "@/components/student/LessonQuizPanel";
 import { ProblemReveal } from "@/components/student/ProblemRevealSection";
 import { UnitSequenceSidebar } from "@/components/student/UnitSequenceSidebar";
 import { StudentLessonHelpPanel } from "@/components/student/StudentLessonHelpPanel";
 import LessonLabPanel from "@/components/labs/LessonLabPanel";
-import { PencilButton, PencilButtonFloat } from "@/components/ui/PencilButton";
+import { PencilButtonFloat } from "@/components/ui/PencilButton";
 import { gradeToTutorBand } from "@/lib/ai/studentLessonSupport";
 import { tutorActionForQuestion, type TutorIdentity } from "@/lib/ai/tutor/contextContract";
 import { lessonDurationLabel, renderSimpleMarkdown, selectLessonBody } from "@/lib/lessons";
@@ -971,7 +971,7 @@ function ScheduledLessonDelivery({ lessonId, onNative }: { lessonId: string; onN
   const support = <>
     <section aria-labelledby="assigned-help"><h2 id="assigned-help">Get help</h2>
       <div className="mt-2 grid gap-2">
-        {tutorOpen ? <PencilButton onClick={() => setHelpPanelOpen(true)} label="Ask the tutor" active={helpPanelOpen} /> : null}
+        {tutorOpen ? <button type="button" aria-label="Ask the tutor" aria-expanded={helpPanelOpen} onClick={() => setHelpPanelOpen(true)} className="ll3-btn w-full"><MessageCircleQuestion size={18} aria-hidden="true" /> Ask the tutor</button> : null}
         {availableLabs.map((lab) => (
           <button key={lab.labId} type="button" onClick={() => openLessonLab(lab.labId)} className="ll3-btn w-full">{lab.label}</button>
         ))}

@@ -46,7 +46,7 @@ try {
       await page.goto(`${base}${path}&mode=${mode}${value ? `&colour=${encodeURIComponent(value)}` : ""}`); await page.locator(ready).waitFor();
       if (name === "slides") await page.getByRole("button", { name: "Slides", exact: true }).click();
       await page.evaluate(axeSource);
-      for (const width of [1280, 390, 320]) {
+      for (const width of [1440, 1280, 768, 390, 320]) {
         await page.setViewportSize({ width, height: width > 700 ? 800 : 844 }); await page.waitForTimeout(80);
         const bad = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll(".pdv2-lesson button")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < 44).map((e) => e.textContent || e.ariaLabel) }));
         if (bad.wide || bad.small.length) problems.push({ name, mode, colour, width, ...bad });
