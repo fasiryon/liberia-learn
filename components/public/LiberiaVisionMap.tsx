@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import map from "./liberiaVisionMap.data.json";
+import { MapCredit } from "./MapCredit";
 import "./LiberiaVisionMap.css";
 
 const JOURNEY = ["Primary", "Junior High", "Senior High", "WAEC", "Graduation"];
@@ -32,7 +33,7 @@ export function LiberiaVisionMap() {
   }, []);
 
   return <figure className="vm" ref={box} data-waiting={waiting || undefined}>
-    <svg className="vm-map" viewBox={`${left} ${top} ${width} ${height}`} role="img" aria-label="Map of Liberia with the borders of its 15 counties">
+    <div className="vm-frame"><svg className="vm-map" viewBox={`${left} ${top} ${width} ${height}`} role="img" aria-label="Map of Liberia with the borders of its 15 counties">
       <defs><radialGradient id={light} gradientUnits="userSpaceOnUse" cx={x} cy={y} r={width * 0.9}>
         <stop offset="0" stopColor="#dcebaa" /><stop offset=".28" stopColor="#93c982" /><stop offset="1" stopColor="#4f9a58" />
       </radialGradient></defs>
@@ -44,14 +45,13 @@ export function LiberiaVisionMap() {
       {/* Above the light, so every border stays sharp at every moment. */}
       <g className="vm-borders">{map.counties.map((county, i) => <use key={county.id} href={`#${light}${county.id}`} style={after(lit(county.step, i))} />)}</g>
       <g className="vm-point"><circle className="vm-halo" cx={x} cy={y} r="24" /><circle className="vm-dot" cx={x} cy={y} r="8.5" /></g>
-    </svg>
+    </svg><MapCredit /></div>
     <ol className="vm-journey" aria-label="A student's journey">
       {JOURNEY.map((stage, i) => <li key={stage} style={after(3.05 + i * 0.2)}><span>{stage}</span></li>)}
     </ol>
     <figcaption>
       <p className="vm-line"><span>Every county.</span> <span>Every classroom.</span> <span>One standard.</span></p>
       <p className="vm-note">Our vision for Liberia.</p>
-      <a className="vm-source" href="https://creativecommons.org/licenses/by/3.0/igo/">Borders, simplified: UNMIL / OCHA ROWCA via geoBoundaries, CC BY 3.0 IGO</a>
     </figcaption>
   </figure>;
 }

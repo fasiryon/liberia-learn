@@ -35,6 +35,22 @@ try {
     const axe = await page.evaluate(async () => globalThis.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
     assert.deepEqual(axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" "))]), [], at);
     if (out) await page.screenshot({ path: `${out}/front-${mode}-${width}.png`, fullPage: true });
+    // The map's credit: one small button in its corner; open it is whole, readable and moves nothing.
+    const button = page.locator(".vm-credit summary");
+    const spot = await page.evaluate(() => { const b = document.querySelector(".vm-credit summary").getBoundingClientRect(), f = document.querySelector(".vm-map").getBoundingClientRect(); return [Math.round(f.right - b.right), Math.round(f.bottom - b.bottom), b.width, b.height]; });
+    assert.deepEqual(spot, [0, 0, 44, 44], `${at}: the credit button is not in the corner of the map`);
+    const covered = await page.evaluate(() => { const b = document.querySelector(".vm-credit summary svg").getBoundingClientRect(); return [...document.querySelectorAll(".vm-counties path")].filter((el) => { const m = el.getScreenCTM(); for (let x = b.left; x <= b.right; x += 2) for (let y = b.top; y <= b.bottom; y += 2) if (el.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse()))) return true; return false; }).map((el) => el.dataset.county); });
+    assert.deepEqual(covered, [], `${at}: the credit button lies on a county`);
+    await button.focus(); await page.keyboard.press("Enter"); await page.waitForSelector(".vm-credit-text");
+    const credit = await page.evaluate(() => { const c = document.querySelector(".vm-credit-text").getBoundingClientRect(), h = document.querySelector(".fp-hero").getBoundingClientRect();
+      return { inside: c.top >= h.top && c.bottom <= h.bottom && c.left >= 0 && c.right <= innerWidth, small: [...document.querySelectorAll(".vm-credit a, .vm-credit summary")].filter((el) => el.getBoundingClientRect().height < 44).length, links: document.querySelectorAll(".vm-credit a").length, height: Math.round(c.height), room: Math.round(h.bottom - c.top) }; });
+    assert.deepEqual([credit.inside, credit.small, credit.links], [true, 0, 4], `${at}: the open credit ${JSON.stringify(credit)}`);
+    assert.deepEqual([(await look()).tall, (await look()).wide], [seen.tall, false], `${at}: the open credit moves the page`);
+    const openAxe = await page.evaluate(async () => globalThis.axe.run(document.querySelector(".vm"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
+    assert.deepEqual(openAxe.violations.map((v) => v.id), [], `${at}: the open credit`);
+    if (out) await page.locator(".vm").screenshot({ path: `${out}/credit-${mode}-${width}.png` });
+    await page.keyboard.press("Escape"); assert.equal(await page.locator(".vm-credit[open]").count(), 0, `${at}: Escape`);
+    assert.equal(await button.evaluate((el) => el === document.activeElement), true, `${at}: the focus is lost`);
     // The film stands on blue, green and the label: a ring of one colour is lost on one of them.
     await page.keyboard.press("Tab"); await page.locator(".fp-film button").focus();
     const ring = await page.locator(".fp-film button").evaluate((el) => [getComputedStyle(el).outlineColor, getComputedStyle(el, "::after").borderTopColor, getComputedStyle(el, "::after").borderTopWidth]);
@@ -49,6 +65,13 @@ try {
     assert.deepEqual(errors, [], at);
     await context.close();
   }));
+  // The Credits page that the footer and the map's credit lead to.
+  await Promise.all([1280, 390, 320].map(async (width) => { const page = await browser.newPage({ viewport: { width, height: 800 } }); await page.goto(`${base}/?page=credits`); await page.waitForSelector("#county-borders");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `credits ${width}: too wide`);
+    await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+    const axe = await page.evaluate(async () => globalThis.axe.run(document.querySelector("article"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
+    assert.deepEqual(axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" "))]), [], `credits ${width}`);
+    if (out) await page.screenshot({ path: `${out}/credits-page-${width}.png`, fullPage: true }); await page.close(); }));
   // High contrast: all five dots of the journey stay visible.
   { const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors: "active", reducedMotion: "reduce" }), page = await context.newPage(); await page.goto(base); await page.waitForSelector(".vm-map");
     const dots = await page.evaluate(() => [...document.querySelectorAll(".vm-journey li")].map((el) => getComputedStyle(el, "::before").backgroundColor === getComputedStyle(document.body).backgroundColor)); assert.deepEqual(dots, [false, false, false, false, false], "high contrast hides a dot"); await context.close(); }
