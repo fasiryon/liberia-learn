@@ -56,6 +56,7 @@ const IN_WORDS = [
   ["a height and a perimeter that do not fit", "A trapezoid has bases 6 cm and 10 cm. Its height is 3 cm. Its perimeter is 8 cm. Find the area.", false],
   ["an angle in words we do not read", "A trapezoid has bases 6 cm and 10 cm. Its legs are 5 cm and 5 cm. One base angle is about 60 degrees. Find the area.", false],
   ["the words of a school book", "The parallel sides of a trapezoid are 6 cm and 10 cm. The height of the trapezoid is 4 cm. What is the area?", true],
+  ["a measure in a sentence we do not read", "A trapezoid has bases 6 cm and 10 cm. Its height is 3 cm. It covers 50 square cm. Find the area.", false],
   ["two heights offered", "A trapezoid has bases 6 cm and 10 cm. The height is 4 or 5 cm. Find the area.", false],
   ["the height of another thing", "A trapezoid has bases 6 cm and 10 cm. The height of the box is 4 cm. Find the area.", false],
   ["a plain height", "A trapezoid has bases 6 cm and 10 cm. The height is 4 cm. Find the area.", true],

@@ -208,16 +208,17 @@ function legsOf(text: string, parallel: readonly Length[], sides: readonly Lengt
   const second = new RegExp(String.raw`\b(?:another|other|second) ${LEG}${IS}\d`, "i").test(text) && [...text.matchAll(new RegExp(String.raw`\b${LEG}(?: each)?${IS}${LENGTH}`, "gi"))].length > 1;
   return second || equal ? [named[0], named[0]] : named;
 }
+/** Any digit, number word from three up, or unit; and the parts of a trapezoid that a sentence could describe without a number. */
+const MEASURED = new RegExp(String.raw`[\p{N}°²]|\b(?:three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|degrees?|square|${UNITS}|legs?|slant\w*|non-parallel|sides?|heights?|altitude|distance|angles?|diagonals?|mid-?segment|median)\b`, "iu");
 /**
  * Which questions the given measures settle. A height with both parallel sides gives the area, and four sides give the perimeter,
  * in any wording. Equal legs, right angles and angles count only through the listed phrases, and only when the shape works out.
  */
 function settled(text: string, parallel: readonly Length[], legs: readonly Length[], sides: readonly Length[], hasHeight: boolean, facts: Given | null): { area: boolean; perimeter: boolean } {
-  // A height or two leg lengths count only when each sentence that names a height or a leg is made of the listed phrases.
-  const listed = (words: RegExp) => text.split(/(?<=[.!?;])\s+/).filter((one) => words.test(one)).every((one) => given(one));
-  // An extra angle, area or perimeter that is not listed could not be compared, so it settles nothing and hides nothing.
-  if (OPEN_ENDED.test(text) || !listed(/\bangles?\b|\bdegrees?\b|°|\b(?:area|perimeter)\b.*\d/i)) return { area: false, perimeter: false };
-  const four = legs.length === 2 && listed(/\blegs?\b|\bslant|non-parallel|\b(?:left|right) side|\bother (?:two )?sides/i), high = hasHeight && listed(/\bheight|altitude|\bdistance/i);
+  // One rule for every topic: a sentence that holds a measure, or names a part we measure, is made of the listed phrases. If not,
+  // it could not be compared, so nothing counts as given and an editor reads the question.
+  if (OPEN_ENDED.test(text) || text.split(/(?<=[.!?;])\s+/).some((one) => MEASURED.test(one) && !given(one))) return { area: false, perimeter: false };
+  const four = legs.length === 2, high = hasHeight;
   const shape = facts && solved(facts), two = parallel.length === 2, same = two && parallel[0].value === parallel[1].value;
   return {
     area: high || (two && !same && four) || shape?.h !== undefined,
