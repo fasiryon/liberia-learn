@@ -4,6 +4,13 @@
 // outbox. Learner-rendered pages are private: they live only in a cache bound
 // to the active learner partition and are deleted when that learner changes.
 const SW_VERSION = "p5e-2026-09-24-1";
+// The same per-operation transaction and strict receipt implementation runs
+// in the page bundle and worker. If loading fails, preserve the outbox; a page
+// or later worker can resume it. No legacy snapshot queue is used for #32.
+if (typeof importScripts === "function") {
+  try { importScripts("/retention-offline-v1.js"); }
+  catch (_) { console.warn("[SW] Retention sync helper unavailable; work remains on device"); }
+}
 const SHELL_CACHE = `liberialearn-shell-${SW_VERSION}`;
 const RUNTIME_CACHE = `liberialearn-runtime-${SW_VERSION}`;
 const CONTENT_CACHE = `liberialearn-content-${SW_VERSION}`;
@@ -13,6 +20,7 @@ const APP_SHELL = [
   "/",
   "/offline",
   "/offline.html",
+  "/retention-offline-v1.js",
   "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -94,16 +102,26 @@ self.addEventListener("message", (event) => {
   }
   if (type === "SET_ACTIVE_PARTITION") {
     const key = typeof event.data.key === "string" && event.data.key ? event.data.key : null;
-    event.waitUntil(setActivePartition(key));
+    event.waitUntil(Promise.all([setActivePartition(key), key ? Promise.resolve() : self.DretOfflineSyncV1?.setActivePartition(null)]));
     return;
   }
   if (type === "CLEAR_LEARNER_CACHES") {
-    event.waitUntil(setActivePartition(null).then(() => deleteKey(ACTIVE_PARTITION_KEY)).catch(() => null));
+    event.waitUntil(Promise.all([
+      setActivePartition(null).then(() => deleteKey(ACTIVE_PARTITION_KEY)).catch(() => null),
+      self.DretOfflineSyncV1?.setActivePartition(null).catch(() => null),
+    ]));
     return;
   }
   if (type === "SYNC_NOW") {
     event.waitUntil(flushOfflineQueue());
   }
+  if (type === "DRET_SYNC_NOW") {
+    event.waitUntil(self.DretOfflineSyncV1?.drainActive() ?? Promise.resolve());
+  }
+});
+
+self.addEventListener("sync", event => {
+  if (event.tag === "dret-retention-sync") event.waitUntil(self.DretOfflineSyncV1?.drainActive() ?? Promise.resolve());
 });
 
 // ---------- Active learner partition ----------
@@ -345,22 +363,45 @@ function deleteKey(key) {
   );
 }
 
-function writeQueueEntry(key, queue) {
-  return openQueueDatabase().then(
+function writeQueueEntry(key, queue, originalQueue) {
+  // Fetching happens outside the write transaction. Reconcile only our changed
+  // rows against current storage: never overwrite a page's concurrent append,
+  // newer state, or deletion with the worker's pre-request array snapshot.
+  const before = new Map(originalQueue.map((item) => [item.id, item]));
+  const after = new Map(queue.map((item) => [item.id, item]));
+  const changed = new Set(originalQueue.filter((item) =>
+    JSON.stringify(item) !== JSON.stringify(after.get(item.id))).map((item) => item.id));
+  const commit = () => openQueueDatabase().then(
     (db) =>
       new Promise((resolve, reject) => {
         const transaction = db.transaction(IDB_STORE, "readwrite");
         const store = transaction.objectStore(IDB_STORE);
-        if (queue.length === 0) {
-          store.delete(key);
-        } else {
-          store.put(queue, key);
-        }
+        const read = store.get(key);
+        read.onsuccess = () => {
+          const current = read.result;
+          if (current !== undefined && !Array.isArray(current)) {
+            transaction.abort();
+            return;
+          }
+          const merged = (current || []).flatMap((item) => {
+            if (!changed.has(item.id) || JSON.stringify(item) !== JSON.stringify(before.get(item.id))) return [item];
+            return after.has(item.id) ? [after.get(item.id)] : [];
+          });
+          if (merged.length === 0) store.delete(key);
+          else store.put(merged, key);
+        };
         transaction.oncomplete = () => resolve();
         transaction.onerror = () =>
           reject(transaction.error || new Error("Unable to update offline queue entry"));
+        transaction.onabort = () =>
+          reject(transaction.error || new Error("Offline queue update aborted"));
       })
   );
+  // Page mutations use this same lock where Web Locks are supported. The
+  // IndexedDB read/merge/write is atomic independently of worker concurrency.
+  return typeof navigator !== "undefined" && navigator.locks?.request
+    ? navigator.locks.request("liberialearn-offline-queue", commit)
+    : commit();
 }
 
 // ---------- Outbox replay ----------
@@ -493,6 +534,10 @@ async function flushOfflineQueue() {
       replace(item, (current) => retryOrDeadLetter(current, (resultBody && resultBody.error) || `HTTP ${response.status}`));
       continue;
     }
+    if (result && Object.prototype.hasOwnProperty.call(result, "opId") && result.opId !== toOperation(item).operationId) {
+      replace(item, (current) => retryOrDeadLetter(current, "sync_response_operation_mismatch"));
+      continue;
+    }
     if (result && result.status === "conflict") {
       replace(item, (current) => ({
         ...current,
@@ -538,7 +583,7 @@ async function flushOfflineQueue() {
     replace(item, (current) => retryOrDeadLetter(current, "sync_response_unrecognized"));
   }
 
-  await writeQueueEntry(queueKey, nextQueue);
+  await writeQueueEntry(queueKey, nextQueue, queue);
   await notifyClients({ type: "offline-sync-complete", syncedCount, conflictCount });
 }
 

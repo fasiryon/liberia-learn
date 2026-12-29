@@ -93,7 +93,19 @@
     { "name": "ContentBundleRecord_hash_format_check", "table": "ContentBundleRecord", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "69ac48343f2c12e45d64fbd1977ea3f7" },
     { "name": "ContentBundleRecord_owner_scope_check", "table": "ContentBundleRecord", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "4a49792cbb039c160c7865ddad233f88" },
     { "name": "ContentBundleAllocation_governance_ref_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "c9e7ed5f6ec6e4c0451fd3d676f9a55b" },
-    { "name": "ContentBundleAllocation_status_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "d703cf8c64f072bc00958d1a67e623f1" }
+    { "name": "ContentBundleAllocation_status_check", "table": "ContentBundleAllocation", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "d703cf8c64f072bc00958d1a67e623f1" },
+    { "name": "RetentionScheduleItem_completion_evidence_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "aa59f89e0c08411d438b54810f0aff97" },
+    { "name": "RetentionScheduleItem_completion_frozen_together_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "5d60021c1d56d31613ee2d2c9b0f4089" },
+    { "name": "RetentionScheduleItem_delay_minimum_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "9a9f13cec77d1eacde375fd4ef575097" },
+    { "name": "RetentionScheduleItem_done_or_excused_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "0fd5ffb73269d18c3f6f62a099d77d19" },
+    { "name": "RetentionScheduleItem_due_on_at_completion_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "5b54d5c30f930a7170ce6972117379af" },
+    { "name": "RetentionScheduleItem_excuse_complete_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "580503c60811ac99c334434645793e17" },
+    { "name": "RetentionScheduleItem_excuse_reason_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "be0abfab76c2c60c4be5a230a06721b9" },
+    { "name": "RetentionScheduleItem_extension_optional_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "159ab2bea23eec537ce637860341e12c" },
+    { "name": "RetentionScheduleItem_first_due_on_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "804675234ee4589b409caefff70d9cfc" },
+    { "name": "RetentionScheduleItem_last_grace_at_completion_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "638067674e62e5d6607bb2242ebb3ec3" },
+    { "name": "RetentionScheduleItem_min_due_date_chk", "table": "RetentionScheduleItem", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "debe383f0a5c4f501588beac2a969233" },
+    { "name": "SchoolClosure_date_chk", "table": "SchoolClosure", "type": "CHECK", "required": true, "validated": true, "definitionMd5": "e5e0bf6421f7a46aa2ef3bbc4d572e3c" }
   ],
   "functions": [
     { "name": "prevent_audit_delete", "required": true, "definitionMd5": "8a0967f400cfb924020847990494923d" },
@@ -112,7 +124,17 @@
     { "name": "p2b_verify_credential_transition", "required": true, "definitionMd5": "0722bc3f437c7d2e46f8ef687539e010" },
     { "name": "p2abc_validate_governance_authority", "required": true, "definitionMd5": "40d3480c24f9773fb56cb293f879c94c" },
     { "name": "reject_content_bundle_record_mutation", "required": true, "definitionMd5": "822324c8606982f18bf2ff0edd2dee8a" },
-    { "name": "guard_content_bundle_allocation", "required": true, "definitionMd5": "62f30431bdbd79f44433e807fa2cd7d4" }
+    { "name": "guard_content_bundle_allocation", "required": true, "definitionMd5": "62f30431bdbd79f44433e807fa2cd7d4" },
+    { "name": "retention_class_reparent_guard", "required": true, "definitionMd5": "c43370b4f8f702d8a7745b1e259d54c1" },
+    { "name": "retention_is_local_date", "required": true, "definitionMd5": "d412a65fa7064502245f58eeacaa9ec1" },
+    { "name": "retention_item_evidence_guard", "required": true, "definitionMd5": "04852a2b131c93dc4b7d77cb1aac2335" },
+    { "name": "retention_item_preserve_facts", "required": true, "definitionMd5": "7a482c48492897751d1190964ad1b0b9" },
+    { "name": "retention_item_tenant_guard", "required": true, "definitionMd5": "5777209f2bde260e7a49791111f565ec" },
+    { "name": "retention_refuse_truncate", "required": true, "definitionMd5": "1e53cc6cf3dbeba1e48d7d1ff2c2c11f" },
+    { "name": "retention_require_delete_basis", "required": true, "definitionMd5": "66b0616343d9a968aaeb831ec63c02e6" },
+    { "name": "retention_work_reparent_guard", "required": true, "definitionMd5": "3f4c8d73dfceda01d6f6e42e284ca70f" },
+    { "name": "school_closure_guard", "required": true, "definitionMd5": "e49b303ed1fe313843f5cbfaa214b196" },
+    { "name": "school_closure_immutable", "required": true, "definitionMd5": "9db3ed006954856f2089cc207da5d105" }
   ],
   "triggers": [
     { "name": "audit_log_no_delete", "table": "AuditLog", "required": true, "definitionMd5": "fbcd0bf8f119828be8378c6f24b52594" },
@@ -140,14 +162,25 @@
     { "name": "content_bundle_record_no_update_or_delete", "table": "ContentBundleRecord", "required": true, "definitionMd5": "ead4fca566e31475545ae569e706d2c8" },
     { "name": "content_bundle_record_no_truncate", "table": "ContentBundleRecord", "required": true, "definitionMd5": "88a53554df83067acbbc419c5ce52253" },
     { "name": "content_bundle_allocation_guard", "table": "ContentBundleAllocation", "required": true, "definitionMd5": "8d99d1444cbceece63a10458fc3ed5d6" },
-    { "name": "content_bundle_allocation_no_truncate", "table": "ContentBundleAllocation", "required": true, "definitionMd5": "10398b413ddf82776af8f2c9deb452bd" }
+    { "name": "content_bundle_allocation_no_truncate", "table": "ContentBundleAllocation", "required": true, "definitionMd5": "10398b413ddf82776af8f2c9deb452bd" },
+    { "name": "Class_retention_reparent_guard", "table": "Class", "required": true, "definitionMd5": "84c315296ba3f09cbdc4357dd66d603b" },
+    { "name": "RetentionScheduleItem_delete_basis", "table": "RetentionScheduleItem", "required": true, "definitionMd5": "84773f5b6991b6b59a48082dc403262d" },
+    { "name": "RetentionScheduleItem_evidence_guard", "table": "RetentionScheduleItem", "required": true, "definitionMd5": "96227afe063397c9650da8519a4b540f" },
+    { "name": "RetentionScheduleItem_no_truncate", "table": "RetentionScheduleItem", "required": true, "definitionMd5": "a1cc5148205b8d7f3d2728dff040757b" },
+    { "name": "RetentionScheduleItem_preserve_facts", "table": "RetentionScheduleItem", "required": true, "definitionMd5": "3ddeed348e367c7fad6c6e8b845c71f2" },
+    { "name": "RetentionScheduleItem_tenant_guard", "table": "RetentionScheduleItem", "required": true, "definitionMd5": "e457305075398de601546304a6433dea" },
+    { "name": "ScheduledWork_retention_reparent_guard", "table": "ScheduledWork", "required": true, "definitionMd5": "94acd94697004a95592ed6d8e68791f2" },
+    { "name": "SchoolClosure_delete_basis", "table": "SchoolClosure", "required": true, "definitionMd5": "e31ca02bcdb58c66d50b6fabb18d5228" },
+    { "name": "SchoolClosure_guard", "table": "SchoolClosure", "required": true, "definitionMd5": "69e9bbc587226d40a672d4955f7e6815" },
+    { "name": "SchoolClosure_immutable", "table": "SchoolClosure", "required": true, "definitionMd5": "8bfe72b69b7c05df57d362a6a1352c02" },
+    { "name": "SchoolClosure_no_truncate", "table": "SchoolClosure", "required": true, "definitionMd5": "5f8f71174afd726bd40144fa08b02fbc" }
   ],
   "security": {
     "rls": {
       "schema": "public",
       "selector": "ALL_PUBLIC_TABLES",
-      "expectedTableCount": 239,
-      "expectedEnabledCount": 239
+      "expectedTableCount": 241,
+      "expectedEnabledCount": 241
     },
     "p2cServerOnlyTables": [
       "CurriculumAuthoritySource", "CurriculumAuthoritySourceVersion", "MoeCurriculumObjective",

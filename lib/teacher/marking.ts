@@ -26,6 +26,7 @@ export type LabRun = {
   title: string;
   state: "not_started" | "started" | "finished" | "unreadable";
   lastWorkedAt: string | null;
-  checks: { prompt: string; done: boolean }[];
+  /** `before`: not done now, but done before the pupil started the lab again. */
+  checks: { prompt: string; done: boolean; before?: true }[];
   wrongTries: number;
 };

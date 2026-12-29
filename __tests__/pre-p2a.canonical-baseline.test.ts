@@ -225,6 +225,7 @@ describe("canonical pre-P2-A baseline", () => {
       "20260925_000001_learning_evidence_integrity",
       "20261013_000001_content_bundle_scheduledwork_pins",
       "20261224_000001_homework_one_per_scheduled_lesson",
+      "20261228_000001_dret_retention_schedule",
     ]);
   });
 
