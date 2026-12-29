@@ -140,6 +140,7 @@ beforeEach(() => {
   // Guardian has one linked student
   mockStudentGuardianFindMany.mockResolvedValue([{ studentId: "student-1" }]);
   mockStudentGuardianFindFirst.mockResolvedValue({
+    student: { currentGrade: 4, user: { schoolId: "school-1" } },
     id: "link-1",
     guardianId: "guardian-1",
     studentId: "student-1",
@@ -515,6 +516,17 @@ describe("POST /api/guardian/messages", () => {
     expect(res.status).toBe(201);
     const data = await res.json();
     expect(data.messageId).toBe("msg-new");
+  });
+
+  it("in the showcase asks only for a class of the child's own grade; an ordinary school has no such limit", async () => {
+    const send = async (schoolId: string, currentGrade: number | null) => {
+      mockStudentGuardianFindFirst.mockResolvedValue({ guardianId: "guardian-1", studentId: "student-1", student: { currentGrade, user: { schoolId } } });
+      await messagesPOST(makeReq("/api/guardian/messages", { method: "POST", body: { teacherId: "teacher-1", studentId: "student-1", body: "Hello", schoolId: "school-1", currentGrade: 9 } }));
+      return mockEnrollmentFindFirst.mock.calls.at(-1)?.[0].where.Class;
+    };
+    expect(await send("demo-world-school-a", 4)).toEqual({ teacherId: "teacher-1", gradeLevel: 4 });
+    expect(await send("demo-world-school-a", null)).toEqual({ teacherId: "teacher-1", gradeLevel: -1 });
+    expect(await send("school-1", 4)).toEqual({ teacherId: "teacher-1" });
   });
 
   it("returns 403 if studentId is not linked to this guardian", async () => {

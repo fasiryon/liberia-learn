@@ -6,6 +6,7 @@ import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 import { logAudit } from "@/lib/audit";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { getTeacherAlertPref } from "@/lib/alert-prefs";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +151,7 @@ export async function POST(req: NextRequest) {
 
       const guardianLink = await prisma.studentGuardian.findFirst({
         where: { guardianId: user.id, studentId },
+        select: { student: { select: { currentGrade: true, user: { select: { schoolId: true } } } } },
       });
       if (!guardianLink) {
         return NextResponse.json(
@@ -161,7 +163,8 @@ export async function POST(req: NextRequest) {
       const enrollment = await prisma.enrollment.findFirst({
         where: {
           studentId,
-          Class: { teacherId },
+          // The same teachers that the parent's own list shows.
+          Class: { ...demoGradeClasses(guardianLink.student.user.schoolId, guardianLink.student.currentGrade), teacherId },
         },
         include: { Class: { select: { schoolId: true } } },
       });

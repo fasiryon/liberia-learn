@@ -23,7 +23,7 @@ describe("GET /api/guardian/linked-teachers", () => {
     vi.clearAllMocks();
     mockRequireRole.mockResolvedValue({ id: "guardian-1", role: "GUARDIAN" });
     mockStudentGuardianFindMany.mockResolvedValue([
-      { studentId: "student-1", student: { user: { name: "Ada" } } },
+      { studentId: "student-1", student: { currentGrade: 4, user: { name: "Ada", schoolId: "school-1" } } },
     ]);
   });
 
@@ -73,5 +73,25 @@ describe("GET /api/guardian/linked-teachers", () => {
 
     expect(body).toHaveLength(1);
     expect(body[0].teacherName).toBe("Mr. Cole");
+  }, 15_000);
+
+  it("in the showcase lists only teachers of each child's own grade; an ordinary school lists them all", async () => {
+    const child = (id: string, currentGrade: number, schoolId: string) => ({ studentId: id, student: { currentGrade, user: { name: id, schoolId } } });
+    mockEnrollmentFindMany.mockResolvedValue([
+      { studentId: "four", Class: { teacherId: "teacher-A", gradeLevel: 4 } },
+      { studentId: "four", Class: { teacherId: "teacher-B", gradeLevel: 9 } },
+      { studentId: "four", Class: { teacherId: "teacher-C", gradeLevel: null } },
+      { studentId: "nine", Class: { teacherId: "teacher-B", gradeLevel: 9 } },
+    ]);
+    mockUserFindMany.mockResolvedValue([]);
+    const { GET } = await import("@/app/api/guardian/linked-teachers/route");
+    const pairs = async () => (await (await GET()).json()).map((row: { studentId: string; teacherId: string }) => `${row.studentId}:${row.teacherId}`);
+
+    mockStudentGuardianFindMany.mockResolvedValue([child("four", 4, "demo-world-school-a"), child("nine", 9, "demo-world-school-b")]);
+    expect(await pairs()).toEqual(["four:teacher-A", "nine:teacher-B"]);
+    expect(mockUserFindMany.mock.calls[0][0].where.id.in).toEqual(["teacher-A", "teacher-B"]);
+
+    mockStudentGuardianFindMany.mockResolvedValue([child("four", 4, "school-1"), child("nine", 9, "school-1")]);
+    expect(await pairs()).toHaveLength(4);
   }, 15_000);
 });
