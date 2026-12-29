@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=compliance-audit-read; rationale=The report covers the school of the signed-in administrator; national Ministry roles and platform administrators receive the national report.
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
