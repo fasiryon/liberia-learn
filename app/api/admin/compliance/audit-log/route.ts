@@ -46,6 +46,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     assertPermission(user, PERMISSIONS.COMPLIANCE_AUDIT_READ);
+    if (!user.isPlatformAdmin && !user.schoolId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(req.url);
     const action = searchParams.get("action") ?? undefined;
