@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=signed-in-student-record; rationale=suggests the next published lesson of the learner's own stored grade; the browser names only a subject
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { demoGradeAllows } from "@/lib/demo/gradeRule";

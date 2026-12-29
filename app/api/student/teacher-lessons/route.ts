@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=student-enrollment-and-own-school; rationale=lists only approved teacher lessons assigned to the learner's classes or shared in the learner's school
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { demoGradeLimit } from "@/lib/demo/gradeRule";

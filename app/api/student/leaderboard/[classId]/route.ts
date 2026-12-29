@@ -1,6 +1,8 @@
+// route-policy: auth=session; scope=record; authority=student-class-enrollment; rationale=a learner sees only the board of a class they are enrolled in, in their own school and showcase grade
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { buildWeeklyLeaderboard } from "@/lib/gamification/leaderboardService";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +17,15 @@ export async function GET(
     // Verify student is enrolled in this class
     const student = await prisma.student.findUnique({
       where: { userId: user.id },
-      select: { id: true },
+      select: { id: true, currentGrade: true },
     });
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
 
     const enrollment = await prisma.enrollment.findUnique({
       where: { studentId_classId: { studentId: student.id, classId: params.classId } },
-      select: { classId: true, Class: { select: { schoolId: true } } },
+      select: { classId: true, Class: { select: { schoolId: true, gradeLevel: true } } },
     });
-    if (!enrollment) return NextResponse.json({ error: "Not enrolled in this class" }, { status: 403 });
+    if (!enrollment || !demoGradeAllows(user.schoolId, student.currentGrade, enrollment.Class.gradeLevel)) return NextResponse.json({ error: "Not enrolled in this class" }, { status: 403 });
 
     if (enrollment.Class.schoolId !== user.schoolId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

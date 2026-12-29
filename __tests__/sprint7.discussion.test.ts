@@ -135,6 +135,7 @@ describe("POST /api/discussion/threads — student creates thread", () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       id: "enr-1",
+      Student: { currentGrade: 8 },
       Class: { gradeLevel: 8, schoolId: "school-1" },
     });
     mockPrisma.discussionThread.create.mockResolvedValueOnce({
@@ -192,6 +193,7 @@ describe("POST /api/discussion/threads — G1-6 first post is pending", () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       id: "enr-1",
+      Student: { currentGrade: 6 },
       Class: { gradeLevel: 6, schoolId: "school-1" },
     });
     mockPrisma.discussionThread.create.mockResolvedValueOnce({
@@ -223,6 +225,7 @@ describe("POST /api/discussion/threads — G7+ first post is NOT pending", () =>
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       id: "enr-1",
+      Student: { currentGrade: 7 },
       Class: { gradeLevel: 7, schoolId: "school-1" },
     });
     mockPrisma.discussionThread.create.mockResolvedValueOnce({
@@ -360,7 +363,7 @@ describe("PATCH /api/discussion/posts/[postId]/upvote — idempotent", () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.discussionPost.findUnique.mockResolvedValueOnce(POST_RECORD);
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionUpvote.findUnique.mockResolvedValueOnce({ id: "upvote-1", postId: "post-1", userId: "student-user-1" });
 
     const { PATCH } = await import("@/app/api/discussion/posts/[postId]/upvote/route");
@@ -377,7 +380,7 @@ describe("PATCH /api/discussion/posts/[postId]/upvote — idempotent", () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.discussionPost.findUnique.mockResolvedValueOnce(POST_RECORD);
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionUpvote.findUnique.mockResolvedValueOnce(null);
     mockPrisma.$transaction.mockResolvedValueOnce([{ id: "upvote-new" }, { id: "post-1", upvotes: 1 }]);
 
@@ -403,7 +406,7 @@ describe("POST /api/discussion/posts — rate limit enforced", () => {
       locked: false,
       class: { gradeLevel: 8 },
     });
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockCheckRateLimit.mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 3600000 });
     mockRateLimitExceededResponse.mockReturnValueOnce(
       new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: 429 })
@@ -499,7 +502,7 @@ describe("DELETE /api/discussion/posts/[postId]", () => {
       authorId: "student-user-1",
     });
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionPost.delete.mockResolvedValueOnce(POST_RECORD);
     mockLogAudit.mockResolvedValueOnce(undefined);
 
@@ -519,7 +522,7 @@ describe("DELETE /api/discussion/posts/[postId]", () => {
       authorId: "another-student", // different author
     });
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
 
     const { DELETE } = await import("@/app/api/discussion/posts/[postId]/route");
     const req = makeReq("/api/discussion/posts/post-1", { method: "DELETE" });
@@ -535,7 +538,7 @@ describe("GET /api/discussion/threads/[threadId]/posts — pending visibility", 
   it("student query includes OR filter to hide others' pending posts", async () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionLastRead.upsert.mockResolvedValueOnce({ id: "lr-1" });
     mockPrisma.discussionPost.findMany.mockResolvedValueOnce([]);
 
@@ -579,7 +582,7 @@ describe("GET /api/discussion/threads/[threadId]/posts — marks last read", () 
   it("upserts DiscussionLastRead when student opens a thread", async () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce(THREAD);
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionLastRead.upsert.mockResolvedValueOnce({ id: "lr-1", userId: "student-user-1", threadId: "thread-1", readAt: new Date() });
     mockPrisma.discussionPost.findMany.mockResolvedValueOnce([]);
 
@@ -686,7 +689,7 @@ describe("POST /api/discussion/posts — reply parent must be in the same thread
   it("rejects a reply whose parent belongs to another thread", async () => {
     mockRequireRole.mockResolvedValueOnce(STUDENT_USER);
     mockPrisma.discussionThread.findUnique.mockResolvedValueOnce({ ...THREAD, class: { gradeLevel: 8 } });
-    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1" });
+    mockPrisma.enrollment.findFirst.mockResolvedValueOnce({ id: "enr-1", Student: { currentGrade: 8 }, Class: { gradeLevel: 8 } });
     mockPrisma.discussionPost.count.mockResolvedValueOnce(0);
     mockPrisma.discussionPost.findFirst.mockResolvedValueOnce(null);
 

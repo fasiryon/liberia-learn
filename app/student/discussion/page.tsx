@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SubjectPicture } from "@/components/student/SubjectPicture";
@@ -11,8 +12,9 @@ export default async function StudentDiscussionListPage() {
   const user = await requireRole("STUDENT").catch(() => null);
   if (!user) redirect("/login");
 
+  const student = await prisma.student.findUnique({ where: { userId: user.id }, select: { currentGrade: true } });
   const enrollments = await prisma.enrollment.findMany({
-    where: { Student: { userId: user.id } },
+    where: { Student: { userId: user.id }, Class: { ...demoGradeClasses(user.schoolId, student?.currentGrade), schoolId: user.schoolId ?? "__no_school__" } },
     include: {
       Class: {
         select: {
