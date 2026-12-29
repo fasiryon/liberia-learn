@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-admin; rationale=Lists the videos of the administrator's own school; an account without a school gets none.
 import { NextResponse } from "next/server";
 import { head } from "@vercel/blob";
 import { requireRole } from "@/lib/auth";
