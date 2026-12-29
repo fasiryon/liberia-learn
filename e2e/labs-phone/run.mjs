@@ -67,7 +67,9 @@ try {
           for (const el of document.querySelectorAll("[data-lab-readings] > span")) { const area = el.closest("[data-lab-sheet-peek]")?.getBoundingClientRect(); for (const r of el.getClientRects()) if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top && (!area || (r.bottom > area.top && r.top < area.bottom && area.bottom > a.top))) { covered.push(`${el.textContent} (accessibility button)`); break; } }
           const aidSeen = aid.contains(document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2));
           const targets = document.querySelectorAll("[data-lab-hit-proxy]").length;
-          return { covered, targets, aidSeen, shown: Math.round(shown / points * 100), stage: Math.round(stage.height), panel: Math.round(panel.height), body: Math.round(body.clientHeight), lost, wide: document.documentElement.scrollWidth > innerWidth };
+          return { covered, targets, aidSeen, shown: Math.round(shown / points * 100), stage: Math.round(stage.height), panel: Math.round(panel.height), body: Math.round(body.clientHeight), lost, wide: document.documentElement.scrollWidth > innerWidth,
+            // The panel scrolls by itself, so the page does not grow with it. It may only scroll up and down.
+            sideways: body.scrollWidth > body.clientWidth + 1 ? [...body.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().left + Math.max(el.offsetWidth ?? 0, el.scrollWidth) + body.scrollLeft > body.getBoundingClientRect().left + body.clientWidth + 1).slice(-3).map((el) => `${el.tagName} ${el.textContent.trim().slice(0, 30)} ${el.offsetWidth}/${el.scrollWidth} of ${body.clientWidth}`) : [] };
         });
         console.log(at, snap, usable ? "" : "(no control)", JSON.stringify(seen));
         if (seen.shown < 90) faults.push(`${at} ${snap}: only ${seen.shown}% of the picture is in sight`);
@@ -80,6 +82,7 @@ try {
         })), seen.lost);
         if (seen.lost.length) faults.push(`${at} ${snap}: out of sight: ${seen.lost.join(", ")}`);
         if (seen.body < 88) faults.push(`${at} ${snap}: only ${seen.body}px left for the controls`);
+        if (seen.sideways.length) faults.push(`${at} ${snap}: the panel is wider than the screen: ${seen.sideways.join(", ")}`);
         if (seen.wide) faults.push(`${at} ${snap}: wider than the screen`);
         // Nothing may be cut off: the last button of the panel can still be brought under a finger, and by keyboard.
         const last = page.locator("#lab-controls button").last(); await last.focus(); await last.scrollIntoViewIfNeeded();

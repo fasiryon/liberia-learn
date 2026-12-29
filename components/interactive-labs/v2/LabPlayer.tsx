@@ -266,7 +266,7 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
   const controlsBody = (
     <>
       <LabControlPanel definition={definition} state={state} activeCheck={activeCheck} dispatch={dispatch} onStartRail={startRail} tools={tools} />
-      <div className="mt-8 flex gap-2">
+      <div className="mt-8 flex flex-wrap gap-2">
         {confirmRestart
           ? <>
               <button type="button" onClick={() => { setConfirmRestart(false); dispatch({ type: "reset" }); }} className="min-h-11 rounded-full border border-red-300 bg-red-700 px-4 py-2 text-sm font-bold text-white">Yes, restart the lab</button>
@@ -333,7 +333,7 @@ export function LabPlayer({ definition, tools, override, reviewPreview, internal
         </div>
         {sheetMode
           ? <MobileSheet definition={definition} state={state} activeCheck={activeCheck} snap={sheetSnap} onSnap={moveSheet} onPeekHeight={setPeekHeight}><div className="p-5">{controlsBody}</div></MobileSheet>
-          : <aside ref={side} onClick={showRow} onInput={showRow} id="lab-controls" aria-label="Lab controls" className="min-w-0 border-l border-white/10 bg-white/[.03] p-5 lg:max-h-[clamp(420px,62vh,640px)] lg:overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-72px)] [@media(orientation:landscape)_and_(max-height:500px)]:scroll-pt-[130px] [@media(orientation:landscape)_and_(max-height:500px)]:overflow-y-auto"><div className="sticky -top-5 z-10 -mx-5 -mt-5 mb-4 hidden max-h-[120px] overflow-y-auto border-b border-white/10 bg-slate-950 px-5 py-2 [@media(orientation:landscape)_and_(max-height:500px)]:block"><LabReadings definition={definition} state={state} /></div>{controlsBody}</aside>}
+          : <aside ref={side} onClick={showRow} onInput={showRow} id="lab-controls" aria-label="Lab controls" className="min-w-0 border-l border-white/10 bg-white/[.03] px-[min(1.25rem,20px)] py-5 lg:max-h-[clamp(420px,62vh,640px)] lg:overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-72px)] [@media(orientation:landscape)_and_(max-height:500px)]:scroll-pt-[130px] [@media(orientation:landscape)_and_(max-height:500px)]:overflow-y-auto"><div className="sticky -top-5 z-10 mx-[max(-1.25rem,-20px)] -mt-5 mb-4 hidden max-h-[120px] overflow-y-auto border-b border-white/10 bg-slate-950 px-5 py-2 [@media(orientation:landscape)_and_(max-height:500px)]:block"><LabReadings definition={definition} state={state} /></div>{controlsBody}</aside>}
       </div>
       {definition.fidelity?.credit && <p data-lab-credit className="border-t border-white/10 px-5 py-3 text-xs text-slate-300">{definition.fidelity.credit.text} {definition.fidelity.credit.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="mr-3 inline-block py-1 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{link.label}</a>)}</p>}
     </section>
