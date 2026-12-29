@@ -13,7 +13,7 @@ export default function CreditsPage() {
           LiberiaLearn uses some material made by others. Thank you to the people who share it. Each item stays under its
           own license, and its makers offer it as it is, without a warranty. They have not reviewed or endorsed LiberiaLearn.
         </p>
-        <p className="mt-2">Pictures and sources inside a lesson carry their own credit beside them.</p>
+        <p className="mt-2">Photos from photo libraries and quoted sources are credited in the lesson that shows them.</p>
       </section>
       {CREDITS.map((credit) => (
         <section key={credit.id} id={credit.id} aria-labelledby={`${credit.id}-title`}>

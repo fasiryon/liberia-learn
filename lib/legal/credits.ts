@@ -17,7 +17,7 @@ export const MAP_CREDIT: Credit = {
     { label: "Original data: Liberia - Subnational Administrative Boundaries", href: "https://data.humdata.org/dataset/cod-ab-lbr" },
     { label: "geoBoundaries", href: "https://www.geoboundaries.org" },
   ],
-  changes: "The borders were simplified by geoBoundaries. LiberiaLearn drew them as shapes and added color, movement and labels.",
+  changes: "We started from the simplified geoBoundaries version, then drew the borders as flat shapes, rounded them for the home page, and added color, movement and labels.",
   licence: { name: "Creative Commons Attribution 3.0 IGO (CC BY 3.0 IGO)", href: "https://creativecommons.org/licenses/by/3.0/igo/" },
 };
 
