@@ -13,7 +13,8 @@ vi.mock("@/lib/audit", () => ({
   logAudit: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/governance/report", () => ({
+vi.mock("@/lib/governance/report", async (original) => ({
+  ...(await original<object>()),
   buildGovernanceReport: vi.fn(),
 }));
 
