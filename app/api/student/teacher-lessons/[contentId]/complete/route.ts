@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=student-class-membership; rationale=Completes a teacher lesson for the signed-in student only; class and publication are checked before any write.
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { completeTeacherLesson } from "@/lib/student/completeTeacherLesson";

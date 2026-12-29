@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=guardian-link-or-present-class-teacher; rationale=Reads and writes messages between a linked guardian and a teacher whom the child has now.
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/auth";

@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=guardian-link; rationale=Lists the present teachers of the signed-in guardian's linked children.
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";

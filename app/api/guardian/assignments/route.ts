@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=guardian-link; rationale=Reads the work of a child who is linked to the signed-in guardian, in the classes that the child has now.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
