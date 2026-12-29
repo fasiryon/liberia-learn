@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { buildGovernanceReport, type GovernanceReportPeriod } from "@/lib/governance/report";
+import { buildGovernanceReport, readsWholeCountry, type GovernanceReportPeriod } from "@/lib/governance/report";
 import { isGovCircuitBreakerTripped } from "@/lib/serverFlags";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     const period = parsePeriod(searchParams.get("period"));
     const requestedSchoolId = searchParams.get("schoolId");
     // The whole country is for the Ministry and platform administrators. Everyone else gets the own school.
-    const national = user.role === "MOE_OFFICIAL" || user.role === "MOE_SUPER_ADMIN";
+    const national = readsWholeCountry(user);
     const schoolId = user.isPlatformAdmin ? requestedSchoolId ?? null : national ? null : user.schoolId ?? null;
     if (!schoolId && !user.isPlatformAdmin && !national) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

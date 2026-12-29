@@ -57,6 +57,9 @@ function sortByCountDesc<T extends { count: number }>(entries: T[]) {
   return entries.sort((left, right) => right.count - left.count);
 }
 
+/** The national Ministry roles. A platform administrator is asked for separately. */
+export const readsWholeCountry = (user: { role: string }) => user.role === "MOE_OFFICIAL" || user.role === "MOE_SUPER_ADMIN";
+
 export async function buildGovernanceReport({
   viewer,
   period = "30d",
@@ -67,6 +70,9 @@ export async function buildGovernanceReport({
   schoolId?: string | null;
 }) {
   const effectiveSchoolId = schoolId ?? null;
+  if (!effectiveSchoolId && !viewer.isPlatformAdmin && !readsWholeCountry(viewer)) throw Object.assign(new Error("Forbidden"), { status: 403 });
+  // The Ministry reads what was done and in which role. Who did it is for the school itself and platform administrators.
+  const named = Boolean(viewer.isPlatformAdmin || effectiveSchoolId);
   const from = subtractDays(PERIOD_TO_DAYS[period]);
   const auditWhere = {
     createdAt: { gte: from },
@@ -149,10 +155,10 @@ export async function buildGovernanceReport({
         resourceType: true,
         resourceId: true,
         schoolId: true,
-        ipAddress: true,
+        ipAddress: named,
         user: {
           select: {
-            email: true,
+            email: named,
             role: true,
           },
         },
