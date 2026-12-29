@@ -70,7 +70,16 @@ try {
   // On a phone: every step to the hand-in, one hand-in button, and it cannot be used empty.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}${PAGES.class[0]}&mode=light`); await page.locator(PAGES.class[1]).waitFor();
-  for (let i = 0; i < 40 && await here() !== "hand-in"; i++) await bar.locator("button").last().click();
+  // At each step the place ("Practice, 2 of 2") stays clear of both buttons and takes two lines at most.
+  const squeezed = [];
+  const measure = async () => { for (const width of [360, 390, 430]) { await page.setViewportSize({ width, height: 844 }); const bad = await page.evaluate(() => {
+    const text = document.querySelector(".ll3-footer-count"), range = document.createRange(); range.selectNodeContents(text); const t = range.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(text).lineHeight) || 21, words = text.innerText.trim();
+    const over = [...document.querySelectorAll(".ll3-footer button")].some((e) => { const r = e.getBoundingClientRect(); return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top; });
+    const small = [...document.querySelectorAll(".ll4-drawer-trigger > svg")].some((e) => e.checkVisibility() && e.getBoundingClientRect().width < 17.5);
+    return over || small || t.height > line * 2 + 16 ? { over, small, height: t.height, words } : null; }); if (bad) squeezed.push({ step: await here(), width, ...bad }); } };
+  for (let i = 0; i < 40 && await here() !== "hand-in"; i++) { await measure(); await bar.locator("button").last().click(); }
+  await measure(); assert.deepEqual(squeezed, [], "the bottom bar has room on a phone"); await page.setViewportSize({ width: 390, height: 844 });
   const submit = page.getByRole("button", { name: "Hand in my answers" });
   assert.equal(await submit.count(), 1); assert.equal(await submit.isEnabled(), false);
   await page.getByRole("button", { name: /^Question 1/ }).click(); await page.locator(".ll6-choices label").first().click();

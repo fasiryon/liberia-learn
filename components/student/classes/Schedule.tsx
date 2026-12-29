@@ -70,6 +70,8 @@ export function ScheduleView({ model, view }: { model: ScheduleReadModel | "unav
     {ready?.truncated && <p role="status" className="pdv2-learn-notice"><span className="pdv2-badge pdv2-badge-warn">Partial</span> Your timetable has more entries than can be shown here. Ask your teacher for the full timetable.</p>}
     {ready && ready.enrolled && (view === "today"
       ? todayDay && <div className="pdv2-plan"><Day day={todayDay} /></div>
-      : <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} /></div>)}</div>)}
+      : <>
+        {todayDay && todayDay !== ready.days[0] && <a className="ll3-btn schedule-to-today" href={`#day-${todayDay.date}`}>Go to today</a>}
+        <div className="pdv2-week">{ready.days.map((day) => <div key={day.date} className="pdv2-plan"><Day day={day} /></div>)}</div></>)}
   </main>;
 }
