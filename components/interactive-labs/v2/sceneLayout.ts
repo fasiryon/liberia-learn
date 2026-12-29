@@ -4,5 +4,6 @@
 /** A phone in landscape: wide but short. */
 export const PHONE_LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
 
-/** The scene stage height on every profile (HIGH, STANDARD, LOW, FALLBACK_2D and the loading placeholders). */
-export const SCENE_HEIGHT = "h-[clamp(420px,62vh,640px)] [@media(orientation:landscape)_and_(max-height:500px)]:h-[calc(100dvh-4.5rem)]";
+/** The scene stage height on every profile (HIGH, STANDARD, LOW, FALLBACK_2D and the loading placeholders).
+ * The player sets --lab-stage for a phone: held sideways, or with its sheet open. */
+export const SCENE_HEIGHT = "h-[var(--lab-stage,clamp(420px,62vh,640px))]";
