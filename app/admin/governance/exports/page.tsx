@@ -36,7 +36,7 @@ export default async function GovernanceExportsPage() {
   const recentExports = await prisma.exportRecord.findMany({
     where: {
       exportType: { in: ["student_performance", "class_summary", "monthly_report"] },
-      ...(schoolId && !isPlatformAdmin ? { scopeId: schoolId } : {}),
+      ...(isPlatformAdmin ? {} : { scopeId: schoolId ?? "" }),
     },
     orderBy: { createdAt: "desc" },
     take: 5,
