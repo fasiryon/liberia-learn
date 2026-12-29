@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=compliance-audit-read; rationale=Audit rows of the signed-in administrator's own school; an account without a school is refused; platform administrators may choose a school.
 /**
  * GET /api/admin/compliance/audit-log
  *
