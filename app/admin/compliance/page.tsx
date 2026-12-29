@@ -30,6 +30,7 @@ export default async function CompliancePage({ searchParams = {} }: Props) {
     redirect("/login");
   }
   if (user.role !== "ADMIN" && !user.isPlatformAdmin) redirect("/");
+  if (!user.isPlatformAdmin && !user.schoolId) redirect("/admin");
 
   const circuitOpen = isGovCircuitBreakerTripped();
   const auditEnabled = !circuitOpen && isGovAuditSearchEnabled();
