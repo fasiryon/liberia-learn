@@ -16,14 +16,14 @@ export const MAP_CREDIT: Credit = {
   id: "county-borders", title: "Liberia county borders", where: "The map on the home page and the county maps in lessons",
   makers: "United Nations Mission in Liberia (UNMIL) and OCHA Regional Office for West and Central Africa (ROWCA), via geoBoundaries (gbOpen Liberia ADM1, 2021, simplified)",
   sources: [
-    { label: "Original data, at the address geoBoundaries gives", href: "https://data.humdata.org/dataset/liberia-admin-level-2-boundaries" },
+    { label: "Original data source", href: "https://data.humdata.org/dataset/liberia-admin-level-2-boundaries" },
     { label: "geoBoundaries", href: "https://www.geoboundaries.org" },
   ],
   more: [
     { label: "The geoBoundaries record of this dataset", href: "https://www.geoboundaries.org/api/current/gbOpen/LBR/ADM1/" },
     { label: "Related catalog entry: Liberia - Subnational Administrative Boundaries", href: "https://data.humdata.org/dataset/cod-ab-lbr" },
   ],
-  changes: "We started from the simplified geoBoundaries version, then drew the borders as flat shapes, rounded them for the home page, and added color, movement and labels.",
+  changes: "We drew these borders as flat shapes, rounded them for the home page, and added color, movement and labels.",
   licence: { name: "Creative Commons Attribution 3.0 IGO (CC BY 3.0 IGO)", href: "https://creativecommons.org/licenses/by/3.0/igo/" },
 };
 
