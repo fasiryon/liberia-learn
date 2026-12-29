@@ -44,7 +44,9 @@ describe("public front page", () => {
     expect([...map.querySelectorAll(".vm-journey li")].map((stage) => stage.textContent)).toEqual(["Primary", "Junior High", "Senior High", "WAEC", "Graduation"]);
     expect(map.querySelector(".vm-line")?.textContent).toBe("Every county. Every classroom. One standard.");
     expect(map.textContent).toContain("Our vision for Liberia.");
-    expect(map.textContent).toContain("geoBoundaries, CC BY 3.0 IGO");
+    // The credit is behind the information button (map-credit.test.tsx); no sentence stands under the map.
+    expect(map.querySelector("details.vm-credit")?.hasAttribute("open")).toBe(false);
+    for (const part of ["geoBoundaries", "CC BY 3.0 IGO"]) expect(map.textContent).toContain(part);
     expect(host.querySelector("input")).toBeNull();
   });
 
