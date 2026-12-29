@@ -71,8 +71,8 @@
   .fp footer > div { flex-direction: column; gap: 6px; text-align: center; }
 }
 @media (min-width:561px) and (max-width:960px) {
-  .fp-people a { display: grid; grid-template-columns: 96px minmax(0,1fr); grid-template-rows: auto 1fr auto; column-gap: 16px; }
-  .fp-people svg { grid-row: 1 / -1; aspect-ratio: auto; height: 100%; min-height: 112px; margin: 0; }
+  .fp-people a { display: grid; grid-template-columns: 116px minmax(0,1fr); grid-template-rows: auto 1fr auto; column-gap: 16px; }
+  .fp-people svg { grid-row: 1 / -1; align-self: start; aspect-ratio: 116 / 136; margin: 0; }
 }
 @media (max-width:700px) { .fp-hero, .fp-last { grid-template-columns: minmax(0,1fr); } }
 @media (max-width:560px) {
