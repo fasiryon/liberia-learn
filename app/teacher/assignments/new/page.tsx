@@ -21,8 +21,8 @@ export default async function TeacherAssignmentNewPage({
   const classes = await prisma.class.findMany({
     where:
       user.role === "ADMIN"
-        ? { schoolId: user.schoolId ?? undefined }
-        : { schoolId: user.schoolId ?? undefined, teacherId: user.id },
+        ? { schoolId: user.schoolId ?? (user.isPlatformAdmin ? undefined : "") }
+        : { schoolId: user.schoolId ?? (user.isPlatformAdmin ? undefined : ""), teacherId: user.id },
     select: {
       id: true,
       name: true,
