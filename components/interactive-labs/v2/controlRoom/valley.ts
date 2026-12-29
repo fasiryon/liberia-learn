@@ -1090,6 +1090,36 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
       l.forEach((o) => S.remove(o));
     }
   }
+  /** The station front and the machine hall hold hundreds of small parts that never move. Parts of one material become one mesh; the look stays the same. */
+  const fuse = (root: T.Object3D, moving: readonly T.Object3D[] = []) => {
+    const by = new Map<string, T.Mesh<T.BufferGeometry, T.Material>[]>();
+    const walk = (o: any) => {
+      if (moving.includes(o) || !o.visible) return;
+      if (o.isMesh && !Array.isArray(o.material) && !o.material.transparent) { const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder].join(); by.set(key, [...(by.get(key) ?? []), o]); }
+      o.children.forEach(walk);
+    };
+    root.updateMatrixWorld(true);
+    root.children.forEach(walk);
+    const back = root.matrixWorld.clone().invert();
+    for (const l of by.values()) {
+      if (l.length < 2 || l.some((o) => o.children.length)) continue;
+      const names = Object.keys(l[0].geometry.attributes).filter((a) => l.every((o) => o.geometry.attributes[a])), flat = l.some((o) => !o.geometry.index);
+      if ((l[0].material as T.MeshStandardMaterial).map && !names.includes("uv")) continue;
+      const joined = mergeGeometries(l.map((o) => {
+        const g = (flat && o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(back.clone().multiply(o.matrixWorld));
+        for (const a of Object.keys(g.attributes)) if (!names.includes(a)) g.deleteAttribute(a);
+        return g;
+      }));
+      if (!joined) continue;
+      const q = new T.Mesh(joined, l[0].material);
+      q.castShadow = l[0].castShadow; q.receiveShadow = l[0].receiveShadow; q.renderOrder = l[0].renderOrder;
+      root.add(q);
+      l.forEach((o) => { o.removeFromParent(); o.geometry.dispose(); });
+    }
+  };
+  fuse(front);
+  fuse(hall, units.map((u) => u.rot));
+  for (const u of units) fuse(u.rot);
   size();
   go("valley", true);
   const loadSky = async (k: "wet" | "dry") => { skies[k] ??= await hdr(`sky_${k}`); if (!stopped) { setSky(cur.dry > 0.5); wake(); } };
