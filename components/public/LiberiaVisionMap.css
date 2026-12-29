@@ -1,5 +1,5 @@
 /* The map on the front page. The panel is dark in light and dark mode, so that the light has something to cross. */
-.vm { --vm-quiet: #b9cbbb; margin: 0; display: grid; align-content: center; justify-items: center; gap: 14px; padding: clamp(22px,2.4vw,30px) clamp(16px,2.4vw,36px) 0; background: #15291d; color: #f5f0e8; }
+.vm { --vm-quiet: #b9cbbb; margin: 0; display: grid; align-content: center; justify-items: center; gap: 14px; padding: clamp(22px,2.4vw,30px) clamp(16px,2.4vw,36px) clamp(22px,2.4vw,30px); background: #15291d; color: #f5f0e8; }
 .fp[data-mode=dark] .vm { background: #10211a; }
 .fp .vm :focus-visible { outline-color: #f5f0e8; }
 .vm-map { display: block; width: 100%; height: clamp(236px,23.4vw,300px); }
@@ -24,7 +24,21 @@
 .vm-line span { display: inline-block; }
 .vm-note { color: var(--vm-quiet); font-size: 15px; line-height: 1.4; text-wrap: balance; }
 .fp p.vm-note { margin-top: 2px; }
-.vm-source { display: inline-flex; align-items: center; min-height: 44px; padding-block: 8px 12px; color: #a9bdac; font-size: 12px; line-height: 1.35; text-align: center; text-wrap: balance; text-decoration: underline; text-decoration-color: #a9bdac66; text-underline-offset: 3px; }
+/* The credit that the map's licence asks for. Closed it is one small button; open it lies over the map and moves nothing. */
+.vm-frame { position: relative; width: 100%; }
+.vm-credit summary { position: absolute; right: 0; bottom: 0; display: grid; place-items: end; width: 44px; height: 44px; padding: 3px; border-radius: 12px; color: #b9cbbb; cursor: pointer; list-style: none; }
+.vm-credit summary::-webkit-details-marker { display: none; }
+.vm-credit summary svg { width: 22px; height: 22px; }
+.vm-credit summary:hover, .vm-credit[open] summary { color: #f5f0e8; }
+.vm-credit[open] summary { z-index: 3; top: 2px; right: 2px; bottom: auto; place-items: center; outline-offset: -4px; }
+.vm-credit .vm-close, .vm-credit[open] .vm-info { display: none; }
+.vm-credit[open] .vm-close { display: block; }
+.vm-credit-text { position: absolute; z-index: 2; top: 0; right: 0; width: min(400px,100%); padding: 12px 16px 4px; border: 1px solid #5d7a64; border-radius: 12px; background: #0e1d15; color: #f5f0e8; font-size: 14px; line-height: 1.4; }
+.vm-credit-text p:first-child { padding-right: 34px; font-size: 16px; }
+.vm-credit-text p + p { margin-top: 6px; }
+.vm-credit-text ul { margin-top: 4px; }
+.vm-credit-text a { display: flex; align-items: center; min-height: 44px; line-height: 1.3; text-decoration: underline; text-decoration-color: #f5f0e880; text-underline-offset: 3px; }
+.vm-credit-text a:hover { text-decoration-color: currentColor; }
 /* On a phone the longest word gets the widest place, and the line still ends in the middle of both ends. */
 @media (max-width:1100px) { .fp .vm-journey { font-size: 13.5px; grid-template-columns: 1fr 1fr 1fr .85fr 1.3fr; } .vm-journey::before { left: 9.7%; right: 12.6%; } }
 @media (max-width:350px) { .fp .vm { padding-inline: 10px; } .fp .vm-journey { font-size: 12px; } }

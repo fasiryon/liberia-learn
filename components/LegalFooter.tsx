@@ -6,6 +6,7 @@ export const legalFooterLinks = [
   { label: "Data Policy for Minors", href: "/legal/data-for-minors" },
   { label: "Data Retention", href: "/legal/data-retention" },
   { label: "Procurement Packet", href: "/legal/procurement-security-packet" },
+  { label: "Credits & Licensing", href: "/legal/credits" },
   { label: "Contact", href: "/contact" },
 ];
 
