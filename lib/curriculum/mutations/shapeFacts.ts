@@ -12,7 +12,7 @@ const UNIT: readonly [RegExp, string][] = [[/^(mm|millimet)/, "mm"], [/^(cm|cent
 const SHAPES: readonly [string, RegExp][] = [["triangle", /triang(?:le|ular)/i], ["trapezoid", /trapez(?:oid|ium)/i], ["rhombus", /rhombus/i],
   ["other", /rectang|\bsquares?\b(?!\s*(?:m|cm|km|mm|f|units?)\w*)|parallelogram|hexagon|pentagon|circle|prism|pyramid|cone\b|cylinder/i]];
 const NOT_A_CLAIM = /mistake|incorrect|wrong|\berror\b|impossible|\b(?:says|claims|thinks|believes)\b|can (?:you|these|this|a triangle|the)|(?:is|are) (?:it|they|these|this) (?:a )?(?:possible|triangle)|inequality|true or false/i;
-const PICTURE = /diagram|figure|picture|drawing|\bshown\b|sketch below/i;
+const PICTURE = /(?:diagram|figure|picture|drawing|\bshown\b|sketch below)(?!\s+only\b)/i;
 const ASKS = /\b(?:find|calculate|determine|compute|work out|what is|how (?:much|many|long))\b/i;
 
 type Length = { value: number; unit: string };
@@ -63,31 +63,196 @@ function triangle(text: string): Omit<ShapeFault, "text">[] {
     ? [{ code: "triangle_height_wrong", why: `With sides ${a}, ${b} and ${c}, the height on the base ${side} is ${show(real)}, not ${height[0].value}.` }] : [];
 }
 
-/** Whether two parallel sides and two slanted sides close at this height. */
-function closes(p: number, q: number, l: number, r: number, h: number): boolean {
-  if (l < h || r < h) return false;
-  const x = Math.sqrt(l * l - h * h), y = Math.sqrt(r * r - h * h), gap = Math.abs(p - q);
-  return [x + y, Math.abs(x - y)].some((reach) => Math.abs(reach - gap) <= Math.max(0.06, gap * 0.01));
+/** How far a written measure may be from the real one: 5.4 stands for 5.35 to 5.45. A whole number is taken as exact unless the text says it is rounded. */
+const slack = (value: number, rounded: boolean) => rounded ? 0.55 : Number.isInteger(value) ? 0 : 0.5 / 10 ** (String(value).split(".")[1]?.length ?? 0);
+/** Whether two parallel sides and two slanted sides close at this height. A slanted side is never shorter than the height. */
+function closes(p: number, q: number, l: number, r: number, h: number, rounded = false): boolean {
+  const dh = slack(h, rounded), gap = Math.abs(p - q), room = Math.max(0.06, gap * 0.01) + slack(p, rounded) + slack(q, rounded);
+  if ([l, r].some((leg) => leg + slack(leg, rounded) < h - dh)) return false;
+  const reach = (leg: number) => { const d = slack(leg, rounded), root = (a: number, b: number) => Math.sqrt(Math.max(0, a * a - b * b)); return [root(Math.max(0, leg - d), h + dh), root(leg + d, h - dh)]; };
+  const [x0, x1] = reach(l), [y0, y1] = reach(r), within = (from: number, to: number) => gap >= from - room && gap <= to + room;
+  return within(x0 + y0, x1 + y1) || within(Math.max(0, x0 - y1, y0 - x1), Math.max(x1 - y0, y1 - x0));
+}
+const LEG = "(?:legs?|slant(?:ed|ing)? sides?|non-parallel sides?)";
+/** "5 cm or longer" and "at least 5 cm" give no length. */
+const OPEN_ENDED = /\bor (?:more|less|longer|shorter|greater|smaller|larger|higher|lower)\b|\bat (?:least|most)\b/i;
+
+/** What a text gives about one trapezoid. p and q are the parallel sides, l and r the other two. */
+type Given = { p?: number; q?: number; l?: number; r?: number; height?: number; area?: number; perimeter?: number; ends?: readonly [number, number]; across?: boolean; angles: number[]; equal: boolean; right: boolean; slant: boolean; lean?: number; clash: boolean; units: Length[] };
+const NUM = String.raw`(\d+(?:\.\d+)?)`, UNITS = "(?:mm|cm|km|m|millimet(?:er|re)s?|centimet(?:er|re)s?|kilomet(?:er|re)s?|met(?:er|re)s?|feet|ft|inch(?:es)?|units?)", LONG = `${NUM}(?:[ -]?(${UNITS}))?(?: long)?`, DEG = `${NUM}(?: |-)?(?:°|degrees?)`;
+const NAME = "trapez(?:oid|ium)(?: [a-z]{4}(?= (?:has|with|is)\\b))?", SIDES = "(?:legs|slant(?:ed|ing) sides|non-parallel sides|other (?:two )?sides)", SIDE = "(?:leg|slant(?:ed|ing) side|non-parallel side)", BE = "(?: is| are| of| measures?| that are)?(?: lengths?)?";
+/**
+ * Every phrase that may tie a trapezoid down. A sentence counts only when it is made of these phrases from its first word to
+ * its last. Nothing is searched for inside other words, so a denial, a doubt, a limit or a condition is simply not on the list.
+ */
+const OF = "(?: of (?:a|an|the|this) (?:isosceles |right )?trapezoid)?";
+const PHRASES: readonly [RegExp, (g: Given, m: RegExpExecArray) => void][] = ([
+  [`(?:find|calculate|compute|determine|work out|what (?:is|are)) (?:the |its )?(?:area|perimeter)(?: and (?:the |its )?(?:area|perimeter))?(?: of)?(?: in (?:square )?${UNITS})?`, () => {}],
+  ["(?:show your work(?:ing)?|(?:round|give) (?:your )?answers? to (?:the nearest (?:tenth|hundredth|whole number)|(?:one|two|\\d) decimal places?))", () => {}],
+  [`isosceles(?: ${NAME})?`, (g) => { g.equal = true; }],
+  [`(?:right-angled(?: ${NAME})?|right ${NAME})`, (g) => { g.right = true; }],
+  [NAME, () => {}],
+  ["trapezoid (?:plot|field|garden|roof|table)", () => {}],
+  ["(?:plot|field|garden|roof|table) (?:is|is shaped like|has the shape of)(?= an? (?:trapez|isosceles|right))", () => {}],
+  [`sides${BE} ${LONG}, ${LONG}, ${LONG},? and ${LONG}`, () => {}],
+  [`(?:parallel sides|bases)${OF}${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "p", m[1], m[2]); set(g, "q", m[3], m[4]); }],
+  [`(?:(?:shorter|top|upper) (?:base|parallel side)|top)${BE} ${LONG}`, (g, m) => set(g, "p", m[1], m[2])],
+  [`(?:(?:longer|bottom|lower) (?:base|parallel side)|bottom)${BE} ${LONG}`, (g, m) => set(g, "q", m[1], m[2])],
+  [`(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))${OF}${BE} ${LONG}`, (g, m) => set(g, "height", m[1], m[2])],
+  [`perimeter${BE} ${LONG}`, (g, m) => set(g, "perimeter", m[1], m[2])],
+  [`area${BE} ${NUM} (?:square (${UNITS})|(${UNITS})(?:²|2|\\^2))`, (g, m) => set(g, "area", m[1], m[2] ?? m[3])],
+  [`${SIDES}${BE} ${LONG} and ${LONG}`, (g, m) => { set(g, "l", m[1], m[2]); set(g, "r", m[3], m[4]); }],
+  [`(?:both (?:of the )?${SIDES}${BE}|each ${SIDE}${BE}|${SIDES} (?:are )?(?:both|each)(?: measure)?) ${LONG}`, both],
+  [`${SIDES}${BE} ${LONG}(?: each)?`, both],
+  [`(?:one )?${SIDE} of ${LONG} makes an angle of ${DEG} with the longer base`, (g, m) => { set(g, "l", m[1], m[2]); g.angles.push(Number(m[3])); g.lean = Number(m[3]); }],
+  [`(left |one |first )?(${SIDE}|(?<=left )side)${BE} ${LONG}`, (g, m) => { set(g, "l", m[3], m[4]); g.slant ||= !m[1] && /slant/i.test(m[2]); }],
+  [`(?:(?:right|other|another|second) ${SIDE}|right side)${BE} ${LONG}`, (g, m) => set(g, "r", m[1], m[2])],
+  [`(?:(?:equal|congruent) (?:${SIDES}|base angles)|(?:${SIDES}|base angles) (?:are (?:equal|congruent)(?: in length)?|have the same (?:length|size)))`, (g) => { g.equal = true; }],
+  [`(?:(?:one )?right angle|right angles|one angle(?: is| of) 90 ?(?:°|degrees))`, (g) => { g.right = true; }],
+  [`(?:one )?(?:base )?angle(?: is| of| measures) ${DEG}`, (g, m) => { g.angles.push(Number(m[1])); }],
+  [`(?:both base angles are|each base angle(?: is| measures)|base angles are both) ${DEG}`, (g, m) => { g.angles.push(Number(m[1])); g.equal = true; }],
+  [`(?:base angles|angles at the (?:two )?ends of the (longer|shorter) base)(?: are| of) ${NUM}(?: ?(?:°|degrees))? and ${DEG}`, (g, m) => corners(g, Number(m[2]), Number(m[3]), m[1]?.toLowerCase())],
+] as [string, (g: Given, m: RegExpExecArray) => void][]).map(([source, take]) => [new RegExp(source + "(?![\\w°.]\\w|\\w)", "iy"), take]);
+const LEAD = /(?:(?:it is|it has|an?|the|this|its|has|is|with|two) )*/iy, JOIN = /(?:,? and |, | )/iy;
+type Slot = "p" | "q" | "l" | "r" | "height" | "area" | "perimeter";
+function set(g: Given, slot: Slot, value: string, unit?: string) {
+  if (g[slot] !== undefined && g[slot] !== Number(value)) g.clash = true;
+  g[slot] = Number(value); g.units.push(length(value, unit));
+}
+/** Two angles at one parallel side, kept as the two at the longer side. Those make less than 180 together; the two at the shorter side make more. */
+function corners(g: Given, a: number, b: number, side?: string) {
+  if (side === "shorter" || (!side && a + b > 180)) [a, b] = [180 - a, 180 - b];
+  if (a <= 0 || b <= 0 || a + b > 180 || (g.ends && Math.max(Math.abs(Math.min(...g.ends) - Math.min(a, b)), Math.abs(Math.max(...g.ends) - Math.max(a, b))) > 0.05)) g.clash = true;
+  if (side && a + b === 180) g.across = true;
+  g.ends = [a, b];
+}
+function both(g: Given, m: RegExpExecArray) { set(g, "l", m[1], m[2]); set(g, "r", m[1], m[2]); g.equal = true; }
+/** Everything the text gives, or null as soon as one sentence is not made of the listed phrases: it might say anything. */
+function given(text: string): Given | null {
+  const g: Given = { angles: [], equal: false, right: false, slant: false, clash: false, units: [] };
+  const take = (pattern: RegExp, words: string, at: number) => { pattern.lastIndex = at; return pattern.exec(words); };
+  for (const sentence of text.split(/(?<=[.!?;])\s+/)) {
+    const words = sentence.replace(/^\W*(?:\d{1,2}[.)]\s+)?/, "").replace(/\s*[.!?;]+$/, "");
+    if (/\?$/.test(sentence.trim()) && !/^what (?:is|are)\b/i.test(words)) return null;
+    for (let at = 0; at < words.length;) {
+      at += take(LEAD, words, at)![0].length;
+      const hit = PHRASES.map(([pattern, use]) => ({ use, m: take(pattern, words, at) })).filter((one) => one.m).sort((a, b) => b.m![0].length - a.m![0].length)[0];
+      if (!hit) return null;
+      hit.use(g, hit.m!); at += hit.m![0].length;
+      if (at < words.length) { const join = take(JOIN, words, at); if (!join) return null; at += join[0].length; }
+    }
+  }
+  return oneUnit(g.units) ? g : null;
+}
+/**
+ * Works the one shape out from what is given, and compares it with everything given. h is the height, x how far the shorter
+ * parallel side stands in at one end. Without h the area stays open; without x the perimeter does.
+ */
+function solved(g: Given): { h?: number; x?: number; wrong: boolean } {
+  const rad = Math.PI / 180, cot = (angle: number) => 1 / Math.tan(angle * rad);
+  if (g.clash || g.angles.some((one) => one <= 0 || one >= 180)) return { wrong: true };
+  if (g.p === undefined || g.q === undefined) return { wrong: false };
+  const near = (value: number | undefined, real: number) => value === undefined || Math.abs(value - real) <= Math.max(0.06, real * 0.01, slack(value, false)), turned = (value: number, real: number) => Math.abs(value - real) <= 0.55;
+  const sum = g.p + g.q, gap = Math.abs(g.p - g.q), around = g.perimeter === undefined ? undefined : g.perimeter - sum;
+  if (g.height !== undefined && !near(g.area, sum * g.height / 2)) return { wrong: true };
+  // The two slanted sides together are longer than the gap they close.
+  if (around !== undefined && around <= gap) return { wrong: true };
+  if (gap === 0) return { wrong: false };
+  let { l, r } = g;
+  if (around !== undefined && l !== undefined && r === undefined) { r = around - l; if (r <= 0) return { wrong: true }; }
+  const right = g.right || g.angles.includes(90);
+  if (g.equal && right) return { wrong: true };
+  // Two angles of 180 together stand at one leg and say one thing twice. At the two ends of one base they need equal bases.
+  if (g.across) return { wrong: true };
+  const twice = !!g.ends && g.ends[0] + g.ends[1] === 180, ends = twice ? undefined : g.ends, angles = twice ? [...g.angles, g.ends![0]] : g.angles;
+  // Each leg makes one angle and its rest to 180, so there are never three kinds.
+  if (angles.filter((one, at) => angles.findIndex((other) => turned(Math.min(one, 180 - one), Math.min(other, 180 - other))) === at).length > 2) return { wrong: true };
+  let h = g.height ?? (g.area === undefined ? undefined : 2 * g.area / sum) ?? (g.lean === undefined ? undefined : l! * Math.sin(g.lean * rad)), x = g.equal ? gap / 2 : right ? 0 : undefined;
+  if (l !== undefined && r !== undefined) { x ??= (gap * gap + l * l - r * r) / (2 * gap); h ??= Math.sqrt(l * l - ((gap * gap + l * l - r * r) / (2 * gap)) ** 2); }
+  else if (ends) { h ??= gap / (cot(ends[0]) + cot(ends[1])); x ??= h * cot(ends[0]); }
+  else if (x !== undefined && h === undefined) {
+    const lean = angles.find((one) => one !== 90), run = gap - x, slanting = g.equal || g.slant ? l ?? r : undefined;
+    if (slanting !== undefined) h = Math.sqrt(slanting * slanting - run * run);
+    else if (lean !== undefined) h = run * Math.tan(Math.min(lean, 180 - lean) * rad);
+    else if (around !== undefined) h = g.equal ? Math.sqrt(around * around / 4 - run * run) : (around * around - gap * gap) / (2 * around);
+  }
+  if (h === undefined) return { wrong: false };
+  if (!(h > 0) || !Number.isFinite(h)) return { wrong: true };
+  const high = h, fits = (x: number) => {
+    const a = Math.hypot(high, x), b = Math.hypot(high, gap - x), at = [Math.atan2(high, x) / rad, Math.atan2(high, gap - x) / rad], corners = [...at, ...at.map((one) => 180 - one)];
+    return ((near(l, a) && near(r, b)) || (near(l, b) && near(r, a))) && near(g.height, high) && near(g.area, sum * high / 2) && near(g.perimeter, sum + a + b)
+      && (g.lean === undefined || near(high, l! * Math.sin(g.lean * rad))) && (!g.equal || near(a, b)) && (!right || near(high, a) || near(high, b)) && angles.every((one) => corners.some((corner) => turned(one, corner)))
+      && (!ends || (turned(ends[0], at[0]) && turned(ends[1], at[1])) || (turned(ends[0], at[1]) && turned(ends[1], at[0])));
+  };
+  if (x !== undefined) return { h, x, wrong: !fits(x) };
+  // The place of the shorter side is open. Each other given allows a few places; one of them must agree with everything given.
+  const foot = (leg: number) => near(leg, high) ? 0 : Math.sqrt(leg * leg - high * high);
+  const places = [...[l, r].flatMap((leg) => leg === undefined ? [] : [foot(leg), -foot(leg)]), ...angles.map((one) => high * cot(one)),
+    ...(around === undefined ? [] : [gap / 2 + (around / 2) * Math.sqrt(Math.max(0, 1 - 4 * high * high / (around * around - gap * gap)))])];
+  return { h, wrong: places.length > 0 && !places.some(fits) };
+}
+/** The slanted sides, only when the text names them as sides of the shape. Other lengths in the text are not sides. */
+function legsOf(text: string, parallel: readonly Length[], sides: readonly Length[], equal: boolean): Length[] {
+  const list = listAfter(text, `(?:legs|slant(?:ed|ing)? sides|non-parallel sides|other (?:two )?sides)(?: (?:each|both|that|which))?`, 2);
+  if (list.length === 2) return list;
+  if (sides.length === 4 && parallel.length === 2) {
+    const left = [...sides];
+    for (const base of parallel) { const at = left.findIndex((one) => one.value === base.value); if (at >= 0) left.splice(at, 1); }
+    if (left.length === 2) return left;
+  }
+  const apart = ["left (?:side|leg)", "right (?:side|leg)"].map((word) => after(text, word));
+  if (apart.every((one) => one.length === 1)) return apart.flat();
+  const named = after(text, `${LEG}(?:(?: (?:that|which))?(?: (?:are|is|have|has))? (?:each|both))?`);
+  if (named.length !== 1) return named.length === 2 ? named : [];
+  // Two sides of the same length are listed once above, so "the other leg is 5 cm" counts only when a first one was given too.
+  const second = new RegExp(String.raw`\b(?:another|other|second) ${LEG}${IS}\d`, "i").test(text) && [...text.matchAll(new RegExp(String.raw`\b${LEG}(?: each)?${IS}${LENGTH}`, "gi"))].length > 1;
+  return second || equal ? [named[0], named[0]] : named;
+}
+/** Any digit, number word from three up, or unit; and the parts of a trapezoid that a sentence could describe without a number. */
+const MEASURED = new RegExp(String.raw`[\p{N}°²]|\b(?:three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|degrees?|square|${UNITS}|legs?|slant\w*|non-parallel|sides?|heights?|altitude|distance|angles?|diagonals?|mid-?segment|median)\b`, "iu");
+/**
+ * Which questions the given measures settle. A height with both parallel sides gives the area, and four sides give the perimeter,
+ * in any wording. Equal legs, right angles and angles count only through the listed phrases, and only when the shape works out.
+ */
+function settled(text: string, parallel: readonly Length[], legs: readonly Length[], sides: readonly Length[], hasHeight: boolean, facts: Given | null): { area: boolean; perimeter: boolean } {
+  // One rule for every topic: a sentence that holds a measure, or names a part we measure, is made of the listed phrases. If not,
+  // it could not be compared, so nothing counts as given and an editor reads the question.
+  if (OPEN_ENDED.test(text) || text.split(/(?<=[.!?;])\s+/).some((one) => MEASURED.test(one) && !given(one))) return { area: false, perimeter: false };
+  const four = legs.length === 2, high = hasHeight;
+  const shape = facts && solved(facts), two = parallel.length === 2, same = two && parallel[0].value === parallel[1].value;
+  return {
+    area: high || (two && !same && four) || shape?.h !== undefined,
+    perimeter: sides.length === 4 || (two && four) || shape?.x !== undefined || (same && high && !!facts?.right),
+  };
 }
 function trapezoid(text: string, whole = text): Omit<ShapeFault, "text">[] {
   const sides = listAfter(text, "sides?", 4), height = after(text, "(?:height|altitude|(?:perpendicular )?distance between (?:them|the parallel sides))");
-  const named = listAfter(text, "(?:parallel sides|bases)(?: (?:that|which))?", 2);
+  const named = listAfter(text, `(?:parallel sides|bases)${OF}(?: (?:that|which))?`, 2);
   const pair = named.length === 2 ? named : [...after(text, "(?:top|shorter|smaller|upper|first|one)(?: (?:parallel )?(?:side|base))?"), ...after(text, "(?:bottom|longer|larger|lower|second|other)(?: (?:parallel )?(?:side|base))?")];
   const parallel = pair.length === 2 ? pair : [];
   const every = [...text.matchAll(new RegExp(LENGTH.replace(")?(?!", ")(?!"), "gi"))].length, faults: Omit<ShapeFault, "text">[] = [];
+  const facts = given(text), legs = legsOf(text, parallel, sides, !!facts?.equal), rounded = /about|approx|≈|round/i.test(text), all = [...parallel, ...legs, ...height];
+  if (legs.length && height.length <= 1 && oneUnit(all)) {
+    const [l, r] = legs.map((one) => one.value), h = height[0]?.value, short = h !== undefined && legs.find((leg) => leg.value + slack(leg.value, rounded) < h - slack(h, rounded));
+    if (short) faults.push({ code: "trapezoid_cannot_exist", why: `A slanted side of ${short.value} cannot reach a height of ${h}.` });
+    else if (parallel.length === 2 && legs.length === 2) {
+      const [p, q] = parallel.map((one) => one.value), gap = Math.abs(p - q), room = [p, q, l, r].reduce((sum, value) => sum + slack(value, rounded), 0);
+      const fits = h !== undefined ? closes(p, q, l, r, h, rounded) : gap === 0 ? Math.abs(l - r) <= room : l + r + room > gap && Math.abs(l - r) - room < gap;
+      if (!fits) faults.push({ code: "trapezoid_cannot_exist", why: `No trapezoid has parallel sides ${p} and ${q} and slanted sides ${l} and ${r}${h === undefined ? "" : ` with height ${h}`}.` });
+    }
+  }
+  if (!faults.length && facts && solved(facts).wrong) faults.push({ code: "trapezoid_cannot_exist", why: "The given measures of the trapezoid do not fit one shape." });
   if (every && !PICTURE.test(whole)) {
-    const asked = askedFor(text), four = every - height.length >= 4, angle = /\d\s*(?:°|degrees?)/i.test(text);
+    const asked = askedFor(text), enough = settled(text, parallel, legs, sides, height.length > 0, facts);
     if (asked.area) {
       if (parallel.length < 2) faults.push({ code: "trapezoid_parallel_sides_missing", why: "The area needs the two parallel sides, and the text does not say which they are." });
-      // Two parallel sides and both slanted sides fix the height, so it need not be given.
-      if (!height.length && !angle && !(parallel.length === 2 && four)) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it." });
+      if (!enough.area) faults.push({ code: "trapezoid_height_missing", why: "The area needs the height, and the text does not give it or enough to work it out." });
     }
-    if (asked.perimeter && !four && !angle && sides.length < 4 && !/isosceles|right[- ]angled|\bright trapez|\b(?:legs|slant(?:ed)? sides|non-parallel sides|other (?:two )?sides)\b.{0,30}\b(?:each|equal|both)\b|\b(?:each|both|equal)\b.{0,20}\b(?:legs?|slant)/i.test(text))
-      faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides." });
+    if (asked.perimeter && !enough.perimeter) faults.push({ code: "trapezoid_side_missing", why: "The perimeter needs all four sides, and the text does not give them or enough to work them out." });
   }
-  if (sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
+  if (!faults.some((fault) => fault.code === "trapezoid_cannot_exist") && sides.length === 4 && height.length === 1 && oneUnit([...sides, ...height])) {
     const v = sides.map((one) => one.value), h = height[0].value;
-    const fits = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]].some(([p, q, l, r]) => closes(v[p], v[q], v[l], v[r], h));
+    const fits = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]].some(([p, q, l, r]) => closes(v[p], v[q], v[l], v[r], h, rounded));
     if (!fits) faults.push({ code: "trapezoid_cannot_exist", why: `No trapezoid has sides ${v.join(", ")} and height ${h}.` });
   }
   return faults;
