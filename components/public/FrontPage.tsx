@@ -12,7 +12,7 @@ import "./FrontPage.css";
 const FILM = "https://www.youtube-nocookie.com/embed/OA4pzAnqpuc?autoplay=1&rel=0";
 
 function Person({ back, skin, top, children }: { back: string; skin: string; top: string; children: ReactNode }) {
-  return <svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  return <svg viewBox="0 8 240 136" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <rect width="240" height="160" fill={back} /><path d="M66 160q4-54 54-54t54 54z" fill={top} />
     <rect x="108" y="86" width="24" height="26" rx="10" fill={skin} /><circle cx="120" cy="68" r="32" fill={skin} />
     {children}
@@ -41,30 +41,30 @@ export function FrontPage({ initialMode = "light" }: { initialMode?: StudentMode
       <div className="fp-hero">
         <div className="fp-words">
           <h1>Liberia learns by doing.</h1>
-          <p>Students move, test and try ideas in hands-on labs. Teachers lead every class, and families see how it is going.</p>
+          <p>Students move, test and try ideas in <span>hands-on</span> labs. Teachers lead every class, and families see how it is going.</p>
           <div className="fp-row"><Link href="/login" className="fp-button fp-main">Sign in</Link><Link href="/enroll" className="fp-button">Bring it to my school</Link></div>
         </div>
         <LiberiaVisionMap />
       </div>
 
-      <section aria-labelledby="fp-who"><h2 id="fp-who">Who are you?</h2>
+      <section aria-labelledby="fp-who"><h2 id="fp-who">Choose your portal</h2>
         <ul className="fp-people">{PEOPLE.map((person) => <li key={person.role}><Link href={`/login?role=${person.role}`}>{person.picture}<h3>{person.name}</h3><p>{person.text}</p><b>Sign in</b></Link></li>)}</ul>
         {/* The top bar has no room for this link on a phone. */}
         <Link href="/moe/login" className="fp-ministry">Ministry of Education officials sign in here</Link>
       </section>
 
       <section className="fp-last" data-playing={playing || undefined}>
-        {/* The film is 960 x 720. The box keeps that 4:3 shape, so it is never cropped and has no bars. It loads only on request. */}
+        {/* The film is 960 x 720. While it plays the box has that 4:3 shape, so it is never cropped and has no bars. It loads only on request. */}
         <div className="fp-film">{playing
           ? <iframe src={FILM} title="How a school uses LiberiaLearn" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen ref={(frame) => frame?.focus()} />
           : <button type="button" onClick={() => setPlaying(true)}>
-            <svg viewBox="0 0 640 480" aria-hidden="true"><rect width="640" height="480" fill="#6fa3b8" /><path d="M0 330q160-70 330-20t310-40v210H0z" fill="#4f8a49" /><path d="M170 370V230l150-74 150 74v140z" fill="#f5f0e8" /><path d="M144 244 320 154l176 90" fill="none" stroke="#a34f5d" strokeWidth="18" /><path d="M200 262h50v40h-50zM390 262h50v40h-50z" fill="#6fa3b8" /><circle cx="320" cy="262" r="58" fill="#1a1a18" /><path d="M302 232l50 30-50 30z" fill="#E8B84B" /></svg>
+            <svg viewBox="-130 118 900 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="-300" width="1240" height="560" fill="#6fa3b8" /><path d="M-300 340q150-60 330-30 170 34 330-4 240-60 580-10v270h-1240z" fill="#4f8a49" /><path d="M170 370V230l150-74 150 74v140z" fill="#f5f0e8" /><path d="M144 244 320 154l176 90" fill="none" stroke="#a34f5d" strokeWidth="18" /><path d="M200 262h50v40h-50zM390 262h50v40h-50z" fill="#6fa3b8" /><circle cx="320" cy="262" r="58" fill="#1a1a18" /><path d="M302 232l50 30-50 30z" fill="#E8B84B" /></svg>
             <b>Watch how a school uses it</b>
           </button>}</div>
         <div className="fp-join"><h2>Bring it to your school</h2><p>Tell us about your school and we will show you around.</p>
           <div className="fp-row"><Link href="/enroll" className="fp-button fp-main">Enroll my school</Link><Link href="/contact" className="fp-button">Ask for a briefing</Link></div></div>
       </section>
     </main>
-    <PublicFooter />
+    <PublicFooter innerClassName="fp-wrap" />
   </div>;
 }

@@ -21,6 +21,21 @@ describe("public front page", () => {
     expect(host.querySelectorAll("h1")).toHaveLength(1);
   });
 
+  it("names the portal choice and keeps the shared footer on the page's own grid", async () => {
+    await show();
+    expect(host.querySelector("section h2")?.textContent).toBe("Choose your portal");
+    const inner = host.querySelector("footer > div")!;
+    expect(inner.classList.contains("fp-wrap")).toBe(true);
+    expect(inner.classList.contains("max-w-7xl")).toBe(false);
+  });
+
+  it("draws every county border above the light, so borders stay clear while the map lights up", async () => {
+    await show();
+    const map = host.querySelector(".vm-map")!, parts = [...map.children].map((part) => part.getAttribute("class"));
+    expect(map.querySelectorAll(".vm-borders use")).toHaveLength(15);
+    expect(parts.indexOf("vm-borders")).toBeGreaterThan(parts.indexOf("vm-energy"));
+  });
+
   it("shows the map of Liberia with its message, and says that it is a goal", async () => {
     await show();
     const map = host.querySelector(".fp-hero .vm")!;

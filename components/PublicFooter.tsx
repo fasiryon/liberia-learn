@@ -7,6 +7,6 @@
  */
 import { LegalFooter } from "@/components/LegalFooter";
 
-export function PublicFooter() {
-  return <LegalFooter />;
+export function PublicFooter({ innerClassName }: { innerClassName?: string }) {
+  return <LegalFooter innerClassName={innerClassName} />;
 }

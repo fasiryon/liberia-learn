@@ -41,6 +41,8 @@ export function LiberiaVisionMap() {
       </g>
       {/* The energy that travels: each county glows for a moment and hands the light on. At rest nothing of it is left. */}
       <g className="vm-energy">{map.counties.map((county, i) => <use key={county.id} href={`#${light}${county.id}`} style={after(lit(county.step, i))} />)}</g>
+      {/* Above the light, so every border stays sharp at every moment. */}
+      <g className="vm-borders">{map.counties.map((county, i) => <use key={county.id} href={`#${light}${county.id}`} style={after(lit(county.step, i))} />)}</g>
       <g className="vm-point"><circle className="vm-halo" cx={x} cy={y} r="24" /><circle className="vm-dot" cx={x} cy={y} r="8.5" /></g>
     </svg>
     <ol className="vm-journey" aria-label="A student's journey">
