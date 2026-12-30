@@ -96,10 +96,10 @@ describe("Today V2 authority and navigation", () => {
       const items = status.map((state, n) => work(`n${n}`, "MATH", state === "completed" ? "completed" : "not_started"));
       await render(plan({ items, completedCount: 1, schoolDay: { mode: "timetable", note: null, items: items.map((item, n) => period(`${n}`, "MATH", status[n], item)) } }));
       const day = [...host.querySelectorAll("[aria-label=\"Today's classes\"] > li")].map((row) => row.textContent ?? "");
-      expect(day.map((row) => /Lesson (n\d)/.exec(row)?.[1])).toEqual(["n2", "n3", "n4", "n5"]);
+      expect(day.map((row) => /Lesson (n\d)/.exec(row)?.[1])).toEqual(["n2", "n3", "n4"]);
       const toDo = host.querySelector("[aria-labelledby=more-heading]")!;
       expect(toDo.closest(".home-main")).not.toBeNull(); expect(toDo.textContent).toContain("Lesson n0"); expect(toDo.textContent).not.toContain("Lesson n1");
-      await act(async () => { [...toDo.querySelectorAll("button")].find((b) => b.textContent === "Show all 4")!.click(); });
+      await act(async () => { [...toDo.querySelectorAll("button")].find((b) => b.textContent === "Show all 5")!.click(); });
       for (const n of [0, 2, 3, 4, 5, 6, 7, 8]) expect(host.querySelector(".home-grid")!.textContent!.split(`Lesson n${n}`).length - 1, `n${n}`).toBe(1);
     });
     it("says the classes are over, and what was finished, at the end of the day", async () => {

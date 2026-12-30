@@ -74,6 +74,8 @@ export function LearnV2() {
   const identity = useStudentIdentity();
   const young = ageBand(identity.grade) === "young";
   const limit = young ? 3 : 5;
+  // A list that has its own page shows three rows here, so the page stays short.
+  const short = 3;
   const online = useOnline();
   const [read, reload] = useLearnRead<LearnDiscovery>("/api/student/learn", validDiscovery);
   const [classes, reloadClasses] = useLearnRead<StudentClasses>("/api/student/classes", validStudentClasses);
@@ -118,7 +120,7 @@ export function LearnV2() {
       <section className="pdv2-plan pdv2-learn-path" aria-labelledby="path-heading">
         <h2 id="path-heading">Your learning path</h2>
 
-        <MyClasses read={classes} unknown={classes.stale || (!online && classes.data != null)} limit={limit} />
+        <MyClasses read={classes} unknown={classes.stale || (!online && classes.data != null)} limit={short} />
 
         <h3 className="pdv2-subhead" id="units-heading">Units this week</h3>
         {unitsView === "not-enrolled"
@@ -144,7 +146,7 @@ export function LearnV2() {
           <p className="pdv2-eyebrow">Required</p>
           <h2 id="assigned-heading">Assigned work</h2>
           <SectionState unknown={unknown} view={workView} read={read} what="assignments" empty="No assignments right now." />
-          {workView === "rows" && model && <ul className="pdv2-plan-list">{model.assignedWork.items.slice(0, limit).map((item) => <li key={item.id}>
+          {workView === "rows" && model && <ul className="pdv2-plan-list">{model.assignedWork.items.slice(0, short).map((item) => <li key={item.id}>
             <div><p className="pdv2-meta">{subjectName(item.subject)}</p><p className="pdv2-row-title">{item.title}</p><p>{dueLabel(item.dueAt)}{stale}</p>{item.reason && <p>{item.reason}</p>}</div>
             <RowAction item={item} label="Open assignment" name={item.title} />
           </li>)}</ul>}
@@ -154,7 +156,7 @@ export function LearnV2() {
         <section aria-labelledby="checks-heading">
           <h2 id="checks-heading">Checks</h2>
           <SectionState unknown={unknown} view={checksView} read={read} what="checks" reason={model?.checks.reason} empty="No checks are open for you right now." />
-          {checksView === "rows" && model && <ul className="pdv2-plan-list">{model.checks.items.slice(0, limit).map((check) => <li key={check.id}>
+          {checksView === "rows" && model && <ul className="pdv2-plan-list">{model.checks.items.slice(0, closed.includes("/student/exams") ? limit : short).map((check) => <li key={check.id}>
             <div><p className="pdv2-meta">{subjectName(check.subject)}{stale}</p><p className="pdv2-row-title">{check.title}</p>{check.reason && <p>{check.reason}</p>}</div>
             <RowAction item={check} label="Open check" name={check.title} />
           </li>)}</ul>}

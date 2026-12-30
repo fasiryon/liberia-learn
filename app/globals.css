@@ -502,7 +502,12 @@ a:focus-visible,
 .pdv2-learn-result-title { font-size: 20px; font-weight: 700; color: var(--ll-success); }
 .pdv2-learn-tools { border-top: 1px solid var(--st-line, #41453c); padding-top: 16px; display: grid; gap: 12px; }
 .pdv2-learn-tools h3 { font-size: 18px; font-weight: 600; }
-.pdv2-learn-grid { display: grid; gap: 24px; }
+.pdv2-learn-grid { display: grid; gap: 16px; }
+/* Learn is a short page: less air between rows, the same touch size. */
+.pdv2-learn .pdv2-context-column { gap: 16px; } .pdv2-learn :is(.pdv2-plan,.pdv2-context-column > section) { padding: 14px 18px; }
+.pdv2-learn .pdv2-plan-list { margin: 4px 0; } .pdv2-learn .pdv2-plan-list > li { padding: 8px 0; } .pdv2-learn .pdv2-subhead { margin-top: 12px; }
+.pdv2-learn .pdv2-learn-grid h2 { font-size: 21px; margin: 0 0 4px; } .pdv2-learn .pdv2-topbar { margin-bottom: 12px; }
+.pdv2-learn .pdv2-learn-current { padding: 16px 20px; } .pdv2-shell:has(.pdv2-learn) .pdv2-secondary { padding-top: 0; padding-bottom: 8px; }
 .pdv2-learn .pdv2-context-column :where(.pdv2-eyebrow,.pdv2-plan-list p) { margin-bottom: 0; }
 .pdv2-subhead { font-size: 18px; font-weight: 600; margin: 20px 0 4px; }
 .pdv2-learn .pdv2-plan > .pdv2-subhead:first-of-type { margin-top: 8px; }
@@ -580,7 +585,7 @@ a:focus-visible,
   .pdv2-learn-books > h2 { grid-column: 1 / -1; }
   .pdv2-learn-current-main { max-width: none; }
   .pdv2-learn-current-main p { max-width: 70ch; }
-  .pdv2-learn-options { grid-template-columns: 1fr 1fr; }
+  .pdv2-learn-options { grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); } .pdv2-learn-options legend { grid-column: 1 / -1; }
 }
 @media (forced-colors:active) {
   .pdv2-learn .pdv2-learn-current, .pdv2-learn-option, .pdv2-badge, .pdv2-meter, .pdv2-step-marker, .pdv2-learn-locked { border: 2px solid CanvasText; }

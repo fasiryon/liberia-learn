@@ -1,4 +1,4 @@
-import { resolveTutorContext, type TutorContextPackage } from "@/lib/ai/tutor/tutorContext";
+import { firstStepWithHelp, resolveTutorContext, type TutorContextPackage } from "@/lib/ai/tutor/tutorContext";
 import { lessonIdVariants } from "@/lib/evals/retrieval";
 import type { EvalCase } from "@/lib/evals/types";
 
@@ -23,10 +23,13 @@ export async function openStudentLesson(
   if (!id) return { notMeasured: "no_test_learner" };
   for (const contentId of lessonIdVariants(evalCase.openLessonId)) {
     try {
-      return { context: await resolveTutorContext({ id, role: "STUDENT", schoolId: evalCase.schoolId }, { contentId }) };
+      const learner = { id, role: "STUDENT" as const, schoolId: evalCase.schoolId };
+      // Help belongs to one step, so the question is asked from the first step that offers it.
+      const sceneId = await firstStepWithHelp(learner, contentId);
+      return { context: await resolveTutorContext(learner, { contentId, ...(sceneId ? { sceneId } : {}) }) };
     } catch (error) {
       const status = (error as { status?: number }).status;
-      // Older-format lessons and question steps have no helper, so there is no answer to measure.
+      // An older-format lesson, or one with only question steps, has no helper, so there is no answer to measure.
       if (status === 403) return { notMeasured: "helper_closed_for_lesson" };
       if (status !== 404) return { notMeasured: "lesson_lookup_failed" };
     }

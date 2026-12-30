@@ -118,6 +118,8 @@ describe("a student's homework", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => answers[url] })));
     root = createRoot(box);
     await act(async () => { root!.render(<StudentShellV2 identity={{ name: "Musu", grade: 4, userId: "u-1", schoolId: "s-1" }}><TodayV2 /></StudentShellV2>); });
+    // Home shows two pieces of work; the rest open in place.
+    await act(async () => { [...box.querySelectorAll<HTMLButtonElement>("[aria-labelledby=hand-in-heading] button")].find((b) => b.textContent!.startsWith("Show all"))!.click(); });
     const links = [...box.querySelectorAll("[aria-labelledby=hand-in-heading] a")].map((a) => a.getAttribute("href"));
     expect(links).toContain("/student/homework/open");
     expect(links).toContain("/student/assignments/a-1");

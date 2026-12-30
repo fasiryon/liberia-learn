@@ -56,7 +56,7 @@ function SavedState({ contentId, href, offline }: { contentId: string; href: str
 
 const SCHOOL_TIME = "Africa/Monrovia";
 /** The short plan on Home. The whole day is on the Schedule page. */
-const PLAN_ROWS = 4;
+const PLAN_ROWS = 3;
 
 export function TodayV2() {
   const identity = useStudentIdentity();
@@ -109,7 +109,8 @@ export function TodayV2() {
   const still = periods.filter((period) => period.status === "current" || period.status === "upcoming"), plan = still.slice(0, PLAN_ROWS);
   const inPeriod = new Set((today.data?.items ?? []).filter((item) => plan.some((period) => period.scheduledWorkId === item.id)).map((item) => item.contentId));
   const otherLessons = lessons.filter((item) => !inPeriod.has(item.contentId));
-  const limit = 3;
+  // Home is a short page: two rows of each list, and the rest behind "Show all".
+  const limit = 2;
   const dueWork = work.filter((item) => item.isOverdue || item.dueAt && Date.parse(item.dueAt) <= Date.now() + 86400000);
   const rows = [...dueWork, ...work.filter((item) => !dueWork.includes(item))];
   const title = action.state === "ready" ? action.title : action.state === "loading" ? "Finding your next lesson…" : action.state === "empty" ? "Choose what to learn" : "Your next step is unavailable";

@@ -231,7 +231,7 @@ describe("Learn V2 composition", () => {
     expect(host.querySelector("input[type=radio]")).toBeNull();
     expect(text()).toContain("isn't available for your account");
   });
-  it.each([[2, "young", "Check answer", 3], [6, "middle", "Submit answer", 5]])("grade %i renders the %s band", async (grade, band, label, limit) => {
+  it.each([[2, "young", "Check answer", 3], [6, "middle", "Submit answer", 3]])("grade %i renders the %s band", async (grade, band, label, limit) => {
     replies["/api/student/learn"] = { body: discovery({ assignedWork: { availability: "current", items: Array.from({ length: 7 }, (_, i) => ({ ...open("/student/assignments"), assignmentHref: "/student/assignments", id: `w${i}`, title: `Work ${i}`, subject: "MATH", dueAt: null })) } }) };
     await render(<LearnV2 />, grade);
     expect(host.querySelector("[data-age-band]")?.getAttribute("data-age-band")).toBe(band);
