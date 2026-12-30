@@ -87,6 +87,10 @@ function inScreens(blocks: readonly LessonBlock[]): LessonBlock[][] {
   return screens;
 }
 
+/** The names of a lesson's fixed pages. A section with the same name would share its place, and Next would stand still. */
+const FIXED_PAGE = /^(?:overview|lesson-video|lesson-text|code-exercises|ai-literacy|lab-activity|simulations|activities|hand-in|lesson-quiz|finish|question-\d+|problem-.+)$/;
+const ownName = (id: string) => (FIXED_PAGE.test(id) ? `text--${id}` : id);
+
 export function lessonMoments(markdown: string, title: string, takeaway?: string | null): LessonMoment[] {
   let blocks = parseLessonBlocks(markdown);
   // Only third-level headings: they are this lesson's sections.
@@ -99,7 +103,7 @@ export function lessonMoments(markdown: string, title: string, takeaway?: string
       const head = screen[0], named = index > 0 && head.kind === "heading";
       const name = named ? head.text : section.title;
       return {
-        id: index ? `${section.id}--${index + 1}` : section.id, title: name, blocks: named ? screen.slice(1) : screen, audience,
+        id: index ? `${section.id}--${index + 1}` : ownName(section.id), title: name, blocks: named ? screen.slice(1) : screen, audience,
         role: named && sectionRole(name, 1) !== "LEARN" ? sectionRole(name, 1) : index && role === "INTRODUCTION" ? "LEARN" : role,
         ...(screens.length > 1 ? { section: section.title, part: { at: index + 1, of: screens.length } } : {}),
       };

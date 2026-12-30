@@ -42,7 +42,7 @@ export function MomentView({ moment, headingId, look, subject, pictures }: { mom
   const body = moment.role === "PRACTICE" ? <LearnerTask>{text}</LearnerTask> : moment.role === "EXAMPLE" ? <WorkedExample label="Follow each step">{text}</WorkedExample> : text;
   const side = visuals.length || numbers.length || (slides && pictures) ? <div className="ll3-scene-visual">
     {visuals.map((block, index) => block.kind === "table" ? <LessonTable key={index} block={block} caption={moment.title} /> : <LessonImage key={index} block={block} />)}
-    {slides && pictures}{numbers.length > 0 && <NumberLens numbers={numbers} />}
+    {slides && pictures}{numbers.length > 0 && <NumberLens key={`${moment.id}:${numbers.join()}`} numbers={numbers} />}
   </div> : null;
   return <div className={`ll3-scene ll6-moment${slides ? " ll4-slide-scene" : ""}`} data-look={look} data-role={moment.role} data-has-visual={side ? "" : undefined}>
     <div>{over && <p className="ll6-kicker"><InlineText text={over} /></p>}
