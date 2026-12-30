@@ -127,7 +127,8 @@ export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, so
       <div className="ll5-slide-actions">{deckLabel && <span>{deckLabel}</span>}{topActions}</div>
     </div>
     <section ref={stage} className="ll5-slide-stage" data-layout={presentationLayout(shownSlide, shownSource)} aria-labelledby="presentation-title">
-      <Heading slide={shownSlide} sourceIndex={shownSource} id="presentation-title" />
+      {/* A new element for each section: a reused one keeps the last section's spacing for a moment, and the text no longer fits. */}
+      <Heading key={shownSource} slide={shownSlide} sourceIndex={shownSource} id="presentation-title" />
       <div className="ll5-slide-content">{groupPresentationFragments(page?.fragments ?? []).map(fragment => <Fragment key={fragment.id} fragment={fragment} />)}</div>
       <div ref={measureRoot} className="ll5-measure" aria-hidden="true">
         {slides.map((slide, index) => <div key={index} data-measure-heading><Heading slide={slide} sourceIndex={index} /></div>)}
