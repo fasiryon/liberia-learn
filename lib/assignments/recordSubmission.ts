@@ -4,6 +4,7 @@ import type { AssignmentSubmission } from "@prisma/client";
 
 import { logAuditRequired } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 
 /** Only work that nobody has graded or approved can be replaced by the student. */
 export const PENDING_SUBMISSION = {
@@ -39,6 +40,8 @@ export async function recordStudentSubmission(input: {
   user: { id: string; schoolId?: string | null };
   assignmentId: string;
   studentId: string;
+  /** From the database, for the showcase grade rule. */
+  currentGrade: number | null | undefined;
   content: string;
   writtenAt?: Date;
 }) {
@@ -59,7 +62,7 @@ export async function recordStudentSubmission(input: {
           ...PENDING_SUBMISSION,
           OR: [{ turnedInAt: null }, { turnedInAt: { lte: turnedInAt } }, { turnedInAt: { gt: new Date(now.getTime() + CLOCK_MARGIN_MS) } }],
           Student: { userId: user.id, user: { schoolId } },
-          Assignment: { Class: { schoolId, enrollments: { some: { studentId } } } },
+          Assignment: { Class: { ...demoGradeClasses(schoolId, input.currentGrade), schoolId, enrollments: { some: { studentId } } } },
         },
         data: { turnedInAt, content, aiGrade: null, aiFeedback: null, aiRationale: null, aiGradedAt: null, autoReleasedAt: null },
       });

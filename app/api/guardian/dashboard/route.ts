@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 import { logAudit } from "@/lib/audit";
 import { getPlacementOutcomeText, getPlacementReviewStatus } from "@/lib/placement";
+import { childPresentClasses } from "@/lib/guardian/childClasses";
 import { markOutOf } from "@/lib/assignments/marks";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +80,9 @@ export async function GET() {
               },
             },
             enrollments: {
+              // An old class place can stay after a move: only the child's present school and, in the showcase, grade.
+              where: { Class: await childPresentClasses(studentId) },
+              orderBy: { createdAt: "asc" },
               include: {
                 Class: {
                   select: {

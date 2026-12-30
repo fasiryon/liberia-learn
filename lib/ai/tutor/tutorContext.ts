@@ -69,6 +69,21 @@ function finish(context: Omit<TutorContextPackage, "fingerprint" | "groundingStr
 }
 
 /**
+ * The first step of a lesson where help is offered, for a caller with no pupil on a step (the answer checks).
+ * It grants nothing: resolveTutorContext still decides, and still refuses a lesson that has no such step.
+ */
+export async function firstStepWithHelp(user: Pick<SessionUser, "id" | "role" | "schoolId">, contentId: string): Promise<string | null> {
+  try {
+    const { delivery, purposes } = await prisma.$transaction((tx) => resolveLessonForHelp(tx, user, contentId));
+    if (delivery.compatibility !== "NATIVE_V2") return null;
+    return delivery.scenes.find((step) => stepAllowsTutor(step, purposes.get(step.id)))?.id ?? null;
+  } catch (error) {
+    if (error instanceof LessonDeliveryError) return null;
+    throw error;
+  }
+}
+
+/**
  * Runs on every request, before the answer cache is read. The lesson comes from the same server check that opens it for
  * the pupil (class, school, approval, exact revision and release), so the helper can never read a lesson the pupil cannot
  * open. This adds the pupil's own grade and subjects, and a step that is not a question. Identifiers cannot widen it.

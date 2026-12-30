@@ -86,19 +86,28 @@ describe("Today V2 authority and navigation", () => {
     const plan = (extra: object) => ({ ...responses(), "/api/student/learning-authority/next-action": { available: false }, "/api/student/today": { ...today, ...extra } });
     const cards = () => Object.fromEntries([...host.querySelectorAll<HTMLElement>("[data-subject]")].map((card) => [card.dataset.subject, card.textContent]));
 
-    it("greets the pupil and shows this week's school days with today marked", async () => {
-      vi.setSystemTime(new Date("2026-12-24T10:00:00Z"));
-      try { await render(responses()); } finally { vi.useRealTimers(); }
+    it("greets the pupil by first name, with one way to the whole schedule", async () => {
+      await render(responses());
       expect(host.querySelector("h1")?.textContent).toBe("Hi, Learner!");
-      const days = [...host.querySelectorAll("[aria-label='This week'] > li")];
-      expect(days.map((day) => day.textContent)).toEqual(["Mon21", "Tue22", "Wed23", "Thu24", "Fri25"]);
-      expect(days.filter((day) => day.getAttribute("aria-current") === "date").map((day) => day.textContent)).toEqual(["Thu24"]);
+      expect([...host.querySelectorAll(".home a")].filter((a) => a.getAttribute("href") === "/student/schedule").map((a) => a.textContent)).toEqual(["View schedule"]);
     });
-    it("shows the coming school week at the weekend, with no day marked", async () => {
-      vi.setSystemTime(new Date("2026-12-26T10:00:00Z"));
-      try { await render(responses()); } finally { vi.useRealTimers(); }
-      expect([...host.querySelectorAll("[aria-label='This week'] > li")].map((day) => day.textContent)).toEqual(["Mon28", "Tue29", "Wed30", "Thu31", "Fri1"]);
-      expect(host.querySelector("[aria-current=date]")).toBeNull();
+    it("keeps the day short: what is on now and next, and every other lesson once in the list to do", async () => {
+      const status = ["missed", "completed", "current", ...Array(6).fill("upcoming")];
+      const items = status.map((state, n) => work(`n${n}`, "MATH", state === "completed" ? "completed" : "not_started"));
+      await render(plan({ items, completedCount: 1, schoolDay: { mode: "timetable", note: null, items: items.map((item, n) => period(`${n}`, "MATH", status[n], item)) } }));
+      const day = [...host.querySelectorAll("[aria-label=\"Today's classes\"] > li")].map((row) => row.textContent ?? "");
+      expect(day.map((row) => /Lesson (n\d)/.exec(row)?.[1])).toEqual(["n2", "n3", "n4"]);
+      const toDo = host.querySelector("[aria-labelledby=more-heading]")!;
+      expect(toDo.closest(".home-main")).not.toBeNull(); expect(toDo.textContent).toContain("Lesson n0"); expect(toDo.textContent).not.toContain("Lesson n1");
+      await act(async () => { [...toDo.querySelectorAll("button")].find((b) => b.textContent === "Show all 5")!.click(); });
+      for (const n of [0, 2, 3, 4, 5, 6, 7, 8]) expect(host.querySelector(".home-grid")!.textContent!.split(`Lesson n${n}`).length - 1, `n${n}`).toBe(1);
+    });
+    it("says the classes are over, and what was finished, at the end of the day", async () => {
+      const a = work("a", "MATH", "completed"), b = work("b", "SCIENCE");
+      await render(plan({ items: [a, b], completedCount: 1, schoolDay: { mode: "timetable", note: null, items: [period("1", "MATH", "completed", a), period("2", "SCIENCE", "missed", b)] } }));
+      const day = host.querySelector("[aria-labelledby=day-heading]")!;
+      expect(day.textContent).toContain("Your classes for today are over"); expect(day.textContent).toContain("1 lesson finished today");
+      expect(host.querySelector("[aria-labelledby=more-heading]")?.textContent).toContain("Lesson b");
     });
     it("counts only what the school plan says, by subject", async () => {
       const [a, b, c] = [work("a", "MATH", "completed"), work("b", "MATH"), work("c", "SCIENCE")];

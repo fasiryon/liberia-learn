@@ -110,7 +110,7 @@ export default function AssignmentSubmissionClient(props: Props) {
             </span>
           ) : (
             <span className="ll3-chip">
-              Graded by Teacher
+              Marked by your teacher
             </span>
           )}
           {gradeData.gradedAt ? (
@@ -126,7 +126,7 @@ export default function AssignmentSubmissionClient(props: Props) {
         ) : null}
 
         <div className="home-panel">
-          <p className="text-base font-bold">Your Score</p>
+          <p className="text-base font-bold">Your mark</p>
           <p className="mt-2 text-5xl font-bold text-[var(--ll-text)]">
             {gradeData.score}
             <span className="ml-1 text-2xl font-normal text-[var(--ll-text-muted)]">/ {gradeData.points}</span>
@@ -143,7 +143,7 @@ export default function AssignmentSubmissionClient(props: Props) {
 
         {props.existingContent ? (
           <div className="home-panel">
-            <p className="text-base font-bold">Your Submission</p>
+            <p className="text-base font-bold">What you wrote</p>
             <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{props.existingContent}</p>
           </div>
         ) : null}
@@ -162,7 +162,7 @@ export default function AssignmentSubmissionClient(props: Props) {
 
         <div className="flex items-center gap-3">
           <span className="ll3-chip">
-            Submitted — awaiting grade
+            Handed in. Not marked yet
           </span>
         </div>
 
@@ -180,7 +180,7 @@ export default function AssignmentSubmissionClient(props: Props) {
 
         {props.existingContent ? (
           <div className="home-panel">
-            <p className="text-base font-bold">Your Submission</p>
+            <p className="text-base font-bold">What you wrote</p>
             <p className="mt-3 whitespace-pre-wrap text-base text-[var(--ll-text)]">{props.existingContent}</p>
           </div>
         ) : null}
@@ -203,12 +203,12 @@ export default function AssignmentSubmissionClient(props: Props) {
       ) : null}
 
       <label className="block">
-        <span className="mb-2 block text-base font-medium text-[var(--ll-text)]">Your response</span>
+        <span className="mb-2 block text-base font-medium text-[var(--ll-text)]">Your answer</span>
         <textarea
           value={content}
           onChange={(event) => handleContentChange(event.target.value)}
           className="min-h-56 w-full rounded-xl border border-[var(--ll-border-strong)] bg-[var(--ll-surface)] px-4 py-3 text-base text-[var(--ll-text)]"
-          placeholder="Write your assignment response here..."
+          placeholder="Write your answer here"
           required
         />
       </label>
@@ -220,7 +220,7 @@ export default function AssignmentSubmissionClient(props: Props) {
           disabled={submitting || !content.trim()}
           className="pdv2-action pdv2-action-primary"
         >
-          {submitting ? "Submitting…" : "Submit Assignment"}
+          {submitting ? "Sending…" : "Hand in"}
         </button>
       </div>
 

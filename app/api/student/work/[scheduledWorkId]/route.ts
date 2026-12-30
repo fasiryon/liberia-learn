@@ -1,4 +1,5 @@
 // route-policy: auth=session; scope=record; authority=student-enrolled-in-the-scheduled-work-class; rationale=returns one scheduled lesson to the enrolled learner through the learner-safe projection; rubrics, answer keys and hidden test cases stay server-side
+import { usableExitQuestions } from "@/lib/student/exitTicket";
 import { NextRequest, NextResponse } from "next/server";
 import { head } from "@vercel/blob";
 import { requireRole } from "@/lib/auth";
@@ -21,22 +22,8 @@ function projectStudentDeliveryProfile(value: unknown) {
   const source = value as Record<string, unknown>;
   const exitTicket = source.exitTicket;
   if (!exitTicket || typeof exitTicket !== "object" || Array.isArray(exitTicket)) return null;
-  const questions = (exitTicket as Record<string, unknown>).questions;
-  if (!Array.isArray(questions)) return null;
-  const safeQuestions = questions.flatMap((question) => {
-    if (!question || typeof question !== "object" || Array.isArray(question)) return [];
-    const item = question as Record<string, unknown>;
-    const prompt = typeof item.question === "string" ? item.question.trim() : "";
-    if (!prompt) return [];
-    return [{
-      question: prompt,
-      ...(item.type === "mcq" || item.type === "short_answer" ? { type: item.type } : {}),
-      ...(Array.isArray(item.choices)
-        ? { choices: item.choices.filter((choice): choice is string => typeof choice === "string") }
-        : {}),
-      ...(typeof item.standardCode === "string" ? { standardCode: item.standardCode } : {}),
-    }];
-  });
+  // Never the answer: the pupil gets the words, the choices and the question's own place in the stored list.
+  const safeQuestions = usableExitQuestions((exitTicket as Record<string, unknown>).questions);
   return { exitTicket: { questions: safeQuestions } };
 }
 

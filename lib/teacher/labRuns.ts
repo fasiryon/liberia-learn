@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { restoreOwnSession } from "@/lib/interactive-labs/v2/kernel";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
+import { readPastWork } from "@/lib/interactive-labs/v2/pastVersions";
 import { buildTeacherSummary } from "@/lib/interactive-labs/v2/summary";
 import { isVirtualLabsEnabled } from "@/lib/serverFlags";
 import type { LabRun } from "@/lib/teacher/marking";
@@ -66,7 +67,18 @@ function summarise(session: Session, storedTitle?: string): LabRun {
   if (session.observations === null) return { ...nothing, state: "not_started" };
   const saved = definition ? restoreOwnSession(session, definition) : null;
   // The saved work names its own pupil, school and session. If they differ from the row, it is not shown as this pupil's.
-  if (!definition || !saved) return { ...nothing, state: "unreadable" };
+  if (!definition || !saved) {
+    const past = readPastWork(session, definition?.version);
+    if (!past) return { ...nothing, state: "unreadable" };
+    const before = everDone(session, past.lab.version);
+    return {
+      title: past.lab.title, state: past.finished ? "finished" : "started", earlierVersion: true, lastWorkedAt: past.updatedAt, wrongTries: past.retries,
+      checks: past.lab.checks.map((check) => {
+        const done = past.completedChecks.includes(check.id);
+        return { prompt: check.prompt, done, ...(!done && before.has(check.id) ? { before: true as const } : {}) };
+      }),
+    };
+  }
   const summary = buildTeacherSummary(definition.checks, saved);
   const at = new Date(saved.updatedAt), ever = everDone(session, definition.version);
   return {

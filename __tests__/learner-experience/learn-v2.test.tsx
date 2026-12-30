@@ -231,7 +231,7 @@ describe("Learn V2 composition", () => {
     expect(host.querySelector("input[type=radio]")).toBeNull();
     expect(text()).toContain("isn't available for your account");
   });
-  it.each([[2, "young", "Check answer", 3], [6, "middle", "Submit answer", 5]])("grade %i renders the %s band", async (grade, band, label, limit) => {
+  it.each([[2, "young", "Check answer", 3], [6, "middle", "Submit answer", 3]])("grade %i renders the %s band", async (grade, band, label, limit) => {
     replies["/api/student/learn"] = { body: discovery({ assignedWork: { availability: "current", items: Array.from({ length: 7 }, (_, i) => ({ ...open("/student/assignments"), assignmentHref: "/student/assignments", id: `w${i}`, title: `Work ${i}`, subject: "MATH", dueAt: null })) } }) };
     await render(<LearnV2 />, grade);
     expect(host.querySelector("[data-age-band]")?.getAttribute("data-age-band")).toBe(band);
@@ -342,7 +342,8 @@ describe("Learn My classes (enrollment authority, not lesson subjects)", () => {
     expect(block().querySelector("a[aria-label='Open class: Grade 4A Mathematics']")?.getAttribute("href")).toBe("/student/classes/class-4a");
     expect(block().textContent).toContain("Math · Grade 4 · Mr. Kollie");
     expect(block().querySelector("a[href='/student/classes']")).not.toBeNull();
-    expect(block().querySelector("a[href='/student/schedule']")).not.toBeNull();
+    // The schedule has its own tab; the card does not repeat it.
+    expect(block().querySelector("a[href='/student/schedule']")).toBeNull(); expect(host.querySelector("nav[aria-label=Student] a[href='/student/schedule']")).not.toBeNull();
   });
   it("does not invent classes from discovery subjects when the learner has none", async () => {
     replies["/api/student/classes"] = { body: myClasses([]) };

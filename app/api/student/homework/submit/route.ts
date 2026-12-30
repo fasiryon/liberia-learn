@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, answers });
+  const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, pupil: { schoolId, currentGrade: student.currentGrade }, answers });
   if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
   return NextResponse.redirect(destination);

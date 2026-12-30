@@ -1,0 +1,86 @@
+/* The Mount Coffee Control Room, in the look the owner approved on 26 December 2026. Text sizes are in rem, so that they follow the size a pupil chose. */
+.cr { --cr-school: #e8b84b; --cr-on: #1a1a18; --cr-bg: #f5f0e8; --cr-card: #fffdf9; --cr-ink: #1a1a18; --cr-mute: #625b53; --cr-line: #ddd4c6; --cr-edge: #8a8175; --cr-soft: #f8e9c6; --cr-bad: #a3372b;
+  background: var(--cr-bg); color: var(--cr-ink); border-radius: 18px; font-size: 1.0625rem; line-height: 1.5; overflow-wrap: break-word; }
+.cr[data-mode=dark] { --cr-bg: #1a1a18; --cr-card: #262622; --cr-ink: #f5f0e8; --cr-mute: #bdb4a8; --cr-line: #45453f; --cr-edge: #85807a; --cr-soft: #4a3d1e; --cr-bad: #f0978b; }
+.cr * { min-width: 0; }
+.cr h2 { font-size: 1.3125rem; line-height: 1.25; font-weight: 700; }
+.cr h3 { font-size: 1.0625rem; font-weight: 700; }
+.cr button { min-height: 44px; }
+.cr button, .cr input, .cr select, .cr summary { font: inherit; color: inherit; }
+.cr :is(button, input, select, summary, h2):focus-visible { outline: 3px solid var(--cr-ink); outline-offset: 2px; }
+.cr-quiet { color: var(--cr-mute); }
+.cr-top { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding: 12px 22px; }
+.cr-top h1 { font-size: 1.5625rem; line-height: 1.2; font-weight: 700; }
+.cr-top p { font-size: 0.9375rem; color: var(--cr-mute); }
+.cr-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cr-tools :is(button, select) { min-height: 44px; border: 1px solid var(--cr-edge); border-radius: 12px; background: var(--cr-card); color: var(--cr-ink); padding: 0 14px; font-size: 0.9375rem; font-weight: 600; }
+.cr-room { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 0 22px; padding: 0 22px 26px; align-items: start; }
+/* The city stays in view while the pupil works down the panel. */
+.cr-room > div { position: sticky; top: 12px; }
+.cr-scene { position: relative; border-radius: 18px; overflow: hidden; background: #0c2230; color: #fff; }
+.cr-views { position: absolute; left: 12px; bottom: 12px; z-index: 11; display: flex; border-radius: 12px; overflow: hidden; background: #14181acc; color: #fff; }
+.cr-views { flex-wrap: wrap; max-width: calc(100% - 24px); }
+.cr-views button { padding: 0 15px; }
+.cr .cr-views button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.cr-views [aria-pressed=true] { background: var(--cr-school); color: var(--cr-on); font-weight: 700; }
+/* Six in a row, and with large text two rows. */
+.cr-year { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr)); gap: 4px; margin-top: 10px; list-style: none; padding: 0; }
+.cr-year li { display: flex; flex-direction: column; justify-content: space-between; padding: 6px 8px 8px; border-radius: 10px; font-size: 0.875rem; color: var(--cr-mute); line-height: 1.25; }
+.cr-year svg { display: block; width: 100%; height: 34px; margin-top: 5px; }
+.cr-year [aria-current] { background: var(--cr-soft); color: var(--cr-ink); font-weight: 700; }
+.cr-year .done { color: var(--cr-ink); }
+.cr-panel { background: var(--cr-card); border-radius: 18px; padding: 18px; display: grid; gap: 14px; }
+/* The buttons go under a name that would not fit beside them, so that no word is broken. */
+.cr-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; border-top: 1px solid var(--cr-line); padding-top: 11px; hyphens: auto; }
+.cr-row > :first-child { flex: 1 1 8.5rem; }
+.cr-row small { display: block; color: var(--cr-mute); font-size: 0.90625rem; line-height: 1.35; }
+.cr-step { display: flex; align-items: center; border: 1px solid var(--cr-edge); border-radius: 11px; }
+.cr-step button { width: 44px; font-size: 1.375rem; }
+.cr-step output { width: 44px; text-align: center; font-weight: 700; }
+.cr button:disabled { opacity: .45; cursor: default; }
+.cr-switch { border: 1px solid var(--cr-edge); border-radius: 11px; padding: 0 14px; min-width: 84px; }
+.cr-switch[aria-pressed=true], .cr-say [aria-pressed=true] { background: var(--cr-school); color: var(--cr-on); border-color: var(--cr-school); font-weight: 700; }
+.cr-go { background: var(--cr-school); color: var(--cr-on) !important; border-radius: 13px; font-weight: 700 !important; padding: 0 20px; min-height: 52px !important; width: 100%; }
+.cr-note { border-left: 5px solid var(--cr-school); padding: 4px 0 4px 13px; }
+.cr-note.bad { border-color: var(--cr-bad); }
+.cr-say { border-top: 1px solid var(--cr-line); padding-top: 11px; display: grid; gap: 8px; }
+.cr-say > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cr-say button { border: 1px solid var(--cr-edge); border-radius: 11px; padding: 6px 8px; font-size: 0.9375rem; line-height: 1.2; }
+.cr-work { display: grid; gap: 8px; }
+.cr-work summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.cr-work label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cr-work input { width: 96px; height: 44px; border: 1px solid var(--cr-edge); border-radius: 10px; padding: 0 10px; background: var(--cr-bg); }
+.cr-page { padding: 6px 22px 40px; display: grid; gap: 22px; max-width: 900px; margin: 0 auto; }
+.cr-wide { overflow-x: auto; }
+.cr table { border-collapse: separate; border-spacing: 4px; width: 100%; table-layout: fixed; font-size: 0.9375rem; }
+.cr th { font-weight: 600; text-align: left; line-height: 1.2; }
+.cr thead th { font-size: 0.875rem; text-align: center; }
+.cr-lights td { height: 34px; border-radius: 6px; text-align: center; background: #1b3340; color: #fff; font-size: 0.875rem; }
+.cr-lights td.on { background: var(--cr-school); color: var(--cr-on); }
+.cr-lights thead td { width: 82px; background: none; }
+.cr-plain { table-layout: auto !important; }
+.cr-plain :is(td, th) { text-align: left; padding: 7px 8px; border-top: 1px solid var(--cr-line); vertical-align: top; }
+.cr-facts { padding-left: 20px; list-style: disc; display: grid; gap: 4px; }
+/* The lab's page takes the lab's own colours. The page itself is shared with the dark labs. */
+main:has(> * .cr) { background: var(--cr-page, #f5f0e8); }
+main:has(> * .cr[data-mode=dark]) { background: #1a1a18; }
+main:has(> * .cr[data-mode=light]) > a { color: #1a1a18; }
+@media (max-width: 1023px) {
+  .cr-room { grid-template-columns: minmax(0, 1fr); padding: 0 0 26px; gap: 14px; }
+  .cr-room > div { display: contents; }
+  .cr-scene { border-radius: 0; position: sticky; top: 0; z-index: 2; }
+  .cr-scene { --lab-stage: min(78vw, 46vh); }
+  .cr-year { margin: 0 10px; } .cr-year li { padding: 5px 4px; font-size: 0.78125rem; }
+  .cr-panel { border-radius: 0; } .cr-top { padding: 10px 14px; } .cr-top h1 { font-size: 1.3125rem; }
+  .cr-views { left: 8px; bottom: 8px; } .cr-views button { padding: 0 11px; font-size: 0.9375rem; }
+  .cr-page { padding: 6px 14px 30px; } .cr .cr-lights { font-size: 0.8125rem; border-spacing: 2px; } .cr-lights thead td { width: 64px; } .cr .cr-plain { font-size: 0.875rem; border-spacing: 0; } .cr-plain :is(td, th) { padding: 6px 4px; } .cr thead th, .cr-lights td { font-size: 0.75rem; }
+}
+@media (max-width: 359px) { .cr-step output { width: 30px; } }
+/* A phone on its side: the city stands beside the panel and stays there while the pupil works down it. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 1023px) {
+  .cr-room { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); gap: 0 10px; }
+  .cr-room > div { display: block; position: static; align-self: stretch; }
+  .cr-scene { --lab-stage: 72vh; }
+  .cr-year { margin: 4px 6px 0; } .cr-year li { padding: 2px 4px; } .cr-year svg { height: 20px; margin-top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .cr * { transition: none !important; animation: none !important; } }

@@ -8,28 +8,32 @@ import { renderToStaticMarkup } from "react-dom/server";
 const fixture = JSON.parse(await fs.readFile("e2e/fullscreen-slides-v2/civics-lesson.json", "utf8"));
 const baseline = process.argv.includes("--baseline");
 const quick = process.argv.includes("--quick");
+// "--sizes=390-844,768-900" runs some of the sizes; with HARNESS_PORT set, several runs can go side by side.
+const sizes = process.argv.find((value) => value.startsWith("--sizes="))?.slice(8).split(",");
+const port = process.env.HARNESS_PORT ?? "3201";
 assert.equal(createHash("sha256").update(fixture.response.payload.body_standard).digest("hex"), fixture.source.learnerBodySha256);
 const out = `artifacts/fullscreen-slides-v2/${baseline ? "before" : quick ? "smoke" : "after"}`;
 await fs.mkdir(out, { recursive: true });
-process.env.HARNESS_PORT = "3201";
-process.env.HARNESS_CACHE_DIR = "node_modules/.vite-fullscreen-slides";
+process.env.HARNESS_PORT = port;
+process.env.HARNESS_CACHE_DIR = `node_modules/.vite-fullscreen-slides${port === "3201" ? "" : `-${port}`}`;
 const server = await createServer({ configFile: "e2e/product-design-v2/vite.config.ts", server: { strictPort: true, watch: { ignored: ["**/artifacts/**", "**/.next/**"] } } });
 await server.listen();
-const { parseToSlides } = await server.ssrLoadModule("/@fs/" + process.cwd().replaceAll("\\", "/") + "/lib/lessons/parseToSlides.ts");
-const { slideBlocks } = await server.ssrLoadModule("/@fs/" + process.cwd().replaceAll("\\", "/") + "/lib/learner-experience/lessonText.ts");
+const { lessonMoments, stagedMoments } = await server.ssrLoadModule("/@fs/" + process.cwd().replaceAll("\\", "/") + "/lib/learner-experience/lessonMoments.ts");
 const { LessonBlocks } = await server.ssrLoadModule("/@fs/" + process.cwd().replaceAll("\\", "/") + "/components/experience/LessonText.tsx");
 const legacy = await server.ssrLoadModule("/legacyLessonFixtures.ts");
-const slides = parseToSlides({ title: fixture.source.title, content: fixture.response.payload.body_standard });
-assert.equal(slides.length, 17);
-const sourceHtml = slides.map(slide => renderToStaticMarkup(createElement(LessonBlocks, { blocks: slideBlocks(slide.title, slide.content) })));
+// The same screens as Read, in the same order.
+const slides = stagedMoments(lessonMoments(fixture.response.payload.body_standard, fixture.source.title)).steps;
+assert(slides.length >= 17, `only ${slides.length} screens`);
+const sourceHtml = slides.map(slide => renderToStaticMarkup(createElement(LessonBlocks, { blocks: slide.blocks })));
 const browser = await chromium.launch({ headless: true });
 const results = [], errors = [], scans = [], flows = [], writes = [];
 try {
   // "wide" widens every glyph (as DejaVu Sans and many device fonts are wider than Arial): status lines that wrap on
   // some pages only must not repaginate the deck mid-navigation (CI regression on GitHub's Ubuntu runner fonts).
-  for (const [width, height, wide] of [[390,844], [390,844,"wide"], [768,900], [1440,720], [1440,900], [1920,720], [1920,900]]) {
+  for (const [width, height, wide] of [[320,844], [390,844], [390,844,"wide"], [768,900], [1280,720], [1440,720], [1440,900], [1920,720], [1920,900]]) {
     if (quick && (width !== 1440 || height !== 720 || wide)) continue;
     const size = `${width}-${height}${wide ? "-wide" : ""}`;
+    if (sizes && !sizes.includes(size)) continue;
     const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, reducedMotion: "reduce" });
     await context.route("**/api/**", route => {
       const path = new URL(route.request().url()).pathname;
@@ -43,10 +47,12 @@ try {
     const page = await context.newPage(); page.setDefaultTimeout(60000); page.setDefaultNavigationTimeout(180000);
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => { if (request.method() === "POST") writes.push(new URL(request.url()).pathname); });
-    await page.goto(`http://127.0.0.1:3201/student/lesson/${fixture.source.contentId}?grade=7`, { waitUntil: "domcontentloaded" });
-    await page.locator("#lesson-title").waitFor();
+    await page.goto(`http://127.0.0.1:${port}/student/lesson/${fixture.source.contentId}?grade=7`, { waitUntil: "domcontentloaded" });
+    await page.locator("#overview-h").waitFor();
+    const step = () => page.locator("[data-lesson-step]").getAttribute("data-lesson-step");
+    await page.locator(".ll3-footer button").last().click();
+    assert.equal(await step(), slides[0].id);
     if (wide) await page.addStyleTag({ content: "* { letter-spacing: 0.12em !important; }" });
-    const readBefore = await page.locator("[data-read-section]").allTextContents();
     await page.getByRole("group", { name: "How to use this lesson" }).getByRole("button", { name: "Slides", exact: true }).click();
     await page.getByRole("button", { name: "View slides fullscreen" }).click();
     await page.waitForFunction(() => !!document.fullscreenElement);
@@ -72,7 +78,7 @@ try {
       const collected = slides.map(() => "");
       const captured = new Set();
       const total = Number(await page.locator("[data-presentation-total]").getAttribute("data-presentation-total"));
-      assert(total > 17, "long source sections were not divided");
+      assert(total >= slides.length, "a screen is missing");
       let chrome;
       for (let index = 0; index < total; index++) {
         const metrics = await root.evaluate(root => {
@@ -114,7 +120,10 @@ try {
           });
         }
       }
-      assert.deepEqual(collected, expected, "learner-visible wording/order changed or text was omitted/duplicated");
+      // Named screen by screen: printing the difference of a whole lesson takes minutes.
+      const changed = expected.findIndex((text, at) => text !== collected[at]);
+      const from = changed < 0 ? 0 : [...expected[changed]].findIndex((letter, at) => letter !== collected[changed][at]);
+      assert(changed < 0, `learner-visible wording/order changed on "${slides[changed]?.title}": expected "${expected[changed]?.slice(Math.max(0, from - 30), from + 60)}", shown "${collected[changed]?.slice(Math.max(0, from - 30), from + 60)}"`);
       assert.equal(captured.size, 4, "Hook/Objectives/Prior Knowledge/Core Concept not reached");
       await page.keyboard.press("ArrowLeft");
       await page.waitForFunction(last => Number(document.querySelector("[data-presentation-page]")?.getAttribute("data-presentation-page")) === last, total - 2);
@@ -125,12 +134,14 @@ try {
       const violations = await root.evaluate(async root => (await window.axe.run(root, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } })).violations.map(v => ({ id: v.id, impact: v.impact })));
       scans.push({ width, height, wide, violations });
       assert(!violations.some(v => ["serious", "critical"].includes(v.impact)), JSON.stringify(violations));
+      const left = Number(await root.getAttribute("data-slide-index"));
       await page.getByRole("button", { name: "Exit fullscreen slides" }).click();
       await page.waitForFunction(() => !document.fullscreenElement);
       await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "View slides fullscreen");
       await page.getByRole("group", { name: "How to use this lesson" }).getByRole("button", { name: "Read", exact: true }).click();
-      assert.deepEqual(await page.locator("[data-read-section]").allTextContents(), readBefore, "Read mode changed");
+      assert.equal(await step(), slides[left].id, "Read opened at another place than the slides were left");
       if (width === 1440 && height === 720 && !wide) {
+        await page.getByRole("button", { name: /Learn$/ }).first().click();
         await page.getByRole("group", { name: "How to use this lesson" }).getByRole("button", { name: "Slides", exact: true }).click();
         await page.evaluate(() => { const url = new URL(location.href); url.searchParams.delete("slide"); history.replaceState(history.state, "", url); });
         const entrySource = await root.getAttribute("data-slide-index");
@@ -148,10 +159,11 @@ try {
         await page.getByRole("button", { name: "Exit fullscreen slides" }).click();
         await page.waitForFunction(() => !document.fullscreenElement);
       }
-      flows.push({ width, height, wide, pages: total, sourceSlides: 17, exactTextAndOrder: true, keyboardAndBack: true, readUnchanged: true, exitFocusReturned: true });
-      console.log(`${width}x${height}${wide ? " (wide text)" : ""}: ${total} fullscreen pages, exact text/order, no clipping/scrolling, controls, keyboard/Back, Read unchanged`);
+      flows.push({ width, height, wide, pages: total, sourceSlides: slides.length, exactTextAndOrder: true, keyboardAndBack: true, samePlaceInRead: true, exitFocusReturned: true });
+      console.log(`${width}x${height}${wide ? " (wide text)" : ""}: ${total} fullscreen pages, exact text/order, no clipping/scrolling, controls, keyboard/Back, same place in Read`);
       if (width === 1440 && height === 720 && !wide) {
-        await page.goto(`http://127.0.0.1:3201/student/lessons/${legacy.LEGACY_WORK_ID}?grade=7`, { waitUntil: "domcontentloaded" });
+        await page.goto(`http://127.0.0.1:${port}/student/lessons/${legacy.LEGACY_WORK_ID}?grade=7`, { waitUntil: "domcontentloaded" });
+        await page.locator(".ll3-footer button").last().click();
         await page.getByRole("group", { name: "How to use this lesson" }).getByRole("button", { name: /^Slides$/i }).click();
         await page.getByRole("button", { name: "View slides fullscreen" }).click();
         await page.waitForFunction(() => !!document.fullscreenElement && Number(document.querySelector("[data-presentation-total]")?.getAttribute("data-presentation-total")) > 0);
@@ -159,6 +171,8 @@ try {
         for (let i = 0; i < 40 && !await root.getByRole("button", { name: "Go to assessment" }).count(); i++) await root.getByRole("button", { name: "Next", exact: true }).click();
         await root.getByRole("button", { name: "Go to assessment" }).click();
         await page.waitForFunction(() => !document.fullscreenElement);
+        assert.equal(await step(), "question-1");
+        await page.locator(".ll3-footer button").last().click();
         await page.getByPlaceholder("Write your answer here").waitFor();
         await page.getByPlaceholder("Write your answer here").fill("Existing assessment input remains editable.");
         flows.push({ assessmentFixture: "existing synthetic Grade 7 assigned-work fixture", lastPageOnly: true, fullscreenExit: true, inputEditable: true });
@@ -171,6 +185,6 @@ try {
   assert.deepEqual(writes.filter(path => path !== "/api/track"), [], "presentation wrote educational state");
   if (baseline) assert(results.every(m => !m.rootScrolls && m.font >= (m.width >= 1024 ? 26 : 20)), "reproduced scrolling/tiny typography on the actual Civics lesson");
 } finally {
-  await fs.writeFile(`${out}/results.json`, JSON.stringify({ source: fixture.source, results, scans, flows, errors, writes }, null, 2));
+  await fs.writeFile(`${out}/results${sizes ? `-${sizes[0]}` : ""}.json`, JSON.stringify({ source: fixture.source, results, scans, flows, errors, writes }, null, 2));
   await browser.close(); await server.close();
 }

@@ -32,33 +32,6 @@ function PencilIcon({ active }: { active: boolean }) {
   );
 }
 
-export function PencilButton({
-  onClick,
-  label = "Ask the tutor",
-  active = false,
-}: {
-  onClick: () => void;
-  label?: string;
-  active?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className={`group relative flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all duration-150 ${
-        active
-          ? "border-[var(--ll-yellow)] bg-[var(--ll-yellow-soft)] text-[var(--ll-yellow)]"
-          : "border-[var(--ll-border)] bg-[var(--ll-surface-muted)] text-[var(--ll-text-muted)] hover:border-[var(--ll-border-strong)] hover:text-[var(--ll-text)]"
-      }`}
-    >
-      <PencilIcon active={active} />
-      <span>{label}</span>
-    </button>
-  );
-}
-
 export function PencilButtonFloat({
   onClick,
   active = false,

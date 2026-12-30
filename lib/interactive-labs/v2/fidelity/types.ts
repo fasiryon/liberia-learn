@@ -22,7 +22,7 @@ export type ComponentDefinition = {
   geometryVariants?: InstructionalGeometryVariants;
   transform: Transform;
   material: MaterialSpec;
-  /** Living surface on HIGH/STANDARD: fibres and fat on muscle, a smooth wall on vessels, a matt leaf on valves. */
+  /** Surface on HIGH/STANDARD: living (muscle, vessel, valve) or built (timber, concrete, steel, earth; RX-008). */
   finish?: SurfaceFinish;
   /** Internal structures stay hidden until a cutaway reveals them. */
   internal?: boolean;
@@ -48,7 +48,15 @@ export type ComponentDefinition = {
   semanticCues?: readonly SemanticCue[];
 };
 
-export type SurfaceFinish = "muscle" | "vessel" | "valve";
+export type SurfaceFinish = "muscle" | "vessel" | "valve" | BuiltFinish;
+export type BuiltFinish = "timber" | "concrete" | "steel" | "earth";
+
+/**
+ * RX-007: rigid parts placed by the model. The picture eases the named simulation quantities, then `place` works out each
+ * part from the eased values, so a beam stays rigid and on its pivot in every frame. Presentation only: checks,
+ * explanations and evidence always read the simulation itself.
+ */
+export type StateMotionDefinition = { quantityIds: string[]; place: (shown: Readonly<Record<string, number>>) => Record<string, Partial<Transform>> };
 
 /**
  * A rhythmic squeeze (a heartbeat, a pump). The simulation gives the rate; `window` is the part of each beat, 0 to 1,
@@ -124,7 +132,7 @@ export type VariableDefinition = {
   description?: string;
 };
 
-export type SimulationInput = Readonly<{ variables: Readonly<Record<string, number>>; placements: Readonly<Record<string, Readonly<Record<string, string>>>> }>;
+export type SimulationInput = Readonly<{ variables: Readonly<Record<string, number>>; placements: Readonly<Record<string, Readonly<Record<string, string>>>>; /** RX-009: the plans of the turns already played. */ turns?: readonly Readonly<Record<string, number>>[] }>;
 export type ExplanationLine = { id: string; text: string; minGrade?: number };
 export type SimulationOutput = {
   quantities: Record<string, number>;
@@ -216,7 +224,7 @@ export type HighFidelitySpec = {
   poseTransitions: PoseTransitionDefinition[];
   variables: VariableDefinition[];
   /** Exact cross-variable invariants, checked before mutation and on restored checkpoints. */
-  validateVariables?: (variables: Readonly<Record<string, number>>) => { ok: true } | { ok: false; reason: string };
+  validateVariables?: (variables: Readonly<Record<string, number>>, played?: readonly Readonly<Record<string, number>>[]) => { ok: true } | { ok: false; reason: string };
   /** Shared instructional controls; state and checks still belong to the existing kernel. */
   learningTools?: { kind: "county-map" | "water-particles" | "fraction-strips"; paperInstructions: string[]; attribution: string };
   independentAssessment?: boolean;
@@ -224,6 +232,7 @@ export type HighFidelitySpec = {
   simulation?: SimulationModel;
   motions?: ComponentMotionDefinition[];
   pulses?: PulseDefinition[];
+  stateMotion?: StateMotionDefinition;
   flows: FlowDefinition[];
   camera: { defaultPresetId: string; presets: CameraPreset[]; constraints: CameraConstraints; rails?: CameraRail[] };
   guidedPath: GuidedStep[];
@@ -253,6 +262,8 @@ export type HighFidelitySpec = {
   hudAlert?: (quantities: Record<string, number>) => { text: string; tone: "danger" | "ok" | "info" } | null;
   /** Latched protection (a plant trip, a fuse): see ProtectionDefinition. */
   protection?: ProtectionDefinition;
+  /** RX-009: a lab played in turns (months of a year, rounds of a trial): see TurnsDefinition. */
+  turns?: TurnsDefinition;
 };
 
 /**
@@ -271,7 +282,29 @@ export type ProtectionDefinition = {
   resetBlocker: (quantities: Record<string, number>) => string | null;
 };
 
+/**
+ * RX-009: a lab played in turns. The learner variables are the plan for the present turn. `finish-turn` keeps that plan
+ * and starts the next turn. Everything earlier turns led to is worked out again from the kept plans by the simulation, so
+ * a saved year cannot hold a result its plans did not give. A plan that asks too much is kept as a stop, never as a turn
+ * that was played: nothing was delivered, the same turn comes again, and nothing it asked for was used up.
+ */
+export type TurnsDefinition = {
+  count: number;
+  /** Simulation quantity that is 1 while the present plan asks for more than there is. */
+  overloadQuantityId: string;
+  /** Why this turn cannot be finished yet (a code), or null. */
+  blocker?: (variables: Readonly<Record<string, number>>) => string | null;
+  /** Learner variables set back when a turn begins. The others keep the learner's choice. */
+  nextTurn: Readonly<Record<string, number>>;
+  /** Learner variables set back when a plan stopped, before the same turn is planned again. */
+  afterStop: Readonly<Record<string, number>>;
+};
+/** A plan that asked too much, and the turn it was for (0 is the first). */
+export type StoppedTurn = { turn: number; plan: Record<string, number> };
+
 export type FidelityState = {
+  /** Present only for a lab played in turns. `stops` counts every plan that asked too much; `stopped` keeps the latest of them. */
+  turns?: { played: Record<string, number>[]; stops: number; stopped: StoppedTurn[] };
   variables: Record<string, number>;
   explode: Record<string, number>;
   activeCutawayId: string | null;
@@ -285,6 +318,8 @@ export type FidelityState = {
   inspectedComponentId: string | null;
   guidedStepIndex: number;
   hiddenFlowIds: string[];
+  /** RX-007: on the displayed copy only, never in stored state. */
+  shown?: { values: Record<string, number>; settled: boolean };
 };
 
 export type FidelityAction =
@@ -303,6 +338,7 @@ export type FidelityAction =
   | { type: "inspect-component"; componentId: string }
   | { type: "guided-step"; index: number }
   | { type: "toggle-flow"; flowId: string }
-  | { type: "reset-protection" };
+  | { type: "reset-protection" }
+  | { type: "finish-turn" };
 
-export const FIDELITY_ACTION_TYPES = Object.freeze(["set-variable", "set-variables", "set-explode", "set-cutaway", "toggle-layer", "isolate", "toggle-labels", "camera-preset", "clear-assembly", "place-component", "trace-node", "clear-trace", "inspect-component", "guided-step", "toggle-flow", "reset-protection"] as const);
+export const FIDELITY_ACTION_TYPES = /* @__PURE__ */ Object.freeze(["set-variable", "set-variables", "set-explode", "set-cutaway", "toggle-layer", "isolate", "toggle-labels", "camera-preset", "clear-assembly", "place-component", "trace-node", "clear-trace", "inspect-component", "guided-step", "toggle-flow", "reset-protection", "finish-turn"] as const);

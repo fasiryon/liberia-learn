@@ -9,7 +9,7 @@ import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry"
 import { fromInteractiveLab, isStudentAccessible } from "@/lib/learner-experience/labExperience";
 import { canAccessShowcaseLab, loadShowcaseStudentAuthority } from "@/lib/student/showcaseLabs";
 import { authorizeStudentLabReturn } from "@/lib/lessons/authorizeLabReturn";
-import { loadSavedLab } from "@/lib/student/labSession";
+import { loadEarlierLabWork, loadSavedLab } from "@/lib/student/labSession";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,8 @@ export default async function StudentLabDetailPage({
       const lessonReturn = lessonOrigin ? { ...lessonOrigin, labVersion: lessonOrigin.labVersion, totalChecks: interactive.checks.length } : null;
       const origin = lessonOrigin?.returnTarget.route;
       const saved = released ? await loadSavedLab(user, interactive, { sessionId: typeof searchParams?.session === "string" ? searchParams.session : undefined, scheduledWorkId: origin?.kind === "SCHEDULED_WORK" ? origin.scheduledWorkId : undefined }) : null;
-      return <InteractiveLabScreen labId={params.labId} saved={saved} access={released ? "RELEASED" : showcase ? "SHOWCASE" : "DENIED"} lessonReturn={lessonReturn} />;
+      const earlier = released ? await loadEarlierLabWork(user, interactive) : [];
+      return <InteractiveLabScreen labId={params.labId} saved={saved} earlier={earlier} access={released ? "RELEASED" : showcase ? "SHOWCASE" : "DENIED"} lessonReturn={lessonReturn} />;
     }
 
     const [authorized] = await loadAuthorizedPracticalSessions(user, { labId: params.labId, sessionId: typeof searchParams?.session === "string" ? searchParams.session : undefined });

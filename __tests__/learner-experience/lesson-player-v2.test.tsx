@@ -43,12 +43,12 @@ describe("Lesson Player V2", () => {
   it("shows one focused scene at a time with scene X of Y, and Previous/Continue", async () => {
     await render();
     expect(sceneId()).toBe("intro");
-    expect(host.textContent).toContain("Scene 1 of 9");
+    expect(host.textContent).toContain("Step 1 of 9");
     expect(host.querySelectorAll("article").length).toBe(1);
     expect(button("Previous").disabled).toBe(true);
     await click(button("Continue"));
     expect(sceneId()).toBe("objective");
-    expect(host.textContent).toContain("Scene 2 of 9");
+    expect(host.textContent).toContain("Step 2 of 9");
     await click(button("Previous"));
     expect(sceneId()).toBe("intro");
   });

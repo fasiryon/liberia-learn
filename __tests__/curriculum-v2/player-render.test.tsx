@@ -29,11 +29,11 @@ describe("Lesson Player V2 plays Curriculum V2 output", () => {
       root.render(<LessonPlayerV2 experience={experience} links={lessonLinks(outcome.lesson)} labs={{}} toolsByScene={{}} basePath="/lab-review/experience" exitHref="/student/learn" returnSceneId={null} />);
     });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(host.textContent).toContain("Scene 1 of 9");
+    expect(host.textContent).toContain("Step 1 of 9");
     expect(host.textContent).toContain("Who got more cassava bread?");
     const next = () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim().startsWith("Continue")) as HTMLButtonElement;
     await act(async () => { next().click(); });
-    expect(host.textContent).toContain("Scene 2 of 9");
+    expect(host.textContent).toContain("Step 2 of 9");
     expect(host.textContent).not.toContain("expectedObservation");
     host.remove();
   });

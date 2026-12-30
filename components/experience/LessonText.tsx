@@ -53,7 +53,7 @@ export function LessonBlockView({ block, headingOffset = 0 }: { block: LessonBlo
   switch (block.kind) {
     case "heading": return (block.level + headingOffset) <= 2 ? <h2><InlineText text={block.text} /></h2> : <h3><InlineText text={block.text} /></h3>;
     case "paragraph": return <p><InlineText text={block.text} /></p>;
-    case "list": { const List = block.ordered ? "ol" : "ul"; return <List>{block.items.map((item, index) => <li key={index}><InlineText text={item} /></li>)}</List>; }
+    case "list": { const List = block.ordered ? "ol" : "ul"; return <List {...(block.ordered && block.start ? { start: block.start } : {})}>{block.items.map((item, index) => <li key={index}><InlineText text={item} /></li>)}</List>; }
     case "table": return <LessonTable block={block} />;
     case "image": return <LessonImage block={block} />;
     case "quote": return <blockquote><InlineText text={block.text} /></blockquote>;

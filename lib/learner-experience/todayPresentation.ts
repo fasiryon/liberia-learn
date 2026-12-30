@@ -19,7 +19,8 @@ export function nextActionDisplay(governed: ReadState<GovernedAction>, today: Re
   if (today.state === "error" || today.data?.availability !== "current") return { state: "error" as const, message: "Your current plan is unavailable. Reconnect or try again; this does not mean you have no work." };
   const focus = today.data.todayFocus;
   if (focus && focus.primaryHref !== "/student/lessons" && studentTarget(focus.primaryHref)) return { state: "ready" as const, title: focus.currentOrNext, reason: "From your school schedule and assigned work.", href: focus.primaryHref, label: focus.primaryLabel, source: "School learning plan" };
-  if (today.data.items.some((item) => item.status !== "completed") || today.data.schoolDay?.items.some((item) => item.status !== "completed")) return { state: "unavailable" as const, message: "Your school plan has activity, but no ready learning destination was provided. Check assigned work or ask your teacher." };
+  if (today.data.items.some((item) => item.status !== "completed") || today.data.schoolDay?.items.some((item) => item.status !== "completed" && item.scheduledWorkId)) return { state: "unavailable" as const, message: "Your school plan has activity, but no ready learning destination was provided. Check assigned work or ask your teacher." };
+  if (today.data.completedCount) return { state: "empty" as const, message: "You finished the lessons set for today. Check your work to hand in, or look at other lessons." };
   return { state: "empty" as const, message: "No next activity is scheduled. Check assigned work below or explore lessons." };
 }
 export function dueText(work: AssignedWork) {

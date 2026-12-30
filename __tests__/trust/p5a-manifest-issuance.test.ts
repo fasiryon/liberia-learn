@@ -27,6 +27,7 @@ vi.mock("@/lib/content-availability-manifest.server", () => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mockTransaction,
+    student: { findUnique: vi.fn(async () => ({ currentGrade: 6, enrollments: [] })) },
     curriculumContent: { findFirst: mockFindContent },
     curriculumGovernanceEvent: { findFirst: mockFindGovernance },
     curriculumContentRevision: { findFirst: mockFindRevision },
@@ -71,6 +72,23 @@ function governedRow(status = "published") {
 }
 
 describe("P5-A Phase B manifest issuance", () => {
+  it("gives a pupil the final questions of a copied teacher lesson without any key, and none for a library lesson", async () => {
+    const deliveryProfile = { exitTicket: { questions: [
+      { question: "Which is a liquid?", type: "mcq", choices: ["Ice", "Water"], correctAnswer: "1", explanation: "SECRET-WHY" },
+      { question: "", type: "mcq", choices: [] },
+      { question: "Say why.", type: "short_answer", answer: "SECRET-KEY" }] } };
+    const read = async (over: object) => {
+      mockFindContent.mockResolvedValue({ ...governedRow(), deliveryProfile, ...over });
+      const response = await GET(new Request("http://localhost/api/curriculum/lesson-1"), { params: { contentId: "lesson-1" } });
+      expect(response.status).toBe(200); return response.text();
+    };
+    const copy = await read({ teacherCreated: true, schoolId: "school-1", visibility: "school_wide" });
+    expect(JSON.parse(copy).metadata.finalQuestions).toEqual([
+      { index: 0, question: "Which is a liquid?", type: "mcq", choices: ["Ice", "Water"] }, { index: 2, question: "Say why.", type: "short_answer" }]);
+    expect(copy).not.toMatch(/SECRET|correctAnswer/);
+    expect(JSON.parse(await read({})).metadata).not.toHaveProperty("finalQuestions");
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();

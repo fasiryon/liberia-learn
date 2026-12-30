@@ -70,7 +70,7 @@ let root: Root | null = null, box: HTMLElement;
 const settle = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 0)); });
 async function show(screen: ReactElement) { if (root) await act(async () => { root!.unmount(); }); root = createRoot(box); await act(async () => { root!.render(screen); }); await settle(); }
 const type = (field: Element, value: string) => act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
-const sendButton = () => [...box.querySelectorAll("button")].find((b) => /submit homework|send again/i.test(b.textContent ?? ""));
+const sendButton = () => [...box.querySelectorAll("button")].find((b) => /^hand in$|send again/i.test(b.textContent ?? ""));
 const answers = () => [...box.querySelectorAll("textarea")];
 async function fillForm(questions: string, dueAt = "2027-01-15") {
   world.user = TEACHER; await show(<NewHomeworkForm classes={[{ id: "class-1", name: "Grade 4 A" }]} />);
@@ -145,7 +145,7 @@ describe("one homework, from the teacher to the student and back", () => {
   it("a mark given while the page was open closes the homework, and the pupil is told, not promised a later sending", async () => {
     world.homework.push({ id: "hw-1", classId: "class-1", title: "Old", questions: [{ prompt: "A" }] }); const row: Row = { id: "sub-1", homeworkId: "hw-1", studentId: "student-1", answers: ["first"], submittedAt: new Date(), teacherScore: null, teacherNotes: null, aiScore: null, aiFeedback: null, aiReviewed: false }; world.sent.push(row);
     await openAsStudent(); await type(answers()[0], "second"); row.teacherScore = 70; await act(async () => { sendButton()!.click(); }); await settle();
-    expect(row).toMatchObject({ answers: ["first"], teacherScore: 70 }); expect(box.textContent).toContain("already marked this homework"); expect(box.textContent).not.toContain("Saved offline");
+    expect(row).toMatchObject({ answers: ["first"], teacherScore: 70 }); expect(box.textContent).toContain("already marked this homework"); expect(box.textContent).not.toContain("Saved on this device");
   });
   it("tells the teacher why nothing was saved, and keeps the form", async () => {
     await fillForm(" \n "); expect(world.homework).toHaveLength(0); expect(world.push).not.toHaveBeenCalled(); expect(box.querySelector('[role="alert"]')?.textContent).toBe("Add at least one question."); expect(box.querySelector<HTMLInputElement>('[name="title"]')!.value).toBe("Fractions");

@@ -31,9 +31,11 @@ export async function POST(req: NextRequest, { params }: { params: { labId: stri
     let body; try { body = JSON.parse(text); } catch { return no("batch_invalid", 400); }
     // A preview is never a pupil's work, so it is never saved. Internal review has its own harness.
     if (body?.mode === "PREVIEW") return no("preview_not_saved", 422);
-    const { sessionId, batchId, revision, actions } = body ?? {};
+    const { sessionId, labVersion, batchId, revision, actions } = body ?? {};
     if (typeof sessionId !== "string" || !sessionId) return no("session_required", 400);
     if (typeof batchId !== "string" || !/^[\w-]{8,64}$/.test(batchId) || !(revision === null || typeof revision === "string") || !Array.isArray(actions) || !actions.length || actions.length > MAX_LAB_BATCH) return no("batch_invalid", 400);
+    // Steps from a page of another version mean something else here. An empty session has no saved version to compare, so the batch must say its own.
+    if (labVersion !== definition.version) return no("lab_version_changed", 409);
     const where = { id: sessionId, labId: definition.id, studentId: user.id, schoolId };
     const owned = await prisma.labSession.findFirst({ where, select: { scheduledWorkId: true } }); if (!owned) return no("session_scope_invalid", 403);
     // LabSession.studentId is a User id. Learning evidence needs the Student id, and nothing is saved for a pupil who has left the class or a lesson that no longer lists this lab.

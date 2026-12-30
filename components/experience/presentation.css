@@ -20,6 +20,7 @@
 .ll5-heading h2 { font-size: clamp(30px, 3.6vw, 60px); font-weight: 750; line-height: 1.12; max-width: 36ch; overflow-wrap: anywhere; outline: none; }
 .ll5-slide-content { min-height: 0; display: grid; align-content: center; gap: 20px; }
 .ll5-fragment { min-width: 0; font-size: clamp(20px, 2vw, 32px); line-height: 1.45; overflow-wrap: anywhere; }
+@media (min-width: 1024px) { .ll5-fragment { font-size: clamp(26px, 2vw, 32px); } }
 .ll5-fragment :where(p,ol,ul,blockquote,h2,h3,figure) { margin: 0; font-size: inherit; line-height: inherit; }
 .ll5-fragment :where(ol,ul) { padding-left: 1.5em; }
 .ll5-fragment ol { list-style: decimal; }

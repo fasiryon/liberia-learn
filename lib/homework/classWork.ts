@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 
 /** One homework as its student sees it. The shape matches an assignment row, so one list can hold both. */
 export type StudentHomework = {
@@ -8,10 +9,10 @@ export type StudentHomework = {
 };
 
 /** A student's homework: their own classes, in their own school. Only a teacher's mark is a mark; an AI score is never sent. */
-export async function listStudentHomework(student: { id: string; schoolId: string | null | undefined }): Promise<StudentHomework[]> {
+export async function listStudentHomework(student: { id: string; schoolId: string | null | undefined; currentGrade: number | null | undefined }): Promise<StudentHomework[]> {
   if (!student.schoolId) return [];
   const rows = await prisma.homework.findMany({
-    where: { Class: { schoolId: student.schoolId, enrollments: { some: { studentId: student.id } } } },
+    where: { Class: { schoolId: student.schoolId, enrollments: { some: { studentId: student.id } }, ...demoGradeClasses(student.schoolId, student.currentGrade) } },
     select: {
       id: true, title: true, dueAt: true, createdAt: true, scheduledWorkId: true, contentId: true,
       Class: { select: { id: true, name: true, subject: true } },

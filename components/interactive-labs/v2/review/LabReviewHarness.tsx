@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { InteractiveLabPlayer, type LabReviewPreview } from "../InteractiveLabPlayer";
+import type { LabReviewPreview } from "../LabPlayer";
+import { RegistryLabPlayer } from "./RegistryLabPlayer";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 import { getLabReviewScenarioSet } from "@/lib/interactive-labs/v2/review/referenceScenarios";
 import { replayReviewScenario, scenarioActions } from "@/lib/interactive-labs/v2/review/scenarios";
@@ -33,7 +34,7 @@ export function LabReviewHarness({ labId, scenarioId, profile, holdFinalAction }
       <p className="mx-auto mb-3 max-w-6xl rounded-full bg-fuchsia-500/15 px-4 py-1 text-xs font-semibold text-fuchsia-100">
         Review preview · not learner-facing · no evidence recorded · {definition.id}@{definition.version} ({definition.reviewState}) · {scenario.title} · {profile}
       </p>
-      <InteractiveLabPlayer key={`${scenarioId}:${profile}:${holdFinalAction}:${mount}`} labId={labId} override={profile} reviewPreview={preview} />
+      <RegistryLabPlayer key={`${scenarioId}:${profile}:${holdFinalAction}:${mount}`} labId={labId} override={profile} reviewPreview={preview} />
     </div>
   );
 }

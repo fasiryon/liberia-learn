@@ -27,10 +27,13 @@ function Heading({ slide, sourceIndex, id }: { slide: PresentationSource; source
 }
 
 /** Fullscreen-only composition. Measures at presentation type size and paginates; never scales text to fit. */
-export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, topActions, lastAction, deckLabel }: {
+export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, sourceAddress, topActions, lastAction, deckLabel }: {
   slides: readonly PresentationSource[];
   sourceIndex: number;
+  /** Called on every move and on Back; it must not write history itself. */
   onSourceChange: (index: number) => void;
+  /** What the page needs in the address for this source, so one move is one Back. */
+  sourceAddress?: (index: number) => Record<string, string>;
   topActions?: ReactNode;
   lastAction?: ReactNode;
   deckLabel?: string;
@@ -98,6 +101,7 @@ export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, to
     focusAfterMove.current = true;
     setAnchor(target.fragments[0].id); onSourceChange(target.sourceIndex);
     const url = new URL(window.location.href);
+    for (const [name, value] of Object.entries(sourceAddress?.(target.sourceIndex) ?? {})) url.searchParams.set(name, value);
     url.searchParams.set("slide", target.fragments[0].id);
     window.history.pushState(window.history.state, "", url);
   };
@@ -123,7 +127,8 @@ export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, to
       <div className="ll5-slide-actions">{deckLabel && <span>{deckLabel}</span>}{topActions}</div>
     </div>
     <section ref={stage} className="ll5-slide-stage" data-layout={presentationLayout(shownSlide, shownSource)} aria-labelledby="presentation-title">
-      <Heading slide={shownSlide} sourceIndex={shownSource} id="presentation-title" />
+      {/* A new element for each section: a reused one keeps the last section's spacing for a moment, and the text no longer fits. */}
+      <Heading key={shownSource} slide={shownSlide} sourceIndex={shownSource} id="presentation-title" />
       <div className="ll5-slide-content">{groupPresentationFragments(page?.fragments ?? []).map(fragment => <Fragment key={fragment.id} fragment={fragment} />)}</div>
       <div ref={measureRoot} className="ll5-measure" aria-hidden="true">
         {slides.map((slide, index) => <div key={index} data-measure-heading><Heading slide={slide} sourceIndex={index} /></div>)}

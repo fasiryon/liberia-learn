@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
 import type { LabLaunchContext } from "@/lib/learner-experience/labLaunch";
-import type { SavedLab } from "@/lib/student/labSession";
+import type { EarlierWork, SavedLab } from "@/lib/student/labSession";
+import { EarlierLabWork } from "./EarlierLabWork";
 import { LabExperienceHost } from "./LabExperienceHost";
 import { SavedLabPlayer } from "./SavedLabPlayer";
 
@@ -17,7 +18,7 @@ export type InteractiveLabLessonReturn = Readonly<{ context: LabLaunchContext; r
  * The /student/labs/[labId] screen for interactive labs, with a Back to Labs path in every state. A RELEASED
  * lab opened from a lesson returns to that lesson scene instead; a showcase grant never becomes lesson-linked.
  */
-export function InteractiveLabScreen({ labId, access, lessonReturn, saved = null }: { labId: string; access: InteractiveLabAccess; /** Only for a RELEASED lab: the session a teacher set. */ saved?: SavedLab | null; lessonReturn?: InteractiveLabLessonReturn | null }) {
+export function InteractiveLabScreen({ labId, access, lessonReturn, saved = null, earlier = [] }: { labId: string; access: InteractiveLabAccess; /** Only for a RELEASED lab: the session a teacher set. */ saved?: SavedLab | null; /** Only for a RELEASED lab: work in a replaced version, to read. */ earlier?: readonly EarlierWork[]; lessonReturn?: InteractiveLabLessonReturn | null }) {
   if (access === "RELEASED" && lessonReturn && lessonReturn.context.labId === labId) {
     return <LabExperienceHost context={lessonReturn.context} labVersion={lessonReturn.labVersion} totalChecks={lessonReturn.totalChecks} returnHref={lessonReturn.returnHref} internalPreview={false} saved={saved} />;
   }
@@ -27,7 +28,7 @@ export function InteractiveLabScreen({ labId, access, lessonReturn, saved = null
         <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         Back to Labs
       </Link>
-      {access === "DENIED" ? <p>This lab is not available.</p> : access === "SHOWCASE" ? <InteractiveLabPlayer labId={labId} internalPreview /> : <SavedLabPlayer labId={labId} saved={saved} />}
+      {access === "DENIED" ? <p>This lab is not available.</p> : access === "SHOWCASE" ? <InteractiveLabPlayer labId={labId} internalPreview /> : <><SavedLabPlayer labId={labId} saved={saved} /><EarlierLabWork works={earlier} /></>}
     </main>
   );
 }

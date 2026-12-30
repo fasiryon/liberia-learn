@@ -1,12 +1,12 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { TextbookReader } from "../../components/textbooks/TextbookReader";
-import { LegacyReading } from "../../components/experience/LegacyLesson";
+import { MomentView } from "../../components/experience/LessonMoment";
 import { LessonPlayerV2, type LessonPlayerRuntime } from "../../components/learner-experience/LessonPlayerV2";
 import GlobalAssistantShell from "../../components/rag/GlobalAssistantShell";
 import { getAssistantRoleConfig } from "../../lib/ai/rag/assistantAccess";
 import { hydropowerLessonExperience } from "../../lib/learner-experience/fixtures/hydropowerLesson";
-import { parseLessonBlocks, splitLessonSections } from "../../lib/learner-experience/lessonText";
+import { lessonMoments } from "../../lib/learner-experience/lessonMoments";
 import type { ReadingBook } from "../../components/textbooks/model";
 import "../../app/globals.css";
 
@@ -34,5 +34,5 @@ function Native() {
     <span data-shell-ready={shellReady} /></>;
 }
 createRoot(document.getElementById("root")!).render(mode === "heading"
-  ? <main><LegacyReading title="A different lesson title" sections={splitLessonSections(parseLessonBlocks("## Opening\n\nRead this paragraph."), "A different lesson title")} /></main>
+  ? <main><MomentView moment={lessonMoments("## Opening\n\nRead this paragraph.", "A different lesson title")[0]} headingId="opening-h" look="read" /></main>
   : mode === "native" ? <Native /> : <Reader />);

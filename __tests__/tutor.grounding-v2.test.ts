@@ -15,7 +15,7 @@ vi.mock("@/lib/lessons/lessonExperienceDelivery", async (original) => ({ ...awai
   const delivery = await mocks.deliver(...args);
   return { delivery, purposes: new Map(delivery.scenes.map((scene: { id: string }) => [scene.id, "EXPLAIN_CONCEPT"])) };
 } }));
-import { resolveTutorContext, rankTutorSources, tutorStrength, tutorIdentityFromContext } from "@/lib/ai/tutor/tutorContext";
+import { firstStepWithHelp, resolveTutorContext, rankTutorSources, tutorStrength, tutorIdentityFromContext } from "@/lib/ai/tutor/tutorContext";
 import { answerGroundedQuestion } from "@/lib/ai/rag/groundedAnswerService";
 import { getStudentTutorResponse } from "@/lib/ai/tutor/studentTutor";
 import { hydropowerLessonExperience } from "@/lib/learner-experience/fixtures/hydropowerLesson";
@@ -184,6 +184,20 @@ describe("Lesson Player V2 shared projection compatibility", () => {
     expect(scoped.objectiveStatements).toEqual([native.objectives[0].statement]);
     await expect(resolveTutorContext(user, { ...identity, sceneId: "forged" })).rejects.toMatchObject({ status: 404 });
     await expect(resolveTutorContext(user, { ...identity, objectiveIds: ["forged"] })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("the step an answer check asks from", () => {
+  it("is one that the real check opens", async () => {
+    const sceneId = await firstStepWithHelp(user, open.contentId);
+    expect(sceneId).toBeTruthy();
+    expect((await resolveTutorContext(user, { contentId: open.contentId, sceneId: sceneId! })).sceneId).toBe(sceneId);
+  });
+  it("is none for an older lesson, a lesson of questions only, or one that does not open", async () => {
+    mocks.deliver.mockResolvedValueOnce(lesson(EXPLAIN, { compatibility: "LEGACY" })); expect(await firstStepWithHelp(user, open.contentId)).toBeNull();
+    mocks.deliver.mockResolvedValueOnce(lesson(EXPLAIN, { scenes: hydropowerLessonExperience.scenes.filter((scene) => scene.type === "MASTERY_CHECK") })); expect(await firstStepWithHelp(user, open.contentId)).toBeNull();
+    mocks.deliver.mockRejectedValueOnce(new LessonDeliveryError(404, "LESSON_UNAVAILABLE" as never)); expect(await firstStepWithHelp(user, open.contentId)).toBeNull();
+    mocks.deliver.mockRejectedValueOnce(new Error("database")); await expect(firstStepWithHelp(user, open.contentId)).rejects.toThrow("database");
   });
 });
 

@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const s = vi.hoisted(() => ({ open: vi.fn(), search: vi.fn(), complete: vi.fn() }));
+const s = vi.hoisted(() => ({ open: vi.fn(), step: vi.fn(), search: vi.fn(), complete: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 // Which lessons and steps have help is tested in tutor.grounding-v2.test.ts. Here it only answers or refuses.
-vi.mock("@/lib/ai/tutor/tutorContext", async (original) => ({ ...await original<object>(), resolveTutorContext: s.open }));
+vi.mock("@/lib/ai/tutor/tutorContext", async (original) => ({ ...await original<object>(), resolveTutorContext: s.open, firstStepWithHelp: s.step }));
 vi.mock("@/lib/ai/routedCompletion", () => ({ routedCompletion: s.complete }));
 vi.mock("@/lib/agents/moderation", () => ({ moderateText: vi.fn(async () => ({ verdict: "SAFE" })) }));
 vi.mock("@/lib/agents/escalation", () => ({ enqueueEscalation: vi.fn() }));
@@ -39,8 +39,10 @@ beforeEach(() => {
   s.open.mockImplementation(async (user, identity) => {
     if (!identity.contentId) return noLessonOpen;
     if (identity.contentId !== LESSON) throw refuse(404);
+    if (!identity.sceneId) throw refuse(403); // as the real check does
     return { ...opened, schoolId: user.schoolId };
   });
+  s.step.mockImplementation(async (_user, contentId) => contentId === LESSON ? "explain" : null);
   say("Add the numerators and keep the denominator. Then simplify.");
 });
 
@@ -50,7 +52,11 @@ describe("student questions", () => {
     expect(result.cases[0]).toMatchObject({ status: "PASS", statusReasons: [], result: { hadFallback: false } });
     expect(result).toMatchObject({ passed: true, aggregate: { searchedCount: 0 } });
     expect(s.search).not.toHaveBeenCalled();
-    expect(s.open).toHaveBeenLastCalledWith({ id: "test-learner", role: "STUDENT", schoolId: answerable.schoolId }, { contentId: LESSON });
+    expect(s.open).toHaveBeenLastCalledWith({ id: "test-learner", role: "STUDENT", schoolId: answerable.schoolId }, { contentId: LESSON, sceneId: "explain" });
+  });
+  it("is not measured when no step of the lesson offers help", async () => {
+    s.step.mockResolvedValue(null);
+    expect((await run()).cases[0]).toMatchObject({ status: "NOT_MEASURED", statusReasons: ["helper_closed_for_lesson"] });
   });
   it.each([
     ["no_test_learner", {}, () => {}],

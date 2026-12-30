@@ -35,32 +35,32 @@
   },
   "g4-human-heart": {
     "HIGH": {
-      "offlinePackageBytes": 1386380,
-      "transferBytes": 849205,
+      "offlinePackageBytes": 1386427,
+      "transferBytes": 849252,
       "triangles": 84544,
       "drawCalls": 32,
       "particles": 36,
       "maxTexturePx": 1024
     },
     "STANDARD": {
-      "offlinePackageBytes": 1181572,
-      "transferBytes": 644397,
+      "offlinePackageBytes": 1181619,
+      "transferBytes": 644444,
       "triangles": 29391,
       "drawCalls": 20,
       "particles": 20,
       "maxTexturePx": 0
     },
     "LOW": {
-      "offlinePackageBytes": 228931,
-      "transferBytes": 179947,
+      "offlinePackageBytes": 228978,
+      "transferBytes": 179994,
       "triangles": 12286,
       "drawCalls": 19,
       "particles": 8,
       "maxTexturePx": 0
     },
     "FALLBACK_2D": {
-      "offlinePackageBytes": 35905,
-      "transferBytes": 35905,
+      "offlinePackageBytes": 35952,
+      "transferBytes": 35952,
       "triangles": 0,
       "drawCalls": 0,
       "particles": 12,
@@ -135,37 +135,71 @@
       "maxTexturePx": 0
     }
   },
-  "mount-coffee-hydropower": {
+  "g9-lifting-lever": {
     "HIGH": {
-      "offlinePackageBytes": 757256,
-      "transferBytes": 220081,
-      "triangles": 12160,
-      "drawCalls": 74,
-      "particles": 162,
+      "offlinePackageBytes": 759935,
+      "transferBytes": 222760,
+      "triangles": 28096,
+      "drawCalls": 48,
+      "particles": 0,
       "maxTexturePx": 1024
     },
     "STANDARD": {
-      "offlinePackageBytes": 757256,
-      "transferBytes": 220081,
-      "triangles": 9560,
-      "drawCalls": 55,
-      "particles": 90,
+      "offlinePackageBytes": 759935,
+      "transferBytes": 222760,
+      "triangles": 22748,
+      "drawCalls": 28,
+      "particles": 0,
       "maxTexturePx": 0
     },
     "LOW": {
-      "offlinePackageBytes": 132711,
-      "transferBytes": 83727,
-      "triangles": 2242,
-      "drawCalls": 25,
-      "particles": 36,
+      "offlinePackageBytes": 135390,
+      "transferBytes": 86406,
+      "triangles": 1262,
+      "drawCalls": 10,
+      "particles": 0,
       "maxTexturePx": 0
     },
     "FALLBACK_2D": {
-      "offlinePackageBytes": 60715,
-      "transferBytes": 60715,
+      "offlinePackageBytes": 63394,
+      "transferBytes": 63394,
       "triangles": 0,
       "drawCalls": 0,
-      "particles": 54,
+      "particles": 0,
+      "maxTexturePx": 0
+    }
+  },
+  "mount-coffee-hydropower": {
+    "HIGH": {
+      "offlinePackageBytes": 3191949,
+      "transferBytes": 2654774,
+      "triangles": 10524,
+      "drawCalls": 62,
+      "particles": 180,
+      "maxTexturePx": 2048
+    },
+    "STANDARD": {
+      "offlinePackageBytes": 3191949,
+      "transferBytes": 2654774,
+      "triangles": 8756,
+      "drawCalls": 49,
+      "particles": 100,
+      "maxTexturePx": 1024
+    },
+    "LOW": {
+      "offlinePackageBytes": 113482,
+      "transferBytes": 64498,
+      "triangles": 1634,
+      "drawCalls": 23,
+      "particles": 40,
+      "maxTexturePx": 0
+    },
+    "FALLBACK_2D": {
+      "offlinePackageBytes": 41486,
+      "transferBytes": 41486,
+      "triangles": 0,
+      "drawCalls": 0,
+      "particles": 60,
       "maxTexturePx": 0
     }
   }

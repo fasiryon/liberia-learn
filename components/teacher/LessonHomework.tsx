@@ -5,7 +5,7 @@ import { InteractiveButton } from "@/components/ui/InteractiveButton";
 
 type Given = { id: string; title: string; dueAt: string | null };
 type Lesson = { title: string; className: string; scheduledDate: string; startTime: string | null; endTime: string | null };
-type Loaded = { lesson: Lesson; homework: Given | null; questions: string[]; refusal: string | null; suggestedDueOn: string };
+type Loaded = { lesson: Lesson; homework: Given | null; questions: string[]; refusal: string | null; suggestedDueOn: string; outdatedLabs?: { labId: string; title: string }[] };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const lessonLine = (lesson: Lesson) => [lesson.className, day(lesson.scheduledDate), [lesson.startTime, lesson.endTime].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
@@ -28,6 +28,17 @@ export function LessonHomework({ scheduledWorkId }: { scheduledWorkId: string })
     } catch { setProblem("The homework could not be loaded."); }
   }, [address]);
   useEffect(() => { void load(); }, [load]);
+
+  /** Puts today's version of the lab on the lesson. Pupils' work in the old version is kept. */
+  async function renew(labId: string) {
+    setSaving(true); setProblem(null);
+    try {
+      const res = await fetch(address.replace(/homework$/, "lab"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ labId }) });
+      if (res.ok) await load();
+      else setProblem((await res.json()).error ?? "The lab could not be changed. Try again.");
+    } catch { setProblem("No connection. The lab was not changed. Try again."); }
+    setSaving(false);
+  }
 
   async function give() {
     setSaving(true); setProblem(null);
@@ -52,6 +63,12 @@ export function LessonHomework({ scheduledWorkId }: { scheduledWorkId: string })
           <p>{lessonLine(loaded.lesson)}</p>
         </div>
       )}
+      {loaded?.outdatedLabs?.map((lab) => (
+        <div key={lab.labId} className="rounded-lg border border-[var(--ll-border-strong)] p-3">
+          <p>The lab &quot;{lab.title}&quot; has a new version, and this lesson still names the old one. Until you change it, pupils cannot open the lab from this lesson and it gives no homework questions. Work they did in the old version is kept.</p>
+          <button type="button" className="mt-2 rounded-lg border border-[var(--ll-border-strong)] px-4 py-2 disabled:opacity-60" disabled={saving} onClick={() => void renew(lab.labId)}>Use the new version</button>
+        </div>
+      ))}
       {loaded?.homework ? (
         <p role="status">
           Homework given{loaded.homework.dueAt && <>, due {day(loaded.homework.dueAt)}</>}.{" "}

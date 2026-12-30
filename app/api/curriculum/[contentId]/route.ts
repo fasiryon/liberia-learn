@@ -12,6 +12,7 @@ import {
 import { DEFAULT_CLIENT_VERSION } from "@/lib/content-availability-manifest";
 import { provenanceWritersEnabled } from "@/lib/curriculum/mutations/repository";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
+import { storedExitQuestions, usableExitQuestions } from "@/lib/student/exitTicket";
 import { learnerContentAllowed, learnerLifecycleAllowed, learnerScopeAllows, loadLearnerScope } from "@/lib/curriculum/learnerEligibility";
 
 export const dynamic = "force-dynamic";
@@ -70,6 +71,7 @@ export async function GET(
         status: true,
         version: true,
         payload: true,
+        deliveryProfile: true,
         teacherCreated: true,
         // Learner eligibility inputs (never returned: the response metadata is built field by field).
         schoolId: true,
@@ -208,6 +210,8 @@ export async function GET(
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       teacherCreated: row.teacherCreated ?? false,
+      // A copied teacher lesson keeps its final questions. The pupil gets the words and choices, never the key.
+      ...(user.role === "STUDENT" && row.teacherCreated ? { finalQuestions: usableExitQuestions(storedExitQuestions(row)) } : {}),
       teacherAuthorName: row.teacherCreated && row.editedBy?.name
         ? row.editedBy.name
         : null,

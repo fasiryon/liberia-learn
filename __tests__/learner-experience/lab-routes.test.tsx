@@ -15,7 +15,7 @@ vi.mock("@/lib/student/labEligibility", () => ({ loadAuthorizedPracticalSessions
 import InteractiveLabRedirect from "@/app/student/interactive-labs/[labId]/page";
 import StudentLabDetailPage from "@/app/student/labs/[labId]/page";
 import LessonExperiencePrototypePage from "@/app/lab-review/experience/[experienceId]/page";
-import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
+import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/RegistryLabPlayer";
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,10 +40,10 @@ describe("lab route migration", () => {
   it("the interactive player still refuses unapproved labs unless a host opts into internal preview", async () => {
     const host = document.createElement("div");
     const root = createRoot(host);
-    await act(async () => { root.render(<InteractiveLabPlayer labId="mount-coffee-hydropower" />); });
+    await act(async () => { root.render(<RegistryLabPlayer labId="mount-coffee-hydropower" />); });
     expect(host.textContent).toContain("This lab is not available.");
-    await act(async () => { root.render(<InteractiveLabPlayer labId="mount-coffee-hydropower" internalPreview />); });
-    expect(host.textContent).toContain("Mount Coffee hydropower");
+    await act(async () => { root.render(<RegistryLabPlayer labId="mount-coffee-hydropower" internalPreview />); });
+    expect(host.textContent).toContain("Mount Coffee Control Room");
     expect(host.textContent).not.toContain("This lab is not available.");
     act(() => root.unmount());
   });

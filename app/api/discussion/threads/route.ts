@@ -1,5 +1,7 @@
+// route-policy: auth=session; scope=tenant; authority=current-class-seat-or-own-school-staff; rationale=class talk opens only for a class of the current school that the learner is enrolled in
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { studentClassSeat } from "@/lib/student/classSeat";
 import { requireRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
@@ -15,10 +17,7 @@ export async function GET(req: NextRequest) {
 
   // Scope check: student must be enrolled, teacher/admin must be in same school
   if (user.role === "STUDENT") {
-    const enrollment = await prisma.enrollment.findFirst({
-      where: { classId, Student: { userId: user.id } },
-    });
-    if (!enrollment) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await studentClassSeat(user, classId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   } else {
     // TEACHER or ADMIN
     const cls = await prisma.class.findFirst({ where: { id: classId, schoolId: user.schoolId! } });
@@ -54,10 +53,7 @@ export async function POST(req: NextRequest) {
   // Scope check
   let gradeLevel: number | null = null;
   if (user.role === "STUDENT") {
-    const enrollment = await prisma.enrollment.findFirst({
-      where: { classId, Student: { userId: user.id } },
-      include: { Class: { select: { gradeLevel: true, schoolId: true } } },
-    });
+    const enrollment = await studentClassSeat(user, classId);
     if (!enrollment) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     gradeLevel = enrollment.Class.gradeLevel;
   } else {

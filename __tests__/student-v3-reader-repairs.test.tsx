@@ -4,8 +4,6 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TextbookReader } from "@/components/textbooks/TextbookReader";
-import { LegacyReading } from "@/components/experience/LegacyLesson";
-import { parseLessonBlocks, splitLessonSections } from "@/lib/learner-experience/lessonText";
 import type { ReadingBook } from "@/components/textbooks/model";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
@@ -16,11 +14,6 @@ import Shelf from "@/app/student/textbooks/page";
 
 afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
 describe("reviewed reader regressions", () => {
-  it("retains a single authored heading without adding a fallback heading", () => {
-    const reading = (body: string) => renderToStaticMarkup(<LegacyReading title="Lesson title" sections={splitLessonSections(parseLessonBlocks(body), "Lesson title")} />);
-    expect(reading("## Opening\n\nThe learner's text.")).toMatch(/<h2[^>]*>Opening<\/h2>/);
-    expect(reading("The learner's text.")).not.toContain("<h2");
-  });
   it("uses an authorized payload title when the shelf row title is absent", async () => {
     mocks.list.mockResolvedValue([{ contentId: "one", title: null, payload: { title: "Authored reading title" }, subject: "MATH", grade: 7, contentType: "lesson" }]);
     expect(renderToStaticMarkup(await Shelf())).toContain("Authored reading title");

@@ -94,8 +94,9 @@ async function main() {
       }
     }
     for (const step of walkthrough.steps as WalkthroughStep[]) {
+      if ("waitMs" in step) { await page.waitForTimeout(step.waitMs); continue; }
       if ("expectStatus" in step) {
-        const texts = await page.locator("[data-lab-review-ready] [role=status]").allInnerTexts();
+        const texts = await page.locator("[data-lab-review-ready] :is([role=status], [role=alert])").allInnerTexts();
         const ok = texts.some((text) => text.includes(step.expectStatus));
         results.push({ step: `expect "${step.expectStatus}"`, ok, statusTexts: texts.map((text) => text.slice(0, 160)), note: step.note });
         if (!ok) failed += 1;

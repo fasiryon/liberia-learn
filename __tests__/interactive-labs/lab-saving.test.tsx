@@ -32,7 +32,7 @@ import { loadSavedLab } from "@/lib/student/labSession";
 const sphere: LabAction = { type: "select", objectId: "sphere" }, cube: LabAction = { type: "select", objectId: "cube" };
 const check: LabAction = { type: "check", checkId: "select-sphere", response: {} };
 const route = (body: unknown) => POST(new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) }), { params: { labId: LAB } });
-const save = async (actions: unknown, more: object = {}) => { const res = await route({ sessionId: h.row.id, batchId: "batch-0001", revision: h.row.observations?.updatedAt ?? null, actions, ...more }); return { status: res.status, body: await res.json() }; };
+const save = async (actions: unknown, more: object = {}) => { const res = await route({ sessionId: h.row.id, labVersion: solids.version, batchId: "batch-0001", revision: h.row.observations?.updatedAt ?? null, actions, ...more }); return { status: res.status, body: await res.json() }; };
 const replay = (actions: LabAction[]) => actions.reduce((state, action) => { const next = acceptLabAction(solids, state, action); return next.ok ? next.state : state; }, initializeLab(solids));
 const pupil = { id: "user-1", schoolId: "s-1" };
 // Each test has its own session, because the sender remembers what this browser tab saved.
@@ -79,10 +79,18 @@ describe("the save route", () => {
   });
 });
 
+describe("steps from another version of the lab", () => {
+  it.each([["an older one", "0.0.1"], ["no version", undefined], ["nothing", null], ["an empty one", ""], ["a list", [solids.version]]])("refuses %s, on an empty session and on saved work", async (_what, labVersion) => {
+    expect(await save([sphere], { labVersion })).toEqual({ status: 409, body: { error: "lab_version_changed" } }); expect(h.writes).toBe(0);
+    await save([sphere]); const kept = structuredClone(h.row);
+    expect(await save([cube], { batchId: "batch-0002", labVersion })).toEqual({ status: 409, body: { error: "lab_version_changed" } }); expect(h.row).toEqual(kept);
+  });
+});
+
 describe("carrying on later", () => {
   it("opens the saved state, and only for the pupil, class and lesson it belongs to", async () => {
     await save([sphere, check]);
-    expect(await loadSavedLab(pupil, solids)).toEqual({ sessionId: h.row.id, revision: h.row.observations.updatedAt, state: replay([sphere, check]), locked: false });
+    expect(await loadSavedLab(pupil, solids)).toEqual({ sessionId: h.row.id, labVersion: solids.version, revision: h.row.observations.updatedAt, state: replay([sphere, check]), locked: false });
     expect(await loadSavedLab(pupil, solids, { scheduledWorkId: "w-2" })).toBeNull();
     expect(await loadSavedLab({ ...pupil, id: "user-2" }, solids)).toBeNull();
     h.inClass = false; expect(await loadSavedLab(pupil, solids)).toBeNull();
@@ -130,7 +138,7 @@ describe("only for the lab the lesson lists now", () => {
 });
 
 describe("the sender", () => {
-  const start = (send: (body: any) => Promise<Response>) => { const seen: LabSaveStatus[] = [], sent: any[] = []; const saver = createLabSaver({ url: "/x", sessionId: h.row.id, revision: null, onStatus: (status) => seen.push(status), send: (async (_url: string, init: RequestInit) => { const body = JSON.parse(String(init.body)); sent.push(body); return send(body); }) as typeof fetch }); return { saver, seen, sent }; };
+  const start = (send: (body: any) => Promise<Response>, labVersion = solids.version) => { const seen: LabSaveStatus[] = [], sent: any[] = []; const saver = createLabSaver({ url: "/x", sessionId: h.row.id, labVersion, revision: null, onStatus: (status) => seen.push(status), send: (async (_url: string, init: RequestInit) => { const body = JSON.parse(String(init.body)); sent.push(body); return send(body); }) as typeof fetch }); return { saver, seen, sent }; };
   it("sends quick steps together and in order, against the real route", async () => {
     const { saver, seen, sent } = start(route);
     saver.add(cube); saver.add(sphere); saver.add(check); await vi.advanceTimersByTimeAsync(1_000);
@@ -144,6 +152,12 @@ describe("the sender", () => {
     saver.add(cube); await vi.advanceTimersByTimeAsync(3_100);
     expect(sent[1]).toEqual(sent[0]); expect(seen.at(-1)).toBe("saved"); expect(h.writes).toBe(2);
     expect(h.row.observations.state).toEqual(replay([sphere, check, cube]));
+  });
+  it("stops when the lab was updated while the first steps waited, and leaves the empty session empty", async () => {
+    const old = start(route, "0.0.1"); old.saver.add(sphere); await vi.advanceTimersByTimeAsync(60_000);
+    expect(old.sent).toHaveLength(1); expect(old.seen.at(-1)).toBe("updated"); expect(h.writes).toBe(0); expect(h.row.observations).toBeNull();
+    const now = start(route); now.saver.add(cube); await vi.advanceTimersByTimeAsync(1_000);
+    expect(now.seen.at(-1)).toBe("saved"); expect(h.row.observations).toMatchObject({ labVersion: solids.version, state: { selectedObjectId: "cube" } });
   });
   it("works on a phone browser without crypto.randomUUID", async () => {
     vi.stubGlobal("crypto", {}); const { saver, seen } = start(route);

@@ -3,6 +3,7 @@ import { getSchoolColour } from "@/lib/branding";
 import { STUDENT_MODE_COOKIE, studentMode } from "@/lib/student/schoolTheme";
 import SyncManager from "./SyncManager";
 import RetentionOfflineManager from "./RetentionOfflineManager";
+import { isAdaptiveEngineEnabled, isExamSystemEnabled } from "@/lib/serverFlags";
 import { isDretEnabled } from "@/lib/retention/scheduleItems";
 import { RetentionOfflineProvider } from "@/lib/retention/offlineContext";
 import OfflineBanner from "./OfflineBanner";
@@ -47,10 +48,11 @@ export default async function StudentLayout({
 
   // The school comes from the signed-in account only. A failed read leaves our own colour.
   const colour = await getSchoolColour(user?.schoolId ?? null).catch(() => null);
+  const closed = [...(isAdaptiveEngineEnabled() ? [] : ["/student/adaptive"]), ...(isExamSystemEnabled() ? [] : ["/student/exams"])];
   const initialMode = studentMode(cookies().get(STUDENT_MODE_COOKIE)?.value);
 
   return (
-    <StudentShellV2 colour={colour} initialMode={initialMode} identity={{ name: user?.name ?? "Learner", grade, userId: user?.id ?? "", schoolId: user?.schoolId ?? null }} utilities={<>
+    <StudentShellV2 colour={colour} initialMode={initialMode} identity={{ name: user?.name ?? "Learner", grade, userId: user?.id ?? "", schoolId: user?.schoolId ?? null, closed }} utilities={<>
       <LegalFooter variant="portal" />
       <StudentOptionalPrompts><GlobalAssistantMount positionClassName="bottom-40 right-4" /></StudentOptionalPrompts>
       <SyncManager isPlatformAdmin={isPlatformAdmin} />

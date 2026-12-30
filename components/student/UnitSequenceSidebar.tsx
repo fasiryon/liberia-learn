@@ -56,31 +56,14 @@ export function UnitSequenceSidebar({
   const currentIndex = sequence.lessons.findIndex((l) => l.status === "current");
   const position = currentIndex >= 0 ? currentIndex + 1 : sequence.completedCount + 1;
 
-  return (
-    <nav
-      data-tour="unit-map"
-      aria-label={`Unit: ${sequence.unitName}`}
-      className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-[0.1em] text-[var(--ll-text-muted)]">
-            Lesson sequence
-          </p>
-          <h2 className="mt-0.5 break-words text-sm font-semibold text-[var(--ll-text)]">
-            {sequence.unitName}
-          </h2>
-        </div>
-        <div className="text-right">
-          <p className="text-sm font-semibold text-[var(--ll-yellow)]">
-            Lesson {Math.min(position, sequence.totalCount)} of {sequence.totalCount}
-          </p>
-          <p className="text-xs text-[var(--ll-text-muted)]">
-            {sequence.completedCount} of {sequence.totalCount} lessons completed
-          </p>
-        </div>
-      </div>
+  const place = `Lesson ${Math.min(position, sequence.totalCount)} of ${sequence.totalCount}`;
 
+  // One line until the pupil opens it, so it never pushes the lesson down the page.
+  return (
+    <details data-tour="unit-map" className="ll6-unit">
+      <summary><span>{sequence.unitName}</span><span>{place}</span></summary>
+      <nav aria-label={`Unit: ${sequence.unitName}`}>
+      <p className="ll3-muted text-sm">{sequence.completedCount} of {sequence.totalCount} lessons completed</p>
       <ol className="mt-3 flex flex-wrap gap-2">
         {sequence.lessons.map((lesson, index) => {
           const base =
@@ -129,6 +112,7 @@ export function UnitSequenceSidebar({
           View full unit →
         </Link>
       </div>
-    </nav>
+      </nav>
+    </details>
   );
 }

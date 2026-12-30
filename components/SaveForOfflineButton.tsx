@@ -108,22 +108,22 @@ export function SaveForOfflineButton({ contentId, lessonData }: SaveForOfflineBu
   if (atCapacity) {
     return (
       <div className="rounded-xl bg-[var(--ll-yellow-soft)] border border-amber-500/30 px-4 py-3 text-sm">
-        <p className="text-[var(--ll-yellow)] mb-2">
+        <p className="mb-2">
           You have reached the {MAX_CACHED_LESSONS}-lesson offline limit.
           Remove the oldest lesson to save this one?
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={handleEvictAndSave}
-            className="rounded-md px-3 py-1 text-xs font-medium bg-[var(--ll-yellow-soft)] hover:bg-[var(--ll-yellow-soft)] text-[var(--ll-text)]"
+            className="ll3-btn"
           >
             Remove oldest &amp; save
           </button>
           <button
             type="button"
             onClick={() => setAtCapacity(false)}
-            className="rounded-md px-3 py-1 text-xs font-medium bg-[var(--ll-surface-muted)] hover:bg-[var(--ll-surface-muted)] text-[var(--ll-text)]"
+            className="ll3-btn"
           >
             Cancel
           </button>
@@ -135,11 +135,11 @@ export function SaveForOfflineButton({ contentId, lessonData }: SaveForOfflineBu
   if (error) {
     return (
       <div className="space-y-2 rounded-xl border border-amber-500/30 bg-[var(--ll-yellow-soft)] px-4 py-3 text-sm">
-        <p className="text-[var(--ll-yellow)]">{error}</p>
+        <p role="alert">{error}</p>
         <button
           type="button"
           onClick={() => setError(null)}
-          className="rounded-md bg-[var(--ll-surface-muted)] px-3 py-1 text-xs font-medium text-[var(--ll-text)]"
+          className="ll3-btn"
         >
           Dismiss
         </button>
@@ -152,11 +152,11 @@ export function SaveForOfflineButton({ contentId, lessonData }: SaveForOfflineBu
       <button
         type="button"
         onClick={handleRemove}
-        className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium bg-[var(--ll-yellow-soft)] border border-emerald-600/40 text-[var(--ll-yellow)] hover:bg-[var(--ll-yellow-soft)]"
+        className="ll3-btn"
       >
         <span aria-hidden="true">✓</span>
         Saved for offline
-        <span className="text-[var(--ll-yellow)] opacity-70 ml-1">(remove)</span>
+        <span className="font-normal">(remove)</span>
       </button>
     );
   }
@@ -167,7 +167,7 @@ export function SaveForOfflineButton({ contentId, lessonData }: SaveForOfflineBu
       onClick={handleSave}
       disabled={saving}
       aria-busy={saving}
-      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium bg-[var(--ll-surface-muted)]/60 border border-[var(--ll-border)]/40 text-[var(--ll-text)] hover:bg-[var(--ll-surface-muted)] disabled:opacity-50"
+      className="ll3-btn"
     >
       {saving ? "Saving…" : "Save for offline"}
     </button>

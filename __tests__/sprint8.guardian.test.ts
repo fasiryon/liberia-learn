@@ -290,7 +290,7 @@ describe("Guardian messages — two-way messaging", () => {
 
   it("7. guardian can send a message to their child's teacher", async () => {
     mockRequireRole.mockResolvedValue(GUARDIAN_USER);
-    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID });
+    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID, student: { currentGrade: 4, user: { schoolId: "school-1" } } });
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       Class: { schoolId: "school-1" },
     });
@@ -311,7 +311,7 @@ describe("Guardian messages — two-way messaging", () => {
 
   it("8. guardian cannot message a teacher not linked to their child's classes", async () => {
     mockRequireRole.mockResolvedValue(GUARDIAN_USER);
-    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID });
+    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID, student: { currentGrade: 4, user: { schoolId: "school-1" } } });
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce(null); // no enrollment linking teacher to student
 
     const { POST } = await import("@/app/api/guardian/messages/route");
@@ -327,7 +327,7 @@ describe("Guardian messages — two-way messaging", () => {
 
   it("9. teacher receives push notification when guardian sends a message", async () => {
     mockRequireRole.mockResolvedValue(GUARDIAN_USER);
-    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID });
+    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID, student: { currentGrade: 4, user: { schoolId: "school-1" } } });
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       Class: { schoolId: "school-1" },
     });
@@ -356,7 +356,7 @@ describe("Guardian messages — two-way messaging", () => {
     mockPrisma.enrollment.findFirst.mockResolvedValueOnce({
       Class: { schoolId: "school-1" },
     });
-    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID });
+    mockPrisma.studentGuardian.findFirst.mockResolvedValueOnce({ guardianId: "guardian-1", studentId: STUDENT_ID, student: { currentGrade: 4, user: { schoolId: "school-1" } } });
     mockPrisma.guardianMessage.create.mockResolvedValueOnce({ id: "msg-3" });
 
     const { POST } = await import("@/app/api/guardian/messages/route");

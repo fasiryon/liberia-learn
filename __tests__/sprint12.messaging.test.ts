@@ -112,6 +112,14 @@ describe("POST /api/student/messages", () => {
     expect(data.messageId).toBe("msg-1");
   });
 
+  it.each([["demo-world-school-a", 4], ["school-1", undefined]])("in %s, looks for the teacher only in classes the pupil may see", async (schoolId, gradeLevel) => {
+    mockRequireUser.mockResolvedValue({ id: "student-user-1", role: "STUDENT", schoolId, name: "Test", isPlatformAdmin: false } as any);
+    mockPrisma.student.findFirst.mockResolvedValue({ id: "student-1", currentGrade: 4 });
+    const { POST } = await import("@/app/api/student/messages/route");
+    await POST(mockRequest({ teacherId: "teacher-1", body: "Hello" }));
+    expect(mockPrisma.enrollment.findFirst.mock.calls[0][0].where.Class.gradeLevel).toBe(gradeLevel);
+  });
+
   it("returns 403 when teacher is not in student's classes", async () => {
     mockRequireUser.mockResolvedValue({ id: "student-user-1", role: "STUDENT", schoolId: "school-1", name: "Test", isPlatformAdmin: false } as any);
     mockPrisma.enrollment.findFirst.mockResolvedValue(null);

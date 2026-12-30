@@ -4,6 +4,7 @@ import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeC
 import { reviewedHomeworkScore } from "@/lib/homework/reviewedScore";
 import { registerTool } from "@/lib/agents/toolRegistry";
 import { assertGuardianOf } from "@/lib/agents/tools/guardianAuth";
+import { childPresentClasses } from "@/lib/guardian/childClasses";
 import { composeGuardianDigest, mostRecentWeekWindow } from "@/lib/notifications/guardianDigest";
 import { sendGuardianSMS } from "@/lib/guardian/sms-service";
 import { sendPushToUser } from "@/lib/push/sendPush";
@@ -54,7 +55,7 @@ const getStudentProgressOutput = z.object({
 
 async function fetchUpcomingWork(studentId: string) {
   const enrollments = await prisma.enrollment.findMany({
-    where: { studentId },
+    where: { studentId, Class: await childPresentClasses(studentId) },
     select: { classId: true, Class: { select: { subject: true } } },
   });
   const classIds = enrollments.map((e) => e.classId);
@@ -286,8 +287,9 @@ export const getTeacherContactTool: ToolDefinition<
     await assertGuardianOf(ctx, input.studentId);
     const subject = asSubject(input.subject);
 
+    const classes = await childPresentClasses(input.studentId);
     const enrollments = await prisma.enrollment.findMany({
-      where: { studentId: input.studentId, ...(subject ? { Class: { subject } } : {}) },
+      where: { studentId: input.studentId, Class: { ...classes, Teacher: { schoolId: classes.schoolId }, ...(subject ? { subject } : {}) } },
       select: { Class: { select: { subject: true, teacherId: true, Teacher: { select: { name: true, email: true } } } } },
     });
 
@@ -380,10 +382,11 @@ export const flagForTeacherTool: ToolDefinition<
   handler: async (input, ctx) => {
     await assertGuardianOf(ctx, input.studentId);
 
+    const classes = await childPresentClasses(input.studentId);
     const enrollment = await prisma.enrollment.findFirst({
       where: {
         studentId: input.studentId,
-        ...(input.teacherId ? { Class: { teacherId: input.teacherId } } : { Class: { teacherId: { not: null } } }),
+        Class: { ...classes, Teacher: { schoolId: classes.schoolId }, teacherId: input.teacherId ?? { not: null } },
       },
       select: { Class: { select: { schoolId: true, teacherId: true } } },
     });

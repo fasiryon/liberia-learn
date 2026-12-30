@@ -1,7 +1,8 @@
 "use client";
 
 import { useReducer, useState } from "react";
-import { renderSimpleMarkdown } from "@/lib/lessons";
+import { LessonBlocks } from "@/components/experience/LessonText";
+import { parseLessonBlocks } from "@/lib/learner-experience/lessonText";
 
 export type ProblemSet = {
   id: string;
@@ -54,7 +55,7 @@ export function revealReducer(state: RevealState, action: RevealAction): RevealS
   }
 }
 
-function ProblemReveal({
+export function ProblemReveal({
   lessonId,
   problemSet,
 }: {
@@ -86,10 +87,7 @@ function ProblemReveal({
           {problemSet.label}
         </p>
       ) : null}
-      <div
-        className="prose prose-invert max-w-none text-sm prose-p:text-[var(--ll-text)] prose-li:text-[var(--ll-text)]"
-        dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(problemSet.studentPrompt) }}
-      />
+      <div className="ll3-reading ll6-text"><LessonBlocks blocks={parseLessonBlocks(problemSet.studentPrompt)} /></div>
       {problemSet.workingSpace ? (
         <p className="mt-3 text-xs italic text-[var(--ll-text-faint)]">{problemSet.workingSpace}</p>
       ) : null}
@@ -132,10 +130,7 @@ function ProblemReveal({
             </button>
           </div>
           {answer ? (
-            <div
-              className="mt-1 prose prose-invert max-w-none text-sm prose-p:text-[var(--ll-text)] prose-li:text-[var(--ll-text)]"
-              dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(answer) }}
-            />
+            <div className="ll3-reading ll6-text mt-1"><LessonBlocks blocks={parseLessonBlocks(answer)} /></div>
           ) : (
             <p className="mt-1 text-sm text-[var(--ll-text-muted)]">Check your work with your teacher.</p>
           )}

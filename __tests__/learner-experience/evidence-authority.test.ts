@@ -22,7 +22,7 @@ function completedProgress() {
   let progress = goToScene(lesson, initialProgress(lesson), "quick-check");
   progress = recordResponse(progress, "quick-check", "qc-generator", 1);
   progress = recordResponse(progress, "quick-check", "qc-dry-season", 0);
-  progress = applyLabReturn(lesson, progress, "lab", { labId: "mount-coffee-hydropower", labVersion: "1.1.0", linkId: link.linkId, completedCheckIds: ["trace-water", "find-generator"], totalChecks: 5, tripObserved: true, resetObserved: true, finalProfile: "LOW", minutesInLab: 6, exit: "RETURNED_EARLY" });
+  progress = applyLabReturn(lesson, progress, "lab", { labId: "mount-coffee-hydropower", labVersion: "2.0.0", linkId: link.linkId, completedCheckIds: ["whole-year"], totalChecks: 1, tripObserved: true, resetObserved: true, finalProfile: "LOW", minutesInLab: 6, exit: "RETURNED_EARLY" });
   progress = recordResponse(progress, "reflection", "why-trip", "The city asked for more power than the plant could make.");
   progress = recordResponse(progress, "reflection", "before-reset", "We had to switch off some shops blocks so demand fit.");
   for (const item of ["proto-hydro-m1", "proto-hydro-m2", "proto-hydro-m3"]) progress = recordResponse(progress, "mastery", item, 1);
@@ -46,7 +46,8 @@ describe("lab and lesson evidence never mutate mastery", () => {
   it("adapts into valid governed evidence through existing lab governance without calling the mastery writer", () => {
     const adapted = adaptEnvelope(buildEvidenceEnvelope(lesson, completedProgress(), [link], labs), server, learner, online, "2026-10-07T00:00:00.000Z");
     const all = adapted.flatMap((entry) => entry.evidence);
-    expect(all.length).toBeGreaterThanOrEqual(5);
+    // One for each lesson answer (three) and one for the finished year.
+    expect(all).toHaveLength(4);
     for (const evidence of all) {
       validateGovernedEvidence(evidence);
       expect(evidence.canonicalMasteryMutation).toBe(false);
@@ -55,7 +56,7 @@ describe("lab and lesson evidence never mutate mastery", () => {
     }
     const lab = adapted.find((entry) => entry.observationId.endsWith(":lab"))!;
     expect(lab.disposition).toBe("RAW_OBSERVATION");
-    expect(lab.evidence.map((e) => e.activity.activityId)).toEqual(["mount-coffee-hydropower", "mount-coffee-hydropower"]);
+    expect(lab.evidence.map((e) => e.activity.activityId)).toEqual(["mount-coffee-hydropower"]);
     expect(mastery.appendCanonicalMasteryUpdate).not.toHaveBeenCalled();
   });
 
@@ -122,12 +123,14 @@ describe("lab and lesson evidence never mutate mastery", () => {
   });
 
   it("admits only lab checks named by the link's evidence mapping", () => {
-    const narrow = { ...link, evidenceMapping: link.evidenceMapping.filter((mapping) => mapping.labCheckId === "trace-water") };
-    const envelope = buildEvidenceEnvelope(lesson, completedProgress(), [narrow], labs);
-    const adapted = adaptEnvelope(envelope, { experience: lesson, links: [narrow] }, learner, online, "2026-10-07T00:00:00.000Z");
-    const lab = adapted.find((entry) => entry.observationId.endsWith(":lab"))!;
-    // The learner finished trace-water and find-generator; only the mapped check becomes evidence.
-    expect(lab.evidence.map((evidence) => evidence.idempotencyKey.split(":").pop())).toEqual(["trace-water"]);
+    const evidenceWith = (evidenceMapping: typeof link.evidenceMapping) => {
+      const narrow = { ...link, evidenceMapping }, envelope = buildEvidenceEnvelope(lesson, completedProgress(), [narrow], labs);
+      return adaptEnvelope(envelope, { experience: lesson, links: [narrow] }, learner, online, "2026-10-07T00:00:00.000Z").find((entry) => entry.observationId.endsWith(":lab"));
+    };
+    // The learner finished the year. Without the mapping that is no evidence; with it, exactly one.
+    expect(evidenceWith([])?.evidence ?? []).toEqual([]);
+    const lab = evidenceWith(link.evidenceMapping)!;
+    expect(lab.evidence.map((evidence) => evidence.idempotencyKey.split(":").pop())).toEqual(["whole-year"]);
     expect(lab.evidence[0].objective.objectiveId).toBe("hydropower-cause-and-effect");
   });
 

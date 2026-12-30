@@ -2,6 +2,7 @@ import { recordMetricEvent } from "@/lib/metrics/events";
 import { resolveMasteryStrandForLesson } from "@/lib/mastery/resolveStrand";
 
 import { logAudit } from "@/lib/audit";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
 import { lessonRefusalReason } from "@/lib/curriculum/lessonReadiness";
 import { checkAndAwardCertificate } from "@/lib/certificates/autoAwardCertificate";
@@ -13,6 +14,7 @@ import { updateStreak } from "@/lib/gamification/streakService";
 import { classifyScheduledWork } from "@/lib/content-bundle/persistence/scheduledWork";
 import { productionPlanResolver, type PlanResolver } from "@/lib/retention/planResolver";
 import { buildRetentionItems, isDretEnabled } from "@/lib/retention/scheduleItems";
+import { handedInNothing, LESSON_ANSWERS_MISSING, scoreExitTicket, storedExitQuestions } from "@/lib/student/exitTicket";
 
 type SessionUserLike = {
   id: string;
@@ -46,32 +48,13 @@ type CompleteLessonInput = {
   exitTicketAnswers?: ExitTicketAnswer[];
 };
 
-function scoreExitTicket(questions: any[], answers: ExitTicketAnswer[]) {
-  if (!Array.isArray(questions) || questions.length === 0) return null;
-
-  let scoreableCount = 0;
-  let correctCount = 0;
-
-  for (const answer of answers) {
-    const question = questions[answer.questionIndex];
-    if (!question) continue;
-    const correctAnswer = question.correctAnswer ?? question.answer ?? question.correctOption ?? null;
-    if (correctAnswer == null) continue;
-    scoreableCount += 1;
-    if (String(correctAnswer) === String(answer.answer)) {
-      correctCount += 1;
-    }
-  }
-
-  if (scoreableCount === 0) return null;
-  return Math.round((correctCount / scoreableCount) * 100);
-}
-
 /**
  * `deps.planResolver` exists for tests only (the fixture resolver lives under __tests__ and runtime code never imports
  * it); runtime callers pass nothing and get the hash-pinned production registry, which is empty today.
  */
 type CompleteLessonDeps = { planResolver?: PlanResolver };
+
+export { LESSON_ANSWERS_MISSING };
 
 export async function completeScheduledLesson(input: CompleteLessonInput, deps: CompleteLessonDeps = {}) {
   const sw = await prisma.scheduledWork.findUnique({
@@ -118,12 +101,14 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
     where: { userId: input.user.id },
     select: {
       id: true,
+      currentGrade: true,
       user: { select: { name: true } },
     },
   });
   if (!student) {
     throw Object.assign(new Error("Student not found"), { status: 404 });
   }
+  if (!demoGradeAllows(input.user.schoolId, student.currentGrade, content.grade)) throw Object.assign(new Error("Not found"), { status: 404 });
 
   const enrollment = await prisma.enrollment.findUnique({
     where: { studentId_classId: { studentId: student.id, classId: sw.classId } },
@@ -136,10 +121,7 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
   }
 
   const payload = (content.payload ?? {}) as any;
-  const deliveryProfile = (content.deliveryProfile ?? payload.deliveryProfile ?? {}) as any;
-  const exitTicketQuestions = Array.isArray(deliveryProfile?.exitTicket?.questions)
-    ? deliveryProfile.exitTicket.questions
-    : [];
+  const exitTicketQuestions = storedExitQuestions(content) as any[];
   const normalizedAnswers = Array.isArray(input.exitTicketAnswers)
     ? input.exitTicketAnswers.map((answer) => ({
         questionIndex: Number(answer.questionIndex),
@@ -168,6 +150,9 @@ export async function completeScheduledLesson(input: CompleteLessonInput, deps: 
     // version a pupil was given, so a publication date is no proof. A completion recorded earlier always stays.
     if (lessonRefusalReason(content.payload)) {
       throw Object.assign(new Error("This lesson isn't ready for students yet"), { status: 409, code: LESSON_NOT_READY });
+    }
+    if (handedInNothing(exitTicketQuestions, normalizedAnswers)) {
+      throw Object.assign(new Error("Answer the questions before you hand in this lesson."), { status: 422, code: LESSON_ANSWERS_MISSING });
     }
     const now = new Date();
     await prisma.studentProgress.createMany({ data: [{ ...progressKey, startedAt: now }], skipDuplicates: true });

@@ -1,6 +1,7 @@
 /** Browser-only fixture harness. Production components; explicit fake identity and mocked API data. */
 import { createRoot } from "react-dom/client";
 import { StudentShellV2 } from "../../components/student/StudentShellV2";
+import { StudentAccessibilityControl } from "../../components/student/StudentAccessibilityControl";
 import { TodayV2 } from "../../components/student/TodayV2";
 import { LearnV2 } from "../../components/student/learn/LearnV2";
 import { LessonCatalog } from "../../components/student/learn/LessonCatalog";
@@ -10,6 +11,9 @@ import { ClassDetailView } from "../../components/student/classes/ClassDetail";
 import { ScheduleView } from "../../components/student/classes/Schedule";
 import { classDetailFixture, myClassesFixture, scheduleFixture } from "./classFixtures";
 import { HomeworkList } from "../../components/student/HomeworkList";
+import StudentHomeworkTake from "../../app/student/homework/[id]/page";
+import StudentExamSessionClient from "../../app/student/exams/[examId]/StudentExamSessionClient";
+import StudentPassportPage from "../../app/student/passport/page";
 import { homeworkFixture } from "./homeworkFixture";
 import { StudentHelp } from "../../components/student/StudentHelp";
 import { LabsHubView } from "../../components/learner-experience/LabsHub";
@@ -69,15 +73,17 @@ const v4Key = path.match(/^\/lab-review\/v4-lessons\/([^/]+)$/)?.[1];
 const previewLesson = previewSlug ? DEMO_TEACHING_LESSONS[previewSlug] : undefined;
 const renderFixture = () => fixtureRoot.render(v4Key ? <V4LessonFixture lessonKey={decodeURIComponent(v4Key)} /> : path === "/design-preview/grade-7-place-value" ? <PlaceValueDemo availability={previewAvailability(GRADE7_PLACE_VALUE)} initialSceneId={params.get("scene")} />
   : path === "/design-preview/lessons" ? <PreviewGallery releases={[{ id: "fixture-release", grade: 4, subject: "MATH" }]} chips={Object.fromEntries(Object.entries(DEMO_TEACHING_LESSONS).map(([slug, lesson]) => [slug, previewAvailability(lesson).chip]))} />
-  : previewLesson ? <TeachingLessonPlayer lesson={previewLesson} availability={previewAvailability(previewLesson)} initialSceneId={params.get("scene")} backHref="/design-preview/lessons" backLabel="Back to Previews" moreHref="/design-preview/lessons" /> : <StudentShellV2 key={fixtureMount} identity={{ name, grade, userId: "fixture-student", schoolId: "fixture-school" }} colour={params.get("colour")} initialMode={params.get("mode") === "dark" ? "dark" : "light"}>
+  : previewLesson ? <TeachingLessonPlayer lesson={previewLesson} availability={previewAvailability(previewLesson)} initialSceneId={params.get("scene")} backHref="/design-preview/lessons" backLabel="Back to Previews" moreHref="/design-preview/lessons" /> : <StudentShellV2 key={fixtureMount} identity={{ name, grade, userId: params.get("pupil") ?? "fixture-student", schoolId: "fixture-school" }} colour={params.get("colour")} utilities={params.has("aids") ? <StudentAccessibilityControl /> : undefined} initialMode={params.get("mode") === "dark" ? "dark" : "light"}>
   {contentLesson ? <LessonViewerClient enabledToolIds={[]} />
     : assignedLesson ? <LessonDeliveryClient lessonId={decodeURIComponent(assignedLesson)} enabledToolIds={[]} />
     : lessonLab ? <InteractiveLabScreen labId={lessonLab.labId} access="RELEASED" lessonReturn={lessonLab.lessonReturn} />
     : showcase && path === "/student/labs" ? <LabsHubView tab={labsTabFixture(grade)} requested={params.get("tab")} showcase={showcase.labs} aiLabsEnabled />
     : showcase && labPage ? <InteractiveLabScreen labId={decodeURIComponent(labPage)} access={showcase.ids.includes(decodeURIComponent(labPage)) ? "SHOWCASE" : "DENIED"} />
     : path === "/student/homework" && params.has("homework") ? <HomeworkList homework={homeworkFixture(params.get("homework") === "none")} />
+    : path === "/student/exams/e1" ? <StudentExamSessionClient examId="e1" /> : path === "/student/passport" ? <StudentPassportPage />
+    : path.startsWith("/student/homework/") ? <StudentHomeworkTake params={{ id: path.split("/")[3] }} />
     : path === "/student/assignments" && params.has("list") ? <StudentAssignmentsPage />
-    : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><h1 id="assignment-heading">Fractions practice</h1><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}
+    : path === "/student/assignments/a1" && params.has("work") ? <main className="home"><header className="home-top"><h1 id="assignment-heading">Fractions practice</h1><a className="pdv2-action" href="/student/assignments">Back to Assignments</a></header><AssignmentSubmissionClient assignmentId="a1" title="Fractions practice" instructions="Answer questions 1 to 5." existingContent={params.get("work") === "todo" ? "" : "My answers"}
         gradeData={params.get("work") === "marked" ? { score: 8, points: 10, feedback: "Good work.", gradedAt: "2026-10-13T10:00:00Z", turnedInAt: "2026-10-12T14:00:00Z", teacherApproved: true } : null} /></main>
     : path === "/student/help" && params.has("help") ? <StudentHelp tutor={params.get("help") !== "off"} />
     : path === "/student/progress" && params.has("progress") ? <StudentProgressDashboard />

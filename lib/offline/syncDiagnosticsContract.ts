@@ -111,6 +111,7 @@ export const SYNC_REASON_CODES = new Set<string>([
   "invalid_offline_operation",
   "invalid_provisional_lab_score",
   "lab_session_tenant_mismatch",
+  "lesson_answers_missing",
   "malformed_offline_operation",
   "offline_client_cannot_assert_mastery",
   "offline_resource_not_supported",

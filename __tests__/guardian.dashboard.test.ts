@@ -140,6 +140,7 @@ beforeEach(() => {
   // Guardian has one linked student
   mockStudentGuardianFindMany.mockResolvedValue([{ studentId: "student-1" }]);
   mockStudentGuardianFindFirst.mockResolvedValue({
+    student: { currentGrade: 4, user: { schoolId: "school-1" } },
     id: "link-1",
     guardianId: "guardian-1",
     studentId: "student-1",
@@ -187,6 +188,20 @@ describe("GET /api/guardian/dashboard", () => {
     expect(data.children[0].school).toBe("Roosevelt Elementary");
     expect(data.children[0].className).toBe("Grade 6 Math");
     expect(data.lastUpdated).toBeDefined();
+  });
+
+  // The class, the school and the coming work all come from this one enrolment query.
+  it.each([
+    ["a child who changed school", { currentGrade: 6, user: { name: "Alice Smith", schoolId: "school-2" } }, { schoolId: "school-2" }],
+    ["a child without a school", { currentGrade: 6, user: { name: "Alice Smith", schoolId: null } }, { schoolId: "" }],
+    ["a showcase child", { currentGrade: 4, user: { name: "Alice Smith", schoolId: "demo-world-school-a" } }, { schoolId: "demo-world-school-a", gradeLevel: 4 }],
+  ])("reads only the present classes of %s", async (_who, child, wanted) => {
+    mockStudentFindUnique.mockResolvedValue({ ...STUDENT_RECORD, ...child, enrollments: [] });
+    const data = await (await dashboardGET()).json();
+    const query = mockStudentFindUnique.mock.calls.map(([call]) => call.include?.enrollments?.where).find(Boolean);
+    expect(query).toEqual({ Class: wanted });
+    expect([data.children[0].school, data.children[0].className]).toEqual([null, null]);
+    expect(mockHomeworkFindMany).not.toHaveBeenCalled(); expect(mockAssignmentFindMany).not.toHaveBeenCalled();
   });
 
   it("includes attendance summary in dashboard response", async () => {
@@ -279,10 +294,8 @@ describe("GET /api/guardian/dashboard", () => {
     expect(data.children).toHaveLength(1);
     expect(data.children[0].studentName).toBe("Alice Smith");
     // Confirm student-2 data was never fetched
-    expect(mockStudentFindUnique).toHaveBeenCalledTimes(1);
-    expect(mockStudentFindUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "student-1" } })
-    );
+    expect(mockStudentFindUnique).toHaveBeenCalled();
+    for (const [query] of mockStudentFindUnique.mock.calls) expect(query.where).toEqual({ id: "student-1" });
   });
 
   it("includes unreadMessages count in dashboard response", async () => {
@@ -515,6 +528,26 @@ describe("POST /api/guardian/messages", () => {
     expect(res.status).toBe(201);
     const data = await res.json();
     expect(data.messageId).toBe("msg-new");
+  });
+
+  it("in the showcase asks only for a class of the child's own grade; an ordinary school has no such limit", async () => {
+    const send = async (schoolId: string, currentGrade: number | null) => {
+      mockStudentGuardianFindFirst.mockResolvedValue({ guardianId: "guardian-1", studentId: "student-1", student: { currentGrade, user: { schoolId } } });
+      await messagesPOST(makeReq("/api/guardian/messages", { method: "POST", body: { teacherId: "teacher-1", studentId: "student-1", body: "Hello", schoolId: "school-1", currentGrade: 9 } }));
+      return mockEnrollmentFindFirst.mock.calls.at(-1)?.[0].where.Class;
+    };
+    const at = (schoolId: string) => ({ teacherId: "teacher-1", schoolId, Teacher: { schoolId } });
+    expect(await send("demo-world-school-a", 4)).toEqual({ ...at("demo-world-school-a"), gradeLevel: 4 });
+    expect(await send("demo-world-school-a", null)).toEqual({ ...at("demo-world-school-a"), gradeLevel: -1 });
+    expect(await send("school-1", 4)).toEqual(at("school-1"));
+  });
+
+  it("a teacher writes only to the parents of a pupil who is at the school of the class now", async () => {
+    mockRequireRole.mockResolvedValue(TEACHER_USER); mockEnrollmentFindFirst.mockResolvedValue(null);
+    const res = await messagesPOST(makeReq("/api/guardian/messages", { method: "POST", body: { guardianId: "guardian-1", studentId: "student-1", body: "Hello" } }));
+    expect(res.status).toBe(403);
+    expect(mockEnrollmentFindFirst.mock.calls.at(-1)?.[0].where).toEqual({ studentId: "student-1", Student: { user: { schoolId: "school-1" } }, Class: { teacherId: "teacher-1", schoolId: "school-1" } });
+    expect(mockGuardianMessageCreate).not.toHaveBeenCalled();
   });
 
   it("returns 403 if studentId is not linked to this guardian", async () => {

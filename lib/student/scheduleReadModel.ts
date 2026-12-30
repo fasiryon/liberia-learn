@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { learnerRowAllowed, learnerScopeAllows } from "@/lib/curriculum/learnerEligibility";
+import { learnerRowAllowed, learnerScopeAllows, loadLearnerScope } from "@/lib/curriculum/learnerEligibility";
 import { learnerDiscoverySelect } from "@/lib/student/learnDiscovery.server";
 import { buildCurriculumDisplayTitle } from "@/lib/curriculum/title";
 import { loadStudentClasses, type StudentReaderUser } from "./enrollmentReadModel";
@@ -27,10 +27,11 @@ export async function loadStudentSchedule(user: StudentReaderUser, now = new Dat
       // Copies of one lesson come newest first, so a reader that shows it once shows the current copy.
       orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }, { createdAt: "desc" }, { id: "asc" }], take: SCHEDULE_LIMIT + 1 }),
   ]) : [[], []];
+  const onlyGrade = work.length ? (await loadLearnerScope(prisma, user)).onlyGrade : null;
   const scheduledWork = [];
   for (const row of work.slice(0, SCHEDULE_LIMIT)) {
     const allowed = ["published", "APPROVED"].includes(row.content.status) && learnerRowAllowed(row.content) &&
-      await learnerScopeAllows(prisma, row.content, { schoolId: user.schoolId ?? null, classIds });
+      await learnerScopeAllows(prisma, row.content, { schoolId: user.schoolId ?? null, classIds, onlyGrade });
     scheduledWork.push({ scheduledWorkId: row.id, classId: row.classId, scheduledDate: row.scheduledDate.toISOString(),
       startTime: row.startTime, endTime: row.endTime, periodNumber: row.periodNumber,
       contentId: allowed ? row.content.contentId : null, subject: allowed ? row.content.subject : null,

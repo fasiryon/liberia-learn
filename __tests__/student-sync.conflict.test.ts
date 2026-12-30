@@ -86,7 +86,7 @@ describe("student sync conflict detection", () => {
       items: [{ entity: "submission", opId: "op-hw-2", payload: { homeworkId: "hw-1", answers: ["old"], clientUpdatedAt: "2026-02-20T11:00:00.000Z" } }],
     }) }) as any);
     expect((await res.json()).results[0]).toMatchObject({ status: "conflict", resolutionHint: "submission_last_write_wins_by_timestamp", serverState: { answers: ["newer"] } });
-    expect(record).toHaveBeenCalledWith({ homeworkId: "hw-1", studentId: "student-1", answers: ["old"], writtenAt: new Date("2026-02-20T11:00:00.000Z") });
+    expect(record).toHaveBeenCalledWith({ homeworkId: "hw-1", studentId: "student-1", pupil: { schoolId: "school-1", currentGrade: null }, answers: ["old"], writtenAt: new Date("2026-02-20T11:00:00.000Z") });
   });
 
   function observation(overrides: Record<string, unknown> = {}) {

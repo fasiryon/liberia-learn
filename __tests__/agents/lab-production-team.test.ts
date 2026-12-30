@@ -138,7 +138,7 @@ describe("review harness cannot expose unapproved labs to learners", () => {
     expect(learnerPage).not.toContain("internalPreview");
     // internalPreview follows that decision and cannot grant access on its own: DENIED never mounts the player.
     const learnerScreen = read("components/learner-experience/InteractiveLabScreen.tsx");
-    expect(learnerScreen).toContain('access === "DENIED" ? <p>This lab is not available.</p> : access === "SHOWCASE" ? <InteractiveLabPlayer labId={labId} internalPreview /> : <SavedLabPlayer labId={labId} saved={saved} />');
+    expect(learnerScreen).toContain('access === "DENIED" ? <p>This lab is not available.</p> : access === "SHOWCASE" ? <InteractiveLabPlayer labId={labId} internalPreview /> : <><SavedLabPlayer labId={labId} saved={saved} /><EarlierLabWork works={earlier} /></>');
     expect(learnerScreen).toContain("internalPreview={false}");
     expect(learnerScreen.match(/internalPreview/g)).toHaveLength(3); // the comment, the released host (false) and the showcase
     // The player that saves pupils' work can never open an unapproved lab.

@@ -52,7 +52,8 @@ jobs:
       RESEND_API_KEY: "re_test"
       EMAIL_FROM: "test@test.com"
       PROFILES: "HIGH,STANDARD,LOW,FALLBACK_2D"
-      HYDRO_SCENARIOS: "hydro-guided-overload-beat,hydro-cutaway-powerhouse,hydro-inspect-breaker"
+      # The parity count belongs to the shared drawing engine. The Mount Coffee Control Room draws with its own engine and has no planned count.
+      SOLIDS_SCENARIOS: "overview,cube-exploded,prism-rebuilt"
       CIRCUIT_SCENARIOS: "current-starts,bulb-cutaway"
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +95,7 @@ jobs:
             timeout 25m npx tsx scripts/labs/capture-lab-review.ts "${args[@]}" --label gate-b --out "$base/b"
             npx tsx scripts/labs/compare-lab-captures.ts "$base/a" "$base/b" --report "$base/compare.json"
           }
-          gate mount-coffee-hydropower "$HYDRO_SCENARIOS"
+          gate g4-solid-figures "$SOLIDS_SCENARIOS"
           gate fixture-simple-circuit "$CIRCUIT_SCENARIOS"
       - name: Stop the dev server
         if: always()
