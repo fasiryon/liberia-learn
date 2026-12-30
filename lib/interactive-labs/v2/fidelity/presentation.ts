@@ -85,11 +85,11 @@ export function easeDisplayState(spec: HighFidelitySpec, displayed: FidelityStat
     const animated = variable?.kind === "continuous" || spec.poseTransitions.some((pose) => pose.variableId === id);
     return [id, animated ? approach(displayed.variables[id] ?? value, value, dt, 6, reducedMotion) : value];
   }));
-  return { ...target, explode, variables };
+  return { ...target, explode, variables, ...(spec.stateMotion && { shown: extensions.easeShown!(spec, displayed, target, dt, reducedMotion) }) };
 }
 
 export function isSettled(a: FidelityState, b: FidelityState): boolean {
-  return Object.entries(b.explode).every(([id, value]) => a.explode[id] === value) && Object.entries(b.variables).every(([id, value]) => a.variables[id] === value);
+  return a.shown?.settled !== false && Object.entries(b.explode).every(([id, value]) => a.explode[id] === value) && Object.entries(b.variables).every(([id, value]) => a.variables[id] === value);
 }
 
 const flowPointCache = new WeakMap<FlowDefinition, Vec3[]>();

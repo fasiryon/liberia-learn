@@ -11,6 +11,7 @@ import { validateControls } from "./controls";
 import { validateSemanticCues } from "./semanticCues";
 import { validateCamera } from "./camera";
 import { validateEmitters } from "./emitters";
+import { placedPartValid } from "./placedPartValid";
 import { buildRenderList, type RenderItem } from "./renderList";
 
 /**
@@ -93,6 +94,15 @@ export function validateHighFidelityDefinition(definition: InteractiveLabDefinit
     const members = spec.components.filter((component) => motion.componentIds.includes(component.id));
     const radialDistance = (position: number[]) => motion.axis === "x" ? Math.hypot(position[1] - motion.pivot[1], position[2] - motion.pivot[2]) : motion.axis === "y" ? Math.hypot(position[0] - motion.pivot[0], position[2] - motion.pivot[2]) : Math.hypot(position[0] - motion.pivot[0], position[1] - motion.pivot[1]);
     if (members.length > 0 && members.every((component) => component.geometry === "sphere" || ((component.geometry === "cylinder" || component.geometry === "cone") && radialDistance(component.transform.position) < 1e-4))) errors.push(`motion_invisible:${motion.id}`);
+  }
+  if (spec.stateMotion) {
+    const { quantities } = deriveSimulation(spec, initialFidelityState(spec));
+    for (const id of spec.stateMotion.quantityIds) if (!Number.isFinite(quantities[id])) errors.push(`state_motion_quantity_unknown:${id}`);
+    // Only the named quantities are passed, so a part that needs another one shows up here and not on screen.
+    for (const [id, part] of Object.entries(spec.stateMotion.place(Object.fromEntries(spec.stateMotion.quantityIds.map((key) => [key, quantities[key]]))))) {
+      if (!known(id)) errors.push(`state_motion_component_unknown:${id}`);
+      if (!placedPartValid(part)) errors.push(`state_motion_invalid:${id}`);
+    }
   }
   const pulsing = new Set<string>();
   for (const pulse of spec.pulses ?? []) {

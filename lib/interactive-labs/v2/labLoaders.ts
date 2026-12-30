@@ -9,6 +9,7 @@ export type LabLoader = () => Promise<InteractiveLabDefinition<LabState>>;
 export const LAB_LOADERS: Readonly<Record<string, LabLoader>> = Object.freeze({
   "g4-solid-figures": () => import("./definitions/solids").then((lab) => lab.solidsDefinition),
   "fixture-lever": () => import("./definitions/lever").then((lab) => lab.leverDefinition),
+  "g9-lifting-lever": () => import("./definitions/liftingLever").then((lab) => lab.liftingLeverDefinition),
   "fixture-simple-circuit": () => import("./definitions/circuit").then((lab) => lab.circuitDefinition),
   "mount-coffee-hydropower": () => import("./definitions/controlRoom").then((lab) => lab.controlRoomDefinition),
   "g7-liberia-counties": () => import("./definitions/firstThree").then((lab) => lab.countyDefinition),

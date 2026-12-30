@@ -135,6 +135,40 @@
       "maxTexturePx": 0
     }
   },
+  "g9-lifting-lever": {
+    "HIGH": {
+      "offlinePackageBytes": 759935,
+      "transferBytes": 222760,
+      "triangles": 28096,
+      "drawCalls": 48,
+      "particles": 0,
+      "maxTexturePx": 1024
+    },
+    "STANDARD": {
+      "offlinePackageBytes": 759935,
+      "transferBytes": 222760,
+      "triangles": 22748,
+      "drawCalls": 28,
+      "particles": 0,
+      "maxTexturePx": 0
+    },
+    "LOW": {
+      "offlinePackageBytes": 135390,
+      "transferBytes": 86406,
+      "triangles": 1262,
+      "drawCalls": 10,
+      "particles": 0,
+      "maxTexturePx": 0
+    },
+    "FALLBACK_2D": {
+      "offlinePackageBytes": 63394,
+      "transferBytes": 63394,
+      "triangles": 0,
+      "drawCalls": 0,
+      "particles": 0,
+      "maxTexturePx": 0
+    }
+  },
   "mount-coffee-hydropower": {
     "HIGH": {
       "offlinePackageBytes": 3191949,

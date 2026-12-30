@@ -22,7 +22,7 @@ export type ComponentDefinition = {
   geometryVariants?: InstructionalGeometryVariants;
   transform: Transform;
   material: MaterialSpec;
-  /** Living surface on HIGH/STANDARD: fibres and fat on muscle, a smooth wall on vessels, a matt leaf on valves. */
+  /** Surface on HIGH/STANDARD: living (muscle, vessel, valve) or built (timber, concrete, steel, earth; RX-008). */
   finish?: SurfaceFinish;
   /** Internal structures stay hidden until a cutaway reveals them. */
   internal?: boolean;
@@ -48,7 +48,15 @@ export type ComponentDefinition = {
   semanticCues?: readonly SemanticCue[];
 };
 
-export type SurfaceFinish = "muscle" | "vessel" | "valve";
+export type SurfaceFinish = "muscle" | "vessel" | "valve" | BuiltFinish;
+export type BuiltFinish = "timber" | "concrete" | "steel" | "earth";
+
+/**
+ * RX-007: rigid parts placed by the model. The picture eases the named simulation quantities, then `place` works out each
+ * part from the eased values, so a beam stays rigid and on its pivot in every frame. Presentation only: checks,
+ * explanations and evidence always read the simulation itself.
+ */
+export type StateMotionDefinition = { quantityIds: string[]; place: (shown: Readonly<Record<string, number>>) => Record<string, Partial<Transform>> };
 
 /**
  * A rhythmic squeeze (a heartbeat, a pump). The simulation gives the rate; `window` is the part of each beat, 0 to 1,
@@ -224,6 +232,7 @@ export type HighFidelitySpec = {
   simulation?: SimulationModel;
   motions?: ComponentMotionDefinition[];
   pulses?: PulseDefinition[];
+  stateMotion?: StateMotionDefinition;
   flows: FlowDefinition[];
   camera: { defaultPresetId: string; presets: CameraPreset[]; constraints: CameraConstraints; rails?: CameraRail[] };
   guidedPath: GuidedStep[];
@@ -309,6 +318,8 @@ export type FidelityState = {
   inspectedComponentId: string | null;
   guidedStepIndex: number;
   hiddenFlowIds: string[];
+  /** RX-007: on the displayed copy only, never in stored state. */
+  shown?: { values: Record<string, number>; settled: boolean };
 };
 
 export type FidelityAction =

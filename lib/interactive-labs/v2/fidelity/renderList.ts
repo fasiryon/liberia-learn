@@ -101,6 +101,10 @@ function componentLocalTransform(spec: HighFidelitySpec, display: FidelityState,
   return offset && factor > 0 ? { ...local, position: addVec3(local.position, scaleVec3(offset, factor)) } : local;
 }
 
+/** True unless the vector is three numbers from `low` to `high`. */
+const outside = (vector: readonly number[], low: number, high: number) => vector.length !== 3 || vector.some((v) => !(v >= low && v <= high));
+const objectFrame = (state: LabState, object: InteractiveLabDefinition<LabState>["scene"]["objects"][number]) => multiply(translate(...object.transform.position), rotate(...objectRotation(state, object.id, object.transform.rotation)));
+
 export function buildRenderList(input: { definition: InteractiveLabDefinition<LabState>; state: LabState; profile: CapabilityProfile; displayFidelity?: FidelityState; guidedHighlights?: boolean; /** A14 presentation-only pending confirm. */ pendingControlId?: string | null }): RenderList {
   const { definition, state, profile } = input;
   const budget = RENDER_BUDGETS[profile];
@@ -138,10 +142,11 @@ export function buildRenderList(input: { definition: InteractiveLabDefinition<La
     const component = spec.components.find((candidate) => motion.componentIds.includes(candidate.id));
     const assembly = component ? assemblyOf(spec, component.id) : null;
     const root = assembly?.rootObjectId ? definition.scene.objects.find((object) => object.id === assembly.rootObjectId) : undefined;
-    const pre = root ? multiply(translate(...root.transform.position), rotate(...objectRotation(state, root.id, root.transform.rotation))) : IDENTITY;
+    const pre = root ? objectFrame(state, root) : IDENTITY;
     return { id: motion.id, label: motion.label, active: motionActive.get(motion.id) ?? false, center: transformPoint(pre, motion.pivot) };
   });
   const cutaway = spec.cutaways.find((candidate) => candidate.id === fidelity.activeCutawayId) ?? null;
+  const placed = spec.stateMotion ? extensions.placeParts!(spec.stateMotion, display, simulation.quantities) : {};
   for (const component of spec.components) {
     if (component.detail === "decor" && budget.meshDetail === "low") continue;
     const assembly = assemblyOf(spec, component.id);
@@ -158,18 +163,18 @@ export function buildRenderList(input: { definition: InteractiveLabDefinition<La
     if (component.internal && !cutaway?.revealsComponentIds.includes(component.id) && !rootBackedAssemblyOpen) continue;
     const inFocus = focusOf(component.id, rootObject?.id ?? assembly?.id);
     if (!inFocus && !budget.fadeContext) continue;
-    const rootMatrix = rootObject ? multiply(translate(...rootObject.transform.position), rotate(...objectRotation(state, rootObject.id, rootObject.transform.rotation))) : IDENTITY;
+    const rootMatrix = rootObject ? objectFrame(state, rootObject) : IDENTITY;
     const componentState = simulation.componentStates[component.id];
     if (componentState?.alpha !== undefined && (!Number.isFinite(componentState.alpha) || componentState.alpha < 0 || componentState.alpha > 1)) throw new Error("simulation_alpha_invalid");
     if (componentState?.alpha === 0) continue;
-    if (componentState?.position && (componentState.position.length !== 3 || componentState.position.some(v => !Number.isFinite(v) || Math.abs(v) > 1000))) throw new Error("simulation_position_invalid");
-    if (componentState?.scale && (componentState.scale.length !== 3 || componentState.scale.some(v => !Number.isFinite(v) || v <= 0 || v > 1000))) throw new Error("simulation_scale_invalid");
+    if (componentState?.position && outside(componentState.position, -1000, 1000)) throw new Error("simulation_position_invalid");
+    if (componentState?.scale && outside(componentState.scale, Number.MIN_VALUE, 1000)) throw new Error("simulation_scale_invalid");
     const translation = componentState?.translation;
-    if (translation && (!Number.isInteger(translation.seed) || Math.abs(translation.seed) > 2147483647 || !Number.isFinite(translation.frequency) || translation.frequency < 0 || translation.frequency > 20 || translation.amplitude.length !== 3 || translation.amplitude.some(v => !Number.isFinite(v) || v < 0 || v > 10))) throw new Error("simulation_translation_invalid");
+    if (translation && (!Number.isInteger(translation.seed) || Math.abs(translation.seed) > 2147483647 || !Number.isFinite(translation.frequency) || translation.frequency < 0 || translation.frequency > 20 || outside(translation.amplitude, 0, 10))) throw new Error("simulation_translation_invalid");
     const authoredLocal = componentLocalTransform(spec, display, component.id, component.transform);
-    const baseLocal = { ...authoredLocal, ...(componentState?.position ? { position: componentState.position } : {}), ...(componentState?.scale ? { scale: componentState.scale } : {}) };
+    const baseLocal = { ...authoredLocal, ...(componentState?.position ? { position: componentState.position } : {}), ...(componentState?.scale ? { scale: componentState.scale } : {}), ...placed[component.id] };
     // R3 science P1: a fill state shortens the part along x from its left end, so a gauge segment's length carries MW.
-    const fill = simulation.componentStates[component.id]?.fill;
+    const fill = componentState?.fill;
     const localTransform = typeof fill === "number" && Number.isFinite(fill) && fill < 1
       ? { ...baseLocal, position: [baseLocal.position[0] - (1 - Math.max(fill, 0.02)) * baseLocal.scale[0] / 2, baseLocal.position[1], baseLocal.position[2]] as typeof baseLocal.position, scale: [baseLocal.scale[0] * Math.max(fill, 0.02), baseLocal.scale[1], baseLocal.scale[2]] as typeof baseLocal.scale }
       : baseLocal;

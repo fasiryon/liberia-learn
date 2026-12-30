@@ -162,8 +162,8 @@ async function labDownloads(root: string, sharedPrefix = "", labPrefix = "") {
   return { shared: bytes(shared), sharedSources: sources(shared), labs, lazy: Object.keys(outputs).filter((key) => !shared.has(key)) };
 }
 const LIMIT = 300 * 1024;
-/** The shared player was 128,075 bytes on 28 December 2026. This is about 2% more, so text cannot creep back in unnoticed. */
-const SHARED_LIMIT = 131_000;
+/** The shared player was 128,075 bytes on 28 December 2026 and 132,376 on 29 December, with the phone layout, the version check on saving and the lever's placed parts. This is about 2% more, so text cannot creep back in unnoticed. */
+const SHARED_LIMIT = 135_000;
 
 describe("RX-005 A19: one lab's 2D first-load set", () => {
   it("stays within the 300 KB FALLBACK_2D package limit for every lab in turn (shared player + that lab; WebGL renderers lazy)", async () => {
