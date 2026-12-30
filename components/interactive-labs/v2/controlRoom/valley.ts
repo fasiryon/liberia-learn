@@ -6,6 +6,7 @@
 import * as T from "three";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { drawnByProcessor, stallCounter } from "./pace";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -61,15 +62,16 @@ export const ground = (x, z) => {
 export type ValleyView = "valley" | "station" | "machines" | "city";
 /** What the scene shows. Places: h0-h3 neighbourhoods, s0-s3 markets, hosp hospital, fact factory. */
 export type ValleyState = Readonly<{ flow: number; run: readonly number[]; out: number; dark: number; spill: number; rain: number; dry: number }>;
-export type ValleyOptions = Readonly<{ small: boolean; calm: boolean; onPick: (place: string, index: number) => void; onLost: () => void; onSlow?: () => void }>;
+export type ValleyOptions = Readonly<{ small: boolean; calm: boolean; onPick: (place: string, index: number) => void; onLost: () => void; onSlow?: () => void; /** The device cannot draw this at all: no smaller 3D picture helps. */ onStalled?: () => void }>;
 export type Valley = ReturnType<typeof startValley>;
 
-export function startValley(host: HTMLElement, { small, calm: startCalm, onPick, onLost, onSlow }: ValleyOptions) {
+export function startValley(host: HTMLElement, { small, calm: startCalm, onPick, onLost, onSlow, onStalled }: ValleyOptions) {
   seed = 11;
   let calm = startCalm, stopped = false, raf = 0, awakeUntil = Infinity, active = true;
   /** With motion off the picture is drawn only while something changes. */
   const wake = () => { awakeUntil = performance.now() + 2500; };
-  const R = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  const R = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
+  if (drawnByProcessor(R.getContext())) { R.dispose(); R.forceContextLoss(); throw new Error("no_graphics_card"); } // the pupil gets the simple picture at once
   R.setPixelRatio(Math.min(devicePixelRatio, small ? 1.25 : 1.5));
   R.toneMapping = T.ACESFilmicToneMapping;
   R.toneMappingExposure = 0.95;
@@ -933,6 +935,7 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
     return d;
   } };
   let lvl = -1, slow = 0.02, slowTurns = 0, dtLast = 0, frames = 0, tt = 0;
+  const stalled = stallCounter();
   const step = (dt) => {
     tt += calm ? 0 : dt;
     const e = 1 - Math.exp(-dt * 3.2);
@@ -1001,7 +1004,9 @@ export function startValley(host: HTMLElement, { small, calm: startCalm, onPick,
       ck.getDelta();
       return;
     }
-    dtLast = Math.min(0.2, ck.getDelta());
+    const gap = ck.getDelta();
+    if (stalled(gap)) onStalled?.();
+    dtLast = Math.min(0.2, gap);
     step(Math.min(0.05, dtLast));
     R.info.reset();
     comp.render();

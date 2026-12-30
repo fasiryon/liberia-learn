@@ -28,7 +28,7 @@ export function ValleyScene({ state, profile, reducedMotion, dispatch, onReady, 
     if (!host.current) return;
     let live = true, scene: Valley;
     try {
-      scene = startValley(host.current, { small: profile === "STANDARD", calm: reducedMotion, onPick: (place, index) => now.current.tap(place, index), onLost: () => now.current.onDowngrade("context"), onSlow: () => now.current.onDowngrade("performance") });
+      scene = startValley(host.current, { small: profile === "STANDARD", calm: reducedMotion, onPick: (place, index) => now.current.tap(place, index), onLost: () => now.current.onDowngrade("context"), onSlow: () => now.current.onDowngrade("performance"), onStalled: () => now.current.onDowngrade("creation") });
     } catch { now.current.onDowngrade("creation"); return; }
     valley.current = scene;
     const first = valleyPicture(now.current.shown, now.current.dark); scene.sync(first.state, first.on);
