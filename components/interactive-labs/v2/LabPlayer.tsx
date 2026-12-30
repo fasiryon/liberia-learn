@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { initializeLab, acceptLabAction } from "@/lib/interactive-labs/v2/kernel";
 import { recallPerformanceDowngrade, recallProfile, readDeviceHints, rememberPerformanceDowngrade, rememberProfile, resolveInitialProfile, upgradeEligibility, upgradeTarget } from "@/lib/interactive-labs/v2/capabilities";
 import { downgradeProfile } from "@/lib/interactive-labs/v2/fidelity/profiles";
@@ -16,7 +16,7 @@ import { SceneHud } from "./SceneHud";
 import { CameraRailBar } from "./CameraRailBar";
 import { ScanGate } from "./ScanGate";
 import { PHONE_LANDSCAPE_QUERY, SCENE_HEIGHT } from "./sceneLayout";
-import { MobileSheet, type SheetSnap } from "./MobileSheet";
+import { LabReadings, MobileSheet, SHEET_HEIGHT, type SheetSnap } from "./MobileSheet";
 import { advanceRail, DEFAULT_LEG, findRail, railStop, type CameraLeg, type RailPosition } from "@/lib/interactive-labs/v2/fidelity/camera";
 import type { CameraPose } from "@/lib/interactive-labs/v2/fidelity/presentation";
 import type { ScenePick } from "./picking";
@@ -87,7 +87,7 @@ export type LabHostHooks = { internalPreview?: boolean; onStateChange?: (state: 
 function PartJob({ definition, state }: { definition: InteractiveLabDefinition<LabState>; state: LabState }) {
   const part = definition.fidelity?.components.find((component) => component.id === state.fidelity?.inspectedComponentId);
   if (state.mode === "ASSESSMENT" || state.mode === "COMPLETE") return null;
-  return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] items-center border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
+  return <p role="status" data-lab-part-job={part?.id ?? ""} className="flex min-h-[3.75rem] shrink-0 items-center overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:h-[60px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-0 border-b border-stone-300 bg-white/60 py-2 pl-4 pr-28 text-sm leading-snug text-slate-800"><span>{part?.description ? <><b>{part.label}.</b> {part.description}</> : "Tap a part to read its job."}</span></p>;
 }
 
 const asItIs = (state: LabState) => state;
@@ -202,6 +202,14 @@ export function LabPlayer({ definition, tools, own, override, reviewPreview, int
     if (!target.matches?.("[data-lab-renderer][tabindex]")) return;
     event.preventDefault(); event.stopPropagation(); nextRailStop();
   };
+  // An open sheet never hides the picture: the picture is held in the room above it. The page keeps its length meanwhile.
+  const room = sheetMode ? SHEET_HEIGHT[sheetSnap] : undefined;
+  const grid = useRef<HTMLDivElement>(null), side = useRef<HTMLElement>(null);
+  const [pageHeight, setPageHeight] = useState(0);
+  const moveSheet = (snap: SheetSnap) => { if (!room && grid.current) setPageHeight(grid.current.offsetHeight); setSheetSnap(snap); };
+  // On a phone held sideways the picture and the controls are one row. Using a control brings the whole row into sight.
+  const showRow = useCallback(() => { if (window.matchMedia(PHONE_LANDSCAPE_QUERY).matches) requestAnimationFrame(() => side.current?.scrollIntoView?.({ block: "nearest" })); }, []);
+  useEffect(() => { if (!intro && !sheetMode) showRow(); }, [intro, sheetMode, showRow]);
   const activeCheck = checks.find((check) => !state.completedChecks.includes(check.id));
   useEffect(() => {
     // A17: the controls column sits beside the scene on desktop and on a phone in landscape; otherwise a bottom sheet.
@@ -292,7 +300,7 @@ export function LabPlayer({ definition, tools, own, override, reviewPreview, int
   const controlsBody = (
     <>
       <LabControlPanel definition={definition} state={state} activeCheck={activeCheck} dispatch={dispatch} onStartRail={startRail} tools={tools} />
-      <div className="mt-8 flex gap-2">
+      <div className="mt-8 flex flex-wrap gap-2">
         {restart}
         {definition.scene.objects.length > 0 && <button type="button" onClick={() => dispatch({ type: "focus", objectId: state.selectedObjectId ?? definition.scene.objects[0].id })} className="min-h-11 rounded-full border border-white/15 px-4 py-2 text-sm">Focus</button>}
       </div>
@@ -300,7 +308,7 @@ export function LabPlayer({ definition, tools, own, override, reviewPreview, int
   );
 
   return (
-    <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
+    <section style={sheetMode ? { paddingBottom: `${Math.max(176, Math.ceil(peekHeight) + 16)}px` } : undefined} data-lab-active-profile={profile} data-lab-downgrade-path={downgradePath.current.join(" ")} className="relative mx-auto max-w-6xl [@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-120px)] overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
         <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-300">Grade {labCourseUnits(definition.id)[0]?.grade ?? definition.grade} · {definition.subject[0] + definition.subject.slice(1).toLowerCase()}</p><h1 className="text-xl font-bold">{definition.title ?? definition.id}</h1></div>
         <div className="flex items-center gap-2 text-sm">
@@ -311,32 +319,43 @@ export function LabPlayer({ definition, tools, own, override, reviewPreview, int
       {notice && <p role="status" className="border-b border-white/10 bg-amber-300/10 px-5 py-2 text-xs text-amber-100">{notice}</p>}
       {/* Keyboard users skip the scene's focusable parts (every part is a button in the 2D view). */}
       <a href="#lab-controls" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:font-bold focus:text-slate-950">Skip to lab controls</a>
-      <div className="grid gap-0 lg:grid-cols-[1fr_340px] [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[60%_40%]">
+      <div ref={grid} style={room ? { minHeight: pageHeight } : undefined} className="grid gap-0 lg:grid-cols-[1fr_340px] [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[60%_40%]">
         <div onKeyDownCapture={onSceneKeyDownCapture}
           onKeyDown={(event) => { if (event.key === "Escape" && pendingControl) { event.preventDefault(); setPendingControl(null); } }}
-          onBlur={(event) => { if (pendingControl && !event.currentTarget.contains(event.relatedTarget as Node | null)) setPendingControl(null); }}
-          className={`relative min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
+          onBlur={(event) => {
+            const scene = event.currentTarget, next = event.relatedTarget as Node | null;
+            if (!pendingControl || scene.contains(next)) return;
+            // A redraw of the scene takes a focused part away, to nowhere, and gives the focus back at once. So look again before it cancels.
+            if (next) setPendingControl(null);
+            else setTimeout(() => { if (!scene.contains(document.activeElement)) setPendingControl(null); });
+          }}
+          style={room ? { "--lab-sheet": room } as CSSProperties : undefined} data-lab-held={room ? "" : undefined}
+          className={`${room ? "fixed inset-x-0 top-0 z-40 h-[calc(100dvh-var(--lab-sheet))] flex flex-col overflow-hidden [&_[data-lab-part-job]]:h-[60px] [&_[data-lab-part-job]]:min-h-0" : "relative"} min-w-0 ${definition.fidelity?.environment === "SPECIMEN" ? "[@media(orientation:landscape)_and_(max-height:500px)]:[--lab-stage:calc(100dvh-180px)] bg-[radial-gradient(circle_at_50%_40%,#f7f1e8,#e3d5c1)] text-slate-900" : definition.fidelity?.environment === "DAYLIGHT" ? "bg-[linear-gradient(#dbeafe,#f1f5f9_58%,#dce7d4)] text-slate-900" : definition.fidelity?.environment === "DARK_FIELD" ? "bg-[#02040a]" : "bg-[radial-gradient(circle_at_50%_38%,#263d72,#080d20_68%)]"}`}>
           {definition.fidelity?.environment === "SPECIMEN" && <PartJob definition={definition} state={state} />}
+          <div className={room ? "relative min-h-0 flex-1 [--lab-stage:100%] [&_[data-lab-renderer]]:h-full [&_svg[role=group]]:!aspect-auto [&_svg[role=group]]:!h-full" : "contents"}>
           {picture}
-          <div className="absolute right-2 top-2 z-20 flex gap-2">
+          {veil}
+          </div>
+          {/* On a phone these buttons have a row of their own, so with large text they never lie over a part of the scene. */}
+          <div data-lab-scene-button className="absolute right-2 top-2 z-20 flex gap-2 max-lg:static max-lg:h-[48px] max-lg:shrink-0 max-lg:items-center max-lg:justify-end max-lg:px-2 max-lg:[&>button]:h-[44px] max-lg:[&>button]:min-h-0 max-lg:[&>button]:whitespace-nowrap max-lg:[&>button]:py-0">
+            {room && pendingControl && <button type="button" aria-label={`Confirm: ${pendingControl.label}`} onClick={() => activateControlPart(pendingControl.componentId)} className="mr-auto rounded-full bg-amber-300 px-3 text-xs font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Confirm</button>}
             {pause}
             {profile !== "FALLBACK_2D" && <button type="button" onClick={() => setRecenter((value) => value + 1)} className="min-h-11 rounded-full border border-white/25 bg-slate-950/75 px-3 text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Recentre</button>}
           </div>
-          {veil}
           {rail && definition.fidelity && <CameraRailBar spec={definition.fidelity} position={rail} onNext={nextRailStop} onSkip={skipRail} />}
-          <SceneHud definition={definition} state={state} dispatch={dispatch} />
-          {pendingControl && <div data-lab-pending-control={pendingControl.componentId} className="flex flex-wrap items-center gap-2 border-t border-amber-200/40 bg-slate-900 px-3 py-2 text-sm text-white">
+          <div hidden={!!room}><SceneHud definition={definition} state={state} dispatch={dispatch} /></div>
+          {pendingControl && !room && <div data-lab-pending-control={pendingControl.componentId} className="flex flex-wrap items-center gap-2 border-t border-amber-200/40 bg-slate-900 px-3 py-2 text-sm text-white">
             <span className="font-bold">Confirm? {pendingControl.label}</span>
             <button type="button" onClick={() => activateControlPart(pendingControl.componentId)} className="min-h-11 rounded-full bg-amber-300 px-4 text-xs font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Confirm</button>
             <button type="button" onClick={() => setPendingControl(null)} className="min-h-11 rounded-full border border-white/30 px-4 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Cancel</button>
           </div>}
           {/* A14: one live region mounted for the player's lifetime, so the pending confirm is reliably announced. */}
           <p aria-live="assertive" className="sr-only">{pendingControl ? `Confirm? ${pendingControl.label}` : ""}</p>
-          <SceneControlBar definition={definition} state={state} dispatch={dispatch} pendingControlId={pendingControl?.componentId ?? null} onActivate={activateControlPart} />
+          <div hidden={!!room}><SceneControlBar definition={definition} state={state} dispatch={dispatch} pendingControlId={pendingControl?.componentId ?? null} onActivate={activateControlPart} /></div>
         </div>
         {sheetMode
-          ? <MobileSheet definition={definition} state={state} activeCheck={activeCheck} snap={sheetSnap} onSnap={setSheetSnap} onPeekHeight={setPeekHeight}><div className="p-5">{controlsBody}</div></MobileSheet>
-          : <aside id="lab-controls" aria-label="Lab controls" className="min-w-0 border-l border-white/10 bg-white/[.03] p-5 lg:max-h-[clamp(420px,62vh,640px)] lg:overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-4.5rem)] [@media(orientation:landscape)_and_(max-height:500px)]:overflow-y-auto">{controlsBody}</aside>}
+          ? <MobileSheet definition={definition} state={state} activeCheck={activeCheck} snap={sheetSnap} onSnap={moveSheet} onPeekHeight={setPeekHeight}><div className="p-5">{controlsBody}</div></MobileSheet>
+          : <aside ref={side} onClick={showRow} onInput={showRow} id="lab-controls" aria-label="Lab controls" className="min-w-0 border-l border-white/10 bg-white/[.03] px-[min(1.25rem,20px)] py-5 lg:max-h-[clamp(420px,62vh,640px)] lg:overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-72px)] [@media(orientation:landscape)_and_(max-height:500px)]:scroll-pt-[130px] [@media(orientation:landscape)_and_(max-height:500px)]:overflow-y-auto"><div className="sticky -top-5 z-10 mx-[max(-1.25rem,-20px)] -mt-5 mb-4 hidden max-h-[120px] overflow-y-auto border-b border-white/10 bg-slate-950 px-5 py-2 [@media(orientation:landscape)_and_(max-height:500px)]:block"><LabReadings definition={definition} state={state} /></div>{controlsBody}</aside>}
       </div>
       {definition.fidelity?.credit && <p data-lab-credit className="border-t border-white/10 px-5 py-3 text-xs text-slate-300">{definition.fidelity.credit.text} {definition.fidelity.credit.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="mr-3 inline-block py-1 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{link.label}</a>)}</p>}
     </section>

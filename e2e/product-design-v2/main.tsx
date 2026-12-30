@@ -1,6 +1,7 @@
 /** Browser-only fixture harness. Production components; explicit fake identity and mocked API data. */
 import { createRoot } from "react-dom/client";
 import { StudentShellV2 } from "../../components/student/StudentShellV2";
+import { StudentAccessibilityControl } from "../../components/student/StudentAccessibilityControl";
 import { TodayV2 } from "../../components/student/TodayV2";
 import { LearnV2 } from "../../components/student/learn/LearnV2";
 import { LessonCatalog } from "../../components/student/learn/LessonCatalog";
@@ -69,7 +70,7 @@ const v4Key = path.match(/^\/lab-review\/v4-lessons\/([^/]+)$/)?.[1];
 const previewLesson = previewSlug ? DEMO_TEACHING_LESSONS[previewSlug] : undefined;
 const renderFixture = () => fixtureRoot.render(v4Key ? <V4LessonFixture lessonKey={decodeURIComponent(v4Key)} /> : path === "/design-preview/grade-7-place-value" ? <PlaceValueDemo availability={previewAvailability(GRADE7_PLACE_VALUE)} initialSceneId={params.get("scene")} />
   : path === "/design-preview/lessons" ? <PreviewGallery releases={[{ id: "fixture-release", grade: 4, subject: "MATH" }]} chips={Object.fromEntries(Object.entries(DEMO_TEACHING_LESSONS).map(([slug, lesson]) => [slug, previewAvailability(lesson).chip]))} />
-  : previewLesson ? <TeachingLessonPlayer lesson={previewLesson} availability={previewAvailability(previewLesson)} initialSceneId={params.get("scene")} backHref="/design-preview/lessons" backLabel="Back to Previews" moreHref="/design-preview/lessons" /> : <StudentShellV2 key={fixtureMount} identity={{ name, grade, userId: "fixture-student", schoolId: "fixture-school" }} colour={params.get("colour")} initialMode={params.get("mode") === "dark" ? "dark" : "light"}>
+  : previewLesson ? <TeachingLessonPlayer lesson={previewLesson} availability={previewAvailability(previewLesson)} initialSceneId={params.get("scene")} backHref="/design-preview/lessons" backLabel="Back to Previews" moreHref="/design-preview/lessons" /> : <StudentShellV2 key={fixtureMount} identity={{ name, grade, userId: "fixture-student", schoolId: "fixture-school" }} colour={params.get("colour")} utilities={params.has("aids") ? <StudentAccessibilityControl /> : undefined} initialMode={params.get("mode") === "dark" ? "dark" : "light"}>
   {contentLesson ? <LessonViewerClient enabledToolIds={[]} />
     : assignedLesson ? <LessonDeliveryClient lessonId={decodeURIComponent(assignedLesson)} enabledToolIds={[]} />
     : lessonLab ? <InteractiveLabScreen labId={lessonLab.labId} access="RELEASED" lessonReturn={lessonLab.lessonReturn} />
