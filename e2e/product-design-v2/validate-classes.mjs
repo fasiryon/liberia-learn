@@ -75,7 +75,9 @@ for (const [name, route, active] of PAGES) for (const width of WIDTHS) {
   const nav = page.locator("nav[aria-label=Student] :is(a,summary):visible"); assert.equal(await nav.count(), width < 768 ? 5 : 7, `${name}/${width} primary nav`);
   assert((await page.locator("nav[aria-label=Student] a[aria-current=page]").textContent()).includes(active), `${name}/${width} active destination`);
   const hrefs = await page.evaluate(() => [...document.querySelectorAll("main a[href]")].map((a) => a.getAttribute("href")));
-  assert(hrefs.every((href) => /^\/student\//.test(href)), `${name}/${width} non-learner link: ${hrefs.join(", ")}`);
+  // "Go to today" stays on the page: such a link is fine only when the place it names is there.
+  const places = new Set(await page.evaluate(() => [...document.querySelectorAll("main [id]")].map((el) => `#${el.id}`)));
+  assert(hrefs.every((href) => /^\/student\//.test(href) || places.has(href)), `${name}/${width} non-learner link: ${hrefs.join(", ")}`);
   // Action labels never break inside a word ("Ope / n"): single-line button heights only.
   const tall = await page.evaluate(() => [...document.querySelectorAll(".pdv2-class-card-head .pdv2-action, main .pdv2-plan-list > li > .pdv2-action")].filter((el) => el.getBoundingClientRect().height > 64).length);
   assert.equal(tall, 0, `${name}/${width} wrapped action button`);
