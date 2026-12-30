@@ -12,11 +12,63 @@ await server.listen();
 const base = `http://127.0.0.1:${server.config.server.port}`, out = process.env.OUT, look = process.env.LOOK === "1";
 const labs = (process.env.LABS ?? "g4-solid-figures,fixture-simple-circuit,mount-coffee-hydropower,g9-human-heart").split(",");
 const sizes = (process.env.SIZES ?? "320x640,390x844,768x1024,640x320,844x390").split(",");
+/** A lab with its own panel has no sheet: the picture stays at the top or at the side while the page scrolls under it. Every control is brought into view, and then the picture must still be in sight. */
+const OWN = "[data-control-room]";
+async function ownPanel(page, at) {
+  const measure = () => page.evaluate(() => {
+    const scene = document.querySelector(".cr-scene"), wrong = [], small = [], aid = document.querySelector("[aria-label='Student accessibility controls'] button");
+    const reach = (x, y) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : null;
+    const share = () => { const r = scene.getBoundingClientRect(); let seen = 0; for (let x = 1; x < 12; x++) for (let y = 1; y < 12; y++) if (scene.contains(reach(r.left + r.width * x / 12, r.top + r.height * y / 12))) seen++; return Math.round(seen / 1.21); };
+    for (const list of document.querySelectorAll("#lab-controls details")) list.open = true;
+    let least = 100, tall = scene.getBoundingClientRect().height;
+    const controls = [...document.querySelectorAll("#lab-controls :is(button, input, select, summary)")].filter((el) => el.getClientRects().length);
+    for (const el of controls) {
+      const name = el.getAttribute("aria-label") ?? el.textContent.trim().slice(0, 40);
+      const free = () => { const r = el.getBoundingClientRect(), a = aid.getBoundingClientRect(), to = r.top < a.bottom && r.bottom > a.top && a.left > r.left && a.left < r.right ? a.left : r.right; return to - r.left >= Math.min(44, r.width) && [0.1, 0.5, 0.9].every((part) => { const hit = reach(r.left + (to - r.left) * part, r.top + r.height / 2); return !!hit && el.contains(hit); }); };
+      if (!["center", "nearest", "end", "start"].some((block) => { el.scrollIntoView({ block, behavior: "instant" }); return free() && share() >= 90; })) wrong.push(`${name} (${free() ? "" : "not free, "}picture ${share()}%)`);
+      least = Math.min(least, share());
+      const r = el.getBoundingClientRect(); if (r.width < 44 || r.height < 44) small.push(`${name} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    // No name of a control is broken inside a word. Only a word longer than its whole line may be, and it gets a hyphen.
+    const broken = [...document.querySelectorAll("#lab-controls .cr-row > :first-child")].filter((el) => { const text = el.firstChild, range = document.createRange(); let at = 0; return text?.nodeType === 3 && text.data.split(" ").some((word) => { range.setStart(text, at); range.setEnd(text, at + word.length); at += word.length + 1; const rects = [...range.getClientRects()]; return new Set(rects.map((r) => Math.round(r.top))).size > 1 && rects.reduce((sum, r) => sum + r.width, 0) <= el.getBoundingClientRect().width; }); }).map((el) => el.firstChild.data);
+    return { broken, controls: controls.length, stage: Math.round(tall), room: Math.round(innerHeight - tall), least, wrong, small, wide: document.documentElement.scrollWidth > innerWidth, aidSeen: aid.contains(reach(aid.getBoundingClientRect().left + aid.offsetWidth / 2, aid.getBoundingClientRect().top + aid.offsetHeight / 2)) };
+  });
+  const judge = (seen, when) => {
+    console.log(at, when, JSON.stringify(seen));
+    if (!seen.controls) faults.push(`${at} ${when}: no control was found`);
+    if (seen.wrong.length) faults.push(`${at} ${when}: cannot be used with the picture in sight: ${seen.wrong.join(", ")}`);
+    if (seen.small.length) faults.push(`${at} ${when}: smaller than a finger: ${seen.small.join(", ")}`);
+    if (seen.broken.length) faults.push(`${at} ${when}: broken inside a word: ${seen.broken.join(", ")}`);
+    if (seen.stage < 120) faults.push(`${at} ${when}: the picture is ${seen.stage}px high`);
+    if (seen.wide) faults.push(`${at} ${when}: wider than the screen`);
+    if (!seen.aidSeen) faults.push(`${at} ${when}: the accessibility button cannot be reached`);
+  };
+  page.setDefaultTimeout(12_000);
+  // In the full picture the pupil chooses a view with buttons that lie in it. All of them must be inside it and take a touch.
+  await page.locator(".cr-tools select").selectOption({ label: "Good picture" }); await page.locator(".cr-views button").first().waitFor({ timeout: 25_000 });
+  const cut = await page.evaluate(() => { const scene = document.querySelector(".cr-scene"); scene.scrollIntoView({ block: "start", behavior: "instant" }); const area = scene.getBoundingClientRect(); return [...document.querySelectorAll(".cr-views button")].filter((el) => { const r = el.getBoundingClientRect(); return r.left < area.left || r.right > area.right + 1 || !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((el) => el.textContent); });
+  if (cut.length) faults.push(`${at}: a view that is cut off: ${cut.join(", ")}`);
+  if (out) await page.screenshot({ path: `${out}/${at.replace(/[ %]+/g, "-")}-views.png` });
+  await page.locator(".cr-tools select").selectOption({ label: "Simple picture" }); await page.waitForTimeout(1500);
+  judge(await measure(), "plan");
+  // The hospital by touch and the markets by keyboard: both must change the plan.
+  const hospital = page.getByRole("button", { name: "Hospital", exact: true }), more = page.getByRole("button", { name: "More markets" }), markets = page.getByRole("group", { name: "markets" }).locator("output");
+  const was = [await hospital.getAttribute("aria-pressed"), await markets.textContent()];
+  await hospital.scrollIntoViewIfNeeded(); await hospital.tap(); await more.focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  if ((await hospital.getAttribute("aria-pressed")) === was[0]) faults.push(`${at}: Hospital does nothing by touch`);
+  if ((await markets.textContent()) === was[1]) faults.push(`${at}: More markets does nothing by keyboard`);
+  if (out) await page.screenshot({ path: `${out}/${at.replace(/[ %]+/g, "-")}-plan.png` });
+  // The months are run, and the result must be readable beside or under the picture too.
+  await page.getByRole("group", { name: /Will your plan cover/ }).getByRole("button").first().tap(); await page.getByRole("button", { name: /^Run / }).tap();
+  await page.locator("#lab-controls .cr-go").waitFor({ timeout: 15_000 }); await page.waitForTimeout(600);
+  judge(await measure(), "result");
+  if (out) await page.screenshot({ path: `${out}/${at.replace(/[ %]+/g, "-")}-result.png` });
+}
 const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const faults = [];
 try {
   // The first page waits while the server prepares the changed files. It is opened here, so that wait is not counted as a fault of a lab.
-  { const first = await browser.newPage(); await first.goto(`${base}/student/labs/${labs[0]}?showcase=${labs[0]}&grade=9`, { waitUntil: "commit", timeout: 180_000 }); await first.getByRole("button", { name: "Start exploring" }).waitFor({ timeout: 180_000 }); await first.close(); }
+  { const first = await browser.newPage(); await first.goto(`${base}/student/labs/${labs[0]}?showcase=${labs[0]}&grade=9`, { waitUntil: "commit", timeout: 180_000 }); await first.getByRole("button", { name: "Start exploring" }).or(first.locator(OWN)).first().waitFor({ timeout: 180_000 }); await first.close(); }
   for (const lab of labs) for (const size of sizes) for (const text of process.env.TEXT ? process.env.TEXT.split(",").map(Number) : [1]) {
     const [width, height] = size.split("x").map(Number), at = `${lab} ${size}${text > 1 ? ` text ${text * 100}%` : ""}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, reducedMotion: "reduce" });
@@ -27,7 +79,12 @@ try {
     page.on("pageerror", (error) => faults.push(`${at}: ${error.message.slice(0, 200)}`));
     try {
       await page.goto(`${base}/student/labs/${lab}?showcase=${lab}&grade=9&aids=1`, { waitUntil: "commit", timeout: 90_000 });
-      await page.getByRole("button", { name: "Start exploring" }).click({ timeout: 60_000 });
+      const start = page.getByRole("button", { name: "Start exploring" }); await start.or(page.locator(OWN)).first().waitFor({ timeout: 60_000 });
+      if (await page.locator(OWN).count()) {
+        const letters = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)); if (letters !== 16 * text) faults.push(`${at}: the text is ${letters} px and not ${16 * text} px, so this was not measured`);
+        await ownPanel(page, at); await context.close(); continue;
+      }
+      await start.click({ timeout: 60_000 });
       const player = page.locator("[data-lab-active-profile]").first();
       await player.waitFor();
       await page.locator("#profile").selectOption("LOW");
@@ -93,11 +150,23 @@ try {
         const last = page.locator("#lab-controls button").last(); await last.focus(); await last.scrollIntoViewIfNeeded();
         const reached = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
         if (!reached) faults.push(`${at} ${snap}: the last button cannot be reached`);
-        // The accessibility button floats over the panel. Every control under it must come free when the panel is scrolled.
-        const held = await page.evaluate(() => [...document.querySelectorAll("#lab-sheet-body button, #lab-sheet-body input, #lab-sheet-body select, aside#lab-controls:not([data-lab-sheet]) button, aside#lab-controls:not([data-lab-sheet]) input")].filter((el) => el.offsetWidth && !el.disabled && !["nearest", "center", "start", "end"].some((block) => {
-          el.scrollIntoView({ block, behavior: "instant" }); const r = el.getBoundingClientRect(), a = document.querySelector("[aria-label='Student accessibility controls'] button").getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 24));
-          return !!hit && el.contains(hit) && !(r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top);
-        })).map((el) => el.getAttribute("aria-label") ?? el.textContent.trim().slice(0, 40)));
+        // The accessibility button floats over the panel. Every control under it must come free when the panel is scrolled, also in the
+        // folded lists, which are opened for this. Free means: a part of at least 44 px wide (or the whole control) takes the touch.
+        const held = await page.evaluate(() => {
+          const panel = document.querySelector("#lab-controls"), folded = [...panel.querySelectorAll("details:not([open])")], places = [document.scrollingElement, panel, ...panel.querySelectorAll("*")].filter((el) => el.scrollHeight > el.clientHeight).map((el) => [el, el.scrollTop]);
+          for (const list of folded) list.open = true;
+          const free = (el) => { const r = el.getBoundingClientRect(), a = document.querySelector("[aria-label='Student accessibility controls'] button").getBoundingClientRect(), y = r.top + r.height / 2;
+            const beside = r.top < a.bottom && r.bottom > a.top ? [[r.left, Math.min(r.right, a.left)], [Math.max(r.left, a.right), r.right]] : [[r.left, r.right]];
+            return beside.some(([from, to]) => to - from >= Math.min(44, r.width) && [0.1, 0.5, 0.9].every((part) => { const hit = document.elementFromPoint(from + (to - from) * part, y); return !!hit && (el.contains(hit) || hit.closest("label")?.contains(el)); })); };
+          const names = [...panel.querySelectorAll("#lab-sheet-body button, #lab-sheet-body input, #lab-sheet-body select, #lab-sheet-body summary, :scope:not([data-lab-sheet]) :is(button, input, select, summary)")].filter((el) => el.getClientRects().length && !el.disabled && ![0, 1, 2, 3, 4, 5, 6].some((step) => {
+            if (step < 4) el.scrollIntoView({ block: ["nearest", "center", "start", "end"][step], behavior: "instant" });
+            else { let box = el.parentElement; while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement; if (box) box.scrollTop = step === 4 ? 0 : step === 5 ? box.scrollHeight : box.scrollTop - 140; }
+            return free(el);
+          })).map((el) => el.getAttribute("aria-label") ?? (el.textContent.trim().slice(0, 40) || el.id || el.tagName));
+          for (const list of folded) list.open = false;
+          for (const [el, top] of places) el.scrollTop = top;
+          return names;
+        });
         if (held.length) faults.push(`${at} ${snap}: stays under the accessibility button or out of reach: ${held.join(", ")}`);
         if (!seen.aidSeen) faults.push(`${at} ${snap}: the accessibility button cannot be reached`);
         // The same parts work by touch and by keyboard while the panel is open.

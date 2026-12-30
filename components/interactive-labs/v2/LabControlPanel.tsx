@@ -164,9 +164,10 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
               return (
                 <div key={view.assemblyId}>
                   <label htmlFor={`explode-${view.assemblyId}`} className="flex justify-between text-xs text-slate-300"><span>Explode: {label}</span><span className="font-mono">{Math.round(factor * 100)}%</span></label>
-                  <div className="mt-1 flex items-center gap-2">
+                  {/* With large text the slider goes to its own line, or only a thumb's width of it is left. */}
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
                     <button type="button" onClick={() => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: factor > 0 ? 0 : 1 })} className={chip(factor > 0)}>{factor > 0 ? "Close" : "Explode"}</button>
-                  <input id={`explode-${view.assemblyId}`} type="range" min={0} max={1} step={0.05} value={factor} onChange={(event) => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: Number(event.target.value) })} className="h-11 w-full min-w-0 accent-cyan-300" />
+                  <input id={`explode-${view.assemblyId}`} type="range" min={0} max={1} step={0.05} value={factor} onChange={(event) => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: Number(event.target.value) })} className="h-11 min-w-[120px] flex-1 accent-cyan-300" />
                   </div>
                 </div>
               );
