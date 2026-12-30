@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
+import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/RegistryLabPlayer";
 import { acceptLabAction, initializeLab } from "@/lib/interactive-labs/v2/kernel";
 import { getInteractiveLabDefinition } from "@/lib/interactive-labs/v2/registry";
 import { SHOWCASE_LAB_IDS } from "@/lib/student/showcaseLabs";
@@ -22,8 +22,15 @@ describe("existing observation-only showcase player", () => {
     vi.stubGlobal("fetch", fetch);
     const host = document.createElement("div");
     root = createRoot(host);
-    await act(async () => { root!.render(<InteractiveLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
+    await act(async () => { root!.render(<RegistryLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
     expect(host.textContent).not.toContain("This lab is not available.");
+    if (labId === "mount-coffee-hydropower") {
+      // The Control Room has no start screen, modes or marks: one turn of the year is its work.
+      for (const name of ["Yes, enough", "Run May and June"]) await act(async () => { [...host.querySelectorAll("button")].find((button) => button.textContent === name)!.click(); });
+      expect(host.querySelector('[data-control-room][data-phase="running"], [data-control-room][data-phase="done"]')).not.toBeNull();
+      expect(host.querySelector('[data-lab-active-profile="FALLBACK_2D"]')).not.toBeNull(); expect(fetch).not.toHaveBeenCalled();
+      return;
+    }
     const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring");
     expect(start).toBeDefined();
     await act(async () => { start!.click(); });
@@ -39,16 +46,15 @@ describe("existing observation-only showcase player", () => {
   it.each(SHOWCASE_LAB_IDS)("%s is a finished lab: a real scene, things to change, and tasks that can be done", (labId) => {
     const definition = getInteractiveLabDefinition(labId)!;
     expect(definition.fidelity).toBeDefined();
-    expect(definition.checks.length).toBeGreaterThan(1);
+    expect(definition.fidelity!.turns?.count ?? definition.checks.length).toBeGreaterThan(1);
     expect(definition.checks.some((check) => check.fidelity)).toBe(true);
-    const start = initializeLab(definition), changed = acceptLabAction(definition, start, { type: "mode", mode: "EXPLORE" });
+    const start = initializeLab(definition), changed = acceptLabAction(definition, start, definition.fidelity!.turns ? { type: "set-variable", variableId: "homes", value: 1 } : { type: "mode", mode: "EXPLORE" });
     expect("state" in changed && changed.state).not.toEqual(start);
   });
-  it("shows the grade of the course that the lab belongs to, and quality names a pupil can read", async () => {
+  it("belongs to the grade of its course, and has quality names a pupil can read", async () => {
     const host = document.createElement("div"); root = createRoot(host);
-    await act(async () => { root!.render(<InteractiveLabPlayer labId="mount-coffee-hydropower" internalPreview override="FALLBACK_2D" />); });
-    await act(async () => { [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring")!.click(); });
-    expect(host.textContent).toContain("Grade 9"); expect(host.textContent).not.toContain("Grade 8");
+    await act(async () => { root!.render(<RegistryLabPlayer labId="mount-coffee-hydropower" internalPreview override="FALLBACK_2D" />); });
+    expect(getInteractiveLabDefinition("mount-coffee-hydropower")!.grade).toBe(9); expect(host.textContent).not.toContain("Grade 8");
     expect([...host.querySelectorAll("#profile option")].map((option) => [option.getAttribute("value"), option.textContent])).toEqual([["HIGH", "Best picture"], ["STANDARD", "Good picture"], ["LOW", "Simple picture"], ["FALLBACK_2D", "Flat picture"]]);
   });
 });

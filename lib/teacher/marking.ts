@@ -29,4 +29,6 @@ export type LabRun = {
   /** `before`: not done now, but done before the pupil started the lab again. */
   checks: { prompt: string; done: boolean; before?: true }[];
   wrongTries: number;
+  /** The work was done in a version of the lab that has since been replaced. */
+  earlierVersion?: true;
 };

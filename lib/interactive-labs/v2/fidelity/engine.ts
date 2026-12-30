@@ -27,6 +27,7 @@ export function initialFidelityState(spec: HighFidelitySpec): FidelityState {
     inspectedComponentId: null,
     guidedStepIndex: 0,
     hiddenFlowIds: spec.flows.filter((flow) => !flow.visibleByDefault).map((flow) => flow.id),
+    ...(spec.turns ? { turns: { played: [], stops: 0, stopped: [] } } : {}),
   };
 }
 
@@ -59,8 +60,11 @@ export function isComponentRevealed(spec: HighFidelitySpec, state: FidelityState
   return !assembly || isAssemblyOpen(spec, state, assembly.id);
 }
 
+export const playedTurns = (state: FidelityState): readonly Readonly<Record<string, number>>[] => state.turns?.played ?? [];
+
 export function validateVariablePatch(spec: HighFidelitySpec, state: FidelityState, patch: unknown): Verdict {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return reject("variables_patch_invalid");
+  if (spec.turns && playedTurns(state).length >= spec.turns.count) return reject("turns_finished");
   const entries = Object.entries(patch);
   if (!entries.length || entries.length > 64) return reject("variables_patch_size_invalid");
   for (const [id, value] of entries) {
@@ -71,7 +75,7 @@ export function validateVariablePatch(spec: HighFidelitySpec, state: FidelitySta
     const scalar = validateVariableValue(variable, value);
     if (!scalar.ok) return scalar;
   }
-  return spec.validateVariables?.({ ...state.variables, ...patch }) ?? OK;
+  return spec.validateVariables?.({ ...state.variables, ...patch }, playedTurns(state)) ?? OK;
 }
 
 export function validateFidelityAction(spec: HighFidelitySpec, state: FidelityState, action: FidelityAction, sceneObjectIds: readonly string[] = []): Verdict {
@@ -119,6 +123,12 @@ export function validateFidelityAction(spec: HighFidelitySpec, state: FidelitySt
       if (!Number.isInteger(action.index) || action.index < 0 || action.index >= spec.guidedPath.length) return reject("guided_step_out_of_range");
       const start = spec.guidedPath[action.index].variables;
       return spec.validateVariables && start && Object.keys(start).length ? validateVariablePatch(spec, state, start) : OK;
+    }
+    case "finish-turn": {
+      if (!spec.turns) return reject("turns_undeclared");
+      if (playedTurns(state).length >= spec.turns.count) return reject("turns_finished");
+      const blocker = spec.turns.blocker?.(state.variables) ?? null;
+      return blocker === null ? OK : reject(blocker);
     }
     case "reset-protection": {
       const status = protectionStatus(spec, state);
@@ -217,14 +227,20 @@ function applyFidelityAction(spec: HighFidelitySpec, state: FidelityState, actio
     }
     case "toggle-flow":
       return { ...state, hiddenFlowIds: toggle(state.hiddenFlowIds, action.flowId) };
+    case "finish-turn": {
+      const played = [...playedTurns(state)], stops = state.turns?.stops ?? 0, stopped = state.turns?.stopped ?? [], plan = { ...state.variables };
+      if (deriveSimulation(spec, state).quantities[spec.turns!.overloadQuantityId] === 1) return { ...state, variables: { ...plan, ...spec.turns!.afterStop }, turns: { played, stops: Math.min(MAX_STOPS, stops + 1), stopped: [...stopped, { turn: played.length, plan }].slice(-KEPT_STOPS) } };
+      return { ...state, variables: { ...plan, ...spec.turns!.nextTurn }, turns: { played: [...played, plan], stops, stopped } };
+    }
   }
 }
 
+const MAX_STOPS = 999, KEPT_STOPS = 20;
 const EMPTY_SIMULATION: SimulationOutput = Object.freeze({ quantities: {}, flows: {}, componentStates: {}, explanation: [] }) as SimulationOutput;
 
 /** Runs the simulation rule layer. The renderer never computes consequences itself. */
 export function deriveSimulation(spec: HighFidelitySpec, state: FidelityState): SimulationOutput {
-  return spec.simulation ? spec.simulation.evaluate({ variables: state.variables, placements: state.placements }) : EMPTY_SIMULATION;
+  return spec.simulation ? spec.simulation.evaluate({ variables: state.variables, placements: state.placements, turns: playedTurns(state) }) : EMPTY_SIMULATION;
 }
 
 /** Grade-filtered explanation layer built from simulation output and the structural explainer. */
@@ -252,7 +268,7 @@ export function isAssemblyComplete(spec: HighFidelitySpec, state: FidelityState,
 }
 
 export function evaluateFidelityCheck(spec: HighFidelitySpec, state: FidelityState, check: FidelityCheck): boolean {
-  if (spec.validateVariables && (!spec.variables.every(v=>validateVariableValue(v,state.variables[v.id]).ok)||!spec.validateVariables(state.variables).ok)) return false;
+  if (spec.validateVariables && (!spec.variables.every(v=>validateVariableValue(v,state.variables[v.id]).ok)||!spec.validateVariables(state.variables,playedTurns(state)).ok)) return false;
   switch (check.kind) {
     case "reach-target": {
       const value = deriveSimulation(spec, state).quantities[check.quantityId];
@@ -272,6 +288,24 @@ export function evaluateFidelityCheck(spec: HighFidelitySpec, state: FidelitySta
   }
 }
 
+/** Every kept turn must be a plan the learner could have finished at that point, and every kept stop one that asked too much there. */
+function validTurns(spec: HighFidelitySpec, state: FidelityState): boolean {
+  if (!spec.turns) return state.turns === undefined;
+  const turns = state.turns;
+  if (!turns || !Array.isArray(turns.played) || turns.played.length > spec.turns.count || !Number.isInteger(turns.stops) || turns.stops < 0 || turns.stops > MAX_STOPS) return false;
+  if (!Array.isArray(turns.stopped) || turns.stopped.length !== Math.min(KEPT_STOPS, turns.stops)) return false;
+  const ids = spec.variables.map((variable) => variable.id).sort().join("|");
+  const fits = (plan: Record<string, number>, turn: number, stops: boolean) => {
+    if (!plan || typeof plan !== "object" || Object.keys(plan).sort().join("|") !== ids) return false;
+    const before = turns.played.slice(0, turn);
+    return spec.variables.every((variable) => validateVariableValue(variable, plan[variable.id]).ok) && (spec.validateVariables?.(plan, before).ok ?? true)
+      && (spec.turns!.blocker?.(plan) ?? null) === null && (spec.simulation?.evaluate({ variables: plan, placements: state.placements ?? {}, turns: before }).quantities[spec.turns!.overloadQuantityId] === 1) === stops;
+  };
+  // A stop belongs to a turn that has been reached, and they are in the order in which they happened.
+  return turns.played.every((plan, index) => fits(plan, index, false)) && turns.stopped.every((stop, index) => !!stop && Number.isInteger(stop.turn)
+    && stop.turn >= (index ? turns.stopped[index - 1].turn : 0) && stop.turn <= turns.played.length && stop.turn < spec.turns!.count && fits(stop.plan, stop.turn, true));
+}
+
 /** Structural validation for restored checkpoints: a corrupt or tampered fidelity slice is rejected, not repaired. */
 export function isValidFidelityState(spec: HighFidelitySpec, value: unknown): value is FidelityState {
   if (!value || typeof value !== "object") return false;
@@ -280,7 +314,8 @@ export function isValidFidelityState(spec: HighFidelitySpec, value: unknown): va
   const variableIds = Object.keys(state.variables).sort();
   if (variableIds.join("|") !== spec.variables.map((variable) => variable.id).sort().join("|")) return false;
   if (!spec.variables.every((variable) => validateVariableValue(variable, state.variables[variable.id]).ok)) return false;
-  if (spec.validateVariables && !spec.validateVariables(state.variables).ok) return false;
+  if (!validTurns(spec, state)) return false;
+  if (spec.validateVariables && !spec.validateVariables(state.variables, playedTurns(state)).ok) return false;
   if (!state.explode || !Object.entries(state.explode).every(([id, factor]) => spec.exploded.some((view) => view.assemblyId === id) && typeof factor === "number" && factor >= 0 && factor <= 1)) return false;
   if (state.activeCutawayId !== null && !spec.cutaways.some((cutaway) => cutaway.id === state.activeCutawayId)) return false;
   if (!spec.camera.presets.some((preset) => preset.id === state.cameraPresetId)) return false;
@@ -319,7 +354,7 @@ export function composeHighFidelity(base: InteractiveLabDefinition<LabState>, sp
       if (spec.independentAssessment && state.mode === "ASSESSMENT" && (action.type === "reset" || action.type === "mode" && action.mode !== "ASSESSMENT")) return reject("independent_assessment_in_progress");
       if (action.type !== "reset" && spec.validateVariables) {
         if(!spec.variables.every(v=>validateVariableValue(v,current(state).variables[v.id]).ok))return reject("variables_state_invalid");
-        const valid = spec.validateVariables(current(state).variables);
+        const valid = spec.validateVariables(current(state).variables, playedTurns(current(state)));
         if (!valid.ok) return valid;
         if (action.type === "mode") {
           const start = spec.modeStart?.[action.mode]?.variables;

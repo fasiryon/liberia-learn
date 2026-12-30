@@ -20,7 +20,7 @@ describe.skipIf(!admitted)("saving lab work on a real database", () => {
   let db: PrismaClient, post: typeof import("@/app/api/student/interactive-labs/[labId]/events/route").POST, saved: typeof import("@/lib/student/labSession").loadSavedLab;
   let definition: any, sessionId = "", n = 0;
   const sphere = { type: "select", objectId: "sphere" }, cube = { type: "select", objectId: "cube" }, check = { type: "check", checkId: "select-sphere", response: {} };
-  const send = async (batchId: string, revision: string | null, actions: unknown[]) => { const res = await post(new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify({ sessionId, batchId, revision, actions }) }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
+  const send = async (batchId: string, revision: string | null, actions: unknown[]) => { const res = await post(new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify({ sessionId, labVersion: definition.version, batchId, revision, actions }) }), { params: { labId: LAB } }); return { status: res.status, body: await res.json() }; };
   const row = () => db.labSession.findUniqueOrThrow({ where: { id: sessionId } });
   const pupil = { id: "pupil-A", schoolId: "school-A" };
 

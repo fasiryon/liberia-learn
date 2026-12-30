@@ -1,23 +1,29 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { checkRendererChunks, measureRendererChunks, type RendererChunks } from "@/scripts/labs/renderer-chunks";
 import { RENDERER_CHUNK_CEILINGS, rendererPackage } from "@/lib/interactive-labs/v2/production/budgets";
+import { LAB_LOADERS } from "@/lib/interactive-labs/v2/labLoaders";
+import { getInteractiveLabDefinition, interactiveLabDefinitions } from "@/lib/interactive-labs/v2/registry";
 import { isThreeChunk } from "@/lib/interactive-labs/v2/review/rendererChunks";
 
 const root = process.cwd();
 const committed = JSON.parse(readFileSync(path.join(root, "lib/interactive-labs/v2/production/renderer-chunks.json"), "utf8")) as RendererChunks;
 
-/** ThreeScene and its private modules: the only files allowed to import `three` as a value. */
+/** ThreeScene and its private modules, and the valley of the Control Room: the only files allowed to import `three` as a value. */
 const THREE_MODULES = new Set([
   "components/interactive-labs/v2/ThreeScene.tsx",
   "components/interactive-labs/v2/threeEnvironment.ts",
   "components/interactive-labs/v2/threeFinish.ts",
   "components/interactive-labs/v2/threeSurfaces.ts",
   "components/interactive-labs/v2/threeSceneSync.ts",
+  "components/interactive-labs/v2/controlRoom/valley.ts",
 ]);
+
+/** Next serves pictures as files of their own. */
+const PICTURES = { ".webp": "file" } as const;
 
 describe("RX-005 A8: renderer chunk accounting", () => {
   it("pins three to an exact version and matches the measured record", () => {
@@ -86,7 +92,7 @@ describe("RX-005 A8: import graph", () => {
     const result = await build({
       absWorkingDir: root, entryPoints: [path.join(root, "components/interactive-labs/v2/InteractiveLabPlayer.tsx")], bundle: true, splitting: true, format: "esm", outdir: path.join(root, ".tmp-import-graph"),
       write: false, metafile: true, platform: "browser", jsx: "automatic", logLevel: "silent", tsconfig: path.join(root, "tsconfig.json"),
-      external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", "three"],
+      external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", "three"], loader: PICTURES,
     });
     const outputs = result.metafile.outputs;
     const entry = Object.keys(outputs).find((file) => outputs[file].entryPoint);
@@ -109,19 +115,87 @@ describe("RX-005 A8: import graph", () => {
   }, 120_000);
 });
 
+/** Files that only a 3D picture asks for: the two renderers, the valley of the Control Room, the names beside a scan, and the shape of the scanned heart. Anything else that is loaded later counts for the flat picture too, so a new part is never missed. */
+const ONLY_FOR_3D = /\/(ThreeScene\.tsx|WebGLScene\.tsx|controlRoom\/ValleyScene\.tsx|calloutOverlay\.tsx?|assets\/human-heart\/(high|standard|low)\.json)$/;
+/** Loaded only for the labs that have work tools. */
+const TOOLS = /\/LearningTools\.tsx$/;
+/**
+ * What one pupil downloads for one lab without 3D: the shared player, that lab's file group, and everything either of them
+ * can ask for later. Until 28 December 2026 this summed every lab at once, because the player carried them all.
+ */
+async function labDownloads(root: string, sharedPrefix = "", labPrefix = "") {
+  const dir = path.join(root, "components/interactive-labs/v2"), ids = Object.keys(LAB_LOADERS);
+  const result = await build({
+    stdin: { contents: `${sharedPrefix}export { InteractiveLabPlayer } from "./InteractiveLabPlayer";`, resolveDir: dir, sourcefile: "pupil-entry.tsx", loader: "tsx" },
+    bundle: true, splitting: true, format: "esm", outdir: path.join(root, ".a19-out"), write: false, minify: true, metafile: true, platform: "browser", jsx: "automatic", tsconfig: path.join(root, "tsconfig.json"),
+    external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", "three"], loader: PICTURES, logLevel: "silent",
+    plugins: labPrefix ? [{ name: "helper-in-one-lab", setup(b) { b.onLoad({ filter: /definitions[\\/]circuit\.ts$/ }, ({ path: file }) => ({ contents: labPrefix + readFileSync(file, "utf8"), loader: "ts" })); } }] : [],
+  });
+  const outputs = result.metafile.outputs, entry = Object.keys(outputs).find((key) => outputs[key].entryPoint?.endsWith("pupil-entry.tsx"))!;
+  const closure = (from: string, seen = new Set<string>()): Set<string> => {
+    if (!seen.has(from)) { seen.add(from); for (const one of outputs[from].imports) if (one.kind === "import-statement" && outputs[one.path]) closure(one.path, seen); }
+    return seen;
+  };
+  /** Follows files that are loaded later as well. `skip` names the ones this lab never asks for. */
+  const everything = (from: string, skip: (entry: string) => boolean, seen = new Set<string>()): Set<string> => {
+    if (!seen.has(from)) { seen.add(from); for (const one of outputs[from].imports) if (outputs[one.path] && (one.kind === "import-statement" || !skip(outputs[one.path].entryPoint ?? ""))) everything(one.path, skip, seen); }
+    return seen;
+  };
+  const bytes = (files: Iterable<string>) => [...files].reduce((sum, key) => sum + outputs[key].bytes, 0);
+  const sources = (files: Iterable<string>) => [...new Set([...files].flatMap((key) => Object.keys(outputs[key].inputs)))];
+  const shared = closure(entry), loaders = readFileSync(path.join(root, "lib/interactive-labs/v2/labLoaders.ts"), "utf8");
+  const ownLoaders = readFileSync(path.join(dir, "ownParts.ts"), "utf8");
+  /** The output file that a list of loaders names for one lab. */
+  const listed = (list: string, id: string) => {
+    const file = new RegExp(`"${id}": \\(\\) => import\\("\\./([\\w/]+)"\\)`).exec(list)?.[1];
+    return file && Object.keys(outputs).find((key) => new RegExp(`/${file}(/index)?\\.tsx?$`).test(outputs[key].entryPoint ?? ""));
+  };
+  // Only the registered files of the other labs are left out. Any other file that is asked for later counts, wherever it stands.
+  const registered = ids.map((id) => [listed(loaders, id), listed(ownLoaders, id)].flatMap((key) => key ? [outputs[key].entryPoint!] : []));
+  const labs = ids.map((id, i) => {
+    const own = listed(loaders, id), others = new Set(registered.flat().filter((file) => !registered[i].includes(file)));
+    const hasTools = !!getInteractiveLabDefinition(id)?.fidelity?.learningTools, seen = new Set<string>();
+    const skip = (file: string) => ONLY_FOR_3D.test(file) || (!hasTools && TOOLS.test(file)) || others.has(file);
+    if (own) { everything(entry, skip, seen); everything(own, skip, seen); }
+    return { id, own, bytes: own ? bytes(seen) : Infinity, files: sources(seen) };
+  });
+  return { shared: bytes(shared), sharedSources: sources(shared), labs, lazy: Object.keys(outputs).filter((key) => !shared.has(key)) };
+}
+const LIMIT = 300 * 1024;
+/** The shared player was 128,075 bytes on 28 December 2026. This is about 2% more, so text cannot creep back in unnoticed. */
+const SHARED_LIMIT = 131_000;
+
 describe("RX-005 A19: one lab's 2D first-load set", () => {
-  it("stays within the 300 KB FALLBACK_2D package limit (player, registry, definitions and SVG renderer; WebGL renderers lazy)", async () => {
-    const result = await build({ entryPoints: [path.join(root, "components/interactive-labs/v2/InteractiveLabPlayer.tsx")], bundle: true, splitting: true, format: "esm", outdir: path.join(root, ".a19-out"), write: false, minify: true, metafile: true, platform: "browser", jsx: "automatic", tsconfig: path.join(root, "tsconfig.json"), external: ["react", "react-dom", "next", "next/*", "three"], define: { "process.env.NODE_ENV": "\"production\"" }, logLevel: "error" });
-    const outputs = result.metafile.outputs;
-    const entry = Object.keys(outputs).find((key) => key.includes("InteractiveLabPlayer") && key.endsWith(".js"))!;
-    const firstLoad = new Set<string>();
-    const walk = (key: string) => { if (firstLoad.has(key)) return; firstLoad.add(key); for (const imported of outputs[key].imports) if (imported.kind === "import-statement" && outputs[imported.path]) walk(imported.path); };
-    walk(entry);
-    const bytes = [...firstLoad].reduce((sum, key) => sum + outputs[key].bytes, 0);
-    const lazy = Object.keys(outputs).filter((key) => !firstLoad.has(key) && key.endsWith(".js"));
-    expect(bytes).toBeLessThanOrEqual(300 * 1024);
-    // Both WebGL renderers stay out of the first-load set.
+  it("stays within the 300 KB FALLBACK_2D package limit for every lab in turn (shared player + that lab; WebGL renderers lazy)", async () => {
+    const { labs, lazy } = await labDownloads(root);
+    expect(labs.map((lab) => lab.id).sort()).toEqual(Object.keys(interactiveLabDefinitions).sort());
+    expect(labs.filter((lab) => !lab.own || lab.bytes > LIMIT)).toEqual([]);
     expect(lazy.some((key) => key.includes("ThreeScene"))).toBe(true);
     expect(lazy.some((key) => key.includes("WebGLScene"))).toBe(true);
+  }, 120_000);
+  it("carries no lab in the shared player, and keeps that player near its present size", async () => {
+    const { shared, sharedSources } = await labDownloads(root);
+    expect(sharedSources.filter((file) => /v2\/(definitions\/|registry)/.test(file))).toEqual([]);
+    expect(shared).toBeLessThanOrEqual(SHARED_LIMIT);
+  }, 120_000);
+  it("counts a file that a lab asks for later, unless only a 3D picture needs it", async () => {
+    const { labs: usual } = await labDownloads(root), { labs } = await labDownloads(root, `const later = () => import("@/lib/interactive-labs/v2/registry"); export { later }; `);
+    // The registry holds every lab, so each opening grows by far more than any single lab.
+    labs.forEach((lab, i) => expect(lab.bytes - usual[i].bytes, lab.id).toBeGreaterThan(50_000));
+  }, 120_000);
+  it("counts a helper in the labs' own folder that one lab asks for later, for that lab only", async () => {
+    const { labs: usual } = await labDownloads(root), { labs } = await labDownloads(root, "", 'export const later = () => import("./hydropowerModel"); ');
+    labs.forEach((lab, i) => lab.id === "fixture-simple-circuit" ? expect(lab.bytes - usual[i].bytes).toBeGreaterThan(1_000) : expect(Math.abs(lab.bytes - usual[i].bytes), lab.id).toBeLessThan(500));
+  }, 120_000);
+  it("counts the Control Room's own panel for its lab, and for no other", async () => {
+    const { labs, shared } = await labDownloads(root);
+    if (process.env.LAB_SIZES) writeFileSync(process.env.LAB_SIZES, JSON.stringify([shared, labs.map((lab) => [lab.id, lab.bytes])]));
+    expect(labs.find((lab) => lab.id === "mount-coffee-hydropower")!.files.some((file) => file.endsWith("controlRoom/ControlRoom.tsx"))).toBe(true);
+    expect(labs.filter((lab) => lab.files.some((file) => file.includes("/controlRoom/"))).map((lab) => lab.id)).toEqual(["mount-coffee-hydropower"]);
+  }, 120_000);
+  it("notices one lab that is put into the shared player", async () => {
+    const { shared, sharedSources } = await labDownloads(root, 'export { hydropowerDefinition } from "@/lib/interactive-labs/v2/definitions/hydropower"; ');
+    expect(sharedSources.some((file) => file.endsWith("definitions/hydropower.ts"))).toBe(true);
+    expect(shared).toBeGreaterThan(SHARED_LIMIT);
   }, 120_000);
 });

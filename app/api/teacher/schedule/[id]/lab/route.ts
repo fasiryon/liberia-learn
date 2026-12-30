@@ -79,7 +79,7 @@ export async function POST(
     });
 
     // Create a LabSession for each enrolled student
-    const created = await createLessonSessions({ labId: lab.labId, scheduledWorkId: sw.id, schoolId: user.schoolId, userIds: enrollments.map((e) => e.Student.userId) });
+    const created = await createLessonSessions({ labId: lab.labId, scheduledWorkId: sw.id, schoolId: user.schoolId, labVersion: interactive?.version, userIds: enrollments.map((e) => e.Student.userId) });
 
     // Update ScheduledWork.suggestedLabs to include/replace this lab
     const currentLabs = (sw.suggestedLabs as any[]) ?? [];

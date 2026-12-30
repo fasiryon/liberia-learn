@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { readPastWork } from "@/lib/interactive-labs/v2/pastVersions";
 import { initializeLab, restoreOwnSession } from "@/lib/interactive-labs/v2/kernel";
 import type { InteractiveLabDefinition, LabState } from "@/lib/interactive-labs/v2/types";
 import { isLockedForStudent } from "@/lib/labs/labReview";
@@ -8,8 +9,25 @@ import { isVirtualLabsEnabled } from "@/lib/serverFlags";
 import { loadStudentEnrollmentScope } from "./enrollmentReadModel";
 
 type Pupil = { id: string; schoolId?: string | null };
-/** What the lab page needs to carry on: the saved state, the revision that the next save must name, and whether the work is closed to changes. */
-export type SavedLab = Readonly<{ sessionId: string; revision: string | null; state: LabState; locked: boolean }>;
+/** What the lab page needs to carry on: the saved state, the version of the lab and the revision that the next save must name, and whether the work is closed to changes. */
+export type SavedLab = Readonly<{ sessionId: string; labVersion: string; revision: string | null; state: LabState; locked: boolean }>;
+
+/** What the pupil did in a version of the lab that has since been replaced, to read only. */
+export type EarlierWork = Readonly<{ sessionId: string; title: string; lastWorkedAt: string | null; checks: readonly { prompt: string; done: boolean }[]; teacherFeedback: string | null }>;
+
+/** The pupil's own earlier work in this lab. It stays readable after they leave the class: it is theirs, and nothing can be changed. */
+export async function loadEarlierLabWork(user: Pupil, lab: Lab): Promise<EarlierWork[]> {
+  if (!user.schoolId || !isVirtualLabsEnabled()) return [];
+  const sessions = await prisma.labSession.findMany({
+    where: { studentId: user.id, schoolId: user.schoolId, labId: lab.id },
+    select: { id: true, labId: true, studentId: true, schoolId: true, observations: true, teacherFeedback: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 10,
+  });
+  return sessions.flatMap((session) => {
+    const past = session.studentId === user.id && session.schoolId === user.schoolId ? readPastWork(session, lab.version) : null;
+    return past ? [{ sessionId: session.id, title: past.lab.title, lastWorkedAt: past.updatedAt, teacherFeedback: session.teacherFeedback ?? null,
+      checks: past.lab.checks.map((check) => ({ prompt: check.prompt, done: past.completedChecks.includes(check.id) })) }] : [];
+  });
+}
 
 type Lab = Pick<InteractiveLabDefinition<LabState>, "id" | "version">;
 /**
@@ -43,7 +61,7 @@ export async function loadSavedLab(user: Pupil, definition: InteractiveLabDefini
     const saved = session.observations === null ? null : restoreOwnSession(session, definition);
     // Work saved with another version of the lab, or that names another pupil or session, is kept as it is. It is never opened, and never written over.
     if (session.observations !== null && !saved) continue;
-    return { sessionId: session.id, revision: saved?.updatedAt ?? null, state: saved?.state ?? initializeLab(definition), locked: isLockedForStudent(session) };
+    return { sessionId: session.id, labVersion: definition.version, revision: saved?.updatedAt ?? null, state: saved?.state ?? initializeLab(definition), locked: isLockedForStudent(session) };
   }
   return null;
 }

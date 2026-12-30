@@ -43,6 +43,14 @@ describe("homework at the close of a lesson", () => {
     fetcher.mockResolvedValueOnce(reply({ ...ready, homework: { id: "hw-9", title: "Homework: Halves", dueAt: null } })); await show();
     expect(box.querySelector("a")!.getAttribute("href")).toBe("/teacher/homework/hw-9"); expect(button("Give homework")).toBeUndefined();
   });
+  it("says that a linked lab has a new version, and puts it on the lesson", async () => {
+    const outdatedLabs = [{ labId: "lab-1", title: "Control room" }];
+    fetcher.mockResolvedValueOnce(reply({ ...ready, questions: [], refusal: "This lesson has no homework questions that can be given.", outdatedLabs })); await show();
+    expect(box.textContent).toContain("The lab \"Control room\" has a new version"); expect(box.textContent).toContain("Work they did in the old version is kept.");
+    fetcher.mockResolvedValueOnce(reply({ ok: true, sessionCount: 1 })).mockResolvedValueOnce(reply({ ...ready, outdatedLabs: [] })); await press("Use the new version");
+    expect(fetcher.mock.calls[1]).toEqual(["/api/teacher/schedule/sw-1/lab", expect.objectContaining({ method: "POST", body: JSON.stringify({ labId: "lab-1" }) })]);
+    expect(button("Use the new version")).toBeUndefined(); expect(box.textContent).toContain("Shade one half.");
+  });
   it("says why a lesson cannot give homework, with no button", async () => {
     fetcher.mockResolvedValueOnce(reply({ ...ready, questions: [], refusal: "This lesson has no homework questions that can be given." })); await show();
     expect(box.textContent).toContain("This lesson has no homework questions that can be given."); expect(button("Give homework")).toBeUndefined();

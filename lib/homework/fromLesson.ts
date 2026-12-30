@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
-import { linkedLabQuestions, type LabQuestion } from "@/lib/interactive-labs/v2/writtenQuestions";
+import { linkedLabQuestions, outdatedLinkedLabs, type LabQuestion } from "@/lib/interactive-labs/v2/writtenQuestions";
 
 type Db = Pick<Prisma.TransactionClient, "scheduledWork" | "homework" | "assignment">;
 export const refuse = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -51,7 +51,7 @@ export async function readLessonHomework(db: Db, scheduledWorkId: string, school
     : !work.isDelivered ? refuse(409, "Mark the lesson as delivered first.")
     : (await db.assignment.findFirst({ where: { scheduledWorkId }, select: { id: true } })) ? refuse(409, "This lesson already has an assignment.")
     : null;
-  return { work, homework, questions, items, refusal };
+  return { work, homework, questions, items, refusal, outdatedLabs: factory ? [] : outdatedLinkedLabs(work.suggestedLabs) };
 }
 
 /** A lesson's work is a homework or an assignment, never both. Call this before an assignment is made for a scheduled lesson. */

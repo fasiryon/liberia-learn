@@ -19,11 +19,11 @@ vi.mock("@/lib/student/labEligibility", () => ({ loadAuthorizedPracticalSessions
 
 import StudentLabsPage from "@/app/student/labs/page";
 import StudentLabDetailPage from "@/app/student/labs/[labId]/page";
-import { InteractiveLabPlayer } from "@/components/interactive-labs/v2/InteractiveLabPlayer";
+import { RegistryLabPlayer } from "@/components/interactive-labs/v2/review/RegistryLabPlayer";
 import { SHOWCASE_LAB_IDS } from "@/lib/student/showcaseLabs";
 import { classifyLabExperience, findLabExperience, listLabExperiences } from "@/lib/learner-experience/labExperience";
 
-const TITLES = { "g4-solid-figures": "Solid figures", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee hydropower" } as const;
+const TITLES = { "g4-solid-figures": "Solid figures", "fixture-simple-circuit": "Simple circuit", "mount-coffee-hydropower": "Mount Coffee Control Room" } as const;
 const demoUser = { id: "seeded-user", role: "STUDENT", schoolId: "school-cha" };
 const demoAccount = { ...demoUser, email: process.env.E2E_DEMO_STUDENT_EMAIL ?? "student1@cha.edu.lr", loginId: "CHA-2026-0001" };
 const demoStudent = { id: "seeded-student", userId: demoUser.id, currentGrade: 6, user: demoAccount };
@@ -112,11 +112,17 @@ describe("B. normal learner", () => {
 
 describe("C/D. direct showcase routes", () => {
   it.each(SHOWCASE_LAB_IDS)("C. %s opens for the demo student with a Back to Labs path", async (labId) => {
-    const host = await detail(labId);
-    expect(host.textContent).not.toContain("This lab is not available.");
-    expect(host.textContent).toContain(TITLES[labId]);
-    expect(backHref(host)).toBe("/student/labs");
-  });
+    // Like a browser: the page opens, then the lab's own file arrives.
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as never;
+    const host = document.createElement("div"), root = createRoot(host), page = await StudentLabDetailPage({ params: { labId } });
+    try {
+      await act(async () => { root.render(page); });
+      await vi.waitFor(async () => { await act(async () => { await new Promise((done) => setTimeout(done, 10)); }); expect(host.textContent).toContain(TITLES[labId]); }, { timeout: 8000 });
+      expect(host.textContent).not.toContain("This lab is not available.");
+      expect(backHref(host)).toBe("/student/labs");
+    } finally { act(() => root.unmount()); }
+  }, 20_000);
 
   it.each(SHOWCASE_LAB_IDS)("D. %s stays closed for a normal student, with a way back", async (labId) => {
     asNormal();
@@ -154,9 +160,11 @@ describe("F. showcase interaction has no persistence path", () => {
       await detail(labId);
       const host = document.createElement("div");
       const root = createRoot(host);
-      await act(async () => { root.render(<InteractiveLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
-      const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring")!;
-      await act(async () => { start.click(); });
+      await act(async () => { root.render(<RegistryLabPlayer labId={labId} internalPreview override="FALLBACK_2D" />); });
+      // The Control Room opens on its plan, without a start screen.
+      const start = [...host.querySelectorAll("button")].find((button) => button.textContent === "Start exploring");
+      expect(Boolean(start)).toBe(labId !== "mount-coffee-hydropower");
+      if (start) await act(async () => { start.click(); });
       for (const button of [...host.querySelectorAll("button")].slice(0, 6)) await act(async () => { button.click(); });
       act(() => root.unmount());
       expect(fetch).not.toHaveBeenCalled();
@@ -167,7 +175,7 @@ describe("F. showcase interaction has no persistence path", () => {
   it("the player alone refuses unreleased labs: internalPreview is only set after the route authorizes", async () => {
     const host = document.createElement("div");
     const root = createRoot(host);
-    await act(async () => { root.render(<InteractiveLabPlayer labId="fixture-simple-circuit" />); });
+    await act(async () => { root.render(<RegistryLabPlayer labId="fixture-simple-circuit" />); });
     expect(host.textContent).toContain("This lab is not available.");
     act(() => root.unmount());
   });

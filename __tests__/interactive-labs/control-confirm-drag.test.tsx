@@ -17,7 +17,7 @@ vi.mock("@/lib/interactive-labs/v2/kernel", async (importOriginal) => {
 });
 
 const { initializeLab } = await import("@/lib/interactive-labs/v2/kernel");
-const { InteractiveLabPlayer } = await import("@/components/interactive-labs/v2/InteractiveLabPlayer");
+const { RegistryLabPlayer } = await import("@/components/interactive-labs/v2/review/RegistryLabPlayer");
 
 const spec = circuitDefinition.fidelity!;
 const switchControl = spec.components.find((component) => component.id === "switch-lever")!.control!;
@@ -94,7 +94,7 @@ describe("A14 confirm preview in the player", () => {
   afterEach(() => { act(() => root.unmount()); host.remove(); kernelCalls.length = 0; });
   const mount = () => {
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    act(() => root.render(<InteractiveLabPlayer labId={circuitDefinition.id} override="FALLBACK_2D" reviewPreview={{ initialState: initializeLab(circuitDefinition) }} />));
+    act(() => root.render(<RegistryLabPlayer labId={circuitDefinition.id} override="FALLBACK_2D" reviewPreview={{ initialState: initializeLab(circuitDefinition) }} />));
   };
   const chip = () => host.querySelector<HTMLButtonElement>('[data-lab-control="switch-lever"]')!;
   const strip = () => host.querySelector("[data-lab-pending-control]");

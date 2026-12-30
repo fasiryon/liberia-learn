@@ -5,11 +5,13 @@ import { deriveSimulation, explainState, isComponentRevealed, protectionStatus }
 import { formatVariable, stepVariable } from "@/lib/interactive-labs/v2/fidelity/variables";
 import { ProtectionReset } from "./ProtectionReset";
 import { guidedPrompt } from "@/lib/interactive-labs/v2/fidelity/guidance";
-import { LearningTools } from "./LearningTools";
+import type { LearningTools } from "./LearningTools";
 
-type Props = { definition: InteractiveLabDefinition<LabState>; state: LabState; activeCheck: LearningCheck | undefined; dispatch: (action: LabAction) => void; onStartRail?: (railId: string) => void };
+type Props = { definition: InteractiveLabDefinition<LabState>; state: LabState; activeCheck: LearningCheck | undefined; dispatch: (action: LabAction) => void; onStartRail?: (railId: string) => void; /** The work tools of a lab that has them. They travel with that lab, not with every lab. */ tools?: typeof LearningTools };
 
-const chip = (active: boolean) => `min-h-11 rounded-full px-3 py-1.5 text-xs font-semibold transition ${active ? "bg-cyan-300 text-slate-950" : "bg-white/10 text-slate-200 hover:bg-white/15"}`;
+/** The buttons grow with the text only a little, so that a narrow panel never has to move sideways. At the usual size they are 44 px. */
+const STEP = "grid h-[min(2.75rem,48px)] w-[min(2.75rem,48px)] shrink-0 place-items-center rounded-lg bg-white/10 text-white";
+const chip = (active: boolean) => `min-h-11 max-w-full rounded-full px-3 py-1.5 text-xs font-semibold transition ${active ? "bg-cyan-300 text-slate-950" : "bg-white/10 text-slate-200 hover:bg-white/15"}`;
 const MODES: Exclude<LabMode, "COMPLETE">[] = ["GUIDED", "EXPLORE", "CHALLENGE", "ASSESSMENT"];
 
 /**
@@ -24,7 +26,7 @@ export function labTaskPrompt(definition: InteractiveLabDefinition<LabState>, st
   return (guided && spec && fidelity ? guidedPrompt(spec, fidelity) : undefined) ?? (state.mode === "CHALLENGE" && spec ? spec.authoring.challenge : activeCheck?.prompt ?? "You completed every check!");
 }
 
-export function LabControlPanel({ definition, state, activeCheck, dispatch, onStartRail }: Props) {
+export function LabControlPanel({ definition, state, activeCheck, dispatch, onStartRail, tools: Tools }: Props) {
   const spec = definition.fidelity, fidelity = state.fidelity;
   const [heldFace, setHeldFace] = useState<string | null>(null);
   const independent = !!spec?.independentAssessment && (state.mode === "ASSESSMENT" || state.mode === "COMPLETE");
@@ -43,7 +45,7 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
   const hint = !independent && state.lastFeedback === "incorrect" ? trippedHint ?? (activeCheck?.hints.length ? activeCheck.hints[Math.min(activeCheck.hints.length - 1, Math.max(0, state.retries - 1))] : null) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [overflow-wrap:break-word]">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Lab mode">
         {modes.map((mode) => <button key={mode} type="button" disabled={independent && mode !== state.mode} aria-pressed={state.mode === mode} onClick={() => dispatch({ type: "mode", mode })} className={`${chip(state.mode === mode)} disabled:opacity-40`}>{mode[0] + mode.slice(1).toLowerCase()}</button>)}
       </div>
@@ -62,14 +64,14 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
         <section aria-label="Guided path" className="rounded-2xl border border-cyan-300/20 bg-cyan-300/5 p-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">Step {guidedIndex + 1} of {spec.guidedPath.length}</p>
           <p className="mt-1 text-sm text-slate-100">{taskPrompt}</p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={guidedIndex === 0} onClick={() => dispatch({ type: "guided-step", index: guidedIndex - 1 })} className={`${chip(false)} disabled:opacity-40`}>Back</button>
             <button type="button" disabled={guidedIndex >= spec.guidedPath.length - 1} onClick={() => dispatch({ type: "guided-step", index: guidedIndex + 1 })} className={`${chip(true)} disabled:opacity-40`}>Next step</button>
           </div>
         </section>
       )}
 
-      {spec?.learningTools && <LearningTools spec={spec} state={state} dispatch={dispatch} />}
+      {spec?.learningTools && Tools && <Tools spec={spec} state={state} dispatch={dispatch} />}
       <section aria-label="Your task">
         <p className="text-sm text-slate-400">{state.mode === "GUIDED" ? `Guided step ${guidedIndex + 1}` : state.mode === "CHALLENGE" ? "Challenge objective" : "Your next task"}</p>
         <h2 className="mt-1 text-lg font-bold text-white">{taskPrompt}</h2>
@@ -144,9 +146,9 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
                   <div key={variable.id}>
                     <label htmlFor={`var-${variable.id}`} className="flex justify-between text-xs text-slate-300"><span>{variable.label}</span><span className="font-mono text-cyan-200">{formatVariable(variable, value)}</span></label>
                     <div className="mt-1 flex items-center gap-2">
-                      <button type="button" aria-label={`Decrease ${variable.label}`} onClick={() => dispatch({ type: "set-variable", variableId: variable.id, value: stepVariable(variable, value, -1) })} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-white/10 text-white">−</button>
-                      <input id={`var-${variable.id}`} type="range" min={variable.min} max={variable.max} step={variable.step} value={value} onChange={(event) => dispatch({ type: "set-variable", variableId: variable.id, value: Number(event.target.value) })} className="h-11 w-full accent-cyan-300" />
-                      <button type="button" aria-label={`Increase ${variable.label}`} onClick={() => dispatch({ type: "set-variable", variableId: variable.id, value: stepVariable(variable, value, 1) })} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-white/10 text-white">+</button>
+                      <button type="button" aria-label={`Decrease ${variable.label}`} onClick={() => dispatch({ type: "set-variable", variableId: variable.id, value: stepVariable(variable, value, -1) })} className={STEP}>−</button>
+                      <input id={`var-${variable.id}`} type="range" min={variable.min} max={variable.max} step={variable.step} value={value} onChange={(event) => dispatch({ type: "set-variable", variableId: variable.id, value: Number(event.target.value) })} className="h-11 w-full min-w-0 accent-cyan-300" />
+                      <button type="button" aria-label={`Increase ${variable.label}`} onClick={() => dispatch({ type: "set-variable", variableId: variable.id, value: stepVariable(variable, value, 1) })} className={STEP}>+</button>
                     </div>
                   </div>
                 );
@@ -164,7 +166,7 @@ export function LabControlPanel({ definition, state, activeCheck, dispatch, onSt
                   <label htmlFor={`explode-${view.assemblyId}`} className="flex justify-between text-xs text-slate-300"><span>Explode: {label}</span><span className="font-mono">{Math.round(factor * 100)}%</span></label>
                   <div className="mt-1 flex items-center gap-2">
                     <button type="button" onClick={() => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: factor > 0 ? 0 : 1 })} className={chip(factor > 0)}>{factor > 0 ? "Close" : "Explode"}</button>
-                  <input id={`explode-${view.assemblyId}`} type="range" min={0} max={1} step={0.05} value={factor} onChange={(event) => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: Number(event.target.value) })} className="h-11 w-full accent-cyan-300" />
+                  <input id={`explode-${view.assemblyId}`} type="range" min={0} max={1} step={0.05} value={factor} onChange={(event) => dispatch({ type: "set-explode", assemblyId: view.assemblyId, factor: Number(event.target.value) })} className="h-11 w-full min-w-0 accent-cyan-300" />
                   </div>
                 </div>
               );

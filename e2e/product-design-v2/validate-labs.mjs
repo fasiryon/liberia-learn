@@ -9,7 +9,9 @@ const out = "artifacts/demo-student-labs-ui";
 await fs.mkdir(out, { recursive: true });
 const base = "http://127.0.0.1:3191";
 const WIDTHS = [320, 360, 390, 768, 1280, 1440];
-const LABS = [["g4-solid-figures", "Solid figures"], ["fixture-simple-circuit", "Simple circuit"], ["mount-coffee-hydropower", "Mount Coffee hydropower"]];
+const LABS = [["g4-solid-figures", "Solid figures"], ["fixture-simple-circuit", "Simple circuit"], ["mount-coffee-hydropower", "Mount Coffee Control Room"]];
+/** The Control Room opens on its plan, without a start screen. */
+const STARTS = (labId) => labId !== "mount-coffee-hydropower";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ reducedMotion: "reduce" });
 await context.route("**/api/**", (route) => route.fulfill({ json: {} }));
@@ -56,7 +58,7 @@ for (const width of [320, 390, 768, 1440]) for (const [labId, title] of LABS) {
   await page.getByRole("heading", { name: title }).waitFor();
   assert.equal(await page.getByText("This lab is not available.").count(), 0, `${labId}/${width} denied`);
   assert.equal(await overflow(), false, `${labId}/${width} intro overflows`);
-  await page.getByRole("button", { name: "Start exploring" }).click();
+  if (STARTS(labId)) await page.getByRole("button", { name: "Start exploring" }).click();
   await page.getByRole("button", { name: "Start exploring" }).waitFor({ state: "detached" });
   // Phone portrait keeps controls in a bottom sheet; every layout must still offer working visible controls.
   await page.locator("main button:visible").nth(1).waitFor();
