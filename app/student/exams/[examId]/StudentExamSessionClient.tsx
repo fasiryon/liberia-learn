@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/student/StudentPages.css";
 
 type Question = {
   id: string;
@@ -30,6 +32,8 @@ type SubmitPayload = {
 };
 
 export type PersistedExamSession = {
+  /** The server's attempt these answers belong to. Another pupil, or a second try, has another one. */
+  attemptId: string | null;
   answers: number[];
   currentIndex: number;
   startedAt: string | null;
@@ -39,6 +43,7 @@ export function parsePersistedExamSession(raw: string): PersistedExamSession | n
   try {
     const parsed = JSON.parse(raw) as Partial<PersistedExamSession>;
     return {
+      attemptId: typeof parsed.attemptId === "string" ? parsed.attemptId : null,
       answers: Array.isArray(parsed.answers)
         ? parsed.answers.filter((value): value is number => typeof value === "number")
         : [],
@@ -98,17 +103,11 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
     const saved = window.sessionStorage.getItem(sessionKey);
     if (!saved) return;
 
+    // Nothing is shown yet: only the server knows whose attempt this is.
     const restored = parsePersistedExamSession(saved);
-    if (restored) {
-      restoredSessionRef.current = restored;
-      setAnswers(restored.answers);
-      setCurrentIndex(restored.currentIndex);
-      setStartedAt(restored.startedAt);
-      appendLog("session_restored");
-    } else {
-      clearExamSession(window.sessionStorage, sessionKey);
-    }
-  }, [appendLog, sessionKey]);
+    if (restored) restoredSessionRef.current = restored;
+    else clearExamSession(window.sessionStorage, sessionKey);
+  }, [sessionKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,17 +115,21 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
     fetch(`/api/student/exams/${examId}/start`, { method: "POST" })
       .then(async (res) => {
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Failed to start exam");
+        if (!res.ok) throw new Error(data.error ?? "This exam could not be opened.");
         if (cancelled) return;
 
-        const restored = restoredSessionRef.current;
+        // A tablet is shared. Saved answers come back only for the attempt they were given in.
+        const saved = restoredSessionRef.current;
+        const restored = saved?.attemptId && saved.attemptId === data.attemptId ? saved : null;
+        restoredSessionRef.current = null;
+        if (restored) appendLog("session_restored");
+        else if (typeof window !== "undefined") clearExamSession(window.sessionStorage, sessionKey);
         const restoredAnswers =
-          restored?.answers?.length === data.questions.length ? restored.answers : null;
-        const restoredIndex =
-          restoredAnswers && typeof restored.currentIndex === "number"
-            ? Math.min(restored.currentIndex, Math.max(data.questions.length - 1, 0))
-            : 0;
-        const resolvedStartedAt = restored?.startedAt ?? data.startedAt ?? new Date().toISOString();
+          restored?.answers.length === data.questions.length ? restored.answers : null;
+        const restoredIndex = restoredAnswers && restored
+          ? Math.min(restored.currentIndex, Math.max(data.questions.length - 1, 0))
+          : 0;
+        const resolvedStartedAt = data.startedAt ?? restored?.startedAt ?? new Date().toISOString();
         const elapsedSeconds = Math.max(
           0,
           Math.floor((Date.now() - new Date(resolvedStartedAt).getTime()) / 1000)
@@ -151,16 +154,17 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
     return () => {
       cancelled = true;
     };
-  }, [appendLog, examId]);
+  }, [appendLog, examId, sessionKey]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !startedAt || result) return;
+    if (typeof window === "undefined" || !startedAt || !session || result) return;
     persistExamSession(window.sessionStorage, sessionKey, {
+      attemptId: session.attemptId,
       answers,
       currentIndex,
       startedAt,
     });
-  }, [answers, currentIndex, startedAt, result, sessionKey]);
+  }, [answers, currentIndex, startedAt, session, result, sessionKey]);
 
   const clearPersistedSession = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -186,40 +190,43 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
           submissionLog: submissionLogRef.current,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Failed to submit exam");
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        // The server already has this exam: an earlier send arrived and only its reply was lost.
+        clearPersistedSession();
+        setSession(null);
+        setError("This exam is already handed in. Your teacher can show you the result.");
+        return;
+      }
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The exam could not be sent.");
       setResult(data);
       clearPersistedSession();
-    } catch (err: any) {
-      console.error("[STUDENT_EXAM_SUBMIT] Failed", err);
-      setError(err.message ?? "Failed to submit exam");
+    } catch (err) {
+      // A lost connection is a TypeError with the browser's own words.
+      setError(err instanceof Error && !(err instanceof TypeError) ? err.message : "There is no connection, so your exam is not sent yet.");
     } finally {
       setSubmitting(false);
     }
   }, [answers, clearPersistedSession, examId, result, session, submitting]);
 
+  // When the time is over the answers are sent once. If that fails they stay on the device, and are sent again
+  // when the connection is back or when the pupil presses the button. Never in a loop.
+  const timeUp = Boolean(session) && remainingSeconds <= 0;
+  const submitRef = useRef(submitExam);
+  submitRef.current = submitExam;
   useEffect(() => {
-    if (!session || result) return;
-    if (remainingSeconds <= 0) {
-      clearPersistedSession();
-      void submitExam();
-      return;
-    }
+    if (!timeUp || result) return;
+    const send = () => void submitRef.current();
+    send();
+    window.addEventListener("online", send);
+    return () => window.removeEventListener("online", send);
+  }, [timeUp, result]);
 
-    const timer = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          clearPersistedSession();
-          void submitExam();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
+  useEffect(() => {
+    if (!session || result || timeUp) return;
+    const timer = window.setInterval(() => setRemainingSeconds((prev) => Math.max(0, prev - 1)), 1000);
     return () => window.clearInterval(timer);
-  }, [clearPersistedSession, remainingSeconds, result, session, submitExam]);
+  }, [result, session, timeUp]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -234,211 +241,67 @@ export default function StudentExamSessionClient({ examId }: { examId: string })
   }, [appendLog]);
 
   const question = session?.questions[currentIndex] ?? null;
-  const progress = session ? ((currentIndex + 1) / session.questions.length) * 100 : 0;
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
-  const scorePct = result ? Math.round(result.score * 100) : null;
-  const canSubmit = useMemo(() => answers.every((answer) => answer >= 0), [answers]);
+  const total = session?.questions.length ?? 0;
+  const open = session ? session.questions.flatMap((_question, index) => (answers[index] >= 0 ? [] : [index + 1])) : [];
   const selectedAnswer = question ? answers[currentIndex] : -1;
 
-  if (loading) {
-    return (
-      <main className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-        <div className="ll-shell max-w-4xl rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-          Starting exam...
-        </div>
-      </main>
-    );
-  }
-
-  if (error && !session && !result) {
-    return (
-      <main className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-        <div className="ll-shell max-w-4xl rounded-xl border border-red-500/20 bg-red-500/10 p-6">
-          {error}
-        </div>
-      </main>
-    );
-  }
-
-  if (result) {
-    return (
-      <main className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-        <div className="ll-shell max-w-3xl rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-8 space-y-4">
-          <h1 className="text-3xl font-semibold">{result.passed ? "Exam Passed" : "Exam Submitted"}</h1>
-          <p className="text-lg text-[var(--ll-text)]">Score: {scorePct}%</p>
-          <p className={`text-sm ${result.passed ? "text-[var(--ll-yellow)]" : "text-[var(--ll-yellow)]"}`}>
-            {result.passed
-              ? "You earned a certification."
-              : "You did not reach the passing score this time."}
-          </p>
-          <p className="text-sm text-[var(--ll-text)]">
-            {result.resultsPublished
-              ? "This result has been released to your official record."
-              : "Your submission is recorded. Official transcript release follows school review."}
-          </p>
-          <p className="text-xs text-[var(--ll-text-faint)]">
-            Session duration: {result.durationSeconds ?? 0}s · Tab switches recorded: {result.tabSwitchCount ?? 0}
-          </p>
-          {result.certCode ? (
-            <div className="rounded-xl border border-emerald-400/30 bg-[var(--ll-yellow)]/10 p-4 text-sm text-[var(--ll-text)]">
-              Certificate code: <span className="font-semibold text-[var(--ll-yellow)]">{result.certCode}</span>
-            </div>
-          ) : null}
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/student/exams"
-              className="inline-flex min-h-11 min-w-11 items-center rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-text)]"
-            >
-              Back to Exams
-            </Link>
-            <Link
-              href="/student/certifications"
-              className="inline-flex min-h-11 min-w-11 items-center rounded-xl bg-[var(--ll-yellow)] px-4 py-2 text-sm font-semibold text-[var(--ll-bg)]"
-            >
-              View Certifications
-            </Link>
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (loading) return <main className="home"><p role="status">Opening your exam…</p></main>;
+  if (!session && !result) return (
+    <main className="home" aria-labelledby="exam-heading">
+      <header className="home-top"><h1 id="exam-heading">Exam</h1><InteractiveButton href="/student/exams">Back to Exams</InteractiveButton></header>
+      <div className="home-panel" role="alert"><p>{error ?? "This exam could not be opened."}</p></div>
+    </main>
+  );
+  if (result) return (
+    <main className="home" aria-labelledby="exam-heading">
+      <div className="max-w-4xl space-y-5">
+        <header className="home-top"><h1 id="exam-heading">{result.passed ? "You passed" : "Your exam is handed in"}</h1></header>
+        <section className="home-panel" aria-label="Your result">
+          <p className="home-count"><b>{Math.round(result.score * 100)}%</b></p>
+          <p>{result.passed ? "You earned a certificate." : "This is below the pass mark. Ask your teacher what to practise next."}</p>
+          <p>{result.resultsPublished ? "This result is on your official record." : "Your school checks results before they go on your official record."}</p>
+          {result.certCode && <p>Certificate code: <b>{result.certCode}</b></p>}
+          <small>Time taken: {Math.round((result.durationSeconds ?? 0) / 60)} minutes. Times you left this page: {result.tabSwitchCount ?? 0}.</small>
+          <div className="pages-links"><InteractiveButton href="/student/exams">Back to Exams</InteractiveButton>{result.certCode && <InteractiveButton primary href="/student/certifications">See my certificates</InteractiveButton>}</div>
+        </section>
+      </div>
+    </main>
+  );
 
   return (
-    <main className="ll-page min-h-screen px-4 py-8 text-[var(--ll-text)]">
-      <div className="ll-shell max-w-4xl space-y-6">
-        <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-[var(--ll-yellow)]">Exam Session</p>
-              <h1 className="mt-2 text-2xl font-semibold text-[var(--ll-text)]">{session?.title}</h1>
-            </div>
-            <div className="rounded-xl border border-amber-400/30 bg-[var(--ll-yellow-soft)] px-4 py-2 text-sm text-[var(--ll-yellow)]">
-              <p className="text-xs uppercase tracking-[0.2em] text-[var(--ll-yellow)]">Time left</p>
-              <p className="mt-1 text-lg font-semibold">{minutes}:{seconds.toString().padStart(2, "0")}</p>
-            </div>
+    <main className="home" aria-labelledby="exam-heading">
+      <div className="max-w-4xl space-y-5">
+        <header className="home-top">
+          <div><h1 id="exam-heading">{session?.title}</h1><p>Formal exam. Leaving this page is written down for your school.</p></div>
+          <p className="home-panel" role="timer" aria-label="Time left"><b>{minutes}:{seconds.toString().padStart(2, "0")} left</b></p>
+        </header>
+        {error && <div className="home-panel" role="alert"><p>{error}</p><p>Your answers are still on this device.</p></div>}
+        {timeUp ? <section className="home-panel" aria-labelledby="exam-over"><h2 id="exam-over">The time is over</h2>
+          <p role="status">{submitting ? "Sending your answers…" : "Your answers are not sent yet. Keep this page open."}</p>
+          {!submitting && <InteractiveButton primary onClick={() => void submitExam()}>Send my answers</InteractiveButton>}</section>
+        : confirmingSubmit ? <section className="home-panel" aria-labelledby="exam-confirm"><h2 id="exam-confirm" tabIndex={-1} ref={(node) => node?.focus()}>Hand in your exam?</h2>
+          <p>You cannot change your answers after this.</p>
+          <div className="pages-links"><InteractiveButton onClick={() => setConfirmingSubmit(false)}>Look again</InteractiveButton>
+            <InteractiveButton primary onClick={() => { appendLog("submit_confirmed"); setConfirmingSubmit(false); void submitExam(); }}>Yes, hand in</InteractiveButton></div></section>
+        : question && <section className="home-panel" aria-label={`Question ${currentIndex + 1} of ${total}`}>
+          <p><b>Question {currentIndex + 1} of {total}</b></p>
+          <progress className="exam-progress" value={total - open.length} max={Math.max(1, total)} aria-label="Questions answered" />
+          <fieldset className="exam-options" disabled={submitting}>
+            <legend className="whitespace-pre-wrap">{question.prompt}</legend>
+            {question.options.map((option, optionIndex) => <label key={optionIndex}>
+              <input type="radio" name={`exam-${question.id}`} checked={selectedAnswer === optionIndex} onChange={() => setAnswers((prev) => prev.map((answer, place) => (place === currentIndex ? optionIndex : answer)))} />
+              <span>{option}</span></label>)}
+          </fieldset>
+          <div className="pages-links">
+            <InteractiveButton onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))} disabled={currentIndex === 0}>Previous</InteractiveButton>
+            {currentIndex < total - 1 && <InteractiveButton primary={open.length > 0} onClick={() => setCurrentIndex((prev) => Math.min(total - 1, prev + 1))}>Next</InteractiveButton>}
+            {open.length === 0 && <InteractiveButton primary disabled={submitting} onClick={() => setConfirmingSubmit(true)}>{submitting ? "Sending…" : "Hand in exam"}</InteractiveButton>}
           </div>
-          <div className="mt-4 h-2 rounded-full bg-[var(--ll-surface-muted)]">
-            <div className="h-2 rounded-full bg-[var(--ll-yellow-soft)]" style={{ width: `${progress}%` }} />
-          </div>
-          <p className="mt-3 text-sm text-[var(--ll-text)]">
-            Question {currentIndex + 1} of {session?.questions.length}
-          </p>
-          <p className="mt-2 text-xs text-[var(--ll-text-faint)]">
-            Integrity note: tab switching and anomalous session timing are recorded for review.
-          </p>
-        </div>
-
-        {error ? (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-100">
-            {error}
-          </div>
-        ) : null}
-
-        {question ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 space-y-4">
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/55 p-4">
-              <p className="text-lg font-medium leading-8 text-[var(--ll-text)]">{question.prompt}</p>
-            </div>
-            <div className="space-y-3">
-              {question.options.map((option, optionIndex) => (
-                <button
-                  key={optionIndex}
-                  type="button"
-                  onClick={() => {
-                    setAnswers((prev) => {
-                      const next = [...prev];
-                      next[currentIndex] = optionIndex;
-                      return next;
-                    });
-                  }}
-                  className={`w-full rounded-xl border px-4 py-4 text-left text-base leading-7 ${
-                    selectedAnswer === optionIndex
-                      ? "border-emerald-300 bg-[var(--ll-yellow)]/15 text-[var(--ll-yellow)] ring-2 ring-emerald-300/60"
-                      : "border-[var(--ll-border)] bg-white/5 text-[var(--ll-text)]"
-                  }`}
-                  style={{ minHeight: "52px" }}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span>{option}</span>
-                    {selectedAnswer === optionIndex ? (
-                      <span className="rounded-full bg-[var(--ll-yellow-soft)] px-2 py-1 text-xs font-semibold text-[var(--ll-text-faint)]">
-                        Selected
-                      </span>
-                    ) : null}
-                  </div>
-                </button>
-              ))}
-            </div>
-            <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/55 px-4 py-3 text-sm text-[var(--ll-text)]">
-              {selectedAnswer >= 0 ? "Answer selected. Review once more, then continue." : "Choose one answer before moving on."}
-            </div>
-            <div className="flex flex-wrap justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
-                disabled={currentIndex === 0}
-                className="ll-touch-target rounded-xl border border-[var(--ll-border)] px-4 py-2 text-sm text-[var(--ll-text)] disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <div className="flex gap-3">
-                {currentIndex < (session?.questions.length ?? 0) - 1 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrentIndex((prev) =>
-                        Math.min((session?.questions.length ?? 1) - 1, prev + 1)
-                      )
-                    }
-                    className="ll-touch-target rounded-xl bg-[var(--ll-silver-soft)] px-4 py-2 text-sm font-semibold text-[var(--ll-text-faint)]"
-                  >
-                    Next
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={!canSubmit || submitting}
-                  onClick={() => setConfirmingSubmit(true)}
-                  className="ll-touch-target rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)] disabled:opacity-50"
-                >
-                  {submitting ? "Submitting..." : "Submit Exam"}
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
+          {open.length > 0 && <small>Still to answer: {open.join(", ")}</small>}
+        </section>}
       </div>
-      {confirmingSubmit ? (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-[var(--ll-bg)]/80 px-4 py-6 sm:items-center">
-          <div className="w-full max-w-md rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] p-6 shadow-none">
-            <h2 className="text-xl font-semibold text-[var(--ll-text)]">Submit exam?</h2>
-            <p className="mt-3 text-sm leading-7 text-[var(--ll-text)]">
-              You are about to submit your answers for grading. Check that every question is complete before you continue.
-            </p>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setConfirmingSubmit(false)}
-                className="ll-touch-target rounded-xl border border-[var(--ll-border)] px-4 py-3 text-sm text-[var(--ll-text)]"
-              >
-                Review answers
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  appendLog("submit_confirmed");
-                  setConfirmingSubmit(false);
-                  void submitExam();
-                }}
-                className="ll-touch-target rounded-xl bg-[var(--ll-yellow)] px-5 py-3 text-sm font-semibold text-[var(--ll-bg)]"
-              >
-                Confirm submit
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </main>
   );
 }

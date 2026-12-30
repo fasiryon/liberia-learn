@@ -70,7 +70,13 @@ describe("A. authorized demo student", () => {
   it.each(["for-you", "assigned", "continue", "library", "completed"])("the %s tab never repeats a showcase lab", async (tab) => {
     const host = await hub(tab);
     expect(host.querySelectorAll(`${SHOWCASE} article`)).toHaveLength(3);
-    expect(labHrefs(host.querySelector(LIBRARY))).toEqual([]);
+    const library = host.querySelector(LIBRARY); expect(library ? labHrefs(library) : []).toEqual([]);
+  });
+
+  it("does not say that there are no labs beside three labs", async () => {
+    const host = await hub();
+    expect(host.querySelector(LIBRARY)).toBeNull(); expect(host.querySelector('nav[aria-label="Lab sections"]')).toBeNull();
+    expect(host.textContent).not.toContain("No released labs");
   });
 
   it("never claims release, assignment, approval or lesson linkage", async () => {
@@ -83,11 +89,11 @@ describe("A. authorized demo student", () => {
 describe("B. normal learner", () => {
   beforeEach(asNormal);
 
-  it("has no showcase section and the production tabs are unchanged", async () => {
+  it("has no showcase section, and says once that there are no labs", async () => {
     const host = await hub();
     expect(host.querySelector(SHOWCASE)).toBeNull();
     expect(labHrefs(host)).toEqual([]);
-    expect([...host.querySelectorAll('nav[aria-label="Lab sections"] a')].map((a) => a.textContent)).toEqual(["For You0", "Assigned0", "Continue0", "Library0", "Completed0"]);
+    expect(host.querySelector('nav[aria-label="Lab sections"]')).toBeNull(); // five tabs that all count zero say nothing
     expect(host.textContent).toContain("No released labs are available for your classes yet.");
   });
 

@@ -2,6 +2,7 @@ import { legacyAssignmentScoreAuthority } from "@/lib/academic-records/v2/gradeC
 import { isAssignmentVisibleToStudent, listAssignmentTargeting } from "@/lib/assignments/targeting";
 import { extractCurriculumTitle } from "@/lib/curriculum/title";
 import { prisma } from "@/lib/db";
+import { presentClasses } from "@/lib/guardian/childClasses";
 import { addDays, attendanceDays, dayOf, type AttendanceDay } from "@/lib/guardian/childAttendance";
 import type { Child } from "@/lib/guardian/parentVisitor";
 import { listStudentHomework } from "@/lib/homework/classWork";
@@ -17,13 +18,16 @@ export type Schoolwork = { toDo: WorkToDo[]; marked: MarkedWork[]; waiting: numb
 /** The teacher's own words. A mark approved in bulk carries the software's words, which are not shown as the teacher's. */
 const ownWords = (feedback: string | null, drafted: string | null) => { const words = feedback?.trim(); return words && words !== drafted?.trim() ? words : null; };
 
+/** The classes the child sees. A parent never sees more than the child. */
+const ownClasses = (child: Child) => presentClasses(child.schoolId, child.grade);
+
 /** One list of homework and assignments, as the child has them. Only a mark a teacher gave or approved is a mark. */
 export async function childSchoolwork(child: Child, now = new Date()): Promise<Schoolwork | null> {
   if (!child.schoolId) return null;
   const [homework, assignments] = await Promise.all([
-    listStudentHomework({ id: child.id, schoolId: child.schoolId }),
+    listStudentHomework({ id: child.id, schoolId: child.schoolId, currentGrade: child.grade }),
     prisma.assignment.findMany({
-      where: { Class: { schoolId: child.schoolId, enrollments: { some: { studentId: child.id } } } },
+      where: { Class: { ...ownClasses(child), enrollments: { some: { studentId: child.id } } } },
       select: {
         id: true, title: true, dueAt: true, points: true, Class: { select: { subject: true } },
         submissions: { where: { studentId: child.id }, take: 1, select: { score: true, feedback: true, aiFeedback: true, turnedInAt: true, gradedAt: true, gradedBy: true, teacherApproved: true, autoReleasedAt: true, aiGrade: true } },
@@ -58,7 +62,7 @@ export async function childSchoolwork(child: Child, now = new Date()): Promise<S
 /** Each subject the child takes. It says nothing until there is an assessed result. */
 export async function childSubjects(child: Child): Promise<SubjectState[]> {
   const [classes, results] = await Promise.all([
-    prisma.enrollment.findMany({ where: { studentId: child.id }, select: { Class: { select: { subject: true } } } }),
+    prisma.enrollment.findMany({ where: { studentId: child.id, Class: ownClasses(child) }, select: { Class: { select: { subject: true } } } }),
     prisma.studentMasteryProfile.findMany({ where: { studentId: child.id, lastAssessedAt: { not: null } }, select: { subject: true, proficiencyState: true, masteryState: true } }),
   ]);
   return [...new Set(classes.map((row) => String(row.Class.subject)))].sort().map((subject) => {
@@ -83,7 +87,7 @@ export async function lessonsFinishedOn(child: Child, date: string): Promise<Arr
 
 export type ChildTeacher = { id: string; name: string; classIds: string[]; subjects: string[] };
 export async function childTeachers(child: Child): Promise<ChildTeacher[]> {
-  const rows = await prisma.enrollment.findMany({ where: { studentId: child.id }, select: { Class: { select: { id: true, subject: true, teacherId: true, Teacher: { select: { name: true } } } } } });
+  const rows = await prisma.enrollment.findMany({ where: { studentId: child.id, Class: { ...ownClasses(child), Teacher: { schoolId: child.schoolId ?? "" } } }, select: { Class: { select: { id: true, subject: true, teacherId: true, Teacher: { select: { name: true } } } } } });
   const teachers = new Map<string, ChildTeacher>();
   for (const { Class: row } of rows) {
     if (!row.teacherId) continue;

@@ -1,6 +1,7 @@
 // route-policy: auth=session; scope=tenant; authority=class-membership; rationale=posts are created only by class members or staff of the class school and replies must stay inside the same thread
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { studentClassSeat } from "@/lib/student/classSeat";
 import { requireRole } from "@/lib/auth";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { logAudit } from "@/lib/audit";
@@ -26,10 +27,7 @@ export async function POST(req: NextRequest) {
 
   // Scope check
   if (user.role === "STUDENT") {
-    const enrollment = await prisma.enrollment.findFirst({
-      where: { classId: thread.classId, Student: { userId: user.id } },
-    });
-    if (!enrollment) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await studentClassSeat(user, thread.classId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // Rate limit: 10 posts per day per class
     const rl = await checkRateLimit(`${user.id}:${thread.classId}`, {

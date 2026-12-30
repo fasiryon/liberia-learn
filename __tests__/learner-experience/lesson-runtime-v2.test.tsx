@@ -172,7 +172,7 @@ describe("Lesson Player V2 on a student route", () => {
     expect(player().getAttribute("data-availability")).toBe("CURRENT");
     expect(sceneId()).toBe("intro");
     expect(player().getAttribute("data-objective-ids")).toBe("fixture-obj-levers");
-    expect(host.textContent).toContain("Scene 1 of 12");
+    expect(host.textContent).toContain("Step 1 of 12");
     expect(host.querySelector("#lesson-goals")?.textContent).toBe("In this lesson you will");
     expect(host.textContent).toContain("Name the fulcrum, load and effort of a lever.");
     expect(host.textContent).not.toContain("Internal prototype");
@@ -214,7 +214,7 @@ describe("Lesson Player V2 on a student route", () => {
     at(lesson, "review");
     await play(lesson);
     expect(sceneId()).toBe("review");
-    expect(host.textContent).toContain("Scene 11 of 12");
+    expect(host.textContent).toContain("Step 11 of 12");
     act(() => root?.unmount()); root = null;
     at(lesson, "review", { experienceVersion: "0.9.0" });
     await play(lesson);

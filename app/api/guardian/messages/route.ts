@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=record; authority=guardian-link-or-present-class-teacher; rationale=Reads and writes messages between a linked guardian and a teacher whom the child has now.
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/auth";
@@ -6,6 +7,7 @@ import { isGuardianDashboardEnabled } from "@/lib/serverFlags";
 import { logAudit } from "@/lib/audit";
 import { sendPushToUser } from "@/lib/push/sendPush";
 import { getTeacherAlertPref } from "@/lib/alert-prefs";
+import { presentClasses } from "@/lib/guardian/childClasses";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +152,7 @@ export async function POST(req: NextRequest) {
 
       const guardianLink = await prisma.studentGuardian.findFirst({
         where: { guardianId: user.id, studentId },
+        select: { student: { select: { currentGrade: true, user: { select: { schoolId: true } } } } },
       });
       if (!guardianLink) {
         return NextResponse.json(
@@ -158,10 +161,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const childSchoolId = guardianLink.student.user.schoolId ?? "";
       const enrollment = await prisma.enrollment.findFirst({
         where: {
           studentId,
-          Class: { teacherId },
+          // The same teachers that the parent's own list shows.
+          Class: { ...presentClasses(childSchoolId, guardianLink.student.currentGrade), teacherId, Teacher: { schoolId: childSchoolId } },
         },
         include: { Class: { select: { schoolId: true } } },
       });
@@ -183,7 +188,9 @@ export async function POST(req: NextRequest) {
       const enrollment = await prisma.enrollment.findFirst({
         where: {
           studentId,
-          Class: { teacherId: user.id },
+          // Only while the pupil and the teacher are both at the school of the class.
+          Student: { user: { schoolId: user.schoolId ?? "" } },
+          Class: { teacherId: user.id, schoolId: user.schoolId ?? "" },
         },
         include: { Class: { select: { schoolId: true } } },
       });

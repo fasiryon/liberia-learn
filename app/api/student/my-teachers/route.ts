@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoGradeClasses } from "@/lib/demo/gradeRule";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +15,12 @@ export async function GET() {
 
     const studentRecord = await prisma.student.findFirst({
       where: { userId: user.id },
-      select: { id: true },
+      select: { id: true, currentGrade: true },
     });
     if (!studentRecord || !user.schoolId) return NextResponse.json([]);
 
     const enrollments = await prisma.enrollment.findMany({
-      where: { studentId: studentRecord.id, Class: { schoolId: user.schoolId } },
+      where: { studentId: studentRecord.id, Class: { ...demoGradeClasses(user.schoolId, studentRecord.currentGrade), schoolId: user.schoolId } },
       include: {
         Class: {
           select: {

@@ -21,9 +21,7 @@
 .pdv2-shell[data-mode] .home-next .pdv2-action:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .home-art { min-height: 180px; height: 100%; } .home-art svg { width: 100%; height: 100%; max-height: 340px; display: block; }
 
-.home-week { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
-.home-week li { border-radius: 14px; padding: 7px 0; text-align: center; font-size: 14px; line-height: 1.25; } .home-week b { display: block; font-size: 18px; }
-.home-week li[aria-current=date] { background: var(--st-school); color: var(--st-on); font-weight: 600; box-shadow: inset 0 0 0 1px var(--st-mark); }
+.home-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; } .home-heading a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 
 .home-list { display: grid; gap: 4px; }
 .home-row { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 14px; min-height: 56px; }
@@ -36,7 +34,7 @@
 .home-state { font-weight: 700; flex: none; }
 .home-count b { font-size: 34px; line-height: 1; }
 
-.home-subjects { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,270px),1fr)); gap: 16px; margin-top: 12px; }
+.home-subjects { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,270px),1fr)); gap: 16px; margin-top: 8px; }
 .home-subjects a { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 16px; align-items: center; height: 100%; padding: 12px; border-radius: 22px; background: var(--ll-surface); transition: transform .2s; }
 .home-subjects svg { width: 88px; height: 88px; border-radius: 16px; } .home-subjects b { font-size: 18px; }
 .home-subjects progress { display: block; width: 100%; height: 8px; margin-top: 10px; border: 0; border-radius: 9px; overflow: hidden; appearance: none; background: var(--ll-border); }
@@ -54,7 +52,7 @@
   .home-grid { grid-template-columns: minmax(0,1.9fr) minmax(290px,1fr); grid-template-rows: auto 1fr; gap: 26px; }
   .home-side { grid-column: 2; grid-row: 1 / span 2; }
 }
-@media (forced-colors:active) { .home-week li[aria-current=date], .home-list li[data-state=current] > .home-row, .home-next { border: 2px solid Highlight; } }
+@media (forced-colors:active) { .home-list li[data-state=current] > .home-row, .home-next { border: 2px solid Highlight; } }
 .home-subjects progress[value="0"]::-webkit-progress-value { border: 0; } .home-subjects progress[value="0"]::-moz-progress-bar { border: 0; }
 
 .home-unsent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 12px 18px; border-radius: 18px; background: var(--ll-surface); border: 1px solid var(--ll-border-strong); }

@@ -93,7 +93,7 @@ describe("guardian.getStudentProgress", () => {
   });
 
   it("returns mastery, recent completions, attendance rate, and grade for a verified guardian", async () => {
-    mockPrisma.student.findUnique.mockResolvedValue({ userId: "user-1", currentGrade: 7 });
+    mockPrisma.student.findUnique.mockResolvedValue({ userId: "user-1", currentGrade: 7, user: { schoolId: "school-1" } });
     mockPrisma.studentMasteryProfile.findMany.mockResolvedValue([
       { subject: "MATH", strandKey: "algebra", currentScore: 0.8, masteryState: "PROFICIENT" },
     ]);
@@ -114,7 +114,7 @@ describe("guardian.getStudentProgress", () => {
   });
 
   it("returns null attendanceRate when there are no attendance records", async () => {
-    mockPrisma.student.findUnique.mockResolvedValue({ userId: "user-1", currentGrade: null });
+    mockPrisma.student.findUnique.mockResolvedValue({ userId: "user-1", currentGrade: null, user: { schoolId: "school-1" } });
     mockPrisma.studentMasteryProfile.findMany.mockResolvedValue([]);
     mockPrisma.studentProgress.findMany.mockResolvedValue([]);
     mockPrisma.attendance.findMany.mockResolvedValue([]);
@@ -271,13 +271,28 @@ describe("guardian.getTeacherContact", () => {
     );
   });
 
+  it("asks only for the child's present school, and in the showcase for the child's grade", async () => {
+    mockPrisma.enrollment.findMany.mockResolvedValue([]); mockPrisma.enrollment.findFirst.mockResolvedValue(null);
+    for (const [schoolId, currentGrade, grade] of [["school-2", 4, {}], ["demo-world-school-a", 4, { gradeLevel: 4 }]] as const) {
+      mockPrisma.student.findUnique.mockResolvedValue({ currentGrade, user: { schoolId } });
+      const own = { ...grade, schoolId };
+      await getTeacherContactTool.handler({ studentId: "student-1" }, GUARDIAN_CTX);
+      expect(mockPrisma.enrollment.findMany.mock.calls.at(-1)?.[0].where.Class).toEqual({ ...own, Teacher: { schoolId } });
+      await getUpcomingWorkTool.handler({ studentId: "student-1" }, GUARDIAN_CTX);
+      expect(mockPrisma.enrollment.findMany.mock.calls.at(-1)?.[0].where.Class).toEqual(own);
+      await expect(flagForTeacherTool.handler({ studentId: "student-1", message: "hi", teacherId: "t1" }, GUARDIAN_CTX)).rejects.toMatchObject({ status: 404 });
+      expect(mockPrisma.enrollment.findFirst.mock.calls.at(-1)?.[0].where.Class).toEqual({ ...own, Teacher: { schoolId }, teacherId: "t1" });
+    }
+  });
+
   it("filters by subject when provided", async () => {
+    mockPrisma.student.findUnique.mockResolvedValue({ currentGrade: 7, user: { schoolId: "school-1" } });
     mockPrisma.enrollment.findMany.mockResolvedValue([
       { Class: { subject: "MATH", teacherId: "teacher-1", Teacher: { name: "Mr. Kollie", email: null } } },
     ]);
     await getTeacherContactTool.handler({ studentId: "student-1", subject: "math" }, GUARDIAN_CTX);
     expect(mockPrisma.enrollment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ Class: { subject: "MATH" } }) })
+      expect.objectContaining({ where: expect.objectContaining({ Class: { subject: "MATH", schoolId: "school-1", Teacher: { schoolId: "school-1" } } }) })
     );
   });
 });

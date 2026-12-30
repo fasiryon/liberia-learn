@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { demoGradeLimit } from "@/lib/demo/gradeRule";
 import { projectStudentLessonPayload } from "@/lib/curriculum/studentLessonProjection";
 import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
 
@@ -9,7 +10,11 @@ import { isNativeCurriculumV2Payload } from "@/lib/curriculum/v2/contract";
  * "student" signal on one field never overrides a restriction on another, and malformed restriction
  * metadata fails closed.
  */
-export type LearnerVisibilityScope = Readonly<{ schoolId: string | null; classIds: readonly string[] }>;
+export type LearnerVisibilityScope = Readonly<{
+  schoolId: string | null; classIds: readonly string[];
+  /** Set for a pupil of the two-school showcase: the only grade they may see (lib/demo/gradeRule.ts). */
+  onlyGrade?: number | null;
+}>;
 
 /** Row visibilities a learner may see. Any other value (teacher_only, private, internal, malformed) is denied. */
 const LEARNER_ROW_VISIBILITY = ["class_only", "school_wide", "public"];
@@ -44,6 +49,7 @@ export function learnerVisibilityWhere(scope: LearnerVisibilityScope): Prisma.Cu
       { OR: [{ versionId: null }, { curriculumVersion: { is: { status: "ACTIVE" } } }] },
       { OR: [{ provenance: { is: null } }, { provenance: { is: { lifecycleState: "APPROVED" } } }] },
       { visibility: { in: LEARNER_ROW_VISIBILITY } },
+      ...(scope.onlyGrade == null ? [] : [{ grade: scope.onlyGrade }]),
     ],
   };
 }
@@ -111,15 +117,17 @@ type AssignmentReader = {
 /**
  * School and assignment scope: a platform row that is not teacher-created, or an own-school row that
  * is school-wide or assigned to one of the student's own-school classes. Foreign-school rows never pass.
+ * In the two-school showcase the row must also be of the pupil's own grade.
  */
 export async function learnerScopeAllows(
   client: AssignmentReader,
-  row: { contentId: string; schoolId: string | null; teacherCreated: boolean | null; visibility: unknown },
+  row: { contentId: string; schoolId: string | null; teacherCreated: boolean | null; visibility: unknown; grade: number | null },
   scopeOrLoader: LearnerVisibilityScope | (() => Promise<LearnerVisibilityScope>),
 ): Promise<boolean> {
-  if (!row.schoolId) return !row.teacherCreated;
-  // The student's enrollments are read only when a school row needs them.
+  if (!row.schoolId && row.teacherCreated) return false;
   const scope = typeof scopeOrLoader === "function" ? await scopeOrLoader() : scopeOrLoader;
+  if (scope.onlyGrade != null && row.grade !== scope.onlyGrade) return false;
+  if (!row.schoolId) return true;
   if (!scope.schoolId || row.schoolId !== scope.schoolId) return false;
   if (row.visibility === "school_wide") return true;
   if (!scope.classIds.length) return false;
@@ -132,8 +140,8 @@ type StudentReader = {
   student: {
     findUnique(args: {
       where: { userId: string };
-      select: { enrollments: { select: { classId: true; Class: { select: { schoolId: true } } } } };
-    }): Promise<{ enrollments: Array<{ classId: string; Class: { schoolId: string | null } }> } | null>;
+      select: { currentGrade: true; enrollments: { select: { classId: true; Class: { select: { schoolId: true } } } } };
+    }): Promise<{ currentGrade?: number | null; enrollments: Array<{ classId: string; Class: { schoolId: string | null } }> } | null>;
   };
 };
 
@@ -141,11 +149,12 @@ type StudentReader = {
 export async function loadLearnerScope(client: StudentReader, user: { id: string; schoolId?: string | null }): Promise<LearnerVisibilityScope> {
   const student = await client.student.findUnique({
     where: { userId: user.id },
-    select: { enrollments: { select: { classId: true, Class: { select: { schoolId: true } } } } },
+    select: { currentGrade: true, enrollments: { select: { classId: true, Class: { select: { schoolId: true } } } } },
   });
   const schoolId = user.schoolId ?? null;
   const classIds = (student?.enrollments ?? [])
     .filter((enrollment) => schoolId && enrollment.Class.schoolId === schoolId)
     .map((enrollment) => enrollment.classId);
-  return { schoolId, classIds };
+  const onlyGrade = demoGradeLimit(schoolId, student?.currentGrade);
+  return { schoolId, classIds, ...(onlyGrade === null ? {} : { onlyGrade }) };
 }

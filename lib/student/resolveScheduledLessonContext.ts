@@ -1,3 +1,4 @@
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { resolveLessonTitle } from "@/lib/lessons/resolveLessonTitle";
@@ -54,7 +55,7 @@ export async function resolveScheduledLessonContext(
     }),
     client.student.findUnique({
       where: { userId: user.id },
-      select: { id: true },
+      select: { id: true, currentGrade: true },
     }),
   ]);
 
@@ -69,6 +70,8 @@ export async function resolveScheduledLessonContext(
   if (scheduledWork.class.schoolId !== user.schoolId) {
     throw Object.assign(new Error("Forbidden"), { status: 403 });
   }
+
+  if (!demoGradeAllows(user.schoolId, student.currentGrade, scheduledWork.content.grade)) throw Object.assign(new Error("Not found"), { status: 404 });
 
   const enrollment = await client.enrollment.findUnique({
     where: {

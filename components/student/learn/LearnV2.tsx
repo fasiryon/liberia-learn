@@ -66,7 +66,6 @@ function MyClasses({ read, unknown, limit }: { read: LearnRead<StudentClasses>; 
     </li>)}</ul>}
     <div className="pdv2-support-actions">
       <InteractiveButton href="/student/classes">All my classes →</InteractiveButton>
-      <InteractiveButton href="/student/schedule">Class schedule →</InteractiveButton>
     </div>
   </div>;
 }
@@ -100,7 +99,8 @@ export function LearnV2() {
   const checksView = sectionView(read, model?.checks.availability);
   const resourcesView = sectionView(read, model?.resources.availability);
   const completion = new Map((model?.subjectCompletion ?? []).map((row) => [row.subject, row]));
-  const places = learnPlaces(identity.grade, WAEC_MIN_GRADE);
+  const closed = identity.closed ?? [];
+  const places = learnPlaces(identity.grade, WAEC_MIN_GRADE).filter((place) => !closed.includes(place.href));
   const destinations = (model?.resources.destinations ?? []).filter((row) => learnTarget(row.href));
 
   return <main className="pdv2-today pdv2-learn" aria-labelledby="learn-heading">
@@ -116,7 +116,6 @@ export function LearnV2() {
 
     <div className="pdv2-learn-grid">
       <section className="pdv2-plan pdv2-learn-path" aria-labelledby="path-heading">
-        <p className="pdv2-eyebrow">Explore</p>
         <h2 id="path-heading">Your learning path</h2>
 
         <MyClasses read={classes} unknown={classes.stale || (!online && classes.data != null)} limit={limit} />
@@ -153,30 +152,32 @@ export function LearnV2() {
         </section>
 
         <section aria-labelledby="checks-heading">
-          <p className="pdv2-eyebrow">Checks</p>
           <h2 id="checks-heading">Checks</h2>
           <SectionState unknown={unknown} view={checksView} read={read} what="checks" reason={model?.checks.reason} empty="No checks are open for you right now." />
           {checksView === "rows" && model && <ul className="pdv2-plan-list">{model.checks.items.slice(0, limit).map((check) => <li key={check.id}>
             <div><p className="pdv2-meta">{subjectName(check.subject)}{stale}</p><p className="pdv2-row-title">{check.title}</p>{check.reason && <p>{check.reason}</p>}</div>
             <RowAction item={check} label="Open check" name={check.title} />
           </li>)}</ul>}
-          <div className="pdv2-support-actions"><InteractiveButton href="/student/exams">All checks →</InteractiveButton></div>
-        </section>
-
-        <section aria-labelledby="resources-heading">
-          <p className="pdv2-eyebrow">Resources</p>
-          <h2 id="resources-heading">Books and resources</h2>
-          <h3 className="pdv2-subhead">Readings</h3>
-          <SectionState unknown={unknown} view={resourcesView} read={read} what="readings" empty="No readings are published for your grade and classes yet." />
-          {resourcesView === "rows" && model && <ul className="pdv2-plan-list">{model.resources.items.slice(0, limit).map((item) => <li key={item.id}>
-            <div><p className="pdv2-meta">{subjectName(item.subject)}{stale}</p><p className="pdv2-row-title">{item.title}</p>{item.reason && <p>{item.reason}</p>}</div>
-            <RowAction item={item} label="Open reading" name={item.title} />
-          </li>)}</ul>}
-          {destinations.length > 0 && <div className="pdv2-support-actions">{destinations.map((row) => <InteractiveButton key={row.href} href={row.href}>{row.title} →</InteractiveButton>)}</div>}
-          <h3 className="pdv2-subhead">More in Learn</h3>
-          <div className="pdv2-support-actions">{places.map((place) => <InteractiveButton key={place.id} href={place.href}>{place.label} →</InteractiveButton>)}</div>
+          {!closed.includes("/student/exams") && <div className="pdv2-support-actions"><InteractiveButton href="/student/exams">All checks →</InteractiveButton></div>}
         </section>
       </div>
+
+      <section className="pdv2-plan pdv2-learn-books" aria-labelledby="resources-heading">
+        <h2 id="resources-heading">Books and resources</h2>
+        <div>
+        <h3 className="pdv2-subhead">Readings</h3>
+        <SectionState unknown={unknown} view={resourcesView} read={read} what="readings" empty="No readings are published for your grade and classes yet." />
+        {resourcesView === "rows" && model && <ul className="pdv2-plan-list">{model.resources.items.slice(0, limit).map((item) => <li key={item.id}>
+          <div><p className="pdv2-meta">{subjectName(item.subject)}{stale}</p><p className="pdv2-row-title">{item.title}</p>{item.reason && <p>{item.reason}</p>}</div>
+          <RowAction item={item} label="Open reading" name={item.title} />
+        </li>)}</ul>}
+        {destinations.length > 0 && <div className="pdv2-support-actions">{destinations.map((row) => <InteractiveButton key={row.href} href={row.href}>{row.title} →</InteractiveButton>)}</div>}
+        </div>
+        <div>
+        <h3 className="pdv2-subhead">More in Learn</h3>
+        <div className="pdv2-support-actions">{places.map((place) => <InteractiveButton key={place.id} href={place.href}>{place.label} →</InteractiveButton>)}</div>
+        </div>
+      </section>
     </div>
   </main>;
 }

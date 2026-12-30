@@ -98,7 +98,7 @@ describe("completeTeacherLesson", () => {
     mockPipeline();
     const { completeTeacherLesson } = await import("@/lib/student/completeTeacherLesson");
     await completeTeacherLesson({ id: "u-1", schoolId: "sch-1" }, "c-1");
-    expect(mockComplete).toHaveBeenCalledWith({ user: { id: "u-1", schoolId: "sch-1" }, scheduledWorkId: "sw-virtual" });
+    expect(mockComplete).toHaveBeenCalledWith({ user: { id: "u-1", schoolId: "sch-1" }, scheduledWorkId: "sw-virtual", exitTicketAnswers: [] });
   });
 
   it("creates a virtual ScheduledWork with sentinel date and teacher_lesson_virtual status", async () => {
@@ -131,7 +131,7 @@ describe("completeTeacherLesson", () => {
     await completeTeacherLesson({ id: "u-1", schoolId: "sch-1" }, "c-1");
 
     expect(db.prisma.scheduledWork.create).not.toHaveBeenCalled();
-    expect(mockComplete).toHaveBeenCalledWith({ user: { id: "u-1", schoolId: "sch-1" }, scheduledWorkId: "sw-existing" });
+    expect(mockComplete).toHaveBeenCalledWith({ user: { id: "u-1", schoolId: "sch-1" }, scheduledWorkId: "sw-existing", exitTicketAnswers: [] });
   });
 
   it("delegates to completeScheduledLesson so the full pipeline runs (progress/cert/digest/league)", async () => {
@@ -172,6 +172,22 @@ describe("POST /api/student/teacher-lessons/[contentId]/complete", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.completedAt).toBeTruthy();
+  });
+
+  it("passes the pupil's answers on, and names the refusal when a lesson with questions gets none", async () => {
+    vi.doMock("@/lib/auth", () => ({ requireRole: vi.fn(async () => ({ id: "u-1", role: "STUDENT", schoolId: "sch-1" })) }));
+    const finish = vi.fn(async (_user: unknown, _id: string, answers: unknown[]) => {
+      if (!answers.length) throw Object.assign(new Error("Answer the questions"), { status: 422, code: "lesson_answers_missing" });
+      return { completedAt: new Date(), exitTicketScore: 50 };
+    });
+    vi.doMock("@/lib/student/completeTeacherLesson", () => ({ completeTeacherLesson: finish }));
+    const { POST } = await import("@/app/api/student/teacher-lessons/[contentId]/complete/route");
+    const send = (body?: unknown) => POST(new Request("http://localhost/", { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) }), { params: { contentId: "c-1" } });
+    const answers = [{ questionIndex: 0, answer: "1" }];
+    expect((await send({ exitTicketAnswers: answers })).status).toBe(200);
+    expect(finish).toHaveBeenLastCalledWith(expect.anything(), "c-1", answers);
+    const refused = await send();
+    expect(refused.status).toBe(422); expect((await refused.json()).code).toBe("lesson_answers_missing");
   });
 
   it("propagates status from completeTeacherLesson errors (403)", async () => {

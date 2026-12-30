@@ -28,6 +28,8 @@ export function activeLabsSection(tab: LabsTabModel, requested: string | null) {
 export function LabsHubView({ tab, requested, showcase, aiLabsEnabled }: { tab: LabsTabModel; requested: string | null; showcase: readonly LabExperience[]; aiLabsEnabled: boolean }) {
   const active = activeLabsSection(tab, requested);
   const entries = tab[active.key];
+  // Five tabs that all count zero say nothing, and beside the interactive labs they would say that there are no labs.
+  const any = LABS_TAB_SECTIONS.some((section) => tab[section.key].length > 0);
   return (
     <main className="home" aria-labelledby="labs-heading">
       <header className="home-top"><div><h1 id="labs-heading">Labs</h1><p>Change something and see what happens.</p></div>
@@ -39,15 +41,15 @@ export function LabsHubView({ tab, requested, showcase, aiLabsEnabled }: { tab: 
         <div className="pages-cards mt-4">{showcase.map((lab) => <LabExperienceCard key={`showcase:${lab.labId}`} lab={lab} session={null} reason={null} badge="Showcase Lab" />)}</div>
       </section>}
 
-      <nav aria-label="Lab sections"><ul className="lab-tabs">{LABS_TAB_SECTIONS.map((section) => <li key={section.id}>
+      {any && <nav aria-label="Lab sections"><ul className="lab-tabs">{LABS_TAB_SECTIONS.map((section) => <li key={section.id}>
         <Link className="pdv2-action" href={`/student/labs?tab=${section.id}`} aria-current={section.id === active.id ? "page" : undefined}>{section.label}<span>{tab[section.key].length}</span></Link>
-      </li>)}</ul></nav>
+      </li>)}</ul></nav>}
 
-      <section aria-labelledby="labs-section-title">
+      {(any || showcase.length === 0) && <section aria-labelledby="labs-section-title">
         <h2 id="labs-section-title" className="sr-only">{active.label}</h2>
-        {entries.length === 0 ? <div className="home-panel"><p>{EMPTY[active.id]}</p></div>
+        {entries.length === 0 ? <div className="home-panel"><p>{any ? EMPTY[active.id] : EMPTY.library}</p></div>
           : <div className="pages-cards">{entries.map((entry) => <LabExperienceCard key={`${entry.lab.labId}:${entry.session?.sessionId ?? "library"}`} lab={entry.lab} session={entry.session} reason={entry.reason} />)}</div>}
-      </section>
+      </section>}
     </main>
   );
 }

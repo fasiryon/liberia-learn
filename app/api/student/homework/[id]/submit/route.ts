@@ -52,7 +52,7 @@ export async function POST(req: Request, context: RouteContext) {
       return typeof value === "string" ? value : "";
     });
 
-    const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, answers });
+    const saved = await recordHomeworkSubmission({ homeworkId, studentId: student.id, pupil: { schoolId: user.schoolId, currentGrade: student.currentGrade }, answers });
     if (!saved.ok) return NextResponse.json(HOMEWORK_MARKED, { status: 409 });
 
     // Fire-and-forget push alert to teacher
@@ -80,7 +80,7 @@ export async function POST(req: Request, context: RouteContext) {
       new URL(`/assignments/${homeworkId}`, req.url)
     );
   } catch (err: any) {
-    if (err?.status === 401 || err?.status === 403) {
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("Homework submit error:", err);

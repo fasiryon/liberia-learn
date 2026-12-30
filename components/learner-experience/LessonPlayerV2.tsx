@@ -22,6 +22,7 @@ import { BlockLessonContext } from "@/components/experience/teaching/v4/shared";
 import { GeographicCountyMap } from "@/components/experience/geography/GeographicCountyMap";
 import type { GeoSceneAttachment } from "@/lib/learner-experience/geography/draft6Binding";
 import { LabScene, type LabSceneView } from "./LabScene";
+import { sceneStages, STAGE_LABEL } from "@/lib/learner-experience/lessonMoments";
 import { LearningStage, StageFooter } from "@/components/experience/FocusedLearning";
 import { FrameModeSwitch } from "@/components/frame/FrameMode";
 import { AskTutorButton } from "@/components/experience/AskTutorButton";
@@ -208,6 +209,7 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
 
   const index = progress ? sceneIndexOf(experience, progress) : 0;
   const scene = experience.scenes[index];
+  const stages = sceneStages(experience.scenes.map((candidate) => candidate.type));
   const tutorAllowed = sceneAllowsTutor(scene);
   const tutorIdentity = useMemo<TutorIdentity | undefined>(() => runtime ? {
     ...(runtime.target.kind === "CONTENT" ? { contentId: runtime.target.contentId } : { lessonId: runtime.target.scheduledWorkId }),
@@ -359,7 +361,7 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
           <Link href={exitHref} aria-label="Leave lesson" className="inline-flex min-h-[var(--pdv2-target,44px)] min-w-[var(--pdv2-target,44px)] items-center justify-center rounded-xl border border-[var(--ll-border)]"><ChevronLeft size={20} aria-hidden="true" /></Link>
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold leading-6">{experience.title}</p>
-            <p className="text-sm text-[var(--ll-text-muted)]">Scene {index + 1} of {experience.scenes.length} · {scene.teaching ? lessonPhaseLabel(scene.teaching.phase) : TYPE_LABEL[scene.type]}</p>
+            <p className="text-sm text-[var(--ll-text-muted)]">Step {index + 1} of {experience.scenes.length} · {scene.teaching ? lessonPhaseLabel(scene.teaching.phase) : TYPE_LABEL[scene.type]}</p>
           </div>
           {readOnly && <span className="shrink-0 rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text-muted)]">Saved copy</span>}
           {!runtime && experience.authority.status !== "APPROVED_RELEASE" && <span className="hidden shrink-0 rounded-full border border-[var(--ll-border)] px-3 py-1 text-xs text-[var(--ll-text-muted)] sm:inline">Internal prototype</span>}
@@ -373,20 +375,26 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
       <LearningStage
         mainId="lesson-scene"
         bottomSpace={footerHeight}
-        outlineLabel="Lesson outline"
-        outlineSummary={`Scene ${index + 1} of ${experience.scenes.length} · ${scene.title}`}
+        outlineLabel="Lesson contents"
+        outlineSummary={`${STAGE_LABEL[stages[index]]} · step ${index + 1} of ${experience.scenes.length}`}
         outline={
-          <ol className="ll3-outline-list">
-            {experience.scenes.map((candidate, candidateIndex) => {
-              const done = progress.completedSceneIds.includes(candidate.id);
-              const reachable = candidateIndex <= furthest;
+          <ol className="ll6-stages">
+            {(["DISCOVER", "LEARN", "PRACTICE", "SHOW"] as const).filter((stage) => stages.includes(stage)).map((stage, stageIndex) => {
+              const own = experience.scenes.flatMap((candidate, candidateIndex) => stages[candidateIndex] === stage ? [{ candidate, candidateIndex }] : []);
+              const current = stages[index] === stage, stageDone = own.every(({ candidate }) => progress.completedSceneIds.includes(candidate.id));
               return (
-                <li key={candidate.id}>
-                  <button type="button" disabled={!reachable} aria-current={candidateIndex === index ? "step" : undefined} data-done={done ? "" : undefined} onClick={() => update((current) => goToScene(experience, current, candidate.id))}>
-                    <span aria-hidden="true" className="ll3-outline-num">{done ? <Check size={14} /> : candidateIndex + 1}</span>
-                    <span className="min-w-0 truncate">{candidate.title}</span>
-                    {done && <span className="sr-only">(done)</span>}
+                <li key={stage} data-done={stageDone ? "" : undefined}>
+                  <button type="button" className="ll6-stage" disabled={own[0].candidateIndex > furthest} aria-current={current ? "true" : undefined} onClick={() => update((before) => goToScene(experience, before, own[0].candidate.id))}>
+                    <span aria-hidden="true" className="ll3-outline-num">{stageDone ? <Check size={14} /> : stageIndex + 1}</span><span>{STAGE_LABEL[stage]}</span>{stageDone && <span className="sr-only">(done)</span>}
                   </button>
+                  {current && own.length > 1 && <ol className="ll3-outline-list ll6-stage-steps">{own.map(({ candidate, candidateIndex }) => {
+                    const done = progress.completedSceneIds.includes(candidate.id);
+                    return <li key={candidate.id}>
+                      <button type="button" disabled={candidateIndex > furthest} aria-current={candidateIndex === index ? "step" : undefined} data-done={done ? "" : undefined} onClick={() => update((before) => goToScene(experience, before, candidate.id))}>
+                        <span className="min-w-0 truncate">{candidate.title}</span>{done && <span className="sr-only">(done)</span>}
+                      </button>
+                    </li>;
+                  })}</ol>}
                 </li>
               );
             })}
@@ -439,7 +447,7 @@ export function LessonPlayerV2({ experience, links = NO_LINKS, labs = NO_LABS, t
         total={experience.scenes.length}
         onPrevious={() => update((current) => retreat(experience, current))}
         previousDisabled={index === 0}
-        hint={!complete ? (pendingTeachingBlocks(scene, progress).length > 0 ? "Finish the activities in this scene to continue." : BLOCKED_HINT[scene.completion.kind] || undefined) : undefined}
+        hint={!complete ? (pendingTeachingBlocks(scene, progress).length > 0 ? "Finish the activities in this step to continue." : BLOCKED_HINT[scene.completion.kind] || undefined) : undefined}
         hintId="continue-hint"
         states={experience.scenes.map((candidate, candidateIndex) => candidateIndex === index ? "current" : progress.completedSceneIds.includes(candidate.id) ? "done" : "todo")}
         next={isLast ? (

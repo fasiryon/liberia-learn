@@ -27,10 +27,13 @@ function Heading({ slide, sourceIndex, id }: { slide: PresentationSource; source
 }
 
 /** Fullscreen-only composition. Measures at presentation type size and paginates; never scales text to fit. */
-export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, topActions, lastAction, deckLabel }: {
+export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, sourceAddress, topActions, lastAction, deckLabel }: {
   slides: readonly PresentationSource[];
   sourceIndex: number;
+  /** Called on every move and on Back; it must not write history itself. */
   onSourceChange: (index: number) => void;
+  /** What the page needs in the address for this source, so one move is one Back. */
+  sourceAddress?: (index: number) => Record<string, string>;
   topActions?: ReactNode;
   lastAction?: ReactNode;
   deckLabel?: string;
@@ -98,6 +101,7 @@ export function FullscreenPresentation({ slides, sourceIndex, onSourceChange, to
     focusAfterMove.current = true;
     setAnchor(target.fragments[0].id); onSourceChange(target.sourceIndex);
     const url = new URL(window.location.href);
+    for (const [name, value] of Object.entries(sourceAddress?.(target.sourceIndex) ?? {})) url.searchParams.set(name, value);
     url.searchParams.set("slide", target.fragments[0].id);
     window.history.pushState(window.history.state, "", url);
   };

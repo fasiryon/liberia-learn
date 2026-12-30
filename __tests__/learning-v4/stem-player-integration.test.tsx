@@ -98,7 +98,7 @@ describe("canonical LessonPlayerV2 with the synthetic STEM scene (hook #7)", () 
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
     await act(async () => root!.render(<LessonPlayerV2 experience={synthetic()} toolsByScene={{}} exitHref="/student/lessons" returnSceneId={null} progressStorage="MEMORY" />));
     for (const t of ["DESIGN_CYCLE", "MEASUREMENT_TABLE"]) expect(host.querySelector(`[data-block-type="${t}"]`)).not.toBeNull();
-    expect(host.textContent).toContain("Finish the activities in this scene to continue.");
+    expect(host.textContent).toContain("Finish the activities in this step to continue.");
     // One continuous activity: design 1 is tested in the cycle and appears as row 1 of the table.
     const cycle = host.querySelector('[data-block-type="DESIGN_CYCLE"]')!;
     setValue(cycle.querySelector("textarea")!, "Two layers of plastic tied with string.");
@@ -109,10 +109,10 @@ describe("canonical LessonPlayerV2 with the synthetic STEM scene (hook #7)", () 
     await click(button(cycle, "Next: check the results"));
     const table = host.querySelector('[data-block-type="MEASUREMENT_TABLE"]')!;
     expect([...table.querySelectorAll("td[data-fed]")].map((td) => td.textContent)).toEqual(["12", "Design 2 not tested yet"]);
-    expect(host.textContent).toContain("Finish the activities in this scene to continue.");
+    expect(host.textContent).toContain("Finish the activities in this step to continue.");
     const layers = [...table.querySelectorAll("input")] as HTMLInputElement[];
     setValue(layers[0], "2"); setValue(layers[1], "1");
-    expect(host.textContent).not.toContain("Finish the activities in this scene to continue.");
+    expect(host.textContent).not.toContain("Finish the activities in this step to continue.");
     await click(button(host, "Continue"));
     expect(host.querySelector('[data-block-type="DESIGN_CYCLE"]')).toBeNull();
     expect(history.load).not.toHaveBeenCalled(); expect(history.save).not.toHaveBeenCalled();

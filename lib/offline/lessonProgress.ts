@@ -7,6 +7,8 @@ export type DurableLessonProgress = {
   scrollPosition: number;
   lastReadSection: string;
   savedAt: string;
+  /** Final answers not handed in yet, kept only in this learner's own part of the device, for one version of the lesson. */
+  draft?: { version: string | null; answers: Record<number, string> };
 };
 
 function key(lessonId: string, partition?: SessionPartitionInput) {

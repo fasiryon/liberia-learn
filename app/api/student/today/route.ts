@@ -6,6 +6,7 @@ import { getLessonLabLinks } from "@/lib/lessons/labLinks";
 import { isBreakPeriod } from "@/lib/timetable/periodDisplay";
 import { getTimetableForStudent } from "@/lib/timetable/timetableService";
 import { enrollmentScopeFingerprint, loadStudentEnrollmentScope } from "@/lib/student/enrollmentReadModel";
+import { demoGradeLimit } from "@/lib/demo/gradeRule";
 import { withCurrentTeacherIdentity, withoutTeacherNames } from "@/lib/student/teacherIdentity";
 import { withRedisCache, FALLBACK_LIMIT_EXCEEDED, getCachedValue, setCachedValue } from "@/lib/cache/redisCache";
 import { getCertificateProximity } from "@/lib/certificates/certificateProgress";
@@ -246,6 +247,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
     const { studentId, currentGrade } = scope;
     const schoolId = scope.schoolId;
     const classIds = scope.classes.map((c) => c.classId);
+    const onlyGrade = demoGradeLimit(schoolId, currentGrade);
     if (classIds.length === 0) return { kind: "response", response: NextResponse.json({ items: [], adaptivePlan: emptyAdaptivePlan(), availability: "current", catchUpItems: [], completedCount: 0, remainingCount: 0 }) };
 
     // Today is deliberately limited to the governed orchestrator or ordinary
@@ -270,7 +272,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
         where: {
           classId: { in: classIds }, class: { schoolId },
           scheduledDate: { gte: startOfDay, lt: endOfDay },
-          content: { status: { in: APPROVED_CONTENT_STATUSES } },
+          content: { status: { in: APPROVED_CONTENT_STATUSES }, ...(onlyGrade === null ? {} : { grade: onlyGrade }) },
         },
         include: {
           content: {
@@ -293,7 +295,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
         where: {
           classId: { in: classIds }, class: { schoolId },
           scheduledDate: { gte: catchUpStart, lt: startOfDay },
-          content: { status: { in: APPROVED_CONTENT_STATUSES } },
+          content: { status: { in: APPROVED_CONTENT_STATUSES }, ...(onlyGrade === null ? {} : { grade: onlyGrade }) },
         },
         include: {
           content: {
@@ -439,7 +441,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
       .filter((item) => item.status !== "completed")
       .slice(0, 8);
 
-    const current = items.find((item) => item.status !== "completed") ?? items[0] ?? null;
+    const current = items.find((item) => item.status !== "completed") ?? null;
     const next = current
       ? items.find((item) => item.order > current.order && item.status !== "completed") ?? null
       : null;
@@ -588,9 +590,9 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
           };
         });
 
-    const firstActionable = schoolDayItems.find((item) =>
-      ["current", "upcoming", "missed"].includes(item.status)
-    );
+    // Only a period that has work in it can be the next step. A break or a period without a lesson never is.
+    const openPeriods = schoolDayItems.filter((item) => item.status !== "completed" && (item.scheduledWorkId || item.assignmentId || item.primaryAction.href !== "/student/lessons"));
+    const firstActionable = openPeriods.find((item) => item.status === "current") ?? openPeriods[0];
     const adaptiveActions = [
       ...items
         .filter((item) => item.status !== "completed")
@@ -779,8 +781,7 @@ async function _computeToday(user: TodayUser, scope: EnrollmentScope, fingerprin
         primaryHref: firstActionable?.primaryAction.href ?? smartContinue?.href ?? "/student/lessons",
         currentOrNext:
           firstActionable?.title ??
-          current?.title ??
-          next?.title ??
+          items.find((item) => item.status !== "completed" && item.lessonHref === smartContinue?.href)?.title ??
           smartContinue?.label ??
           "No current class",
         status: firstActionable?.status ?? null,

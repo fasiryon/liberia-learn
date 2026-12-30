@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/errors/apiErrorHandler";
 import { notifyAssignmentSubmitted } from "@/lib/assignment-notifications";
 import { prisma } from "@/lib/db";
+import { demoGradeAllows } from "@/lib/demo/gradeRule";
 import { PENDING_SUBMISSION, recordStudentSubmission } from "@/lib/assignments/recordSubmission";
 import { getAssignmentTargetStudentIds } from "@/lib/assignments/targeting";
 import { recordSloEvent } from "@/lib/slo/tracker";
@@ -29,6 +30,7 @@ export async function POST(
       where: { userId: user.id },
       select: {
         id: true,
+        currentGrade: true,
         user: { select: { name: true, schoolId: true } },
         enrollments: { select: { classId: true } },
       },
@@ -44,12 +46,13 @@ export async function POST(
           select: {
             id: true,
             schoolId: true,
+            gradeLevel: true,
             School: { select: { name: true } },
           },
         },
       },
     });
-    if (!assignment) {
+    if (!assignment || !demoGradeAllows(assignment.Class.schoolId, student.currentGrade, assignment.Class.gradeLevel)) {
       return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
     }
 
@@ -62,7 +65,7 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const recorded = await recordStudentSubmission({ user, assignmentId: assignment.id, studentId: student.id, content });
+    const recorded = await recordStudentSubmission({ user, assignmentId: assignment.id, studentId: student.id, currentGrade: student.currentGrade, content });
     if (!recorded.ok) {
       throw Object.assign(new Error("Submission is graded, approved, or no longer available for revision."), { status: 409 });
     }
