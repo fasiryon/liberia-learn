@@ -93,6 +93,12 @@ try {
         const last = page.locator("#lab-controls button").last(); await last.focus(); await last.scrollIntoViewIfNeeded();
         const reached = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
         if (!reached) faults.push(`${at} ${snap}: the last button cannot be reached`);
+        // The accessibility button floats over the panel. Every control under it must come free when the panel is scrolled.
+        const held = await page.evaluate(() => [...document.querySelectorAll("#lab-sheet-body button, #lab-sheet-body input, #lab-sheet-body select, aside#lab-controls:not([data-lab-sheet]) button, aside#lab-controls:not([data-lab-sheet]) input")].filter((el) => el.offsetWidth && !el.disabled && !["nearest", "center", "start", "end"].some((block) => {
+          el.scrollIntoView({ block, behavior: "instant" }); const r = el.getBoundingClientRect(), a = document.querySelector("[aria-label='Student accessibility controls'] button").getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 24));
+          return !!hit && el.contains(hit) && !(r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top);
+        })).map((el) => el.getAttribute("aria-label") ?? el.textContent.trim().slice(0, 40)));
+        if (held.length) faults.push(`${at} ${snap}: stays under the accessibility button or out of reach: ${held.join(", ")}`);
         if (!seen.aidSeen) faults.push(`${at} ${snap}: the accessibility button cannot be reached`);
         // The same parts work by touch and by keyboard while the panel is open.
         for (const way of ["touch", "keyboard"]) {
