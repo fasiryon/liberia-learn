@@ -52,7 +52,7 @@ jobs:
       RESEND_API_KEY: "re_test"
       EMAIL_FROM: "test@test.com"
       PROFILES: "HIGH,STANDARD,LOW,FALLBACK_2D"
-      HYDRO_SCENARIOS: "hydro-guided-overload-beat,hydro-cutaway-powerhouse,hydro-inspect-breaker"
+      HYDRO_SCENARIOS: "year-stopped,year-high-river,year-machine-broken"
       CIRCUIT_SCENARIOS: "current-starts,bulb-cutaway"
     steps:
       - uses: actions/checkout@v4

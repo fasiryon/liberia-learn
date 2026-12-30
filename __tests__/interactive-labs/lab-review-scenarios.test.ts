@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { circuitDefinition } from "@/lib/interactive-labs/v2/definitions/circuit";
 import { solidsDefinition } from "@/lib/interactive-labs/v2/definitions/solids";
@@ -12,6 +13,16 @@ describe("lab review scenarios", () => {
       const definition = getInteractiveLabDefinition(set.labId);
       expect(definition, set.labId).not.toBeNull();
       expect(validateScenarioSet(definition!, set)).toEqual([]);
+    }
+  });
+
+  it("GitHub's lab runtime gate asks only for scenes that exist", () => {
+    const gate = readFileSync(".github/workflows/lab-runtime-gate.yml", "utf8");
+    const runs = [...gate.matchAll(/gate (\S+) "\$(\w+)"/g)];
+    expect(runs.length).toBe(2);
+    for (const [, labId, variable] of runs) {
+      const asked = gate.match(new RegExp(`${variable}: "([^"]+)"`))![1].split(",");
+      expect(LAB_REVIEW_SCENARIO_SETS[labId].scenarios.map((scene) => scene.id), labId).toEqual(expect.arrayContaining(asked));
     }
   });
 
