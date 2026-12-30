@@ -93,11 +93,23 @@ try {
         const last = page.locator("#lab-controls button").last(); await last.focus(); await last.scrollIntoViewIfNeeded();
         const reached = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
         if (!reached) faults.push(`${at} ${snap}: the last button cannot be reached`);
-        // The accessibility button floats over the panel. Every control under it must come free when the panel is scrolled.
-        const held = await page.evaluate(() => [...document.querySelectorAll("#lab-sheet-body button, #lab-sheet-body input, #lab-sheet-body select, aside#lab-controls:not([data-lab-sheet]) button, aside#lab-controls:not([data-lab-sheet]) input")].filter((el) => el.offsetWidth && !el.disabled && !["nearest", "center", "start", "end"].some((block) => {
-          el.scrollIntoView({ block, behavior: "instant" }); const r = el.getBoundingClientRect(), a = document.querySelector("[aria-label='Student accessibility controls'] button").getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 24));
-          return !!hit && el.contains(hit) && !(r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top);
-        })).map((el) => el.getAttribute("aria-label") ?? el.textContent.trim().slice(0, 40)));
+        // The accessibility button floats over the panel. Every control under it must come free when the panel is scrolled, also in the
+        // folded lists, which are opened for this. Free means: a part of at least 44 px wide (or the whole control) takes the touch.
+        const held = await page.evaluate(() => {
+          const panel = document.querySelector("#lab-controls"), folded = [...panel.querySelectorAll("details:not([open])")], places = [document.scrollingElement, panel, ...panel.querySelectorAll("*")].filter((el) => el.scrollHeight > el.clientHeight).map((el) => [el, el.scrollTop]);
+          for (const list of folded) list.open = true;
+          const free = (el) => { const r = el.getBoundingClientRect(), a = document.querySelector("[aria-label='Student accessibility controls'] button").getBoundingClientRect(), y = r.top + r.height / 2;
+            const beside = r.top < a.bottom && r.bottom > a.top ? [[r.left, Math.min(r.right, a.left)], [Math.max(r.left, a.right), r.right]] : [[r.left, r.right]];
+            return beside.some(([from, to]) => to - from >= Math.min(44, r.width) && [0.1, 0.5, 0.9].every((part) => { const hit = document.elementFromPoint(from + (to - from) * part, y); return !!hit && (el.contains(hit) || hit.closest("label")?.contains(el)); })); };
+          const names = [...panel.querySelectorAll("#lab-sheet-body button, #lab-sheet-body input, #lab-sheet-body select, #lab-sheet-body summary, :scope:not([data-lab-sheet]) :is(button, input, select, summary)")].filter((el) => el.getClientRects().length && !el.disabled && ![0, 1, 2, 3, 4, 5, 6].some((step) => {
+            if (step < 4) el.scrollIntoView({ block: ["nearest", "center", "start", "end"][step], behavior: "instant" });
+            else { let box = el.parentElement; while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement; if (box) box.scrollTop = step === 4 ? 0 : step === 5 ? box.scrollHeight : box.scrollTop - 140; }
+            return free(el);
+          })).map((el) => el.getAttribute("aria-label") ?? (el.textContent.trim().slice(0, 40) || el.id || el.tagName));
+          for (const list of folded) list.open = false;
+          for (const [el, top] of places) el.scrollTop = top;
+          return names;
+        });
         if (held.length) faults.push(`${at} ${snap}: stays under the accessibility button or out of reach: ${held.join(", ")}`);
         if (!seen.aidSeen) faults.push(`${at} ${snap}: the accessibility button cannot be reached`);
         // The same parts work by touch and by keyboard while the panel is open.
