@@ -21,11 +21,12 @@ try {
     const [width, height] = size.split("x").map(Number), at = `${lab} ${size}${text > 1 ? ` text ${text * 100}%` : ""}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, reducedMotion: "reduce" });
     await context.route("**/api/**", (route) => route.fulfill({ json: {} }));
+    // Set on every load: a page that loads again would lose a style that was added once, and normal text would be measured as large text.
+    if (text > 1) await context.addInitScript((size) => { const set = () => document.documentElement?.style.setProperty("font-size", size, "important"); set(); document.addEventListener("DOMContentLoaded", set); }, `${text * 100}%`);
     const page = await context.newPage();
     page.on("pageerror", (error) => faults.push(`${at}: ${error.message.slice(0, 200)}`));
     try {
       await page.goto(`${base}/student/labs/${lab}?showcase=${lab}&grade=9&aids=1`, { waitUntil: "commit", timeout: 90_000 });
-      if (text > 1) await page.addStyleTag({ content: `html{font-size:${text * 100}%!important}` });
       await page.getByRole("button", { name: "Start exploring" }).click({ timeout: 60_000 });
       const player = page.locator("[data-lab-active-profile]").first();
       await player.waitFor();
@@ -34,6 +35,8 @@ try {
       const handle = page.locator("button[aria-controls=lab-sheet-body]"), sheet = (await handle.count()) > 0;
       for (const snap of sheet ? ["half", "full"] : ["side"]) {
         if (sheet) { await handle.click(); await page.waitForTimeout(900); }
+        const letters = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        if (letters !== 16 * text) faults.push(`${at} ${snap}: the text is ${letters} px and not ${16 * text} px, so this was not measured`);
         // The first control of the panel is changed the way a pupil does it: it is brought into view, then used.
         const sliders = page.locator("#lab-controls input[type=range]"), control = ((await sliders.count()) ? sliders : page.locator("#lab-controls button[aria-pressed]")).first(), usable = await control.count();
         if (usable) {
