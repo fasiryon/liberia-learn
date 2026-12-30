@@ -18,7 +18,7 @@ export default async function TeacherExamDetailPage({
 
   const user = await requireRole("TEACHER", "ADMIN");
   const exam = await prisma.exam.findFirst({
-    where: { id: params.examId, schoolId: user.schoolId ?? undefined, deletedAt: null },
+    where: { id: params.examId, schoolId: user.schoolId ?? (user.isPlatformAdmin ? undefined : ""), deletedAt: null },
     include: {
       class: {
         select: { name: true },

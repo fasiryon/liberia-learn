@@ -219,10 +219,8 @@ export default function AdminDocumentsPage() {
         {/* Canva status banner */}
         {canvaConnected === false && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-            <span className="font-semibold">⚠️ Canva is not connected.</span>{" "}
-            ID cards and certificates cannot be generated until you connect Canva. Get your token from{" "}
-            <span className="font-mono">claude.ai → Settings → Connected apps → Canva</span>, then add it as{" "}
-            <span className="font-mono">CANVA_MCP_AUTHORIZATION_TOKEN</span> in Vercel.
+            <span className="font-semibold">New ID cards and certificates are not ready yet.</span>{" "}
+            Please ask the LiberiaLearn team to finish the setup. You can still download the ones in the list.
           </div>
         )}
         {canvaConnected === true && (

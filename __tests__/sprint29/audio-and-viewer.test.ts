@@ -18,7 +18,10 @@ vi.mock("@/lib/audit", () => ({ logAudit: mockLogAudit }));
 vi.mock("@/lib/elevenlabs", () => ({
   generateSpeech: mockGenerateSpeech,
   estimateElevenLabsCostUsd: vi.fn(() => 0.04),
+  ELEVENLABS_MODEL: "eleven_turbo_v2",
 }));
+// The spending limit has its own tests in ai.directCallLimit.test.ts. Here it always allows the call.
+vi.mock("@/lib/ai/directSpend", () => ({ reserveAiLimit: vi.fn(async () => ({ record: async () => {}, keep: () => {}, release: async () => {} })) }));
 vi.mock("@/lib/supabaseStorage", () => ({ uploadBinaryToSupabase: mockUploadBinaryToSupabase }));
 vi.mock("@/lib/db", () => ({
   prisma: {

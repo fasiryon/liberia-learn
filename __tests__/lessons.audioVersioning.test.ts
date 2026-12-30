@@ -5,6 +5,9 @@ import { estimateElevenLabsCostUsd } from "@/lib/elevenlabs";
 import { generateElevenLabsLessonAudio } from "@/lib/lessons/elevenLabsLessonAudio";
 import { uploadBinaryToSupabase } from "@/lib/supabaseStorage";
 
+// The spending limit has its own tests in ai.directCallLimit.test.ts. Here it always allows the call.
+vi.mock("@/lib/ai/directSpend", () => ({ reserveAiLimit: vi.fn(async () => ({ record: async () => {}, keep: () => {}, release: async () => {} })) }));
+
 const base = { lessonId: "g4-math-1", contentVersion: "v1", voice: "alloy", sourceText: "One half.", audio: Buffer.from("a"), grade: 4, subject: "MATH", partNumber: 1 };
 beforeEach(() => { vi.stubEnv("SUPABASE_URL", "https://storage.example.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic"); vi.stubEnv("ELEVENLABS_API_KEY", "synthetic"); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });

@@ -26,7 +26,7 @@ function textOf(value: unknown): string {
  * What the learner projection reads. An assembled CurriculumLessonV2 satisfies it; a candidate still
  * waiting for governed binding supplies a null release, which the projection carries as-is.
  */
-export type LessonProjectionSource = Pick<CurriculumLessonV2, "identity" | "ageBand" | "scenes" | "labLinks" | "assessmentHandoffs"> & Readonly<{
+export type LessonProjectionSource = Pick<CurriculumLessonV2, "identity" | "ageBand" | "scenes" | "labLinks" | "assessmentHandoffs" | "teachingVersions"> & Readonly<{
   objectives: readonly Pick<ResolvedObjective, "id" | "statement" | "conceptIds" | "standardCodes" | "skillIds">[];
   authoring: Readonly<{ releaseId: string | null; releaseIdentity: string | null }>;
 }>;
@@ -164,6 +164,7 @@ function project(lesson: LessonProjectionSource, keys: FormativeKeys): LessonExp
     scenes,
     // Not packageable while any scene needs an asset that has no governed source yet.
     offline: { packageable: lesson.scenes.every((scene) => (scene.offline.mode === "FULL_OFFLINE" || !!scene.fallback) && scene.offline.mode !== "CACHED_ASSET_REQUIRED" && !(scene.media ?? []).some((media) => media.requirement === "MEDIA_REQUIRED")), requiredAssets: [] },
+    ...(lesson.teachingVersions !== undefined ? { teachingVersions: lesson.teachingVersions } : {}),
   };
 }
 

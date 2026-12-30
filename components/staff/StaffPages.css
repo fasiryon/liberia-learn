@@ -1,0 +1,79 @@
+/* Shared parts for the everyday staff pages (approved look, 24 December 2026). On the shared Home styles; colours from StudentTheme.css. */
+.staff-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 18px; }
+.staff-tools button[aria-pressed=true] { background: var(--st-school); color: var(--st-on); box-shadow: inset 0 0 0 1px var(--st-mark); }
+.staff-form { display: grid; gap: 14px; width: 100%; }
+.staff-field { display: grid; gap: 6px; min-width: 0; font-weight: 600; }
+.staff-tools .staff-field { flex: 0 1 280px; }
+.home :is(.staff-field,.staff-roll) :is(input:not([type=checkbox],[type=radio]),select,textarea) { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-control); border-radius: 12px; background: var(--ll-surface); color: var(--ll-text); font-size: 16px; font-weight: 400; }
+.home .staff-roll :disabled { background: var(--ll-bg); color: var(--ll-text-muted); }
+.staff-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.staff-stack { display: grid; gap: 20px; }
+
+/* A wide table slides inside its own box, and the names stay in sight. */
+.staff-table { width: 100%; overflow-x: auto; }
+.staff-table table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.staff-table :is(th,td) { padding: 12px; text-align: center; border-bottom: 1px solid var(--ll-border); }
+.staff-table thead th { font-size: 14px; font-weight: 600; vertical-align: bottom; min-width: 104px; max-width: 160px; overflow-wrap: anywhere; }
+.staff-table tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 132px; padding-left: 0; text-align: left; background: var(--ll-surface); }
+.staff-table tbody th { font-weight: 700; overflow-wrap: anywhere; }
+.staff-table tbody tr:last-child > * { border-bottom: 0; }
+.staff-table td[data-total], .staff-table th[data-total] { font-weight: 700; background: var(--st-soft); }
+.staff-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--st-school); box-shadow: 0 0 0 1px var(--st-mark); }
+
+/* Numbers side by side, each with its own word. */
+.staff-counts { display: grid; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); gap: 10px; margin-bottom: 18px; }
+.staff-counts div { display: grid; padding: 12px 14px; border-radius: 16px; background: var(--ll-surface); }
+.staff-counts dd { order: -1; font-size: 26px; line-height: 1.15; font-weight: 700; } .staff-counts dt { font-size: 14px; color: var(--ll-text-muted); }
+
+/* The register: one line for each pupil. */
+.staff-roll { display: grid; width: 100%; }
+.staff-roll li { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--ll-border); }
+.staff-roll li:last-child { border-bottom: 0; } .staff-roll b { overflow-wrap: anywhere; }
+@media (min-width:800px) { .staff-roll li { grid-template-columns: minmax(0,1.3fr) 180px minmax(0,1.3fr); } }
+@media (forced-colors:active) { .staff-tools button[aria-pressed=true] { border: 3px solid Highlight; } .staff-dot { border: 5px solid Highlight; } }
+
+.staff-tools [aria-current=page] { background: var(--st-school); color: var(--st-on); box-shadow: inset 0 0 0 1px var(--st-mark); }
+.staff-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.staff-narrow { max-width: 760px; }
+.staff-list { display: grid; } .staff-list li + li { border-top: 1px solid var(--ll-border); }
+.home .home-row > .staff-end { flex: 0 0 auto; text-align: right; }
+.home .staff-short { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.staff-words, .staff-answers dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.staff-questions { display: grid; gap: 8px; padding-left: 24px; list-style: decimal; font-weight: 600; overflow-wrap: anywhere; }
+.staff-answers { display: grid; gap: 14px; width: 100%; } .staff-answers dt { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
+.staff-answers dd { padding: 14px 16px; border-radius: 14px; background: var(--st-soft); }
+.staff-box { display: grid; gap: 10px; width: 100%; padding: 12px 16px; border: 1px dashed var(--st-control); border-radius: 14px; overflow-wrap: anywhere; }
+.home .staff-mark input { max-width: 140px; font-size: 22px; font-weight: 700; }
+.staff-tag { justify-self: start; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--st-control); font-size: 14px; font-weight: 600; }
+.staff-stack h3 { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.staff-form > .pdv2-action { justify-self: start; }
+@media (max-width:640px) { .home .staff-row { flex-wrap: wrap; } .home .staff-row > span:first-child { flex-basis: 100%; } }
+
+/* People on one side, the talk on the other. */
+.staff-two { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; align-items: start; }
+.staff-people { display: grid; gap: 6px; width: 100%; max-height: 420px; overflow-y: auto; }
+.staff-people button { width: 100%; min-height: 60px; padding: 10px 12px; border: 1px solid transparent; border-radius: 14px; text-align: start; overflow-wrap: anywhere; }
+.staff-people button b { display: block; } .staff-people button:hover { border-color: var(--st-mark); }
+.staff-people button[aria-current=true] { background: var(--st-school); color: var(--st-on); box-shadow: inset 0 0 0 1px var(--st-mark); } .home .staff-people button[aria-current=true] small { color: inherit; }
+.staff-talk { display: grid; gap: 14px; width: 100%; max-height: 60vh; overflow-y: auto; }
+.staff-talk > div { justify-self: start; max-width: min(85%,560px); } .staff-talk > div[data-mine] { justify-self: end; text-align: end; }
+.staff-talk p { display: inline-block; padding: 12px 16px; border-radius: 16px; background: var(--ll-bg); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.staff-talk [data-mine] p { background: var(--st-school); color: var(--st-on); } .staff-talk [data-gone] p { background: none; color: var(--ll-text-muted); font-style: italic; }
+.staff-talk a { display: block; min-height: 44px; padding: 10px 0; text-decoration: underline; } .staff-talk img { max-width: 220px; border-radius: 12px; }
+@media (min-width:900px) { .staff-two { grid-template-columns: minmax(260px,1fr) minmax(0,2fr); } .staff-people { max-height: 640px; } }
+.staff-window { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgb(0 0 0 / .55); }
+.staff-window > .home-panel { width: 100%; max-width: 440px; }
+@media (forced-colors:active) { .staff-people button[aria-current=true], .staff-talk [data-mine] p { border: 2px solid Highlight; } }
+
+.staff-item { display: grid; gap: 8px; padding: 16px 0; }
+.staff-more { width: 100%; } .staff-more summary { display: flex; align-items: center; min-height: 48px; padding: 0 16px; border: 1px solid var(--st-control); border-radius: 12px; font-weight: 600; cursor: pointer; } .staff-more > .staff-form { margin-top: 14px; }
+.home .home-row > .staff-tag { flex: 0 0 auto; }
+.staff-list > .staff-row { border-radius: 0; padding-inline: 0; }
+
+.staff-bar { width: 100%; height: 12px; border: 1px solid var(--st-control); border-radius: 99px; overflow: hidden; appearance: none; background: var(--ll-bg); accent-color: var(--st-school); }
+.staff-bar::-webkit-progress-bar { background: var(--ll-bg); } .staff-bar::-webkit-progress-value { background: var(--st-school); } .staff-bar::-moz-progress-bar { background: var(--st-school); }
+@media (max-width:640px) { .home .home-row.staff-row > .staff-end { text-align: start; } .home .staff-counts dd { font-size: 20px; } }
+.staff-counts dd { overflow-wrap: anywhere; }
+
+.staff-line { display: flex; gap: 10px; align-items: center; } .staff-line input { flex: 1 1 auto; min-width: 0; } .staff-line > .pdv2-action { flex: 0 0 auto; }
+fieldset.staff-field { margin: 0; padding: 0; border: 0; } fieldset.staff-field legend { margin-bottom: 6px; }

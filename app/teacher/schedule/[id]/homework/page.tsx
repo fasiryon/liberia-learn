@@ -1,15 +1,14 @@
-import Link from "next/link";
 import { LessonHomework } from "@/components/teacher/LessonHomework";
+import { InteractiveButton } from "@/components/ui/InteractiveButton";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 
 /** One taught lesson's homework. The server decides who may read it or give it. */
 export default function HomeworkForLessonPage({ params }: { params: { id: string } }) {
   return (
-    <main className="min-h-screen bg-[var(--ll-bg)] p-6 text-[var(--ll-text)]">
-      <div className="mx-auto max-w-2xl space-y-6">
-        <Link href="/teacher/schedule" className="text-sm text-[var(--ll-text-muted)] hover:text-[var(--ll-yellow)]">← Back to schedule</Link>
-        <h1 className="text-2xl font-bold">Give homework</h1>
-        <LessonHomework scheduledWorkId={params.id} />
-      </div>
-    </main>
+    <div className="home">
+      <header className="home-top"><div><h1>Give homework</h1></div><InteractiveButton href="/teacher/schedule">Back to schedule</InteractiveButton></header>
+      <section className="home-panel staff-narrow"><LessonHomework scheduledWorkId={params.id} /></section>
+    </div>
   );
 }

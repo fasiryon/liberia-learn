@@ -1,3 +1,4 @@
+// route-policy: auth=session; scope=tenant; authority=school-admin; rationale=Lists the videos of the administrator's own school; an account without a school gets none.
 import { NextResponse } from "next/server";
 import { head } from "@vercel/blob";
 import { requireRole } from "@/lib/auth";
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
 
     const videos = await prisma.lessonVideo.findMany({
       where: {
-        schoolId: admin.schoolId ?? undefined,
+        schoolId: admin.schoolId ?? (admin.isPlatformAdmin ? undefined : ""),
         status,
       },
       orderBy: { uploadedAt: "desc" },
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
     });
 
     const pendingCount = await prisma.lessonVideo.count({
-      where: { schoolId: admin.schoolId ?? undefined, status: "PENDING" },
+      where: { schoolId: admin.schoolId ?? (admin.isPlatformAdmin ? undefined : ""), status: "PENDING" },
     });
 
     // Sprint 6.2: attach content-qa agent flags, if any — advisory only,

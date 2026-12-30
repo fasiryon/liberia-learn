@@ -1,6 +1,8 @@
+// route-policy: auth=session; scope=tenant; authority=school-administrator; rationale=lists placement results of the caller's own school; only a platform administrator may name another school
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { calibrationSignal } from "@/lib/placementAudit/calibrationSignal";
 import { getPlacementReviewStatus } from "@/lib/placement";
 
 export const dynamic = "force-dynamic";
@@ -75,12 +77,7 @@ export async function GET(req: NextRequest) {
       aiConfirmed: rows.filter((row) => row.status === "confirmed").length,
       aiOverridden: overridden.length,
       overrideRate,
-      calibrationSignal:
-        overrideRate <= 15
-          ? { label: "AI is well-calibrated", level: "green" }
-          : overrideRate <= 30
-          ? { label: "Review AI calibration", level: "amber" }
-          : { label: "AI needs recalibration", level: "red" },
+      calibrationSignal: calibrationSignal(reviewed.length, overrideRate),
     };
 
     if (format === "csv") {

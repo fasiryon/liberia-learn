@@ -107,13 +107,13 @@ export default function AdminExamsClient() {
           </p>
         </div>
 
-        <form onSubmit={onGenerate} className="grid gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-6 md:grid-cols-7">
+        <form onSubmit={onGenerate} className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70 p-4 sm:p-6 md:grid-cols-7 [&>*]:min-w-0">
           <input name="title" placeholder="Exam title" className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm md:col-span-2" />
           <input name="subject" placeholder="Subject" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
-          <input name="grade" type="number" min="1" max="12" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
-          <input name="questionCount" type="number" min="5" defaultValue="20" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
-          <input name="timeLimit" type="number" min="10" defaultValue="60" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
-          <select name="academicYearId" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
+          <input name="grade" aria-label="Grade" placeholder="Grade" type="number" min="1" max="12" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
+          <input name="questionCount" aria-label="Number of questions" type="number" min="5" defaultValue="20" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
+          <input name="timeLimit" aria-label="Minutes allowed" type="number" min="10" defaultValue="60" required className="rounded-xl border border-[var(--ll-border)] bg-white/5 px-3 py-2 text-sm" />
+          <select name="academicYearId" aria-label="School year" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
             <option value="">Active academic year</option>
             {support.academicYears.map((year) => (
               <option key={year.id} value={year.id}>
@@ -121,7 +121,7 @@ export default function AdminExamsClient() {
               </option>
             ))}
           </select>
-          <select name="classId" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
+          <select name="classId" aria-label="Class" className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)] px-3 py-2 text-sm">
             <option value="">School-wide / grade-wide</option>
             {support.classes.map((klass) => (
               <option key={klass.id} value={klass.id}>
@@ -137,7 +137,7 @@ export default function AdminExamsClient() {
 
         {error ? <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">{error}</div> : null}
 
-        <div className="overflow-hidden rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70">
+        <div className="overflow-x-auto rounded-xl border border-[var(--ll-border)] bg-[var(--ll-bg)]/70">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[var(--ll-bg)]/90 text-[var(--ll-text)]">
               <tr>

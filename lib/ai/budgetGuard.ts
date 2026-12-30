@@ -58,8 +58,9 @@ function getFeatureDailyCap(feature: AiBudgetFeature) {
   }
 }
 
-export async function checkBudget(feature: AiBudgetFeature, schoolId?: string | null): Promise<BudgetResult> {
-  const aiInteractionLogModel = (prisma as typeof prisma & {
+/** `client`: the transaction, when the answer must still hold at the moment a booking is written. */
+export async function checkBudget(feature: AiBudgetFeature, schoolId?: string | null, client: Pick<typeof prisma, "aiInteractionLog"> = prisma): Promise<BudgetResult> {
+  const aiInteractionLogModel = (client as typeof prisma & {
     aiInteractionLog?: { aggregate?: (args: unknown) => Promise<any> };
   }).aiInteractionLog;
 

@@ -36,6 +36,12 @@ describe("My progress", () => {
     await show({ progress });
     expect(row("MATH")).toContain("Marked work is not known right now"); expect(host.textContent).not.toContain("Nothing marked yet");
   });
+  it("shows no percentage for a subject without answers, and one for a subject with answers", async () => {
+    const row = (subject: string, masteryPercent: number, evidenceCount: number) => ({ subject, label: subject, masteryPercent, evidenceCount, latestScorePercent: null, weakConcepts: [] });
+    await show({ progress: { ...progress, learningIntelligence: { masteryBySubject: [row("CIVICS", 0, 0), row("MATH", 44, 4), row("ENGLISH", 0, 1)], weaknesses: [], nextActions: [] } } });
+    const facts = [...host.querySelectorAll("[aria-labelledby=progress-skills] dl > div")].map((el) => [el.querySelector("dt")!.firstChild!.textContent, el.querySelector("dd")!.textContent]);
+    expect(facts).toEqual([["CIVICS", "No answers yet"], ["MATH", "44%"], ["ENGLISH", "0%"]]);
+  });
   it("shows no numbers when progress cannot be read, and keeps the records", async () => {
     await show({ work: { assignments: [] } });
     expect(host.textContent).toContain("This does not mean you have no progress."); expect(host.querySelector("[data-subject]")).toBeNull(); expect(host.querySelector("dd")).toBeNull();

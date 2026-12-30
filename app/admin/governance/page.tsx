@@ -199,7 +199,7 @@ export default async function GovernancePage({ searchParams = {} }: PageProps) {
                       <div>
                         <p className="text-sm font-semibold text-[var(--ll-text)]">{entry.action}</p>
                         <p className="text-xs text-[var(--ll-text-faint)]">
-                          {entry.user?.email ?? "Unknown actor"} | {entry.user?.role ?? "Unknown role"}
+                          {entry.user?.email ? `${entry.user.email} | ` : ""}{entry.user?.role ?? "Unknown role"}
                         </p>
                       </div>
                       <p className="text-xs text-[var(--ll-text-muted)]">

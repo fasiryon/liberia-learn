@@ -27,6 +27,16 @@ export function registryForVersion(version: string) {
   }
 }
 
+/** One block under one version, rebuilt by that version's own schema. References between blocks are checked for the whole lesson. */
+export function validateBlockFor(version: RegistryVersion, block: unknown): { block?: unknown; problems: readonly string[] } {
+  switch (version) {
+    case TEACHING_BLOCK_REGISTRY_VERSION: return validateBlock(block);
+    case TEACHING_BLOCK_REGISTRY_VERSION_1_2: return validateBlock_1_2(block);
+    case TEACHING_BLOCK_REGISTRY_VERSION_1_3: return validateBlock_1_3(block);
+    case TEACHING_BLOCK_REGISTRY_VERSION_1_4: return validateBlock_1_4(block);
+  }
+}
+
 /**
  * Every problem for a package's blocks under its sealed registry: per-block schema, semantics and subject/grade fit,
  * then (1.2.0 and later) the same-package references. Empty means every block may be rendered.

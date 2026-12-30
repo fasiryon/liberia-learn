@@ -1,5 +1,6 @@
 import { CURRICULUM_V2_PAYLOAD_KEY, isNativeCurriculumV2Payload, type CurriculumLessonV2 } from "@/lib/curriculum/v2/contract";
 import { toLessonExperience } from "@/lib/curriculum/v2/compat";
+import { localKeyBlocks, mayCarryLocalKeys } from "@/lib/learner-experience/teaching/answerBoundary";
 import { stripFormativeKeys } from "@/lib/learner-experience/keylessFormative";
 import { validateLessonExperience } from "@/lib/learner-experience/sceneContract";
 import { assertNoLearnerSecretKeys, rebuildLearnerExperience } from "@/lib/learner-experience/learnerSafeExperience";
@@ -388,10 +389,13 @@ function projectAllowListed(payload: unknown): LessonPayloadRecord {
 
 function projectNativeLesson(source: LessonPayloadRecord): LessonPayloadRecord {
   try {
+    const lesson = source[CURRICULUM_V2_PAYLOAD_KEY] as CurriculumLessonV2;
+    // The purpose of a step exists only in the stored lesson, so a purpose that disagrees with the phase is caught here (owner D1).
+    if (lesson.scenes.some((scene) => localKeyBlocks(scene).length > 0 && !mayCarryLocalKeys(scene))) throw new Error("native_local_answer_outside_teaching");
     // Rebuilt field by field with primitive type checks: malformed stored data (an object in keyPoints,
     // a key under a title) throws here and the lesson is not student-ready.
     // Atlas F1: the payload is sent and cached before any response, so it is keyless (no correctIndex or feedback).
-    const lessonExperience = stripFormativeKeys(rebuildLearnerExperience(toLessonExperience(source[CURRICULUM_V2_PAYLOAD_KEY] as CurriculumLessonV2)));
+    const lessonExperience = stripFormativeKeys(rebuildLearnerExperience(toLessonExperience(lesson)));
     validateLessonExperience(lessonExperience);
     // Re-check the stored artifact: an instant-feedback key may only exist in a formative scene.
     if (lessonExperience.scenes.some((scene) => scene.interaction.kind === "MULTIPLE_CHOICE" && scene.type !== "CHECK_UNDERSTANDING" && scene.type !== "PRACTICE" && scene.type !== "GUIDED_EXAMPLE")) throw new Error("native_answer_key_outside_formative_scene");

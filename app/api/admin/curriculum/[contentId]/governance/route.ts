@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { LessonNotReadyError } from "@/lib/curriculum/lessonReadiness";
 import { appendCurriculumGovernanceEvent } from "@/lib/curriculum/mutations/governanceWriter";
 import { revokeCurriculum } from "@/lib/curriculum/mutations/revocationWriter";
 import { prisma } from "@/lib/db";
@@ -113,6 +114,7 @@ export async function POST(
           schoolId: user.schoolId ?? null,
           idempotencyKey: body.idempotencyKey,
         }).catch((error) => {
+          if (error instanceof LessonNotReadyError) return NextResponse.json({ error: error.message }, { status: error.status });
           if (error?.status === 403) return NextResponse.json({ error: error.message }, { status: 403 });
           throw error;
         });

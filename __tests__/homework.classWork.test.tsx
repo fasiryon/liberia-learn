@@ -166,10 +166,10 @@ describe("the gradebook", () => {
     await act(async () => { root!.render(<GradebookPage />); });
     const select = box.querySelector("select")!;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "mine"); select.dispatchEvent(new Event("change", { bubbles: true })); });
-    const heads = [...box.querySelectorAll("th")].map((th) => th.textContent);
-    const musu = [...box.querySelectorAll("tbody tr")][0].querySelectorAll("td");
-    expect(musu[heads.indexOf("Assignment avg")].textContent).toBe("40%");
-    expect(musu[heads.indexOf("Homework avg")].textContent).toBe("25%");
+    const heads = [...box.querySelectorAll("thead th")].map((th) => th.textContent);
+    const musu = [...box.querySelectorAll("tbody tr")][0].querySelectorAll("th,td");
+    expect(musu[heads.indexOf("Assignment average")].textContent).toBe("40%");
+    expect(musu[heads.indexOf("Homework average")].textContent).toBe("25%");
     expect(musu[heads.findIndex((t) => t?.startsWith("handed"))].textContent).toBe("To mark");
   });
 });

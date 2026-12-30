@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Download, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import "@/components/student/StudentHome.css";
+import "@/components/staff/StaffPages.css";
 import { DownloadPackButton } from "@/components/packs/DownloadPackButton";
 
 type Pack = {
@@ -35,84 +35,32 @@ function weekLabel(start: string, end: string) {
 export default function TeacherPacksPage() {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState(false);
 
   useEffect(() => {
     fetch("/api/packs/history", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
       .then((d) => setPacks(d.packs ?? []))
-      .catch(() => null)
+      .catch(() => setProblem(true))
       .finally(() => setLoading(false));
   }, []);
 
   return (
-    <div className="ll-dashboard-shell px-4 py-5">
-      <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <Link href="/teacher/dashboard" className="text-sm text-[var(--ll-yellow)] hover:opacity-80">
-              &larr; Dashboard
-            </Link>
-            <h1 className="mt-2 text-xl font-semibold text-[var(--ll-text)]">Offline Lesson Packs</h1>
-            <p className="mt-1 text-sm text-[var(--ll-text-muted)]">
-              Download a week of lessons + audio as a zip file for offline classroom use.
-            </p>
-          </div>
-          <DownloadPackButton audience="teacher" />
-        </div>
-
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--ll-text-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading pack history…
-          </div>
-        ) : packs.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-6 py-8 text-center">
-            <p className="text-sm text-[var(--ll-text-muted)]">No packs generated yet. Click &ldquo;Download This Week&apos;s Pack&rdquo; above to create your first pack.</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {packs.map((pack) => (
-              <div
-                key={pack.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ll-border)] bg-[var(--ll-surface)] px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ll-text)]">
-                    {weekLabel(pack.weekStart, pack.weekEnd)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--ll-text-faint)]">
-                    {pack.audience} pack · {pack.lessonCount ?? "?"} lessons
-                    {pack.sizeBytes ? ` · ${formatBytes(pack.sizeBytes)}` : ""}
-                    {pack.expiresAt ? ` · expires ${new Date(pack.expiresAt).toLocaleDateString("en-LR")}` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  {pack.status === "ready" && pack.blobUrl ? (
-                    <a
-                      href={pack.blobUrl}
-                      download
-                      className="flex items-center gap-1.5 rounded-lg border border-[var(--ll-border)] bg-[var(--ll-surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--ll-text)] hover:border-[var(--ll-border-strong)]"
-                    >
-                      <Download className="h-3 w-3" />
-                      Download
-                    </a>
-                  ) : pack.status === "failed" ? (
-                    <span className="flex items-center gap-1.5 text-xs text-[var(--ll-danger)]">
-                      <AlertCircle className="h-3 w-3" />
-                      {pack.failureReason ?? "Failed"}
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-1.5 text-xs text-[var(--ll-text-muted)]">
-                      <CheckCircle2 className="h-3 w-3 text-[var(--ll-accent)]" />
-                      {pack.status}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="home">
+      <header className="home-top">
+        <div><h1>Lessons without internet</h1><p>Download one week of lessons and sound in one file, for a classroom without a connection.</p></div>
+        <DownloadPackButton audience="teacher" />
+      </header>
+      <section className="home-panel" aria-labelledby="packs-made">
+        <h2 id="packs-made">Packs you made</h2>
+        {loading ? <p role="status">Loading…</p> : problem ? <p role="alert">Your packs could not load. Check the connection and open this page again.</p>
+          : packs.length === 0 ? <p>No packs yet. Use the download button to make the first one.</p>
+          : <ul className="staff-list w-full">{packs.map((pack) => <li key={pack.id} className="home-row staff-row">
+            <span><b>{weekLabel(pack.weekStart, pack.weekEnd)}</b><small>{[pack.lessonCount === null ? null : pack.lessonCount === 1 ? "1 lesson" : `${pack.lessonCount} lessons`, pack.sizeBytes ? formatBytes(pack.sizeBytes) : null, pack.expiresAt ? `Can be downloaded until ${new Date(pack.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}` : null].filter(Boolean).join(" · ")}</small></span>
+            {pack.status === "ready" && pack.blobUrl ? <a className="pdv2-action staff-end" href={pack.blobUrl} download>Download</a>
+              : <span className="staff-tag">{pack.status === "failed" ? `Not made${pack.failureReason ? `: ${pack.failureReason}` : ""}` : pack.status === "ready" ? "File is gone" : "Being made"}</span>}
+          </li>)}</ul>}
+      </section>
     </div>
   );
 }

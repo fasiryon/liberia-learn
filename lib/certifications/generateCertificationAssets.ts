@@ -1,11 +1,14 @@
+import { AuthenticationError, BadInputError, CredentialsMissedError, NotEnoughCreditsError, ValidationError } from "@higgsfield/client";
 import { higgsfield } from "@higgsfield/client/v2";
 
+import { recordDirectCall, requireAiLimit } from "@/lib/ai/directSpend";
 import { generateCanvaAsset } from "@/lib/canva/canvaMcp";
 import { logAssetGenerationTelemetry } from "@/lib/assets/generationTelemetry";
 import {
   configureHiggsfieldClient,
   isHiggsfieldConfigured,
   HIGGSFIELD_VIDEO_ENDPOINT,
+  HIGGSFIELD_VIDEO_ESTIMATE_USD,
 } from "@/lib/higgsfield/config";
 
 export async function generateCertificationBanner(input: {
@@ -75,6 +78,9 @@ Return the Canva design URL.`, { schoolId: input.schoolId, userId: input.actorUs
   }
 }
 
+/** The vendor turned the request away before any work. Every other failure may have been charged. */
+const VIDEO_REFUSALS = [AuthenticationError, BadInputError, CredentialsMissedError, NotEnoughCreditsError, ValidationError];
+
 export async function generateHiggsfieldPromoVideo(input: {
   title: string;
   subject: string;
@@ -110,7 +116,10 @@ export async function generateHiggsfieldPromoVideo(input: {
   }
 
   try {
+    await requireAiLimit({ schoolId: input.schoolId });
     configureHiggsfieldClient();
+    const paid = () => recordDirectCall({ route, requestType: "video_generation", schoolId: input.schoolId, userId: input.actorUserId, provider: "higgsfield",
+      model: HIGGSFIELD_VIDEO_ENDPOINT, costUsd: HIGGSFIELD_VIDEO_ESTIMATE_USD, metadata: { priceBasis: "high_estimate" } });
     const response = await higgsfield.subscribe(HIGGSFIELD_VIDEO_ENDPOINT, {
       input: {
         prompt: `Create a short cinematic 15-30 second promo video for the ${input.title} certification pathway in Grade ${input.grade} ${input.subject}. Use an education and future workforce tone suitable for marketing and social media in Liberia.`,
@@ -119,7 +128,8 @@ export async function generateHiggsfieldPromoVideo(input: {
         aspect_ratio: "16:9",
       },
       withPolling: true,
-    });
+    }).catch(async (error) => { if (!VIDEO_REFUSALS.some((refusal) => error instanceof refusal)) await paid(); throw error; });
+    await paid();
 
     const videoUrl = response.video?.url ?? "";
     if (!videoUrl) {

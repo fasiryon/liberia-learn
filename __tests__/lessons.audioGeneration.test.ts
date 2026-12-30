@@ -16,6 +16,7 @@ const mockSpeechCreate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $transaction: async (work: (tx: unknown) => unknown) => work({ $executeRaw: vi.fn(), aiInteractionLog: { create: async () => ({ id: "booking" }) } }), aiInteractionLog: { update: async () => ({}), deleteMany: async () => ({}) },
     lessonAudio: {
       findUnique: mockFindUnique,
       findFirst: mockFindFirst,
@@ -34,7 +35,7 @@ vi.mock("@/lib/queue", () => ({
   isQueueConfigured: mockIsQueueConfigured,
 }));
 
-vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true }) }));
+vi.mock("@/lib/ai/budgetGuard", () => ({ checkBudget: async () => ({ allowed: true, remaining: 100 }) }));
 vi.mock("@/lib/ai/interactionLog", () => ({
   logAIInteraction: mockLogAIInteraction,
 }));
