@@ -95,7 +95,8 @@ describe("RX-005 A8: import graph", () => {
       external: ["react", "react-dom", "react/jsx-runtime", "next", "next/*", "three"], loader: PICTURES,
     });
     const outputs = result.metafile.outputs;
-    const entry = Object.keys(outputs).find((file) => outputs[file].entryPoint);
+    // By name: every part that is loaded later counts as an entry point too, and their order changes with each lab.
+    const entry = Object.keys(outputs).find((file) => outputs[file].entryPoint?.endsWith("/InteractiveLabPlayer.tsx"));
     expect(entry).toBeDefined();
     const reached = new Set<string>(), queue = [entry!];
     let reachesThree = false;
